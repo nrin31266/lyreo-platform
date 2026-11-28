@@ -1,0 +1,99 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import { useApiClient } from '@/api/api-provider';
+import { generateIdempotencyKey } from '@/api/client';
+import { ApiError } from '@/api/errors';
+import { queryKeys } from '@/api/query-keys';
+
+export type SaveVocabularyItemInput = {
+  headwordId?: string;
+  term?: string;
+  partOfSpeech?: string;
+  meaningVi?: string;
+  definitionEn?: string;
+  ipa?: string;
+  contextSentence?: string;
+  contextTranslationVi?: string;
+  sourceContextType?: string;
+  sourceContextId?: string;
+  sourceEntryId?: string;
+  senseIndex?: number;
+  lexiconSenseId?: string;
+  sourceRevision?: number;
+  audioAssetId?: string;
+  imageAssetId?: string;
+  collectionIds?: string[];
+};
+
+export type SavedVocabularyItem = {
+  id: string;
+  learnerId: string;
+  headwordId: string | null;
+  dedupKey: string;
+  term: string;
+  partOfSpeech: string | null;
+  meaningVi: string | null;
+  definitionEn: string | null;
+  ipa: string | null;
+  contextSentence: string | null;
+  contextTranslationVi: string | null;
+  sourceContextType: string | null;
+  sourceContextId: string | null;
+  sourceEntryId: string | null;
+  senseIndex: number | null;
+  sourceRevision: number | null;
+  audioAssetId: string | null;
+  imageAssetId: string | null;
+  nextReviewAt: string | null;
+  stability: number;
+  difficulty: number;
+  lapseCount: number;
+  reviewCount: number;
+  collectionIds: string[];
+};
+
+export function useSaveVocabulary() {
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  const [upgradeError, setUpgradeError] = useState<ApiError | null>(null);
+
+  const mutation = useMutation({
+    mutationFn: async (input: SaveVocabularyItemInput) => {
+      const idempotencyKey = generateIdempotencyKey();
+      return client.request<SavedVocabularyItem>('/api/v1/vocabulary/saved-items', {
+        method: 'POST',
+        headers: {
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(input),
+      });
+    },
+    onSuccess: async () => {
+      setUpgradeError(null);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.due() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.entitlements.all() }),
+      ]);
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && (error.status === 403 || error.kind === 'forbidden')) {
+        setUpgradeError(error);
+      }
+    },
+  });
+
+  const dismissUpgradePrompt = useCallback(() => {
+    setUpgradeError(null);
+  }, []);
+
+  return {
+    saveItem: mutation.mutateAsync,
+    savedItem: mutation.data,
+    isSaving: mutation.isPending,
+    error: mutation.error,
+    upgradeError,
+    isUpgradeSheetOpen: upgradeError !== null,
+    dismissUpgradePrompt,
+    reset: mutation.reset,
+  };
+}

@@ -219,13 +219,37 @@
     "title": "Cá nhân hóa lộ trình học"
   },
   "api": {
-    "networkError": "Không thể kết nối mạng. Vui lòng thử lại."
+    "networkError": "Không thể kết nối mạng. Vui lòng thử lại.",
+    "timeoutError": "Yêu cầu đã quá thời gian chờ. Vui lòng thử lại.",
+    "rateLimited": "Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút.",
+    "sessionLocked": "Phiên đăng nhập không còn hợp lệ. Vui lòng đăng nhập lại.",
+    "conflictError": "Dữ liệu đã thay đổi. Vui lòng tải lại và thử lại."
   },
   "entitlement": {
-    "upgradeTitle": "Nâng cấp Lyreo Plus"
+    "upgradeTitle": "Nâng cấp Lyreo Plus",
+    "quotaTitle": "Đã đạt giới hạn sử dụng",
+    "unavailableTitle": "Tính năng không khả dụng",
+    "accessDeniedTitle": "Quyền truy cập bị giới hạn",
+    "upgradeMessage": "Nâng cấp lên Lyreo Plus để mở khóa toàn bộ tính năng này.",
+    "quotaMessage": "Bạn đã dùng hết hạn mức hiện tại cho tính năng này.",
+    "unavailableMessage": "Tính năng này hiện tạm thời không khả dụng.",
+    "accessDeniedMessage": "Tài khoản hiện tại không có quyền thực hiện thao tác này.",
+    "usageCount": "Đã dùng {{used}} / {{limit}}",
+    "resetsAtUtc": "Đặt lại vào {{resetAt}}",
+    "upgradeCta": "Tìm hiểu Lyreo Plus",
+    "badges": {
+      "plus": "Lyreo Plus",
+      "quota": "Hết hạn mức",
+      "unavailable": "Không khả dụng",
+      "restricted": "Bị giới hạn"
+    }
   },
   "savedVocabulary": {
-    "save": "Lưu từ"
+    "save": "Lưu từ",
+    "saving": "Đang lưu…",
+    "saved": "Đã lưu",
+    "chooseCollection": "Lưu vào bộ từ",
+    "saveError": "Không thể lưu từ này. Vui lòng thử lại."
   },
   "media": {
     "play": "Phát"

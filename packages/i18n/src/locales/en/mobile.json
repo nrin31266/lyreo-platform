@@ -219,13 +219,37 @@
     "title": "Personalize your study plan"
   },
   "api": {
-    "networkError": "Network connection failed. Please try again."
+    "networkError": "Network connection failed. Please try again.",
+    "timeoutError": "The request timed out. Please try again.",
+    "rateLimited": "Too many requests. Please try again shortly.",
+    "sessionLocked": "Your session is no longer valid. Please sign in again.",
+    "conflictError": "This content changed. Please reload and try again."
   },
   "entitlement": {
-    "upgradeTitle": "Unlock Lyreo Plus"
+    "upgradeTitle": "Unlock Lyreo Plus",
+    "quotaTitle": "Usage limit reached",
+    "unavailableTitle": "Feature unavailable",
+    "accessDeniedTitle": "Access restricted",
+    "upgradeMessage": "Upgrade to Lyreo Plus to unlock full access to this feature.",
+    "quotaMessage": "You have reached the current limit for this feature.",
+    "unavailableMessage": "This feature is currently unavailable.",
+    "accessDeniedMessage": "Your current account permissions do not allow this action.",
+    "usageCount": "{{used}} / {{limit}} used",
+    "resetsAtUtc": "Resets at {{resetAt}}",
+    "upgradeCta": "Learn about Plus",
+    "badges": {
+      "plus": "Lyreo Plus",
+      "quota": "Limit reached",
+      "unavailable": "Unavailable",
+      "restricted": "Restricted"
+    }
   },
   "savedVocabulary": {
-    "save": "Save word"
+    "save": "Save word",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "chooseCollection": "Save to collection",
+    "saveError": "Could not save this word. Please try again."
   },
   "media": {
     "play": "Play"
