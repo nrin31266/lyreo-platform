@@ -21,7 +21,15 @@ import org.springframework.web.bind.annotation.*;
 public class GrammarCatalogController {
     private final PublishedGrammarCatalogs catalogs;private final AppUserProvisioningService users;
     public GrammarCatalogController(PublishedGrammarCatalogs catalogs,AppUserProvisioningService users) {this.catalogs=catalogs;this.users=users;}
-    public record Start(@Min(1) @Max(50) Integer limit,@Size(max = 50) List<@NotNull UUID> itemIds) {}
+    public record Start(
+        @Min(1) @Max(50) Integer limit,
+        @Size(max = 50) List<@NotNull UUID> itemIds,
+        @Size(max = 50) List<@NotNull UUID> subtopicIds
+    ) {
+        public Start(Integer limit, List<UUID> itemIds) {
+            this(limit, itemIds, null);
+        }
+    }
     private UUID learner(Jwt jwt) {return users.provision(jwt.getSubject(),jwt.getClaimAsString("email")).id();}
 
     @GetMapping("/catalogs/{kind}")
@@ -59,11 +67,20 @@ public class GrammarCatalogController {
         @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
         @Valid @RequestBody(required = false) Start input
     ) {
-        Start effective = input == null ? new Start(10, null) : input;
+        Start effective = input == null ? new Start(10, null, null) : input;
         int limit = effective.limit() == null ? 10 : effective.limit();
-        var session = (idempotencyKey == null || idempotencyKey.isBlank())
-            ? catalogs.start(learner(jwt), kind, id, limit, effective.itemIds())
-            : catalogs.start(learner(jwt), kind, id, limit, effective.itemIds(), idempotencyKey);
+        boolean hasSubtopics = effective.subtopicIds() != null && !effective.subtopicIds().isEmpty();
+        boolean hasIdempotencyKey = idempotencyKey != null && !idempotencyKey.isBlank();
+        AssessmentSessions.View session;
+        if (hasSubtopics) {
+            session = hasIdempotencyKey
+                ? catalogs.start(learner(jwt), kind, id, limit, effective.itemIds(), effective.subtopicIds(), idempotencyKey)
+                : catalogs.start(learner(jwt), kind, id, limit, effective.itemIds(), effective.subtopicIds());
+        } else {
+            session = hasIdempotencyKey
+                ? catalogs.start(learner(jwt), kind, id, limit, effective.itemIds(), idempotencyKey)
+                : catalogs.start(learner(jwt), kind, id, limit, effective.itemIds());
+        }
         return ResponseEntity.created(URI.create("/api/v1/assessment-sessions/" + session.id())).body(session);
     }
 }

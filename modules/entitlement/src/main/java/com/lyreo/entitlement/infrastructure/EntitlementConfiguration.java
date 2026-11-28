@@ -1,5 +1,6 @@
 package com.lyreo.entitlement.infrastructure;
 
+import com.lyreo.entitlement.api.CapacityUsageProvider;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.application.internal.DefaultEntitlementService;
 import com.lyreo.entitlement.application.internal.EntitlementGrantAdminService;
@@ -10,6 +11,7 @@ import com.lyreo.entitlement.application.port.QuotaPolicyRepository;
 import com.lyreo.entitlement.application.port.UsageQuotaRepository;
 import com.lyreo.entitlement.application.port.UserEntitlementGrantRepository;
 import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -22,7 +24,8 @@ public class EntitlementConfiguration {
         LearnerPlanRepository plans,
         QuotaPolicyRepository quotaPolicyRepository,
         UsageQuotaRepository usageQuotaRepository,
-        EntitlementAuditRepository auditRepository
+        EntitlementAuditRepository auditRepository,
+        ObjectProvider<CapacityUsageProvider> capacityUsageProviders
     ) {
         return new DefaultEntitlementService(
             featureRepository,
@@ -30,7 +33,8 @@ public class EntitlementConfiguration {
             quotaPolicyRepository,
             usageQuotaRepository,
             auditRepository,
-            Clock.systemUTC()
+            Clock.systemUTC(),
+            capacityUsageProviders.orderedStream().toList()
         );
     }
 

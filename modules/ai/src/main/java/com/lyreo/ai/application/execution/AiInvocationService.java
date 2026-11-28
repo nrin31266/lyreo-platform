@@ -122,6 +122,10 @@ public final class AiInvocationService {
             );
 
             try {
+                Map<String, Object> routeOptions = options == null ? Map.of() : new LinkedHashMap<>(options);
+                if (!"DEEPSEEK".equalsIgnoreCase(route.providerCode())) {
+                    routeOptions.remove("thinking");
+                }
                 AiExecutionResult result = gateway.execute(new AiExecutionCommand(
                     invocationId,
                     capability,
@@ -130,7 +134,7 @@ public final class AiInvocationService {
                     routes.decryptedCredentialFor(route),
                     businessPrompt,
                     input == null ? Map.of() : input,
-                    options == null ? Map.of() : options
+                    routeOptions
                 ));
                 audit.succeeded(
                     invocationId,

@@ -1,5 +1,6 @@
 package com.lyreo.entitlement.application.internal;
 
+import com.lyreo.entitlement.api.CapacityUsageProvider;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureAccess;
 import com.lyreo.entitlement.api.FeatureEntitlementRequiredException;
@@ -43,6 +44,7 @@ public class DefaultEntitlementService implements EntitlementService {
     private final UsageQuotaRepository usageQuotas;
     private final EntitlementAuditRepository auditLogs;
     private final Clock clock;
+    private final Map<FeatureKey, CapacityUsageProvider> capacityUsageProviders;
 
     public DefaultEntitlementService(
         FeatureRepository features,
@@ -55,7 +57,8 @@ public class DefaultEntitlementService implements EntitlementService {
             (featureKey, tier) -> Optional.empty(),
             UsageQuotaRepository.noop(),
             EntitlementAuditRepository.noop(),
-            clock
+            clock,
+            List.of()
         );
     }
 
@@ -67,12 +70,33 @@ public class DefaultEntitlementService implements EntitlementService {
         EntitlementAuditRepository auditLogs,
         Clock clock
     ) {
+        this(features, plans, quotaPolicies, usageQuotas, auditLogs, clock, List.of());
+    }
+
+    public DefaultEntitlementService(
+        FeatureRepository features,
+        LearnerPlanRepository plans,
+        QuotaPolicyRepository quotaPolicies,
+        UsageQuotaRepository usageQuotas,
+        EntitlementAuditRepository auditLogs,
+        Clock clock,
+        List<CapacityUsageProvider> capacityUsageProviders
+    ) {
         this.features = Objects.requireNonNull(features, "features");
         this.plans = Objects.requireNonNull(plans, "plans");
         this.quotaPolicies = Objects.requireNonNull(quotaPolicies, "quotaPolicies");
         this.usageQuotas = Objects.requireNonNull(usageQuotas, "usageQuotas");
         this.auditLogs = Objects.requireNonNull(auditLogs, "auditLogs");
         this.clock = Objects.requireNonNull(clock, "clock");
+        Map<FeatureKey, CapacityUsageProvider> providers = new LinkedHashMap<>();
+        if (capacityUsageProviders != null) {
+            for (CapacityUsageProvider provider : capacityUsageProviders) {
+                if (provider != null && provider.featureKey() != null) {
+                    providers.put(provider.featureKey(), provider);
+                }
+            }
+        }
+        this.capacityUsageProviders = Map.copyOf(providers);
     }
 
     @Override
@@ -174,6 +198,28 @@ public class DefaultEntitlementService implements EntitlementService {
                 remaining <= 0 ? "QUOTA_EXCEEDED" : null,
                 policy.policyVersion()
             );
+        }
+
+        if (LIMIT_TYPE_CAPACITY.equals(policy.limitType())) {
+            CapacityUsageProvider provider = capacityUsageProviders.get(featureKey);
+            if (provider != null) {
+                int used = Math.max(0, provider.currentUsage(userId));
+                int limit = policy.maxAmount();
+                int remaining = Math.max(0, limit - used);
+                boolean granted = remaining > 0;
+                return new FeatureAccess(
+                    featureKey.value(),
+                    granted,
+                    tier,
+                    LIMIT_TYPE_CAPACITY,
+                    limit,
+                    used,
+                    remaining,
+                    null,
+                    granted ? null : "QUOTA_EXCEEDED",
+                    policy.policyVersion()
+                );
+            }
         }
 
         return new FeatureAccess(

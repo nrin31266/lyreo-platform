@@ -27,6 +27,7 @@ import com.lyreo.contracts.errors.IdempotencyConflictException;
 import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.contracts.errors.ResourceNotFoundException;
 import com.lyreo.contracts.grammar.GrammarQuestionAnsweredEvent;
+import com.lyreo.contracts.lesson.LessonActivityCompletedEvent;
 import com.lyreo.contracts.toeic.ToeicAttemptCompletedEvent;
 import com.lyreo.contracts.lesson.ShadowingAssessedEvent;
 import com.lyreo.contracts.vocabulary.VocabularyReviewCompletedEvent;
@@ -214,17 +215,67 @@ class AnalyticsAndChatIT {
         analyticsListener.onShadowingAssessed(shadowing);
         analyticsListener.onShadowingAssessed(shadowing);
 
+        // Also project LESSON_ACTIVITY (DICTATION < 60), TOEIC_SECTION (no part breakdown), and GRAMMAR_TOPIC subtopic fallback
+        analyticsListener.onActivityCompleted(new LessonActivityCompletedEvent(
+            UUID.randomUUID(), learnerId, UUID.randomUUID(), UUID.randomUUID(), "DICTATION", 40, now
+        ));
+        analyticsListener.onToeicCompleted(new ToeicAttemptCompletedEvent(
+            learnerId, UUID.randomUUID(), UUID.randomUUID(), "FULL_TEST",
+            30, 100, 90, 100, null, null, now
+        ));
+        UUID subtopicId = UUID.randomUUID();
+        UUID releaseId = UUID.randomUUID();
+        UUID subTopicParentId = UUID.randomUUID();
+        UUID subTopicParentVerId = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO dataset_release(id, domain, package_version, schema_version, checksum_sha256, manifest_json)
+            VALUES (?, 'grammar-toeic', ?, '1.0.0', ?, '{}'::jsonb)
+            """, releaseId, "anl-" + releaseId.toString().substring(0, 8), "b".repeat(64));
+        jdbc.update("""
+            INSERT INTO grammar_topic_catalog(id, publication_status, access_mode, reconciliation_status)
+            VALUES (?, 'PUBLISHED', 'PUBLIC', 'CONFIRMED')
+            """, subTopicParentId);
+        jdbc.update("""
+            INSERT INTO grammar_topic_version(
+                id, release_id, catalog_id, package_topic_id, title_en, title_vi, order_index, source_access_level, source_is_hidden
+            ) VALUES (?, ?, ?, ?, 'Tenses', 'Các thì', 1, 'FREE', false)
+            """, subTopicParentVerId, releaseId, subTopicParentId, UUID.randomUUID());
+        jdbc.update("""
+            INSERT INTO grammar_subtopic_catalog(id, topic_catalog_id, publication_status, access_mode, reconciliation_status)
+            VALUES (?, ?, 'PUBLISHED', 'PUBLIC', 'CONFIRMED')
+            """, subtopicId, subTopicParentId);
+        jdbc.update("""
+            INSERT INTO grammar_subtopic_version(
+                id, release_id, catalog_id, topic_catalog_id, package_subtopic_id, package_topic_id, topic_version_id,
+                title_en, title_vi, order_index, source_access_level, source_is_hidden
+            ) VALUES (?, ?, ?, ?, ?, (SELECT package_topic_id FROM grammar_topic_version WHERE id = ?), ?, 'Present Perfect', 'Hiện tại hoàn thành', 1, 'FREE', false)
+            """, UUID.randomUUID(), releaseId, subtopicId, subTopicParentId, UUID.randomUUID(), subTopicParentVerId, subTopicParentVerId);
+        analyticsListener.onGrammarAnswered(new GrammarQuestionAnsweredEvent(
+            learnerId, UUID.randomUUID(), UUID.randomUUID(), null, subtopicId, 1, false, now
+        ));
+
         mvc.perform(get("/api/v1/analytics/overview").with(learner))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.hasHistory").value(true))
-            .andExpect(jsonPath("$.today.grammarAnswerCount").value(1))
+            .andExpect(jsonPath("$.today.grammarAnswerCount").value(2))
             .andExpect(jsonPath("$.today.vocabularyReviewCount").value(1))
-            .andExpect(jsonPath("$.today.toeicQuestionCount").value(10))
-            .andExpect(jsonPath("$.skills.length()").value(4))
-            .andExpect(jsonPath("$.weaknesses.length()").value(5))
-            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_PART' && @.weaknessKey=='2' && @.sampleCount==1)]").isNotEmpty())
-            .andExpect(jsonPath("$.weaknesses[?(@.weaknessKey=='WORD_MISMATCH' && @.severity==40 && @.sampleCount==1)]").isNotEmpty())
-            .andExpect(jsonPath("$.weaknesses[?(@.weaknessKey=='FLUENCY' && @.severity==45)]").isNotEmpty());
+            .andExpect(jsonPath("$.today.toeicQuestionCount").value(210))
+            .andExpect(jsonPath("$.skills.length()").value(5))
+            .andExpect(jsonPath("$.weaknesses.length()").value(9))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_PART' && @.weaknessKey=='2' && @.sampleCount==1)].label").value("TOEIC Part 2"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_PART' && @.weaknessKey=='2')].labelEn").value("TOEIC Part 2"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessKey=='WORD_MISMATCH' && @.severity==40 && @.sampleCount==1)].label").value("Shadowing · Lỗi từ"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessKey=='WORD_MISMATCH')].labelEn").value("Shadowing · Word mismatches"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessKey=='FLUENCY' && @.severity==45)].label").value("Shadowing · Nhịp và độ trôi chảy"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessKey=='FLUENCY')].labelEn").value("Shadowing · Rhythm and fluency"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='LESSON_ACTIVITY' && @.weaknessKey=='DICTATION')].label").value("Chép chính tả"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='LESSON_ACTIVITY' && @.weaknessKey=='DICTATION')].labelEn").value("Dictation"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_SECTION' && @.weaknessKey=='LISTENING')].label").value("TOEIC Nghe"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_SECTION' && @.weaknessKey=='LISTENING')].labelEn").value("TOEIC Listening"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_SECTION' && @.weaknessKey=='READING')].label").value("TOEIC Đọc"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_SECTION' && @.weaknessKey=='READING')].labelEn").value("TOEIC Reading"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='GRAMMAR_TOPIC' && @.weaknessKey=='" + subtopicId + "')].label").value("Hiện tại hoàn thành"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='GRAMMAR_TOPIC' && @.weaknessKey=='" + subtopicId + "')].labelEn").value("Present Perfect"));
 
         var admin = jwt()
             .jwt(token -> token.subject("admin-analytics").claim("email", "admin@lyreo.app"))
@@ -233,8 +284,8 @@ class AnalyticsAndChatIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.hasHistory").value(true))
             .andExpect(jsonPath("$.dailySeries.length()").value(14))
-            .andExpect(jsonPath("$.skills.length()").value(4))
-            .andExpect(jsonPath("$.weaknesses.length()").value(5))
+            .andExpect(jsonPath("$.skills.length()").value(5))
+            .andExpect(jsonPath("$.weaknesses.length()").value(9))
             .andExpect(jsonPath("$.breakdown.lessonsCompleted").value(0));
 
         mvc.perform(get("/api/v1/admin/analytics/dashboard").with(admin))
@@ -243,7 +294,12 @@ class AnalyticsAndChatIT {
             .andExpect(jsonPath("$.dailySeries.length()").value(14))
             .andExpect(jsonPath("$.kpis.activeLearners").isNumber())
             .andExpect(jsonPath("$.operations.jobsRunning").isNumber())
-            .andExpect(jsonPath("$.contentInventory.lessonsPublished").isNumber());
+            .andExpect(jsonPath("$.contentInventory.lessonsPublished").isNumber())
+            .andExpect(jsonPath("$.topWeaknesses[?(@.weaknessType=='TOEIC_PART' && @.weaknessKey=='2')].label").value("TOEIC Part 2"));
+
+        mvc.perform(get("/api/v1/admin/analytics/summary").with(admin))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.topWeaknesses[?(@.weaknessType=='TOEIC_PART' && @.weaknessKey=='2')].label").value("TOEIC Part 2"));
 
         mvc.perform(get("/api/v1/admin/analytics/dashboard").param("days", "7").with(admin))
             .andExpect(status().isOk())
@@ -322,7 +378,14 @@ class AnalyticsAndChatIT {
             .andExpect(status().isConflict());
 
         UUID conversationId = UUID.fromString(mapper.readTree(askBody).get("conversationId").asString());
-        verify(aiInvocationService, times(1)).execute(eq(AiCapability.GENERAL_LLM), anyString(), anyMap(), anyMap());
+        verify(aiInvocationService, times(1)).execute(
+            eq(AiCapability.GENERAL_LLM),
+            anyString(),
+            anyMap(),
+            argThat(opts -> "text".equals(opts.get("response_format"))
+                && "disabled".equals(opts.get("thinking"))
+                && Integer.valueOf(1100).equals(opts.get("max_output_tokens")))
+        );
 
         // Owner A can list paginated conversations and rename conversation
         mvc.perform(get("/api/v1/chat/conversations").with(learnerA))

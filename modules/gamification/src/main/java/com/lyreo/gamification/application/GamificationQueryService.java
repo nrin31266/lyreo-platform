@@ -15,6 +15,7 @@ import com.lyreo.gamification.domain.LearnerStreak;
 import com.lyreo.gamification.domain.LevelProgression;
 import com.lyreo.gamification.domain.MissionView;
 import com.lyreo.gamification.domain.RewardPolicyConfig;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
@@ -32,6 +33,7 @@ public class GamificationQueryService {
     private final MissionProgressRepository missionRepository;
     private final AchievementRepository achievementRepository;
     private final RewardPolicyConfigRepository policyConfig;
+    private final Clock clock;
 
     public GamificationQueryService(
         DiamondLedger diamondLedger,
@@ -41,12 +43,33 @@ public class GamificationQueryService {
         AchievementRepository achievementRepository,
         RewardPolicyConfigRepository policyConfig
     ) {
+        this(
+            diamondLedger,
+            xpLedger,
+            streakRepository,
+            missionRepository,
+            achievementRepository,
+            policyConfig,
+            Clock.systemUTC()
+        );
+    }
+
+    public GamificationQueryService(
+        DiamondLedger diamondLedger,
+        XpLedger xpLedger,
+        StreakRepository streakRepository,
+        MissionProgressRepository missionRepository,
+        AchievementRepository achievementRepository,
+        RewardPolicyConfigRepository policyConfig,
+        Clock clock
+    ) {
         this.diamondLedger = Objects.requireNonNull(diamondLedger, "diamondLedger");
         this.xpLedger = Objects.requireNonNull(xpLedger, "xpLedger");
         this.streakRepository = Objects.requireNonNull(streakRepository, "streakRepository");
         this.missionRepository = Objects.requireNonNull(missionRepository, "missionRepository");
         this.achievementRepository = Objects.requireNonNull(achievementRepository, "achievementRepository");
         this.policyConfig = Objects.requireNonNull(policyConfig, "policyConfig");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     @Transactional(readOnly = true)
@@ -56,6 +79,14 @@ public class GamificationQueryService {
         LevelProgression.Progress progress = LevelProgression.evaluate(level.xp(), config);
         int diamondBalance = diamondLedger.balance(learnerId);
         LearnerStreak streak = streakRepository.findStreak(learnerId);
+        LocalDate todayUtc = LocalDate.now(clock);
+        LocalDate lastStudy = streak.lastStudyDate();
+        boolean studiedToday = todayUtc.equals(lastStudy);
+        int activeStreak = (lastStudy == null
+            || lastStudy.isBefore(todayUtc.minusDays(1))
+            || lastStudy.isAfter(todayUtc))
+            ? 0
+            : streak.currentStreak();
 
         int nextMilestoneLevel = 0;
         int nextMilestoneDiamonds = 0;
@@ -76,9 +107,9 @@ public class GamificationQueryService {
             progress.xpIntoCurrentLevel(),
             progress.xpToNextLevel(),
             diamondBalance,
-            streak.currentStreak(),
+            activeStreak,
             streak.longestStreak(),
-            streak.lastStudyDate(),
+            lastStudy,
             config.normalizedRuleVersion(),
             config.normalizedXpGrowthPerLevel(),
             config.normalizedXpLevelMultiplier(),
@@ -86,13 +117,14 @@ public class GamificationQueryService {
             progress.maxLevelReached(),
             config.normalizedMilestoneInterval(),
             nextMilestoneLevel,
-            nextMilestoneDiamonds
+            nextMilestoneDiamonds,
+            studiedToday
         );
     }
 
     @Transactional(readOnly = true)
     public List<MissionView> missions(UUID learnerId) {
-        Instant now = Instant.now();
+        Instant now = clock.instant();
         LocalDate utcToday = now.atZone(ZoneOffset.UTC).toLocalDate();
         String dailyKey = MissionProgressService.periodKey("DAILY", now);
         String weeklyKey = MissionProgressService.periodKey("WEEKLY", now);

@@ -8,6 +8,7 @@ import com.lyreo.chat.infrastructure.persistence.JdbcChatRepository;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.platform.config.application.OperationIdempotencyService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
@@ -30,14 +31,16 @@ public class ChatConfiguration {
         EnglishTutorPrompt prompt,
         ObjectProvider<EntitlementService> entitlementsProvider,
         ObjectProvider<ChatRepository> chatRepositoryProvider,
-        ObjectProvider<OperationIdempotencyService> idempotencyProvider
+        ObjectProvider<OperationIdempotencyService> idempotencyProvider,
+        @Value("${lyreo.chat.tutor.max-output-tokens:1100}") int maxOutputTokens
     ) {
         return new EnglishTutorService(
             ai,
             prompt,
             entitlementsProvider.getIfAvailable(),
             chatRepositoryProvider.getIfAvailable(),
-            idempotencyProvider.getIfAvailable()
+            idempotencyProvider.getIfAvailable(),
+            maxOutputTokens
         );
     }
 }
