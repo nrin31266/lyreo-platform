@@ -37,6 +37,7 @@ export function abortAllInFlightRequests(): void {
 
 export type FullPurgeOptions = {
   reason: SessionEndReason;
+  emitEvent?: boolean;
   invalidateSession?: () => Promise<void> | void;
   queryClient?: QueryClient | null;
   clearRateLimits?: () => void;
@@ -92,8 +93,10 @@ async function executeFullPurgePipeline(options: FullPurgeOptions): Promise<void
   options.clearRateLimits?.();
   clearRateLimitCooldowns();
 
-  // 6. Emit SessionEndReason via sessionEvents.
-  sessionEvents.emitSessionEnded(options.reason);
+  // 6. Emit SessionEndReason via sessionEvents unless already triggered by a session event.
+  if (options.emitEvent !== false) {
+    sessionEvents.emitSessionEnded(options.reason);
+  }
 }
 
 export function runFullPurgePipeline(options: FullPurgeOptions): Promise<void> {

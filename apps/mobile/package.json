@@ -83,6 +83,7 @@
       "node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|lucide-react-native|@rn-primitives/.*|@tanstack/.*|react-native-reanimated|react-native-worklets|react-native-gesture-handler|react-native-youtube-iframe|react-native-webview))"
     ],
     "moduleNameMapper": {
+      "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js",
       "^react$": "<rootDir>/node_modules/react",
       "^react/jsx-runtime$": "<rootDir>/node_modules/react/jsx-runtime",
       "^react/jsx-dev-runtime$": "<rootDir>/node_modules/react/jsx-dev-runtime"

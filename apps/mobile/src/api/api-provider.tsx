@@ -6,9 +6,11 @@ import {
   useEffect,
   useMemo,
 } from 'react';
+import { sessionEvents } from '@/auth/session-events';
 import { useSession } from '@/auth/use-session';
 import { getMobileEnv } from '@/config/env';
 import { createApiClient, type ApiClient, type CoreApiClient } from './client';
+import { runFullPurgePipeline } from './full-purge';
 import {
   attachMobileQueryListeners,
   createMobileQueryClient,
@@ -24,8 +26,18 @@ export function ApiProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     setActiveQueryClient(queryClient);
     const detachListeners = attachMobileQueryListeners();
+    const detachSessionListener = sessionEvents.onSessionEnded((reason) => {
+      if (reason === 'logout' || reason === 'forbidden_role') {
+        void runFullPurgePipeline({
+          reason,
+          queryClient,
+          emitEvent: false,
+        });
+      }
+    });
     return () => {
       detachListeners();
+      detachSessionListener();
     };
   }, [queryClient]);
 
