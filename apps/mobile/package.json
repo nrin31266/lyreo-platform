@@ -9,21 +9,29 @@
     "ios": "expo run:ios",
     "test": "jest --runInBand --watch=false && pnpm test:logic",
     "typecheck": "expo customize tsconfig.json && tsc --noEmit",
-    "test:logic": "tsx --test src/tests/*.test.ts"
+    "test:logic": "tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {
+    "@expo-google-fonts/be-vietnam-pro": "^0.4.1",
     "@expo-google-fonts/raleway": "^0.4.2",
     "@lyreo/i18n": "workspace:*",
     "@react-native-async-storage/async-storage": "2.2.0",
+    "@react-native-community/netinfo": "12.0.1",
     "@rn-primitives/portal": "^1.5.3",
+    "@tanstack/react-query": "^5.108.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "expo": "~57.0.24",
+    "expo-audio": "~57.0.5",
     "expo-auth-session": "~57.0.12",
+    "expo-build-properties": "~57.0.24",
     "expo-constants": "~57.0.19",
     "expo-crypto": "~57.0.3",
     "expo-dev-client": "~57.0.19",
+    "expo-file-system": "~57.0.7",
     "expo-font": "~57.0.4",
+    "expo-haptics": "~57.0.3",
+    "expo-image": "~57.0.5",
     "expo-linking": "~57.0.10",
     "expo-localization": "~57.0.2",
     "expo-router": "~57.0.22",
@@ -33,15 +41,20 @@
     "expo-system-ui": "~57.0.4",
     "expo-web-browser": "~57.0.3",
     "i18next": "^26.4.2",
+    "lucide-react-native": "^1.82.0",
     "nativewind": "4.2.6",
     "react": "19.2.3",
     "react-i18next": "^17.0.11",
     "react-native": "0.86.3",
     "react-native-css-interop": "0.2.6",
+    "react-native-gesture-handler": "~2.32.0",
     "react-native-reanimated": "~4.5.1",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
+    "react-native-svg": "15.15.4",
+    "react-native-webview": "13.16.1",
     "react-native-worklets": "0.10.1",
+    "react-native-youtube-iframe": "^2.4.1",
     "tailwind-merge": "^2.6.0"
   },
   "devDependencies": {
@@ -64,10 +77,10 @@
     "preset": "jest-expo",
     "testTimeout": 15000,
     "testMatch": [
-      "**/src/test/*.test.tsx"
+      "**/src/**/*.test.tsx"
     ],
     "transformIgnorePatterns": [
-      "node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg))"
+      "node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|lucide-react-native|@rn-primitives/.*|@tanstack/.*|react-native-reanimated|react-native-worklets|react-native-gesture-handler|react-native-youtube-iframe|react-native-webview))"
     ],
     "moduleNameMapper": {
       "^react$": "<rootDir>/node_modules/react",

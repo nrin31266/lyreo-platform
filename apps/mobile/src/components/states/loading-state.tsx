@@ -5,7 +5,7 @@ import { Text } from '@/components/ui/text';
 
 export function LoadingState({ label }: { label?: string }) {
   const { colors } = useAppTheme();
-  const { t } = useTranslation('common');
+  const { t } = useTranslation(['mobile', 'common']);
   const loadingLabel = label ?? t('common:status.loading');
   return (
     <View className="items-center justify-center gap-3 rounded-lg bg-background p-6">

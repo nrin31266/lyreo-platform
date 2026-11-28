@@ -124,5 +124,30 @@
       "AFTER_ATTEMPT": "Sau khi làm",
       "ALWAYS": "Luôn hiện"
     }
+  },
+  "ui": {
+    "galleryTitle": "Thư viện UI Kit"
+  },
+  "tabs": {
+    "home": "Trang chủ",
+    "learn": "Học tập",
+    "vocabulary": "Từ vựng",
+    "practice": "Luyện thi",
+    "profile": "Cá nhân"
+  },
+  "onboarding": {
+    "title": "Cá nhân hóa lộ trình học"
+  },
+  "api": {
+    "networkError": "Không thể kết nối mạng. Vui lòng thử lại."
+  },
+  "entitlement": {
+    "upgradeTitle": "Nâng cấp Lyreo Plus"
+  },
+  "savedVocabulary": {
+    "save": "Lưu từ"
+  },
+  "media": {
+    "play": "Phát"
   }
 }

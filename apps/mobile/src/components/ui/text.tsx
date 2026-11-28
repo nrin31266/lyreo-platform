@@ -2,8 +2,26 @@ import type { ComponentProps } from 'react';
 import { Text as RNText } from 'react-native';
 import { cn } from '../../lib/utils';
 
-type TextProps = ComponentProps<typeof RNText>;
+export type TextVariant = 'default' | 'display' | 'title' | 'subtitle' | 'caption' | 'eyebrow';
 
-export function Text({ className, ...props }: TextProps) {
-  return <RNText className={cn('font-sans text-base text-foreground', className)} {...props} />;
+export type TextProps = ComponentProps<typeof RNText> & {
+  variant?: TextVariant;
+};
+
+const variantClasses: Record<TextVariant, string> = {
+  default: 'text-base text-foreground',
+  display: 'text-3xl font-bold tracking-tight text-foreground',
+  title: 'text-xl font-bold text-foreground',
+  subtitle: 'text-base font-semibold text-foreground',
+  caption: 'text-xs text-muted-foreground',
+  eyebrow: 'text-xs font-bold uppercase tracking-wider text-primary',
+};
+
+export function Text({ className, variant = 'default', ...props }: TextProps) {
+  return (
+    <RNText
+      className={cn('font-sans', variantClasses[variant], className)}
+      {...props}
+    />
+  );
 }

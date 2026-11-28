@@ -6,22 +6,72 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
+    "splash": {
+      "backgroundColor": "#FFFFFF",
+      "dark": {
+        "backgroundColor": "#0B0B0E"
+      }
+    },
     "ios": {
       "bundleIdentifier": "com.lyreo.mobile",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSMicrophoneUsageDescription": "Lyreo uses the microphone to record pronunciation and shadowing practice.",
+        "NSCameraUsageDescription": "Lyreo uses the camera to capture a profile photo.",
+        "NSPhotoLibraryUsageDescription": "Lyreo accesses your photo library so you can choose a profile photo.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
-      "package": "com.lyreo.mobile"
+      "package": "com.lyreo.mobile",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES"
+      ]
     },
     "plugins": [
       "expo-router",
       "expo-secure-store",
       "expo-localization",
       [
+        "expo-audio",
+        {
+          "microphonePermission": "Lyreo uses the microphone to record pronunciation and shadowing practice."
+        }
+      ],
+      "expo-image",
+      [
         "expo-font",
         {
           "android": {
             "fonts": [
+              {
+                "fontFamily": "BeVietnamPro",
+                "fontDefinitions": [
+                  {
+                    "path": "./node_modules/@expo-google-fonts/be-vietnam-pro/400Regular/BeVietnamPro_400Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./node_modules/@expo-google-fonts/be-vietnam-pro/500Medium/BeVietnamPro_500Medium.ttf",
+                    "weight": 500
+                  },
+                  {
+                    "path": "./node_modules/@expo-google-fonts/be-vietnam-pro/600SemiBold/BeVietnamPro_600SemiBold.ttf",
+                    "weight": 600
+                  },
+                  {
+                    "path": "./node_modules/@expo-google-fonts/be-vietnam-pro/700Bold/BeVietnamPro_700Bold.ttf",
+                    "weight": 700
+                  },
+                  {
+                    "path": "./node_modules/@expo-google-fonts/be-vietnam-pro/800ExtraBold/BeVietnamPro_800ExtraBold.ttf",
+                    "weight": 800
+                  }
+                ]
+              },
               {
                 "fontFamily": "Raleway",
                 "fontDefinitions": [
@@ -51,6 +101,11 @@
           },
           "ios": {
             "fonts": [
+              "./node_modules/@expo-google-fonts/be-vietnam-pro/400Regular/BeVietnamPro_400Regular.ttf",
+              "./node_modules/@expo-google-fonts/be-vietnam-pro/500Medium/BeVietnamPro_500Medium.ttf",
+              "./node_modules/@expo-google-fonts/be-vietnam-pro/600SemiBold/BeVietnamPro_600SemiBold.ttf",
+              "./node_modules/@expo-google-fonts/be-vietnam-pro/700Bold/BeVietnamPro_700Bold.ttf",
+              "./node_modules/@expo-google-fonts/be-vietnam-pro/800ExtraBold/BeVietnamPro_800ExtraBold.ttf",
               "./node_modules/@expo-google-fonts/raleway/400Regular/Raleway_400Regular.ttf",
               "./node_modules/@expo-google-fonts/raleway/500Medium/Raleway_500Medium.ttf",
               "./node_modules/@expo-google-fonts/raleway/600SemiBold/Raleway_600SemiBold.ttf",

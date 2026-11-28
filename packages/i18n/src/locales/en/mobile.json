@@ -124,5 +124,30 @@
       "AFTER_ATTEMPT": "After attempt",
       "ALWAYS": "Always"
     }
+  },
+  "ui": {
+    "galleryTitle": "UI Kit Gallery"
+  },
+  "tabs": {
+    "home": "Home",
+    "learn": "Learn",
+    "vocabulary": "Vocabulary",
+    "practice": "Practice",
+    "profile": "Profile"
+  },
+  "onboarding": {
+    "title": "Personalize your study plan"
+  },
+  "api": {
+    "networkError": "Network connection failed. Please try again."
+  },
+  "entitlement": {
+    "upgradeTitle": "Unlock Lyreo Plus"
+  },
+  "savedVocabulary": {
+    "save": "Save word"
+  },
+  "media": {
+    "play": "Play"
   }
 }
