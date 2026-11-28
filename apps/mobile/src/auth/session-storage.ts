@@ -5,12 +5,50 @@ const ACCESS_TOKEN_KEY = 'lyreo.access-token';
 const REFRESH_TOKEN_KEY = 'lyreo.refresh-token';
 const ID_TOKEN_KEY = 'lyreo.id-token';
 const LEGACY_EXPIRES_AT_KEY = 'lyreo.expires-at';
+const PKCE_REQUEST_KEY = 'lyreo.pkce-request';
+
+export type PersistedPkceRequest = {
+  state: string;
+  codeVerifier: string;
+  createdAt: number;
+};
 
 async function clearLegacyAccessToken(): Promise<void> {
   await Promise.all([
     SecureStore.deleteItemAsync(ACCESS_TOKEN_KEY),
     SecureStore.deleteItemAsync(LEGACY_EXPIRES_AT_KEY),
   ]);
+}
+
+export async function readPkceRequest(): Promise<PersistedPkceRequest | null> {
+  const raw = await SecureStore.getItemAsync(PKCE_REQUEST_KEY).catch(() => null);
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (
+      typeof parsed === 'object'
+      && parsed !== null
+      && typeof (parsed as PersistedPkceRequest).state === 'string'
+      && (parsed as PersistedPkceRequest).state.length > 0
+      && typeof (parsed as PersistedPkceRequest).codeVerifier === 'string'
+      && (parsed as PersistedPkceRequest).codeVerifier.length > 0
+      && typeof (parsed as PersistedPkceRequest).createdAt === 'number'
+      && Number.isFinite((parsed as PersistedPkceRequest).createdAt)
+    ) {
+      return parsed as PersistedPkceRequest;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writePkceRequest(pkce: PersistedPkceRequest): Promise<void> {
+  await SecureStore.setItemAsync(PKCE_REQUEST_KEY, JSON.stringify(pkce));
+}
+
+export async function clearPkceRequest(): Promise<void> {
+  await SecureStore.deleteItemAsync(PKCE_REQUEST_KEY);
 }
 
 export const secureSessionStorage: SessionStorage = {

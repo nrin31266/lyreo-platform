@@ -14,6 +14,24 @@ export type AuthorizationCallbackResolution =
   | { type: 'provider-error' }
   | { type: 'invalid' };
 
+/**
+ * Selects the in-memory PKCE request when its state matches, falling back to
+ * a persisted request when the OS killed the app during the browser handoff.
+ */
+export function selectPendingAuthorizationRequest(
+  state: string | undefined,
+  inMemoryRequest: PendingAuthorizationRequest | null,
+  persistedRequest: PendingAuthorizationRequest | null,
+): PendingAuthorizationRequest | null {
+  if (state && inMemoryRequest?.state === state && inMemoryRequest.codeVerifier) {
+    return inMemoryRequest;
+  }
+  if (state && persistedRequest?.state === state && persistedRequest.codeVerifier) {
+    return persistedRequest;
+  }
+  return inMemoryRequest ?? persistedRequest;
+}
+
 export function resolveAuthorizationCallback(
   params: AuthorizationCallbackParams,
   request: PendingAuthorizationRequest | null,

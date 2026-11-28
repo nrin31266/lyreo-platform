@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resolveAuthorizationCallback } from '../auth/authorization-callback';
+import {
+  resolveAuthorizationCallback,
+  selectPendingAuthorizationRequest,
+} from '../auth/authorization-callback';
 
 test('authorization callback accepts a code only for the matching PKCE request', () => {
   assert.deepEqual(resolveAuthorizationCallback({
@@ -40,4 +43,31 @@ test('authorization callback reports provider errors without exchanging a code',
     state: 'expected-state',
     codeVerifier: 'pkce-verifier',
   }), { type: 'provider-error' });
+});
+
+test('selectPendingAuthorizationRequest falls back to persisted PKCE when OS restarts the app with a fresh request', () => {
+  const freshInMemoryRequest = {
+    state: 'new-random-state',
+    codeVerifier: 'new-verifier',
+  };
+  const persistedPkceRequest = {
+    state: 'original-state',
+    codeVerifier: 'original-verifier',
+  };
+
+  const selected = selectPendingAuthorizationRequest(
+    'original-state',
+    freshInMemoryRequest,
+    persistedPkceRequest,
+  );
+  assert.deepEqual(selected, persistedPkceRequest);
+  assert.deepEqual(
+    resolveAuthorizationCallback({ code: 'auth-code', state: 'original-state' }, selected),
+    {
+      type: 'exchange',
+      code: 'auth-code',
+      codeVerifier: 'original-verifier',
+      key: 'original-state:auth-code',
+    },
+  );
 });

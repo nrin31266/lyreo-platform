@@ -1,5 +1,68 @@
+import { Redirect, useSegments } from 'expo-router';
 import { Stack } from 'expo-router/stack';
+import { useTranslation } from 'react-i18next';
+import { useSession } from '@/auth/use-session';
+import { ErrorState } from '@/components/states/error-state';
+import { LoadingState } from '@/components/states/loading-state';
+import { Button } from '@/components/ui/button';
+import { Screen } from '@/components/ui/screen';
+import { LearnerGateProvider, useOptionalLearnerGate } from '@/features/account/learner-gate';
+import { APP_ROUTES } from '@/navigation/routes';
+import { useAppTheme } from '@/providers/AppThemeProvider';
+
+function AppGateStack() {
+  const { colors } = useAppTheme();
+  const { signOut } = useSession();
+  const gate = useOptionalLearnerGate();
+  const segments = useSegments();
+  const { t } = useTranslation(['mobile', 'common']);
+
+  const isOnOnboardingRoute = (segments as string[]).includes('onboarding');
+
+  if (gate?.status === 'loading') {
+    return (
+      <Screen scroll={false} className="justify-center">
+        <LoadingState label={t('mobile:account.gateLoading')} />
+      </Screen>
+    );
+  }
+
+  if (gate?.status === 'error') {
+    return (
+      <Screen scroll={false} className="justify-center gap-4">
+        <ErrorState message={t('mobile:account.gateError')} onRetry={gate.reload} />
+        <Button variant="outline" size="lg" onPress={() => void signOut()}>
+          {t('common:actions.signOut')}
+        </Button>
+      </Screen>
+    );
+  }
+
+  if (gate?.status === 'ready' && !gate.onboarded && !isOnOnboardingRoute) {
+    return <Redirect href={APP_ROUTES.onboarding} />;
+  }
+
+  return (
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    >
+      <Stack.Screen name="(tabs)" />
+      <Stack.Screen name="onboarding" />
+      <Stack.Screen name="lesson" />
+      <Stack.Screen name="notifications" />
+      <Stack.Screen name="progress" />
+      <Stack.Screen name="settings" />
+    </Stack>
+  );
+}
 
 export default function AppLayout() {
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <LearnerGateProvider>
+      <AppGateStack />
+    </LearnerGateProvider>
+  );
 }

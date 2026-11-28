@@ -21,27 +21,43 @@ import {
 } from './oidc';
 import {
   resolveAuthorizationCallback,
+  selectPendingAuthorizationRequest,
   type AuthorizationCallbackParams,
 } from './authorization-callback';
+import { sessionEvents } from './session-events';
 import {
   SessionManager,
   SessionUnavailableError,
   type SessionSnapshot,
   type SessionStatus,
 } from './session-manager';
-import { secureSessionStorage } from './session-storage';
+import {
+  clearPkceRequest,
+  readPkceRequest,
+  secureSessionStorage,
+  writePkceRequest,
+  type PersistedPkceRequest,
+} from './session-storage';
 
-export type SessionErrorCode = 'authenticationFailed' | 'identityUnavailable' | 'sessionExpired';
+export type SessionErrorCode =
+  | 'authenticationFailed'
+  | 'identityUnavailable'
+  | 'sessionExpired'
+  | 'accountLocked'
+  | 'learnerRoleRequired';
 
 type SessionContextValue = {
   status: SessionStatus;
+  initializing: boolean;
+  exchanging: boolean;
+  callbackReady: boolean;
   error: SessionErrorCode | null;
   signInReady: boolean;
   signIn: () => Promise<void>;
   completeAuthorizationCallback: (params: AuthorizationCallbackParams) => Promise<void>;
   signOut: () => Promise<void>;
   getValidAccessToken: () => Promise<string | null>;
-  refreshSession: () => Promise<string | null>;
+  refreshSession: (failedAccessToken?: string) => Promise<string | null>;
   invalidateSession: () => Promise<void>;
   retryInitialization: () => Promise<void>;
   clearError: () => void;
@@ -67,10 +83,12 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => manager.getSnapshot());
   const [discovery, setDiscovery] = useState<AuthSession.DiscoveryDocument | null>(null);
+  const [pkceHydrated, setPkceHydrated] = useState(false);
   const [initializing, setInitializing] = useState(true);
   const [exchanging, setExchanging] = useState(false);
   const [error, setError] = useState<SessionErrorCode | null>(null);
   const initializeInFlight = useRef<Promise<void> | null>(null);
+  const persistedPkceRef = useRef<PersistedPkceRequest | null>(null);
   const handledResponse = useRef<AuthSession.AuthSessionResult | null>(null);
   const handledCallbacks = useRef(new Set<string>());
 
@@ -81,6 +99,23 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
   useEffect(() => manager.subscribe(setSnapshot), [manager]);
 
+  useEffect(() => sessionEvents.onSessionEnded(reason => {
+    if (reason === 'logout') {
+      setError(null);
+      return;
+    }
+    persistedPkceRef.current = null;
+    void clearPkceRequest().catch(() => undefined);
+    void manager.invalidate().catch(() => undefined);
+    if (reason === 'account_locked') {
+      setError('accountLocked');
+    } else if (reason === 'forbidden_role') {
+      setError('learnerRoleRequired');
+    } else if (reason === 'expired') {
+      setError('sessionExpired');
+    }
+  }), [manager]);
+
   const initialize = useCallback((): Promise<void> => {
     if (initializeInFlight.current) return initializeInFlight.current;
     setInitializing(true);
@@ -88,6 +123,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
     const operation = (async () => {
       try {
+        const persistedPkce = await readPkceRequest().catch(() => null);
+        persistedPkceRef.current = persistedPkce;
+        setPkceHydrated(true);
+
         const document = await discoverOidc();
         discoveryRef.current = document;
         setDiscovery(document);
@@ -117,8 +156,16 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const completeAuthorizationCallback = useCallback(async (
     params: AuthorizationCallbackParams,
   ): Promise<void> => {
-    const resolution = resolveAuthorizationCallback(params, request);
-    if (resolution.type !== 'exchange' || !discovery) {
+    const activeDiscovery = discoveryRef.current ?? discovery;
+    const pendingRequest = selectPendingAuthorizationRequest(
+      params.state,
+      request,
+      persistedPkceRef.current,
+    );
+    const resolution = resolveAuthorizationCallback(params, pendingRequest);
+    if (resolution.type !== 'exchange' || !activeDiscovery) {
+      persistedPkceRef.current = null;
+      await clearPkceRequest().catch(() => undefined);
       setError('authenticationFailed');
       return;
     }
@@ -131,12 +178,14 @@ export function SessionProvider({ children }: PropsWithChildren) {
       const tokens = await exchangeAuthorizationCode(
         resolution.code,
         resolution.codeVerifier,
-        discovery,
+        activeDiscovery,
       );
       await manager.acceptTokenSet(tokens);
     } catch {
       setError('authenticationFailed');
     } finally {
+      persistedPkceRef.current = null;
+      await clearPkceRequest().catch(() => undefined);
       setExchanging(false);
     }
   }, [discovery, manager, request]);
@@ -145,6 +194,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
     if (!response || handledResponse.current === response) return;
     handledResponse.current = response;
 
+    if (response.type === 'cancel' || response.type === 'dismiss') {
+      persistedPkceRef.current = null;
+      void clearPkceRequest().catch(() => undefined);
+      return;
+    }
     if (response.type === 'error') {
       void completeAuthorizationCallback({
         error: response.params.error ?? response.error?.code ?? 'authorization_error',
@@ -167,8 +221,19 @@ export function SessionProvider({ children }: PropsWithChildren) {
       return;
     }
     try {
+      if (request.state && request.codeVerifier) {
+        const pkce: PersistedPkceRequest = {
+          state: request.state,
+          codeVerifier: request.codeVerifier,
+          createdAt: Date.now(),
+        };
+        persistedPkceRef.current = pkce;
+        await writePkceRequest(pkce);
+      }
       await promptAsync();
     } catch {
+      persistedPkceRef.current = null;
+      await clearPkceRequest().catch(() => undefined);
       setError('authenticationFailed');
     }
   }, [discovery, promptAsync, request]);
@@ -179,41 +244,56 @@ export function SessionProvider({ children }: PropsWithChildren) {
       const token = await manager.getValidAccessToken();
       if (!token && wasAuthenticated) setError('sessionExpired');
       return token;
-    } catch (error) {
-      if (error instanceof SessionUnavailableError) setError('identityUnavailable');
-      throw error;
+    } catch (err) {
+      if (err instanceof SessionUnavailableError) setError('identityUnavailable');
+      throw err;
     }
   }, [manager]);
 
-  const refreshSession = useCallback(async () => {
+  const refreshSession = useCallback(async (failedAccessToken?: string) => {
     const wasAuthenticated = manager.getSnapshot().status === 'authenticated';
     try {
-      const token = await manager.refreshSession();
+      const token = await manager.refreshSession(failedAccessToken);
       if (!token && wasAuthenticated) setError('sessionExpired');
       return token;
-    } catch (error) {
-      if (error instanceof SessionUnavailableError) setError('identityUnavailable');
-      throw error;
+    } catch (err) {
+      if (err instanceof SessionUnavailableError) setError('identityUnavailable');
+      throw err;
     }
   }, [manager]);
 
   const invalidateSession = useCallback(async () => {
-    await manager.invalidate().catch(() => undefined);
+    persistedPkceRef.current = null;
+    await Promise.all([
+      manager.invalidate().catch(() => undefined),
+      clearPkceRequest().catch(() => undefined),
+    ]);
   }, [manager]);
 
   const signOut = useCallback(async () => {
     const idToken = manager.getIdToken();
+    const refreshToken = manager.getRefreshToken();
     setError(null);
-    await manager.invalidate().catch(() => undefined);
+    persistedPkceRef.current = null;
+    await Promise.all([
+      manager.invalidate().catch(() => undefined),
+      clearPkceRequest().catch(() => undefined),
+    ]);
     if (discovery) {
-      await endOidcSession(discovery, idToken).catch(() => undefined);
+      await endOidcSession(discovery, { refreshToken, idToken }).catch(() => undefined);
     }
+    sessionEvents.emitSessionEnded('logout');
   }, [discovery, manager]);
 
   const clearError = useCallback(() => setError(null), []);
   const status: SessionStatus = initializing || exchanging ? 'bootstrapping' : snapshot.status;
+  const callbackReady = Boolean(discovery) && pkceHydrated;
+
   const value = useMemo<SessionContextValue>(() => ({
     status,
+    initializing,
+    exchanging,
+    callbackReady,
     error,
     signInReady: Boolean(request && discovery),
     signIn,
@@ -226,6 +306,9 @@ export function SessionProvider({ children }: PropsWithChildren) {
     clearError,
   }), [
     status,
+    initializing,
+    exchanging,
+    callbackReady,
     error,
     request,
     discovery,

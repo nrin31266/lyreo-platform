@@ -259,3 +259,31 @@ test('a late invalid refresh cannot clear a newer sign-in', async () => {
   assert.equal(await manager.getValidAccessToken(), 'new-access');
   assert.equal(memory.current()?.refreshToken, 'new-refresh');
 });
+
+test('refreshSession skips duplicate refresh when failedAccessToken is already stale compared to current token', async () => {
+  const memory = memoryStorage();
+  let refreshCount = 0;
+  const manager = new SessionManager({
+    storage: memory.storage,
+    refreshTokens: async () => {
+      refreshCount += 1;
+      return tokenSet({
+        accessToken: `access-${refreshCount + 1}`,
+        refreshToken: `refresh-${refreshCount + 1}`,
+      });
+    },
+    isAccessTokenFresh: () => true,
+    isInvalidRefreshError: () => true,
+  });
+  await manager.acceptTokenSet(tokenSet({ accessToken: 'access-1', refreshToken: 'refresh-1' }));
+
+  assert.equal(await manager.refreshSession('access-1'), 'access-2');
+  assert.equal(refreshCount, 1);
+
+  assert.equal(await manager.refreshSession('access-1'), 'access-2');
+  assert.equal(refreshCount, 1);
+  assert.equal(manager.getRefreshToken(), 'refresh-2');
+
+  await manager.invalidate();
+  assert.equal(manager.getRefreshToken(), undefined);
+});

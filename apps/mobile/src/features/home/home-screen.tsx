@@ -1,16 +1,21 @@
-import { Link } from 'expo-router';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Link, type Href } from 'expo-router';
+import { ArrowRight, Gem } from 'lucide-react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Icon } from '@/components/ui/icon';
+import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { AccountSummary } from '@/features/account/account-summary';
 import { LearnerProgress } from '@/features/progress/learner-progress';
+import { APP_ROUTES } from '@/navigation/routes';
 
 export function HomeScreen() {
   const { t } = useTranslation('mobile');
 
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 24, paddingTop: 24, paddingBottom: 24, gap: 14 }}>
+    <Screen edges={['top']} contentClassName="gap-3.5">
       <View className="flex-row items-start justify-between gap-4">
         <View className="flex-1">
           <Text className="text-[11px] font-bold tracking-[2px] text-primary">{t('home.eyebrow')}</Text>
@@ -19,13 +24,14 @@ export function HomeScreen() {
           </Text>
         </View>
         <View className="items-end gap-1">
-          <Link href="/notifications" asChild>
+          <Link href={APP_ROUTES.notifications} asChild>
             <Pressable accessibilityRole="link" className="min-h-12 justify-center">
               <Text className="font-bold text-primary">{t('notifications.title')}</Text>
             </Pressable>
           </Link>
-          <View className="rounded-full bg-secondary px-3 py-2.5">
-            <Text className="font-medium text-secondary-foreground">💎 240</Text>
+          <View className="flex-row items-center gap-1.5 rounded-full bg-secondary px-3 py-2.5">
+            <Icon icon={Gem} tone="primary" size={16} />
+            <Text className="font-medium text-secondary-foreground">240</Text>
           </View>
         </View>
       </View>
@@ -43,12 +49,15 @@ export function HomeScreen() {
         <View className="h-1.5 w-[82%] rounded-full bg-primary" />
       </View>
 
-      <Link href="/lesson" asChild>
+      <Link href={APP_ROUTES.lesson} asChild>
         <Pressable className="mt-3 rounded-lg bg-primary p-6 shadow-sm active:opacity-90">
           <Text className="text-[10px] font-bold tracking-[1.4px] text-primary-foreground opacity-70">{t('home.continueEyebrow')}</Text>
           <Text className="mt-2 text-[27px] font-bold text-primary-foreground">{t('home.continueTitle')}</Text>
           <Text className="mt-2 text-primary-foreground opacity-80">{t('home.continueMeta')}</Text>
-          <Text className="mt-6 font-medium text-primary-foreground">{t('home.continueAction')}</Text>
+          <View className="mt-6 flex-row items-center gap-1.5">
+            <Text className="font-medium text-primary-foreground">{t('home.continueAction')}</Text>
+            <Icon icon={ArrowRight} tone="primaryForeground" size={18} />
+          </View>
         </Pressable>
       </Link>
 
@@ -60,15 +69,29 @@ export function HomeScreen() {
 
       <LearnerProgress summary />
 
+      {__DEV__ ? (
+        <Card variant="subtle" className="gap-2">
+          <Text variant="eyebrow">{t('home.devTools')}</Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Link href={APP_ROUTES.dev.uiKit} asChild>
+              <Button variant="outline" size="sm">{t('ui.galleryTitle')}</Button>
+            </Link>
+            <Link href={APP_ROUTES.dev.mediaLab as Href} asChild>
+              <Button variant="outline" size="sm">{t('home.mediaLab')}</Button>
+            </Link>
+          </View>
+        </Card>
+      ) : null}
+
       <View className="flex-row flex-wrap justify-between gap-x-4 pt-4">
-        <Link href="/progress" asChild>
+        <Link href={APP_ROUTES.progress} asChild>
           <Pressable accessibilityRole="link" className="min-h-12 justify-center"><Text className="font-bold text-primary">{t('home.progress')}</Text></Pressable>
         </Link>
-        <Link href="/settings" asChild>
+        <Link href={APP_ROUTES.settings} asChild>
           <Pressable accessibilityRole="link" className="min-h-12 justify-center"><Text className="font-bold text-primary">{t('home.settings')}</Text></Pressable>
         </Link>
       </View>
-    </ScrollView>
+    </Screen>
   );
 }
 

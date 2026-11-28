@@ -1,8 +1,11 @@
+import { AudioLines, Mic } from 'lucide-react-native';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { BackButton } from '@/components/navigation/back-button';
 import { Button } from '@/components/ui/button';
+import { Icon } from '@/components/ui/icon';
+import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 
 /**
@@ -15,12 +18,12 @@ export default function LessonScreen() {
   const { t } = useTranslation('mobile');
 
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 24, paddingTop: 24, paddingBottom: 24 }}>
+    <Screen contentClassName="gap-0">
       <BackButton className="mb-9" label={t('lesson.back')} />
       <Text className="text-[11px] font-semibold tracking-[1.6px] text-primary">{t('lesson.eyebrow')}</Text>
 
-      <View className="my-[18px] items-center rounded-lg bg-primary p-[22px]">
-        <Text className="text-[26px] tracking-[3px] text-primary-foreground">▂▄▆█▅▃▂▅▇▆▃▂</Text>
+      <View className="my-[18px] items-center gap-2 rounded-lg bg-primary p-[22px]">
+        <Icon icon={AudioLines} tone="primaryForeground" size={32} />
         <Text className="mt-1 text-[13px] text-primary-foreground opacity-70">{t('lesson.audioMeta')}</Text>
       </View>
 
@@ -42,8 +45,9 @@ export default function LessonScreen() {
         {showIpa ? t('lesson.hideIpa') : t('lesson.showIpa')}
       </Button>
 
-      <Pressable accessibilityRole="button" className="mt-3.5 items-center rounded-full bg-primary p-[18px] active:opacity-80" onPress={() => setRecorded(true)}>
-        <Text className="font-semibold text-primary-foreground">● {recorded ? t('lesson.recorded') : t('lesson.hold')}</Text>
+      <Pressable accessibilityRole="button" className="mt-3.5 flex-row items-center justify-center gap-2 rounded-full bg-primary p-[18px] active:opacity-80" onPress={() => setRecorded(true)}>
+        <Icon icon={Mic} tone="primaryForeground" size={18} />
+        <Text className="font-semibold text-primary-foreground">{recorded ? t('lesson.recorded') : t('lesson.hold')}</Text>
       </Pressable>
 
       {recorded ? (
@@ -63,6 +67,6 @@ export default function LessonScreen() {
           <Text className="text-[13px] leading-5 text-muted-foreground">{t('lesson.contextRule')}</Text>
         </View>
       ) : null}
-    </ScrollView>
+    </Screen>
   );
 }

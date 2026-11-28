@@ -2,7 +2,7 @@ import type { ThemePreference } from '@/theme';
 import { supportedLocales, type SupportedLocale } from '@lyreo/i18n';
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, Switch, View } from 'react-native';
+import { Pressable, Switch, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { BackButton } from '@/components/navigation/back-button';
 import { useApiClient } from '@/api/api-provider';
@@ -10,6 +10,7 @@ import { useSession } from '@/auth/use-session';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
 import { Button } from '@/components/ui/button';
+import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import {
   defaultLearnerPreferences,
@@ -70,9 +71,9 @@ export default function SettingsScreen() {
   }
 
   return (
-    <ScrollView className="flex-1 bg-background" contentContainerStyle={{ padding: 24, paddingTop: 24, paddingBottom: 24, gap: 16 }}>
+    <Screen>
       <BackButton label={t('mobile:settings.back')} />
-      <Text className="mt-[18px] text-[40px] font-semibold tracking-tight text-foreground">{t('mobile:settings.title')}</Text>
+      <Text className="mt-2 text-[40px] font-semibold tracking-tight text-foreground">{t('mobile:settings.title')}</Text>
       <Text className="leading-[22px] text-muted-foreground">{t('mobile:settings.lead')}</Text>
 
       <Section title={t('mobile:settings.appearance')}>
@@ -97,7 +98,7 @@ export default function SettingsScreen() {
       {loadState === 'error' ? (
         <ErrorState message={t('mobile:settings.loadFailed')} onRetry={() => load()} />
       ) : null}
-      {loadState === 'loaded' ? (
+      {loadState !== 'loading' ? (
         <>
           <Section title={t('mobile:settings.shadowing')}>
             <Toggle
@@ -164,7 +165,7 @@ export default function SettingsScreen() {
       <Button variant="outline" size="lg" onPress={() => void session.signOut()}>
         {t('common:actions.signOut')}
       </Button>
-    </ScrollView>
+    </Screen>
   );
 }
 

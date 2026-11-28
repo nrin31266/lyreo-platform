@@ -6,6 +6,10 @@
     "authenticationFailed": "Không thể hoàn tất đăng nhập. Vui lòng thử lại.",
     "identityUnavailable": "Dịch vụ định danh hiện không khả dụng. Hãy kiểm tra kết nối và thử lại.",
     "sessionExpired": "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+    "accountLockedTitle": "Tài khoản đã bị khóa",
+    "accountLocked": "Tài khoản của bạn đã bị khóa hoặc vô hiệu hóa. Hãy liên hệ hỗ trợ nếu cần giúp đỡ.",
+    "learnerRoleRequiredTitle": "Cần quyền học viên",
+    "learnerRoleRequired": "Ứng dụng di động này dành cho tài khoản học viên Lyreo. Vui lòng đăng nhập bằng tài khoản học viên.",
     "name": "Nghe. Nhận biết. Nói.",
     "copy": "Xây dựng khả năng nghe với bài học có cấu trúc, dictation, shadowing, từ vựng, ngữ pháp và luyện TOEIC.",
     "note": "Đăng nhập dùng Keycloak Authorization Code + PKCE. Lịch sử học và tùy chọn của bạn được gắn với tài khoản."
@@ -31,7 +35,9 @@
     "loading": "Đang tải tài khoản Lyreo…",
     "loadFailed": "Không thể tải tài khoản của bạn từ Lyreo Core.",
     "noEmail": "Tài khoản đã xác thực hiện chưa có địa chỉ email.",
-    "coreVerified": "Được tải an toàn từ GET /api/v1/me"
+    "coreVerified": "Được tải an toàn từ GET /api/v1/me",
+    "gateLoading": "Đang chuẩn bị không gian học tập…",
+    "gateError": "Không thể xác minh hồ sơ học viên. Hãy kiểm tra kết nối và thử lại."
   },
   "home": {
     "eyebrow": "CHÀO BUỔI TỐI",
@@ -41,7 +47,7 @@
     "continueEyebrow": "HỌC TIẾP · 12 PHÚT",
     "continueTitle": "Lên kế hoạch một cách tự nhiên",
     "continueMeta": "Shadowing · Dictation · cụm từ hữu ích",
-    "continueAction": "Tiếp tục →",
+    "continueAction": "Tiếp tục",
     "today": "Hôm nay",
     "vocabulary": "Từ vựng",
     "wordsDue": "từ cần ôn",
@@ -50,9 +56,11 @@
     "needsAttention": "Cần chú ý",
     "weakTopic": "Quá khứ hoàn thành",
     "weakCopy": "Bạn đã sai mẫu ngữ pháp này trong các bài luyện gần đây.",
-    "review": "Ôn một hoạt động tập trung →",
+    "review": "Ôn một hoạt động tập trung",
     "progress": "Tiến độ",
-    "settings": "Cài đặt học tập"
+    "settings": "Cài đặt học tập",
+    "devTools": "Công cụ lập trình",
+    "mediaLab": "Media Lab"
   },
   "lesson": {
     "back": "← Trang chủ",
@@ -213,10 +221,77 @@
     "learn": "Học tập",
     "vocabulary": "Từ vựng",
     "practice": "Luyện thi",
-    "profile": "Cá nhân"
+    "profile": "Cá nhân",
+    "learnTitle": "Bài học có lộ trình",
+    "learnSubtitle": "Theo sát lộ trình với nghe hiểu, dictation và shadowing có hướng dẫn.",
+    "learnLessonCta": "Mở bài học mẫu",
+    "learnProgressCta": "Xem tiến độ học tập",
+    "vocabularyTitle": "Kho từ vựng",
+    "vocabularySubtitle": "Ôn tập ngắt quãng và các từ đã lưu từ bài học sẽ hiển thị tại đây.",
+    "practiceTitle": "Luyện tập & TOEIC",
+    "practiceSubtitle": "Các bài luyện ngữ pháp và luyện nghe đọc TOEIC sẽ hiển thị tại đây.",
+    "profileTitle": "Hồ sơ của bạn",
+    "profileSubtitle": "Quản lý tiến độ học tập, thông báo và tùy chọn cá nhân.",
+    "progressLink": "Tiến độ học tập",
+    "notificationsLink": "Thông báo",
+    "settingsLink": "Cài đặt học tập"
   },
   "onboarding": {
-    "title": "Cá nhân hóa lộ trình học"
+    "title": "Cá nhân hóa lộ trình học",
+    "stepLabel": "Bước {{step}} / {{total}}",
+    "step1Title": "Mục tiêu tiếng Anh chính của bạn là gì?",
+    "step1Subtitle": "Chúng tôi dùng lựa chọn này để gợi ý lộ trình khởi đầu và bài học hằng ngày.",
+    "step2Title": "Trình độ hiện tại của bạn?",
+    "step2Subtitle": "Chọn mức độ gần nhất với khả năng hiện tại của bạn.",
+    "step3Title": "Bạn muốn học bao nhiêu phút mỗi ngày?",
+    "step3Subtitle": "Chọn nhịp học phù hợp từ 5 đến 240 phút mỗi ngày.",
+    "goals": {
+      "CONVERSATION": "Giao tiếp hằng ngày",
+      "WORK": "Tiếng Anh công việc",
+      "TOEIC": "Luyện thi TOEIC",
+      "UNDECIDED": "Khám phá trước"
+    },
+    "goalDescriptions": {
+      "CONVERSATION": "Nghe hiểu và phản xạ tự nhiên trong hội thoại đời sống.",
+      "WORK": "Tự tin hơn trong cuộc họp, email và trao đổi công việc.",
+      "TOEIC": "Luyện nghe và đọc hướng tới mục tiêu điểm số TOEIC.",
+      "UNDECIDED": "Bắt đầu cân bằng với luyện nghe và mẫu câu nền tảng."
+    },
+    "toeicTargetTitle": "Điểm TOEIC mục tiêu",
+    "toeicTargetHint": "Từ 10 đến 990, bội số của 5",
+    "toeicInvalid": "Nhập điểm TOEIC từ 10 đến 990 theo bội số của 5.",
+    "decreaseScore": "Giảm 5 điểm",
+    "increaseScore": "Tăng 5 điểm",
+    "levels": {
+      "A1": "A1 · Mới bắt đầu",
+      "A2": "A2 · Sơ cấp",
+      "B1": "B1 · Trung cấp",
+      "B2": "B2 · Trung cao cấp",
+      "C1": "C1 · Cao cấp",
+      "C2": "C2 · Thành thạo",
+      "UNKNOWN": "Chưa chắc chắn"
+    },
+    "dailyMinutesLabel": "Mục tiêu mỗi ngày",
+    "dailyMinutesCustom": "Số phút tùy chỉnh (5–240)",
+    "dailyMinutesHint": "Giá trị sẽ được làm tròn và giới hạn trong khoảng 5 đến 240 phút.",
+    "dailyMinutesUnit": "{{minutes}} phút / ngày",
+    "dailyMinutesInvalid": "Vui lòng nhập số phút hợp lệ.",
+    "back": "Quay lại",
+    "next": "Tiếp tục",
+    "finish": "Tạo lộ trình học",
+    "submitFailed": "Không thể lưu lộ trình khởi đầu. Hãy kiểm tra lại lựa chọn và thử lại.",
+    "resultEyebrow": "LỘ TRÌNH KHỞI ĐẦU ĐÃ SẴN SÀNG",
+    "resultTitle": "Mọi thứ đã sẵn sàng",
+    "resultSubtitle": "Đây là gợi ý bắt đầu mà Lyreo đã chuẩn bị cho bạn.",
+    "resultTopic": "Trọng tâm gợi ý",
+    "resultDifficulty": "Mức độ khởi đầu",
+    "resultDailyMinutes": "Nhịp học mỗi ngày",
+    "startLearning": "Bắt đầu học",
+    "difficulties": {
+      "BEGINNER": "Cơ bản",
+      "INTERMEDIATE": "Trung cấp",
+      "ADVANCED": "Nâng cao"
+    }
   },
   "api": {
     "networkError": "Không thể kết nối mạng. Vui lòng thử lại.",

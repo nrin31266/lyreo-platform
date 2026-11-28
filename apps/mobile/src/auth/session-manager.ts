@@ -68,6 +68,10 @@ export class SessionManager {
     return this.persistentSession?.idToken;
   }
 
+  getRefreshToken(): string | undefined {
+    return this.persistentSession?.refreshToken;
+  }
+
   getLastRefreshFailure(): RefreshFailure {
     return this.lastRefreshFailure;
   }
@@ -127,7 +131,14 @@ export class SessionManager {
     return this.refreshSession();
   }
 
-  refreshSession(): Promise<string | null> {
+  refreshSession(failedAccessToken?: string): Promise<string | null> {
+    if (
+      failedAccessToken !== undefined
+      && this.accessSession
+      && this.accessSession.accessToken !== failedAccessToken
+    ) {
+      return Promise.resolve(this.accessSession.accessToken);
+    }
     if (this.refreshInFlight) return this.refreshInFlight;
     const operation = this.performRefresh();
     this.refreshInFlight = operation;

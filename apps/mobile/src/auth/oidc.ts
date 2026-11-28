@@ -58,16 +58,45 @@ export function isInvalidOidcRefreshError(error: unknown): boolean {
     && (error.code === 'invalid_grant' || error.code === 'invalid_token');
 }
 
+export type EndOidcSessionOptions = {
+  refreshToken?: string;
+  idToken?: string;
+};
+
 export async function endOidcSession(
   discovery: AuthSession.DiscoveryDocument,
-  idToken?: string,
+  options?: EndOidcSessionOptions,
 ): Promise<void> {
-  if (!discovery.endSessionEndpoint) return;
-  const url = new URL(discovery.endSessionEndpoint);
-  url.searchParams.set('client_id', getMobileEnv().oidcClientId);
-  url.searchParams.set('post_logout_redirect_uri', oidcRedirectUri);
-  if (idToken) url.searchParams.set('id_token_hint', idToken);
-  await WebBrowser.openAuthSessionAsync(url.toString(), oidcRedirectUri);
+  const clientId = getMobileEnv().oidcClientId;
+  const refreshToken = options?.refreshToken;
+  const idToken = options?.idToken;
+
+  if (discovery.endSessionEndpoint && (refreshToken || idToken)) {
+    const body = new URLSearchParams();
+    body.set('client_id', clientId);
+    if (refreshToken) body.set('refresh_token', refreshToken);
+    if (idToken) body.set('id_token_hint', idToken);
+
+    await fetch(discovery.endSessionEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    return;
+  }
+
+  if (discovery.revocationEndpoint && refreshToken) {
+    const body = new URLSearchParams();
+    body.set('client_id', clientId);
+    body.set('token', refreshToken);
+    body.set('token_type_hint', 'refresh_token');
+
+    await fetch(discovery.revocationEndpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+  }
 }
 
 function toTokenSet(response: AuthSession.TokenResponse): TokenSet {

@@ -6,6 +6,10 @@
     "authenticationFailed": "Sign-in could not be completed. Please try again.",
     "identityUnavailable": "The identity service is unavailable. Check your connection and try again.",
     "sessionExpired": "Your session expired. Please sign in again.",
+    "accountLockedTitle": "Account locked",
+    "accountLocked": "Your account has been locked or disabled. Contact support if you need help.",
+    "learnerRoleRequiredTitle": "Learner access required",
+    "learnerRoleRequired": "This mobile app is for Lyreo learner accounts. Please sign in with a learner account.",
     "name": "Listen. Notice. Speak.",
     "copy": "Build listening confidence with structured lessons, dictation, shadowing, vocabulary, grammar, and TOEIC practice.",
     "note": "Authentication uses Keycloak Authorization Code + PKCE. Your learning history and preferences stay attached to your account."
@@ -31,7 +35,9 @@
     "loading": "Loading your Lyreo account…",
     "loadFailed": "We could not load your account from Lyreo Core.",
     "noEmail": "Your authenticated account does not currently include an email address.",
-    "coreVerified": "Loaded securely from GET /api/v1/me"
+    "coreVerified": "Loaded securely from GET /api/v1/me",
+    "gateLoading": "Preparing your learning space…",
+    "gateError": "We could not verify your learner profile. Check your connection and try again."
   },
   "home": {
     "eyebrow": "GOOD EVENING",
@@ -41,7 +47,7 @@
     "continueEyebrow": "CONTINUE LEARNING · 12 MIN",
     "continueTitle": "Making plans naturally",
     "continueMeta": "Shadowing · Dictation · useful phrases",
-    "continueAction": "Continue →",
+    "continueAction": "Continue",
     "today": "Today",
     "vocabulary": "Vocabulary",
     "wordsDue": "words due",
@@ -50,9 +56,11 @@
     "needsAttention": "Needs attention",
     "weakTopic": "Past perfect",
     "weakCopy": "You missed this pattern in recent grammar practice.",
-    "review": "Review a focused activity →",
+    "review": "Review a focused activity",
     "progress": "Progress",
-    "settings": "Learning settings"
+    "settings": "Learning settings",
+    "devTools": "Developer tools",
+    "mediaLab": "Media Lab"
   },
   "lesson": {
     "back": "← Home",
@@ -213,10 +221,77 @@
     "learn": "Learn",
     "vocabulary": "Vocabulary",
     "practice": "Practice",
-    "profile": "Profile"
+    "profile": "Profile",
+    "learnTitle": "Structured lessons",
+    "learnSubtitle": "Follow your study path with guided listening, dictation, and shadowing.",
+    "learnLessonCta": "Open sample lesson",
+    "learnProgressCta": "View study progress",
+    "vocabularyTitle": "Vocabulary deck",
+    "vocabularySubtitle": "Spaced repetition and saved words from your lessons will appear here.",
+    "practiceTitle": "Practice & TOEIC",
+    "practiceSubtitle": "Focused grammar drills and TOEIC listening and reading practice will appear here.",
+    "profileTitle": "Your profile",
+    "profileSubtitle": "Manage your learning progress, announcements, and preferences.",
+    "progressLink": "Study progress",
+    "notificationsLink": "Notifications",
+    "settingsLink": "Learning settings"
   },
   "onboarding": {
-    "title": "Personalize your study plan"
+    "title": "Personalize your study plan",
+    "stepLabel": "Step {{step}} of {{total}}",
+    "step1Title": "What is your main English goal?",
+    "step1Subtitle": "We use this to pick your starter path and daily recommendations.",
+    "step2Title": "What is your current level?",
+    "step2Subtitle": "Pick the level that feels closest to you right now.",
+    "step3Title": "How many minutes a day?",
+    "step3Subtitle": "Choose a realistic daily pace between 5 and 240 minutes.",
+    "goals": {
+      "CONVERSATION": "Everyday conversation",
+      "WORK": "Workplace English",
+      "TOEIC": "TOEIC preparation",
+      "UNDECIDED": "Explore first"
+    },
+    "goalDescriptions": {
+      "CONVERSATION": "Speak and understand natural daily dialogues.",
+      "WORK": "Handle meetings, emails, and workplace discussions.",
+      "TOEIC": "Train listening and reading toward a target score.",
+      "UNDECIDED": "Start with balanced listening and core phrases."
+    },
+    "toeicTargetTitle": "Target TOEIC score",
+    "toeicTargetHint": "10–990 in increments of 5",
+    "toeicInvalid": "Enter a TOEIC score between 10 and 990 in steps of 5.",
+    "decreaseScore": "Decrease score by 5",
+    "increaseScore": "Increase score by 5",
+    "levels": {
+      "A1": "A1 · Beginner",
+      "A2": "A2 · Elementary",
+      "B1": "B1 · Intermediate",
+      "B2": "B2 · Upper-Intermediate",
+      "C1": "C1 · Advanced",
+      "C2": "C2 · Proficient",
+      "UNKNOWN": "Not sure yet"
+    },
+    "dailyMinutesLabel": "Daily target",
+    "dailyMinutesCustom": "Custom minutes (5–240)",
+    "dailyMinutesHint": "Values are rounded and clamped between 5 and 240 minutes.",
+    "dailyMinutesUnit": "{{minutes}} min / day",
+    "dailyMinutesInvalid": "Enter a valid number of minutes.",
+    "back": "Back",
+    "next": "Continue",
+    "finish": "Create my study plan",
+    "submitFailed": "We could not save your onboarding plan. Please check your choices and try again.",
+    "resultEyebrow": "STARTER PLAN READY",
+    "resultTitle": "You are all set",
+    "resultSubtitle": "Here is the starting focus Lyreo prepared for you.",
+    "resultTopic": "Recommended focus",
+    "resultDifficulty": "Starting difficulty",
+    "resultDailyMinutes": "Daily pace",
+    "startLearning": "Start learning",
+    "difficulties": {
+      "BEGINNER": "Beginner",
+      "INTERMEDIATE": "Intermediate",
+      "ADVANCED": "Advanced"
+    }
   },
   "api": {
     "networkError": "Network connection failed. Please try again.",
