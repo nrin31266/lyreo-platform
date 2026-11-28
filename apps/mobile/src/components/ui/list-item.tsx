@@ -50,6 +50,7 @@ export function ListItem({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
       className="active:opacity-75 disabled:opacity-50"

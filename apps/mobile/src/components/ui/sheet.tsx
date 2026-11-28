@@ -25,12 +25,13 @@ export function Sheet({
   closeLabel = 'Close',
   children,
   className,
+  portalName = 'lyreo-sheet',
 }: SheetProps) {
   const insets = useSafeAreaInsets();
   if (!open) return null;
 
   return (
-    <Portal name="lyreo-sheet">
+    <Portal name={portalName}>
       <Modal
         transparent
         visible={open}

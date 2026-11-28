@@ -1,10 +1,10 @@
 import { ActivityIndicator, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useAppTheme } from '@/providers/AppThemeProvider';
 import { Text } from '@/components/ui/text';
+import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
 
 export function LoadingState({ label }: { label?: string }) {
-  const { colors } = useAppTheme();
+  const colors = useSafeThemeColors();
   const { t } = useTranslation(['mobile', 'common']);
   const loadingLabel = label ?? t('common:status.loading');
   return (

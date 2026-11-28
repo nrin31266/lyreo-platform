@@ -1,5 +1,6 @@
 import type { LucideIcon, LucideProps } from 'lucide-react-native';
-import { useOptionalAppTheme } from '../../providers/AppThemeProvider';
+import type { ThemeColors } from '../../theme';
+import { useSafeThemeColors } from './use-safe-theme';
 
 export type IconTone =
   | 'foreground'
@@ -26,12 +27,12 @@ export function Icon({
   strokeWidth = 2,
   ...props
 }: IconProps) {
-  const { colors } = useOptionalAppTheme();
+  const colors = useSafeThemeColors();
   const resolvedColor = color ?? toneMap(colors, tone);
   return <IconComponent size={size} strokeWidth={strokeWidth} color={resolvedColor} {...props} />;
 }
 
-function toneMap(colors: ReturnType<typeof useOptionalAppTheme>['colors'], tone: IconTone): string {
+function toneMap(colors: ThemeColors, tone: IconTone): string {
   switch (tone) {
     case 'muted':
       return colors.mutedForeground;

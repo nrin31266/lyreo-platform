@@ -77,6 +77,7 @@ export function Button({
       disabled={isDisabled}
       className={cn(buttonVariants({ variant, size }), className)}
       onPress={(event) => {
+        if (isDisabled) return;
         if (haptic) {
           void Haptics.selectionAsync().catch(() => undefined);
         }
@@ -85,7 +86,7 @@ export function Button({
       {...props}
     >
       {loading ? <ActivityIndicator size="small" /> : leftIcon ?? null}
-      {typeof children === 'string' ? (
+      {typeof children === 'string' || typeof children === 'number' ? (
         <Text className={cn(labelVariants({ variant, size }), labelClassName)}>
           {children}
         </Text>

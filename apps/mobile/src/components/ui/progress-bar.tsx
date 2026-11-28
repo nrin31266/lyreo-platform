@@ -18,6 +18,7 @@ export function ProgressBar({ value, tone = 'primary', className }: ProgressBarP
   const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
   return (
     <View
+      accessible
       accessibilityRole="progressbar"
       accessibilityValue={{ min: 0, max: 100, now: Math.round(clamped) }}
       className={cn('h-2 overflow-hidden rounded-pill bg-muted', className)}

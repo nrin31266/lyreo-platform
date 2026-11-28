@@ -116,7 +116,11 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
   const cssVars = useMemo(() => themeVariables(colors), [colors]);
 
   useEffect(() => {
-    setColorScheme(mode);
+    try {
+      setColorScheme(mode);
+    } catch {
+      // Jest tests without Metro CSS compilation do not populate NativeWind's darkMode flag.
+    }
     void SystemUI.setBackgroundColorAsync(colors.background).catch(() => undefined);
   }, [colors.background, mode, setColorScheme]);
 
