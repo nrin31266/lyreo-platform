@@ -1,0 +1,646 @@
+import { registerPurgeHandler } from '@/api/purge-registry';
+import { sessionEvents } from '@/auth/session-events';
+import { type MediaAuthAdapter, refreshMediaToken } from './types';
+
+export const AUDIO_CACHE_MAX_BYTES = 150 * 1024 * 1024;
+export const SHADOWING_AUDIO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+export const LOCKED_SESSION_MARKER = 'This session is no longer valid';
+
+export type AudioCacheErrorKind =
+  | 'unauthorized'
+  | 'forbidden'
+  | 'notFound'
+  | 'rateLimited'
+  | 'network'
+  | 'server'
+  | 'purged'
+  | 'unknown';
+
+export type AudioCacheErrorOptions = {
+  kind: AudioCacheErrorKind;
+  status?: number;
+  retryAfterSeconds?: number;
+  isLockedSession?: boolean;
+  message?: string;
+  cause?: unknown;
+};
+
+export class AudioCacheError extends Error {
+  readonly kind: AudioCacheErrorKind;
+  readonly status?: number;
+  readonly retryAfterSeconds?: number;
+  readonly isLockedSession: boolean;
+  override readonly cause?: unknown;
+
+  constructor(options: AudioCacheErrorOptions) {
+    super(options.message ?? `Audio cache request failed (${options.kind})`);
+    this.name = 'AudioCacheError';
+    this.kind = options.kind;
+    this.status = options.status;
+    this.retryAfterSeconds = options.retryAfterSeconds;
+    this.isLockedSession = Boolean(options.isLockedSession);
+    this.cause = options.cause;
+  }
+}
+
+export type AudioCacheEntry = {
+  key: string;
+  url: string;
+  fileName: string;
+  sizeBytes: number;
+  createdAt: number;
+  lastAccessedAt: number;
+  ttlMs?: number;
+};
+
+export type AudioCacheIndex = {
+  version: 1;
+  entries: Record<string, AudioCacheEntry>;
+};
+
+export type AudioDownloadResponse = {
+  status: number;
+  headers: Record<string, string>;
+  mimeType: string | null;
+};
+
+export type AudioCacheDriver = {
+  ensureCacheDir: () => Promise<void>;
+  getFileUri: (fileName: string) => string;
+  fileExists: (fileName: string) => Promise<boolean>;
+  getFileSize: (fileName: string) => Promise<number>;
+  deleteFile: (fileName: string) => Promise<void>;
+  moveFile: (fromFileName: string, toFileName: string) => Promise<void>;
+  readIndexText: () => Promise<string | null>;
+  writeIndexText: (text: string) => Promise<void>;
+  purgeCacheDir: () => Promise<void>;
+  downloadToFile: (
+    url: string,
+    partFileName: string,
+    headers: Record<string, string>,
+  ) => Promise<AudioDownloadResponse>;
+  digestSha256: (input: string) => Promise<string>;
+};
+
+export type AudioCacheOptions = {
+  driver?: AudioCacheDriver;
+  maxBytes?: number;
+  now?: () => number;
+  onAccountLocked?: () => void;
+};
+
+export type GetCachedAudioOptions = {
+  cacheKey?: string;
+  ttlMs?: number;
+};
+
+export type AudioCacheStats = {
+  entryCount: number;
+  totalBytes: number;
+};
+
+const KNOWN_AUDIO_EXTENSIONS = new Set([
+  '.mp3',
+  '.m4a',
+  '.aac',
+  '.wav',
+  '.ogg',
+  '.opus',
+  '.mp4',
+  '.caf',
+  '.webm',
+]);
+
+export function normalizeAudioUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    parsed.hash = '';
+    return parsed.toString();
+  } catch {
+    return trimmed;
+  }
+}
+
+export function buildAudioCacheKeyInput(url: string, cacheKey?: string): string {
+  return `${normalizeAudioUrl(url)}|${cacheKey ?? ''}`;
+}
+
+export function isLocalFileUri(uri: string): boolean {
+  return uri.startsWith('file://');
+}
+
+function getHeaderCaseInsensitive(
+  headers: Record<string, string>,
+  targetName: string,
+): string | undefined {
+  const lowered = targetName.toLowerCase();
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === lowered) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+export function parseRetryAfterSeconds(headers: Record<string, string>): number | undefined {
+  const raw = getHeaderCaseInsensitive(headers, 'Retry-After');
+  if (!raw) return undefined;
+  const parsed = Number(raw.trim());
+  if (Number.isFinite(parsed) && parsed >= 0) {
+    return parsed;
+  }
+  return undefined;
+}
+
+export function isLockedSessionHeaders(headers: Record<string, string>): boolean {
+  const wwwAuth = getHeaderCaseInsensitive(headers, 'WWW-Authenticate');
+  if (!wwwAuth) return false;
+  return wwwAuth.includes(LOCKED_SESSION_MARKER);
+}
+
+function inferAudioExtension(
+  url: string,
+  mimeType: string | null,
+  headers: Record<string, string>,
+): string {
+  const contentType = (mimeType ?? getHeaderCaseInsensitive(headers, 'Content-Type') ?? '').toLowerCase();
+  if (contentType.includes('audio/mp4') || contentType.includes('audio/m4a') || contentType.includes('audio/x-m4a')) {
+    return '.m4a';
+  }
+  if (contentType.includes('audio/aac')) return '.aac';
+  if (contentType.includes('audio/mpeg') || contentType.includes('audio/mp3')) return '.mp3';
+  if (contentType.includes('audio/wav') || contentType.includes('audio/x-wav')) return '.wav';
+  if (contentType.includes('audio/ogg')) return '.ogg';
+  if (contentType.includes('audio/opus')) return '.opus';
+  if (contentType.includes('audio/webm')) return '.webm';
+
+  try {
+    const pathname = new URL(url).pathname;
+    const dotIndex = pathname.lastIndexOf('.');
+    if (dotIndex !== -1) {
+      const ext = pathname.slice(dotIndex).toLowerCase();
+      if (KNOWN_AUDIO_EXTENSIONS.has(ext)) {
+        return ext;
+      }
+    }
+  } catch {
+    // Non-URL string: fall through to default extension.
+  }
+  return '.mp3';
+}
+
+function errorKindForStatus(status: number): AudioCacheErrorKind {
+  if (status === 401) return 'unauthorized';
+  if (status === 403) return 'forbidden';
+  if (status === 404) return 'notFound';
+  if (status === 429) return 'rateLimited';
+  if (status >= 500) return 'server';
+  return 'unknown';
+}
+
+function createEmptyIndex(): AudioCacheIndex {
+  return { version: 1, entries: {} };
+}
+
+function parseIndexText(text: string | null): AudioCacheIndex {
+  if (!text) return createEmptyIndex();
+  try {
+    const parsed: unknown = JSON.parse(text);
+    if (
+      typeof parsed === 'object'
+      && parsed !== null
+      && (parsed as { version?: unknown }).version === 1
+      && typeof (parsed as { entries?: unknown }).entries === 'object'
+      && (parsed as { entries?: unknown }).entries !== null
+    ) {
+      return parsed as AudioCacheIndex;
+    }
+  } catch {
+    // Corrupt metadata resets cleanly without crashing playback.
+  }
+  return createEmptyIndex();
+}
+
+export function createExpoAudioCacheDriver(): AudioCacheDriver {
+  const INDEX_FILE_NAME = 'index.json';
+
+  function loadFs() {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-file-system') as typeof import('expo-file-system');
+  }
+
+  function loadLegacyFs() {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-file-system/legacy') as typeof import('expo-file-system/legacy');
+  }
+
+  function loadCrypto() {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-crypto') as typeof import('expo-crypto');
+  }
+
+  function getCacheDirectory() {
+    const fs = loadFs();
+    return new fs.Directory(fs.Paths.cache, 'lyreo-media', 'audio');
+  }
+
+  function getFileHandle(fileName: string) {
+    const fs = loadFs();
+    const dir = getCacheDirectory();
+    return new fs.File(dir, fileName);
+  }
+
+  return {
+    async ensureCacheDir() {
+      const dir = getCacheDirectory();
+      dir.create({ intermediates: true, idempotent: true });
+    },
+    getFileUri(fileName: string) {
+      return getFileHandle(fileName).uri;
+    },
+    async fileExists(fileName: string) {
+      const file = getFileHandle(fileName);
+      return file.exists;
+    },
+    async getFileSize(fileName: string) {
+      const file = getFileHandle(fileName);
+      return file.exists ? file.size : 0;
+    },
+    async deleteFile(fileName: string) {
+      const file = getFileHandle(fileName);
+      if (file.exists) {
+        file.delete();
+      }
+    },
+    async moveFile(fromFileName: string, toFileName: string) {
+      const fromFile = getFileHandle(fromFileName);
+      const toFile = getFileHandle(toFileName);
+      if (toFile.exists) {
+        toFile.delete();
+      }
+      fromFile.move(toFile);
+    },
+    async readIndexText() {
+      const file = getFileHandle(INDEX_FILE_NAME);
+      if (!file.exists) return null;
+      return file.text();
+    },
+    async writeIndexText(text: string) {
+      const file = getFileHandle(INDEX_FILE_NAME);
+      if (!file.exists) {
+        file.create({ intermediates: true, overwrite: true });
+      }
+      file.write(text);
+    },
+    async purgeCacheDir() {
+      const dir = getCacheDirectory();
+      if (dir.exists) {
+        dir.delete();
+      }
+    },
+    async downloadToFile(url: string, partFileName: string, headers: Record<string, string>) {
+      const legacyFs = loadLegacyFs();
+      const partFile = getFileHandle(partFileName);
+      const result = await legacyFs.downloadAsync(url, partFile.uri, { headers });
+      return {
+        status: result.status,
+        headers: result.headers ?? {},
+        mimeType: result.mimeType ?? null,
+      };
+    },
+    async digestSha256(input: string) {
+      const Crypto = loadCrypto();
+      return Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, input);
+    },
+  };
+}
+
+function resolveExpoFileUri(fileName: string): string {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const fs = require('expo-file-system') as typeof import('expo-file-system');
+  const dir = new fs.Directory(fs.Paths.cache, 'lyreo-media', 'audio');
+  return new fs.File(dir, fileName).uri;
+}
+
+export function createAudioCache(options: AudioCacheOptions = {}) {
+  const maxBytes = options.maxBytes ?? AUDIO_CACHE_MAX_BYTES;
+  const now = options.now ?? (() => Date.now());
+  const onAccountLocked = options.onAccountLocked ?? (() => {
+    sessionEvents.emitSessionEnded('account_locked');
+  });
+
+  let customDriver = options.driver;
+  let expoDriver: AudioCacheDriver | null = null;
+  let loadedIndex: AudioCacheIndex | null = null;
+  let metadataQueue: Promise<void> = Promise.resolve();
+  let generation = 0;
+  const inFlightDownloads = new Map<string, Promise<string>>();
+
+  function getDriver(): AudioCacheDriver {
+    if (customDriver) return customDriver;
+    if (!expoDriver) {
+      expoDriver = createExpoAudioCacheDriver();
+    }
+    return expoDriver;
+  }
+
+  async function resolveUri(fileName: string): Promise<string> {
+    if (customDriver) {
+      return customDriver.getFileUri(fileName);
+    }
+    return resolveExpoFileUri(fileName);
+  }
+
+  function serializeMetadata<T>(task: () => Promise<T>): Promise<T> {
+    const next = metadataQueue.then(task);
+    metadataQueue = next.then(() => undefined, () => undefined);
+    return next;
+  }
+
+  async function loadIndexUnsafe(): Promise<AudioCacheIndex> {
+    if (!loadedIndex) {
+      await getDriver().ensureCacheDir();
+      const raw = await getDriver().readIndexText();
+      loadedIndex = parseIndexText(raw);
+    }
+    return loadedIndex;
+  }
+
+  async function persistIndexUnsafe(index: AudioCacheIndex): Promise<void> {
+    await getDriver().ensureCacheDir();
+    await getDriver().writeIndexText(JSON.stringify(index));
+  }
+
+  function isEntryExpired(entry: AudioCacheEntry, overrideTtlMs?: number): boolean {
+    const effectiveTtl = overrideTtlMs ?? entry.ttlMs;
+    if (effectiveTtl == null || effectiveTtl <= 0) return false;
+    return now() - entry.createdAt >= effectiveTtl;
+  }
+
+  async function evictIfOverBudgetUnsafe(index: AudioCacheIndex): Promise<void> {
+    const entries = Object.values(index.entries);
+    let totalBytes = entries.reduce((sum, item) => sum + item.sizeBytes, 0);
+    if (totalBytes <= maxBytes) return;
+
+    entries.sort((a, b) => a.lastAccessedAt - b.lastAccessedAt);
+    for (const candidate of entries) {
+      if (totalBytes <= maxBytes) break;
+      await getDriver().deleteFile(candidate.fileName).catch(() => undefined);
+      delete index.entries[candidate.key];
+      totalBytes -= candidate.sizeBytes;
+    }
+  }
+
+  async function computeCacheKey(url: string, cacheKey?: string): Promise<string> {
+    const input = buildAudioCacheKeyInput(url, cacheKey);
+    return getDriver().digestSha256(input);
+  }
+
+  async function performDownload(
+    url: string,
+    key: string,
+    auth: MediaAuthAdapter,
+    ttlMs: number | undefined,
+    partNonce: number,
+  ): Promise<string> {
+    const startGeneration = generation;
+    const driver = getDriver();
+    await driver.ensureCacheDir();
+
+    const partFileName = `${key}.${partNonce}.part`;
+
+    const cleanupPart = async () => {
+      await driver.deleteFile(partFileName).catch(() => undefined);
+    };
+
+    const runDownloadAttempt = async (token: string): Promise<AudioDownloadResponse> => {
+      try {
+        return await driver.downloadToFile(url, partFileName, {
+          Authorization: `Bearer ${token}`,
+        });
+      } catch (error) {
+        await cleanupPart();
+        throw new AudioCacheError({ kind: 'network', cause: error });
+      }
+    };
+
+    let accessToken = await auth.getValidAccessToken().catch((error) => {
+      throw new AudioCacheError({ kind: 'network', cause: error });
+    });
+    if (!accessToken) {
+      throw new AudioCacheError({
+        kind: 'unauthorized',
+        status: 401,
+        message: 'Authentication required to download audio',
+      });
+    }
+
+    let response = await runDownloadAttempt(accessToken);
+
+    if (response.status === 401) {
+      await cleanupPart();
+      if (isLockedSessionHeaders(response.headers)) {
+        onAccountLocked();
+        throw new AudioCacheError({
+          kind: 'unauthorized',
+          status: 401,
+          isLockedSession: true,
+          message: 'This session is no longer valid',
+        });
+      }
+
+      const refreshedToken = await refreshMediaToken(auth.refreshSession, accessToken).catch((error) => {
+        throw new AudioCacheError({ kind: 'network', cause: error });
+      });
+
+      if (!refreshedToken) {
+        throw new AudioCacheError({
+          kind: 'unauthorized',
+          status: 401,
+          message: 'Session refresh did not return a valid token',
+        });
+      }
+
+      response = await runDownloadAttempt(refreshedToken);
+
+      if (response.status === 401) {
+        await cleanupPart();
+        if (isLockedSessionHeaders(response.headers)) {
+          onAccountLocked();
+          throw new AudioCacheError({
+            kind: 'unauthorized',
+            status: 401,
+            isLockedSession: true,
+            message: 'This session is no longer valid',
+          });
+        }
+        await auth.invalidateSession?.().catch(() => undefined);
+        throw new AudioCacheError({
+          kind: 'unauthorized',
+          status: 401,
+          message: 'Audio download remained unauthorized after token refresh',
+        });
+      }
+    }
+
+    if (response.status < 200 || response.status >= 300) {
+      await cleanupPart();
+      throw new AudioCacheError({
+        kind: errorKindForStatus(response.status),
+        status: response.status,
+        retryAfterSeconds: parseRetryAfterSeconds(response.headers),
+      });
+    }
+
+    if (startGeneration !== generation) {
+      await cleanupPart();
+      throw new AudioCacheError({
+        kind: 'purged',
+        message: 'Audio cache was purged during download',
+      });
+    }
+
+    const extension = inferAudioExtension(url, response.mimeType, response.headers);
+    const finalFileName = `${key}${extension}`;
+
+    return serializeMetadata(async () => {
+      if (startGeneration !== generation) {
+        await cleanupPart();
+        throw new AudioCacheError({
+          kind: 'purged',
+          message: 'Audio cache was purged during download',
+        });
+      }
+
+      await driver.moveFile(partFileName, finalFileName);
+      const sizeBytes = await driver.getFileSize(finalFileName);
+      const timestamp = now();
+
+      const index = await loadIndexUnsafe();
+      const previous = index.entries[key];
+      if (previous && previous.fileName !== finalFileName) {
+        await driver.deleteFile(previous.fileName).catch(() => undefined);
+      }
+
+      index.entries[key] = {
+        key,
+        url: normalizeAudioUrl(url),
+        fileName: finalFileName,
+        sizeBytes,
+        createdAt: timestamp,
+        lastAccessedAt: timestamp,
+        ttlMs,
+      };
+
+      await evictIfOverBudgetUnsafe(index);
+      await persistIndexUnsafe(index);
+      return resolveUri(finalFileName);
+    });
+  }
+
+  async function getCachedAudioUri(
+    url: string,
+    auth: MediaAuthAdapter,
+    requestOptions: GetCachedAudioOptions = {},
+  ): Promise<string> {
+    if (isLocalFileUri(url)) {
+      return url;
+    }
+
+    const normalizedUrl = normalizeAudioUrl(url);
+    if (!normalizedUrl) {
+      throw new AudioCacheError({ kind: 'unknown', message: 'Audio URL is empty' });
+    }
+
+    const key = await computeCacheKey(normalizedUrl, requestOptions.cacheKey);
+
+    const existingUri = await serializeMetadata(async () => {
+      const index = await loadIndexUnsafe();
+      const entry = index.entries[key];
+      if (!entry) return null;
+
+      if (isEntryExpired(entry, requestOptions.ttlMs)) {
+        await getDriver().deleteFile(entry.fileName).catch(() => undefined);
+        delete index.entries[key];
+        await persistIndexUnsafe(index);
+        return null;
+      }
+
+      const exists = await getDriver().fileExists(entry.fileName);
+      if (!exists) {
+        delete index.entries[key];
+        await persistIndexUnsafe(index);
+        return null;
+      }
+
+      entry.lastAccessedAt = now();
+      await persistIndexUnsafe(index);
+      return resolveUri(entry.fileName);
+    });
+
+    if (existingUri) {
+      return existingUri;
+    }
+
+    const existingFlight = inFlightDownloads.get(key);
+    if (existingFlight) {
+      return existingFlight;
+    }
+
+    const partNonce = now();
+    const downloadPromise = performDownload(
+      normalizedUrl,
+      key,
+      auth,
+      requestOptions.ttlMs,
+      partNonce,
+    );
+    inFlightDownloads.set(key, downloadPromise);
+
+    try {
+      return await downloadPromise;
+    } finally {
+      if (inFlightDownloads.get(key) === downloadPromise) {
+        inFlightDownloads.delete(key);
+      }
+    }
+  }
+
+  async function purgeAudioCache(): Promise<void> {
+    generation += 1;
+    inFlightDownloads.clear();
+    await serializeMetadata(async () => {
+      loadedIndex = createEmptyIndex();
+      await getDriver().purgeCacheDir().catch(() => undefined);
+    });
+  }
+
+  async function getCacheStats(): Promise<AudioCacheStats> {
+    return serializeMetadata(async () => {
+      const index = await loadIndexUnsafe();
+      const entries = Object.values(index.entries);
+      return {
+        entryCount: entries.length,
+        totalBytes: entries.reduce((sum, entry) => sum + entry.sizeBytes, 0),
+      };
+    });
+  }
+
+  return {
+    computeCacheKey,
+    getCachedAudioUri,
+    purgeAudioCache,
+    getCacheStats,
+  };
+}
+
+const defaultAudioCache = createAudioCache();
+
+export const getCachedAudioUri = defaultAudioCache.getCachedAudioUri;
+export const purgeAudioCache = defaultAudioCache.purgeAudioCache;
+export const getAudioCacheStats = defaultAudioCache.getCacheStats;
+export const computeAudioCacheKey = defaultAudioCache.computeCacheKey;
+
+registerPurgeHandler('audio-cache', purgeAudioCache);

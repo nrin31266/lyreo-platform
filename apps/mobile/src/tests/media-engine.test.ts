@@ -1,0 +1,412 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import test from 'node:test';
+import { runRegisteredPurgeHandlers } from '../api/purge-registry';
+import { sessionEvents } from '../auth/session-events';
+import {
+  type AudioCacheDriver,
+  AudioCacheError,
+  type AudioDownloadResponse,
+  buildAudioCacheKeyInput,
+  createAudioCache,
+  SHADOWING_AUDIO_CACHE_TTL_MS,
+} from '../media/audio-cache';
+import {
+  appendMeteringSample,
+  createAudioFormDataFactory,
+  MAX_RECORDING_BYTES,
+  normalizeMeteringLevel,
+  validateRecordingFile,
+  validateRecordingSize,
+} from '../media/recorder-utils';
+import {
+  clampPlaybackRate,
+  computeAbLoopAction,
+  formatTimeMs,
+  normalizeLoopRange,
+  PLAYBACK_RATE_PRESETS,
+} from '../media/types';
+
+function createMemoryAudioCacheDriver(
+  downloader: (
+    url: string,
+    headers: Record<string, string>,
+  ) => Promise<AudioDownloadResponse & { bytes?: number }>,
+) {
+  const files = new Map<string, number>();
+  let indexText: string | null = null;
+  let dirExists = false;
+  let downloadCalls = 0;
+  const deletedFiles: string[] = [];
+
+  const driver: AudioCacheDriver = {
+    async ensureCacheDir() {
+      dirExists = true;
+    },
+    getFileUri(fileName: string) {
+      return `file:///mock-cache/lyreo-media/audio/${fileName}`;
+    },
+    async fileExists(fileName: string) {
+      return files.has(fileName);
+    },
+    async getFileSize(fileName: string) {
+      return files.get(fileName) ?? 0;
+    },
+    async deleteFile(fileName: string) {
+      deletedFiles.push(fileName);
+      files.delete(fileName);
+    },
+    async moveFile(fromFileName: string, toFileName: string) {
+      const size = files.get(fromFileName) ?? 0;
+      files.delete(fromFileName);
+      files.set(toFileName, size);
+    },
+    async readIndexText() {
+      return indexText;
+    },
+    async writeIndexText(text: string) {
+      indexText = text;
+    },
+    async purgeCacheDir() {
+      files.clear();
+      indexText = null;
+      dirExists = false;
+    },
+    async downloadToFile(url: string, partFileName: string, headers: Record<string, string>) {
+      downloadCalls += 1;
+      files.set(partFileName, 0);
+      const response = await downloader(url, headers);
+      files.set(partFileName, response.bytes ?? 1024);
+      return {
+        status: response.status,
+        headers: response.headers,
+        mimeType: response.mimeType,
+      };
+    },
+    async digestSha256(input: string) {
+      return createHash('sha256').update(input).digest('hex');
+    },
+  };
+
+  return {
+    driver,
+    files,
+    deletedFiles,
+    isDirExists: () => dirExists,
+    getDownloadCalls: () => downloadCalls,
+  };
+}
+
+test('clampPlaybackRate bounds speed to 0.5..2.0 and presets cover expected range', () => {
+  assert.equal(clampPlaybackRate(0.1), 0.5);
+  assert.equal(clampPlaybackRate(3.5), 2.0);
+  assert.equal(clampPlaybackRate(1.256), 1.26);
+  assert.equal(clampPlaybackRate(Number.NaN), 1.0);
+  assert.deepEqual([...PLAYBACK_RATE_PRESETS], [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]);
+});
+
+test('computeAbLoopAction wraps back to startMs when crossing endMs', () => {
+  assert.deepEqual(normalizeLoopRange({ startMs: 4000, endMs: 4000 }), null);
+  assert.deepEqual(normalizeLoopRange({ startMs: -200, endMs: 2500 }), {
+    startMs: 0,
+    endMs: 2500,
+  });
+
+  const loop = { startMs: 1200, endMs: 3600 };
+  assert.deepEqual(computeAbLoopAction(2000, loop), { shouldSeek: false, targetMs: 2000 });
+  assert.deepEqual(computeAbLoopAction(3600, loop), { shouldSeek: true, targetMs: 1200 });
+  assert.deepEqual(computeAbLoopAction(4100, loop), { shouldSeek: true, targetMs: 1200 });
+  assert.deepEqual(computeAbLoopAction(5000, null), { shouldSeek: false, targetMs: 5000 });
+});
+
+test('formatTimeMs formats mm:ss cleanly', () => {
+  assert.equal(formatTimeMs(-500), '0:00');
+  assert.equal(formatTimeMs(0), '0:00');
+  assert.equal(formatTimeMs(9000), '0:09');
+  assert.equal(formatTimeMs(65000), '1:05');
+});
+
+test('audio cache uses deterministic SHA-256 key without ETag and returns file:// URI', async () => {
+  const seenAuth: Array<string | undefined> = [];
+  const harness = createMemoryAudioCacheDriver(async (_url, headers) => {
+    seenAuth.push(headers.Authorization);
+    return {
+      status: 200,
+      headers: { 'Cache-Control': 'no-store' },
+      mimeType: 'audio/mpeg',
+      bytes: 2048,
+    };
+  });
+
+  let currentTime = 1_000;
+  const cache = createAudioCache({
+    driver: harness.driver,
+    now: () => currentTime,
+  });
+
+  const auth = {
+    getValidAccessToken: async () => 'token-1',
+    refreshSession: async () => 'token-2',
+  };
+
+  const url = 'https://core.lyreo.test/api/v1/lessons/10/audio#fragment';
+  const uri1 = await cache.getCachedAudioUri(url, auth, { cacheKey: 'v1' });
+  const uri2 = await cache.getCachedAudioUri(
+    'https://core.lyreo.test/api/v1/lessons/10/audio',
+    auth,
+    { cacheKey: 'v1' },
+  );
+
+  const expectedDigest = createHash('sha256')
+    .update(buildAudioCacheKeyInput(url, 'v1'))
+    .digest('hex');
+
+  assert.equal(uri1, `file:///mock-cache/lyreo-media/audio/${expectedDigest}.mp3`);
+  assert.equal(uri2, uri1);
+  assert.equal(harness.getDownloadCalls(), 1);
+  assert.deepEqual(seenAuth, ['Bearer token-1']);
+});
+
+test('audio cache deduplicates concurrent in-flight downloads for the same URL', async () => {
+  let releaseDownload!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseDownload = resolve;
+  });
+
+  const harness = createMemoryAudioCacheDriver(async () => {
+    await gate;
+    return {
+      status: 200,
+      headers: {},
+      mimeType: 'audio/mp4',
+      bytes: 1500,
+    };
+  });
+
+  const cache = createAudioCache({ driver: harness.driver });
+  const auth = {
+    getValidAccessToken: async () => 'token-1',
+    refreshSession: async () => null,
+  };
+
+  const p1 = cache.getCachedAudioUri('https://core.lyreo.test/api/v1/audio/1', auth);
+  const p2 = cache.getCachedAudioUri('https://core.lyreo.test/api/v1/audio/1', auth);
+  releaseDownload();
+
+  const [uri1, uri2] = await Promise.all([p1, p2]);
+  assert.equal(uri1, uri2);
+  assert.ok(uri1.endsWith('.m4a'));
+  assert.equal(harness.getDownloadCalls(), 1);
+});
+
+test('audio cache deletes .part and throws typed error on 403, 404, and 429 Retry-After', async () => {
+  let nextStatus = 403;
+  let nextHeaders: Record<string, string> = {};
+
+  const harness = createMemoryAudioCacheDriver(async () => ({
+    status: nextStatus,
+    headers: nextHeaders,
+    mimeType: null,
+  }));
+
+  const cache = createAudioCache({ driver: harness.driver });
+  const auth = {
+    getValidAccessToken: async () => 'token-1',
+    refreshSession: async () => null,
+  };
+
+  await assert.rejects(
+    () => cache.getCachedAudioUri('https://core.lyreo.test/a.mp3', auth),
+    (err) => err instanceof AudioCacheError && err.kind === 'forbidden' && err.status === 403,
+  );
+  assert.equal(harness.files.size, 0);
+
+  nextStatus = 404;
+  await assert.rejects(
+    () => cache.getCachedAudioUri('https://core.lyreo.test/b.mp3', auth),
+    (err) => err instanceof AudioCacheError && err.kind === 'notFound' && err.status === 404,
+  );
+  assert.equal(harness.files.size, 0);
+
+  nextStatus = 429;
+  nextHeaders = { 'retry-after': '42' };
+  await assert.rejects(
+    () => cache.getCachedAudioUri('https://core.lyreo.test/c.mp3', auth),
+    (err) =>
+      err instanceof AudioCacheError
+      && err.kind === 'rateLimited'
+      && err.status === 429
+      && err.retryAfterSeconds === 42,
+  );
+  assert.equal(harness.files.size, 0);
+});
+
+test('audio cache refreshes token once on 401 and retries download once', async () => {
+  let attempt = 0;
+  const seenTokens: Array<string | undefined> = [];
+  const harness = createMemoryAudioCacheDriver(async (_url, headers): Promise<AudioDownloadResponse & { bytes?: number }> => {
+    attempt += 1;
+    seenTokens.push(headers.Authorization);
+    if (attempt === 1) {
+      return { status: 401, headers: { 'WWW-Authenticate': 'Bearer' }, mimeType: null };
+    }
+    return { status: 200, headers: {}, mimeType: 'audio/mpeg', bytes: 512 };
+  });
+
+  const refreshCalls: Array<string | undefined> = [];
+  const cache = createAudioCache({ driver: harness.driver });
+  const uri = await cache.getCachedAudioUri('https://core.lyreo.test/audio/retry.mp3', {
+    getValidAccessToken: async () => 'stale-token',
+    refreshSession: async (failedToken) => {
+      refreshCalls.push(failedToken);
+      return 'fresh-token';
+    },
+  });
+
+  assert.ok(uri.startsWith('file://'));
+  assert.deepEqual(seenTokens, ['Bearer stale-token', 'Bearer fresh-token']);
+  assert.deepEqual(refreshCalls, ['stale-token']);
+});
+
+test('audio cache emits account_locked and skips refresh when WWW-Authenticate marks locked session', async () => {
+  let refreshCalls = 0;
+  const lockedEvents: string[] = [];
+  const unsubscribe = sessionEvents.onSessionEnded((reason) => {
+    lockedEvents.push(reason);
+  });
+
+  try {
+    const harness = createMemoryAudioCacheDriver(async () => ({
+      status: 401,
+      headers: {
+        'www-authenticate': 'Bearer error="invalid_token", error_description="This session is no longer valid"',
+      },
+      mimeType: null,
+    }));
+
+    const cache = createAudioCache({ driver: harness.driver });
+    await assert.rejects(
+      () =>
+        cache.getCachedAudioUri('https://core.lyreo.test/audio/locked.mp3', {
+          getValidAccessToken: async () => 'token-locked',
+          refreshSession: async () => {
+            refreshCalls += 1;
+            return 'should-not-run';
+          },
+        }),
+      (err) =>
+        err instanceof AudioCacheError
+        && err.status === 401
+        && err.isLockedSession === true,
+    );
+
+    assert.equal(refreshCalls, 0);
+    assert.deepEqual(lockedEvents, ['account_locked']);
+    assert.equal(harness.files.size, 0);
+  } finally {
+    unsubscribe();
+  }
+});
+
+test('audio cache enforces LRU eviction at maxBytes and 24h TTL expiration', async () => {
+  let currentTime = 1_000;
+  const harness = createMemoryAudioCacheDriver(async () => ({
+    status: 200,
+    headers: {},
+    mimeType: 'audio/mpeg',
+    bytes: 600,
+  }));
+
+  const cache = createAudioCache({
+    driver: harness.driver,
+    maxBytes: 1000,
+    now: () => currentTime,
+  });
+
+  const auth = {
+    getValidAccessToken: async () => 'token-1',
+    refreshSession: async () => null,
+  };
+
+  await cache.getCachedAudioUri('https://core.lyreo.test/audio/1.mp3', auth, {
+    ttlMs: SHADOWING_AUDIO_CACHE_TTL_MS,
+  });
+  currentTime += 100;
+  await cache.getCachedAudioUri('https://core.lyreo.test/audio/2.mp3', auth, {
+    ttlMs: SHADOWING_AUDIO_CACHE_TTL_MS,
+  });
+
+  const statsAfterEvict = await cache.getCacheStats();
+  assert.equal(statsAfterEvict.entryCount, 1);
+  assert.equal(statsAfterEvict.totalBytes, 600);
+  assert.equal(harness.getDownloadCalls(), 2);
+
+  // Advance past 24h TTL -> entry 2 expires and re-downloads.
+  currentTime += SHADOWING_AUDIO_CACHE_TTL_MS + 1;
+  await cache.getCachedAudioUri('https://core.lyreo.test/audio/2.mp3', auth, {
+    ttlMs: SHADOWING_AUDIO_CACHE_TTL_MS,
+  });
+  assert.equal(harness.getDownloadCalls(), 3);
+});
+
+test('purgeAudioCache integrates with MOB-03 purge registry', async () => {
+  // Importing audio-cache registers the 'audio-cache' purge handler.
+  await runRegisteredPurgeHandlers();
+
+  const harness = createMemoryAudioCacheDriver(async () => ({
+    status: 200,
+    headers: {},
+    mimeType: 'audio/mpeg',
+    bytes: 512,
+  }));
+  const cache = createAudioCache({ driver: harness.driver });
+  await cache.getCachedAudioUri('https://core.lyreo.test/audio/purge.mp3', {
+    getValidAccessToken: async () => 'token-1',
+    refreshSession: async () => null,
+  });
+  assert.equal((await cache.getCacheStats()).entryCount, 1);
+
+  await cache.purgeAudioCache();
+  assert.equal((await cache.getCacheStats()).entryCount, 0);
+  assert.equal(harness.files.size, 0);
+});
+
+test('recorder-utils validates <= 8 MiB size and creates fresh audio/mp4 FormData factories', async () => {
+  assert.deepEqual(validateRecordingSize(null, 100), {
+    valid: false,
+    reason: 'missing',
+    sizeBytes: 0,
+    maxBytes: MAX_RECORDING_BYTES,
+  });
+  assert.deepEqual(validateRecordingSize('file:///rec.m4a', 0), {
+    valid: false,
+    reason: 'empty',
+    sizeBytes: 0,
+    maxBytes: MAX_RECORDING_BYTES,
+  });
+  assert.deepEqual(validateRecordingSize('file:///rec.m4a', MAX_RECORDING_BYTES + 1), {
+    valid: false,
+    reason: 'tooLarge',
+    sizeBytes: MAX_RECORDING_BYTES + 1,
+    maxBytes: MAX_RECORDING_BYTES,
+  });
+
+  const valid = await validateRecordingFile('file:///rec.m4a', {
+    getFileSize: async () => 2048,
+  });
+  assert.deepEqual(valid, {
+    valid: true,
+    sizeBytes: 2048,
+    maxBytes: MAX_RECORDING_BYTES,
+  });
+
+  const makeFormData = createAudioFormDataFactory('file:///rec.m4a', 'audio');
+  const fd1 = makeFormData();
+  const fd2 = makeFormData();
+  assert.notEqual(fd1, fd2);
+  assert.ok(fd1 instanceof FormData);
+
+  assert.equal(normalizeMeteringLevel(-60), 0.08);
+  assert.equal(normalizeMeteringLevel(0), 1);
+  assert.equal(appendMeteringSample([0.1, 0.2, 0.3], -30, 3).length, 3);
+});

@@ -1,0 +1,465 @@
+import { act, fireEvent, render } from '@testing-library/react-native';
+import { AppState, Linking } from 'react-native';
+import { AudioPlayerBar } from '@/media/audio-player-bar';
+import { AudioRecorderControl } from '@/media/audio-recorder-control';
+import { AuthImage } from '@/media/auth-image';
+import type { PlaybackController } from '@/media/types';
+import { useAudioPlayer } from '@/media/use-audio-player';
+import {
+  AAC_M4A_RECORDING_OPTIONS,
+  useAudioRecorder,
+} from '@/media/use-audio-recorder';
+import { YouTubePlayer } from '@/media/youtube-player';
+
+const mockGetValidAccessToken = jest.fn(async () => 'access-token-1');
+const mockRefreshSession = jest.fn(async () => 'access-token-2');
+const mockInvalidateSession = jest.fn(async () => undefined);
+
+jest.mock('@/auth/use-session', () => ({
+  useSession: () => ({
+    status: 'authenticated',
+    getValidAccessToken: mockGetValidAccessToken,
+    refreshSession: mockRefreshSession,
+    invalidateSession: mockInvalidateSession,
+  }),
+}));
+
+jest.mock('@/providers/AppThemeProvider', () => ({
+  useOptionalAppTheme: () => ({
+    mode: 'light',
+    colors: {
+      foreground: 'foreground',
+      mutedForeground: 'mutedForeground',
+      primary: 'primary',
+      primaryForeground: 'primaryForeground',
+      accent: 'accent',
+      success: 'success',
+      warning: 'warning',
+      destructive: 'destructive',
+      info: 'info',
+    },
+  }),
+}));
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, params?: Record<string, unknown>) =>
+      params && 'rate' in params ? `${key}:${params.rate}` : key,
+    i18n: { resolvedLanguage: 'en' },
+  }),
+}));
+
+const mockGetCachedAudioUri = jest.fn(async (url: string) =>
+  url.startsWith('file://') ? url : 'file:///cache/lyreo-media/audio/mock.mp3',
+);
+
+jest.mock('@/media/audio-cache', () => {
+  const actual = jest.requireActual('@/media/audio-cache');
+  return {
+    ...actual,
+    getCachedAudioUri: (url: string) => mockGetCachedAudioUri(url),
+  };
+});
+
+const mockPlayerInstance = {
+  play: jest.fn(),
+  pause: jest.fn(),
+  replace: jest.fn(),
+  seekTo: jest.fn(async () => undefined),
+  setPlaybackRate: jest.fn(),
+  shouldCorrectPitch: true,
+};
+
+let mockPlayerStatus = {
+  id: 'player-1',
+  currentTime: 2,
+  duration: 20,
+  playing: false,
+  isLoaded: true,
+  isBuffering: false,
+  didJustFinish: false,
+  playbackRate: 1,
+  error: null as string | null,
+};
+
+const mockRecorderInstance = {
+  uri: 'file:///cache/recording.m4a',
+  prepareToRecordAsync: jest.fn(async () => undefined),
+  record: jest.fn(),
+  stop: jest.fn(async () => undefined),
+};
+
+let mockRecorderState = {
+  canRecord: true,
+  isRecording: false,
+  durationMillis: 1500,
+  mediaServicesDidReset: false,
+  metering: -18,
+  url: 'file:///cache/recording.m4a',
+};
+
+const mockSetAudioModeAsync = jest.fn(async (_mode: unknown) => undefined);
+const mockGetRecordingPermissionsAsync = jest.fn(async () => ({
+  granted: true,
+  status: 'granted',
+  canAskAgain: true,
+}));
+const mockRequestRecordingPermissionsAsync = jest.fn(async () => ({
+  granted: true,
+  status: 'granted',
+  canAskAgain: true,
+}));
+
+jest.mock('expo-audio', () => ({
+  IOSOutputFormat: { MPEG4AAC: 'aac ' },
+  AudioQuality: { MEDIUM: 64 },
+  AudioModule: {
+    getRecordingPermissionsAsync: () => mockGetRecordingPermissionsAsync(),
+    requestRecordingPermissionsAsync: () => mockRequestRecordingPermissionsAsync(),
+  },
+  setAudioModeAsync: (mode: unknown) => mockSetAudioModeAsync(mode),
+  useAudioPlayer: () => mockPlayerInstance,
+  useAudioPlayerStatus: () => mockPlayerStatus,
+  useAudioRecorder: () => mockRecorderInstance,
+  useAudioRecorderState: () => mockRecorderState,
+}));
+
+let mockNetInfoConnected = true;
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: {
+    fetch: jest.fn(async () => ({ isConnected: mockNetInfoConnected })),
+    addEventListener: jest.fn(() => () => undefined),
+  },
+}));
+
+jest.mock('lucide-react-native', () => {
+  const actualReact = jest.requireActual('react') as typeof import('react');
+  const { View } = require('react-native');
+  return new Proxy(
+    {},
+    {
+      get: (_target, prop: string) => {
+        if (prop === '__esModule') return true;
+        return (props: Record<string, unknown>) =>
+          actualReact.createElement(View, { testID: `icon-${String(prop)}`, ...props });
+      },
+    },
+  );
+});
+
+const mockYoutubeIframeProps: Array<Record<string, unknown>> = [];
+jest.mock('react-native-youtube-iframe', () => {
+  const actualReact = jest.requireActual('react') as typeof import('react');
+  const { View } = require('react-native');
+  return {
+    __esModule: true,
+    PLAYER_STATES: {
+      ENDED: 'ended',
+      PAUSED: 'paused',
+      PLAYING: 'playing',
+      UNSTARTED: 'unstarted',
+      BUFFERING: 'buffering',
+      VIDEO_CUED: 'video cued',
+    },
+    default: actualReact.forwardRef((props: Record<string, unknown>, ref: React.Ref<unknown>) => {
+      mockYoutubeIframeProps.push(props);
+      actualReact.useImperativeHandle(ref, () => ({
+        getCurrentTime: async () => 12,
+        getDuration: async () => 60,
+        seekTo: jest.fn(),
+      }));
+      return actualReact.createElement(View, { testID: 'mock-youtube-iframe' });
+    }),
+  };
+});
+
+const mockExpoImageProps: Array<Record<string, unknown>> = [];
+jest.mock('expo-image', () => {
+  const actualReact = jest.requireActual('react') as typeof import('react');
+  const { View } = require('react-native');
+  return {
+    Image: (props: Record<string, unknown>) => {
+      mockExpoImageProps.push(props);
+      return actualReact.createElement(View, { testID: 'mock-expo-image' });
+    },
+  };
+});
+
+jest.mock('expo-file-system', () => ({
+  File: class MockFile {
+    exists = true;
+    size = 4096;
+  },
+}));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockYoutubeIframeProps.length = 0;
+  mockExpoImageProps.length = 0;
+  mockNetInfoConnected = true;
+  mockPlayerStatus = {
+    id: 'player-1',
+    currentTime: 2,
+    duration: 20,
+    playing: false,
+    isLoaded: true,
+    isBuffering: false,
+    didJustFinish: false,
+    playbackRate: 1,
+    error: null,
+  };
+  mockRecorderState = {
+    canRecord: true,
+    isRecording: false,
+    durationMillis: 1500,
+    mediaServicesDidReset: false,
+    metering: -18,
+    url: 'file:///cache/recording.m4a',
+  };
+});
+
+it('AudioPlayerBar triggers play, seek -5s/+5s, speed preset selection, and A-B loop toggle', async () => {
+  const controller: PlaybackController = {
+    isPlaying: false,
+    isLoading: false,
+    positionMs: 10000,
+    durationMs: 30000,
+    playbackRate: 1.0,
+    loopRange: null,
+    error: null,
+    play: jest.fn(),
+    pause: jest.fn(),
+    seekTo: jest.fn(),
+    setRate: jest.fn(),
+    setLoopRange: jest.fn(),
+    clearLoopRange: jest.fn(),
+  };
+
+  const view = await render(<AudioPlayerBar controller={controller} title="Track 1" />);
+
+  await fireEvent.press(view.getByRole('button', { name: 'media.play' }));
+  expect(controller.play).toHaveBeenCalledTimes(1);
+
+  await fireEvent.press(view.getByRole('button', { name: 'media.seekBackward' }));
+  expect(controller.seekTo).toHaveBeenCalledWith(5000);
+
+  await fireEvent.press(view.getByRole('button', { name: 'media.seekForward' }));
+  expect(controller.seekTo).toHaveBeenCalledWith(15000);
+
+  await fireEvent.press(view.getByRole('button', { name: 'media.speedRate:1' }));
+  await fireEvent.press(view.getByRole('button', { name: 'media.speedRate:1.5' }));
+  expect(controller.setRate).toHaveBeenCalledWith(1.5);
+
+  await fireEvent.press(view.getByRole('button', { name: 'media.loopSetA' }));
+  await view.rerender(
+    <AudioPlayerBar
+      controller={{ ...controller, positionMs: 18000 }}
+      title="Track 1"
+    />,
+  );
+  await fireEvent.press(view.getByRole('button', { name: 'media.loopSetB' }));
+  expect(controller.setLoopRange).toHaveBeenCalledWith({
+    startMs: 10000,
+    endMs: 18000,
+  });
+  await view.unmount();
+});
+
+it('useAudioPlayer caches protected audio to file://, sets iOS silent mode, and pauses on AppState background', async () => {
+  let appStateListener: ((state: string) => void) | undefined;
+  const addEventSpy = jest
+    .spyOn(AppState, 'addEventListener')
+    .mockImplementation((_type, listener) => {
+      appStateListener = listener as (state: string) => void;
+      return { remove: jest.fn() } as unknown as ReturnType<typeof AppState.addEventListener>;
+    });
+
+  let latestController!: ReturnType<typeof useAudioPlayer>;
+  function Harness() {
+    latestController = useAudioPlayer({
+      sourceUri: 'https://core.lyreo.test/api/v1/lessons/1/audio',
+      defaultPlaybackSpeed: 1.25,
+    });
+    return null;
+  }
+
+  const view = await render(<Harness />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+
+  expect(mockSetAudioModeAsync).toHaveBeenCalledWith({
+    playsInSilentMode: true,
+    shouldPlayInBackground: false,
+    interruptionMode: 'doNotMix',
+    interruptionModeAndroid: 'doNotMix',
+  });
+  expect(mockGetCachedAudioUri).toHaveBeenCalledWith(
+    'https://core.lyreo.test/api/v1/lessons/1/audio',
+  );
+  expect(latestController.localUri).toBe('file:///cache/lyreo-media/audio/mock.mp3');
+  expect(mockPlayerInstance.replace).toHaveBeenCalledWith(
+    'file:///cache/lyreo-media/audio/mock.mp3',
+  );
+  expect(latestController.playbackRate).toBe(1.25);
+
+  await act(async () => {
+    appStateListener?.('background');
+  });
+  expect(mockPlayerInstance.pause).toHaveBeenCalled();
+
+  await view.unmount();
+  addEventSpy.mockRestore();
+});
+
+it('YouTubePlayer passes segment bounds, pauses in background, and shows offline fallback UI', async () => {
+  const view = await render(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={5000}
+      sourceEndMs={25000}
+      defaultPlaybackSpeed={1.5}
+      showControls
+    />,
+  );
+
+  expect(view.getByTestId('mock-youtube-iframe')).toBeTruthy();
+  const lastProps = mockYoutubeIframeProps[mockYoutubeIframeProps.length - 1];
+  expect(lastProps.videoId).toBe('abc123');
+  expect(lastProps.playbackRate).toBe(1.5);
+  expect(lastProps.initialPlayerParams).toEqual(
+    expect.objectContaining({ start: 5, end: 25 }),
+  );
+
+  await view.rerender(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={5000}
+      sourceEndMs={25000}
+      isOffline
+    />,
+  );
+  expect(view.getByText('media.youtubeOffline')).toBeTruthy();
+  await view.unmount();
+});
+
+it('AuthImage sends Bearer + ETag headers, retries once on 401, and renders 403/404 fallbacks', async () => {
+  const view = await render(
+    <AuthImage
+      uri="https://core.lyreo.test/api/v1/vocabulary/packs/1/cover"
+      etag='"etag-v1"'
+      cacheKey="pack-1"
+      initials="ly"
+    />,
+  );
+
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  const firstImageProps = mockExpoImageProps[mockExpoImageProps.length - 1];
+  expect(firstImageProps.source).toEqual({
+    uri: 'https://core.lyreo.test/api/v1/vocabulary/packs/1/cover',
+    headers: {
+      Authorization: 'Bearer access-token-1',
+      'If-None-Match': '"etag-v1"',
+    },
+    cacheKey: 'pack-1',
+  });
+
+  await act(async () => {
+    (firstImageProps.onError as (event: { error: string }) => void)({
+      error: 'HTTP status 401',
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(mockRefreshSession).toHaveBeenCalledWith('access-token-1');
+  const retriedProps = mockExpoImageProps[mockExpoImageProps.length - 1];
+  expect((retriedProps.source as { headers: Record<string, string> }).headers.Authorization).toBe(
+    'Bearer access-token-2',
+  );
+
+  await act(async () => {
+    (retriedProps.onError as (event: { error: string }) => void)({
+      error: 'HTTP status 403',
+    });
+  });
+  expect(view.getByText('media.lockedCover')).toBeTruthy();
+
+  await view.rerender(<AuthImage uri={null} initials="ab" />);
+  expect(view.getByText('AB')).toBeTruthy();
+  await view.unmount();
+});
+
+it('useAudioRecorder configures AAC .m4a, supports tap/hold recording, and surfaces denied permission settings action', async () => {
+  expect(AAC_M4A_RECORDING_OPTIONS.extension).toBe('.m4a');
+  expect(AAC_M4A_RECORDING_OPTIONS.android.outputFormat).toBe('mpeg4');
+  expect(AAC_M4A_RECORDING_OPTIONS.android.audioEncoder).toBe('aac');
+  expect(AAC_M4A_RECORDING_OPTIONS.ios.outputFormat).toBe('aac ');
+  expect(AAC_M4A_RECORDING_OPTIONS.sampleRate).toBe(44100);
+  expect(AAC_M4A_RECORDING_OPTIONS.numberOfChannels).toBe(1);
+  expect(AAC_M4A_RECORDING_OPTIONS.bitRate).toBe(64000);
+  expect(AAC_M4A_RECORDING_OPTIONS.isMeteringEnabled).toBe(true);
+
+  const openSettingsSpy = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+  let recorderHandle!: ReturnType<typeof useAudioRecorder>;
+
+  function RecorderHarness({ mode }: { mode: 'tap' | 'hold' }) {
+    recorderHandle = useAudioRecorder();
+    return <AudioRecorderControl recorder={recorderHandle} mode={mode} />;
+  }
+
+  const view = await render(<RecorderHarness mode="tap" />);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  await fireEvent.press(view.getByRole('button', { name: 'media.tapToRecord' }));
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(mockRecorderInstance.prepareToRecordAsync).toHaveBeenCalledWith(
+    AAC_M4A_RECORDING_OPTIONS,
+  );
+  expect(mockRecorderInstance.record).toHaveBeenCalledWith({ forDuration: 60 });
+
+  await act(async () => {
+    await recorderHandle.stopRecording();
+  });
+  expect(recorderHandle.recordingUri).toBe('file:///cache/recording.m4a');
+  expect(recorderHandle.createFormDataFactory('audio')?.()).toBeInstanceOf(FormData);
+
+  // Press-and-hold mode
+  await view.rerender(<RecorderHarness mode="hold" />);
+  const holdButton = view.getByRole('button', { name: 'media.holdToRecord' });
+  await fireEvent(holdButton, 'pressIn');
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(mockRecorderInstance.record).toHaveBeenCalledTimes(2);
+  await fireEvent(holdButton, 'pressOut');
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+  // Permission denied surfaces settings button
+  mockRequestRecordingPermissionsAsync.mockResolvedValueOnce({
+    granted: false,
+    status: 'denied',
+    canAskAgain: false,
+  });
+  await fireEvent(holdButton, 'pressIn');
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(view.getByText('media.micPermissionDenied')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'media.openSettings' }));
+  expect(openSettingsSpy).toHaveBeenCalledTimes(1);
+
+  await view.unmount();
+  openSettingsSpy.mockRestore();
+});
