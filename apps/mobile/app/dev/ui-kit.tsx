@@ -14,24 +14,44 @@ import {
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
+import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
+import { Accordion } from '@/components/ui/accordion';
+import { ActionFooter } from '@/components/ui/action-footer';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { AnimatedPressable } from '@/components/ui/animated-pressable';
+import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Chip } from '@/components/ui/chip';
+import { Dialog } from '@/components/ui/dialog';
 import { Divider } from '@/components/ui/divider';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { ListItem } from '@/components/ui/list-item';
+import { MarkdownText } from '@/components/ui/markdown-text';
+import { Mascot, mascotMoods } from '@/components/ui/mascot';
 import { ProgressBar } from '@/components/ui/progress-bar';
+import { ProgressRing } from '@/components/ui/progress-ring';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { Screen } from '@/components/ui/screen';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { SearchInput } from '@/components/ui/search-input';
+import { SectionHeader } from '@/components/ui/section-header';
+import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Sheet } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
+import { StatTile } from '@/components/ui/stat-tile';
+import { Switch } from '@/components/ui/switch';
 import { Text } from '@/components/ui/text';
+import { useToast } from '@/components/ui/toast';
+import { APP_ROUTES } from '@/navigation/routes';
 import { useAppTheme } from '@/providers/AppThemeProvider';
 import { useAppLocale } from '@/providers/LocaleProvider';
 import {
@@ -51,14 +71,25 @@ export default function UiKitGallery() {
   const { t } = useTranslation(['mobile', 'common']);
   const { preference, mode, lightPreset, colors, setPreference, setLightPreset } = useAppTheme();
   const { locale, setLocale } = useAppLocale();
+  const { showToast } = useToast();
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [reminders, setReminders] = useState(true);
+  const [saveForReview, setSaveForReview] = useState(false);
+  const [skill, setSkill] = useState('listening');
+  const [query, setQuery] = useState('');
   const [goalText, setGoalText] = useState('');
   const [errorText, setErrorText] = useState('ab');
   const [buttonLoading, setButtonLoading] = useState(false);
   const [progress, setProgress] = useState(65);
   const [selectedSkills, setSelectedSkills] = useState<string[]>(['listening']);
   const [retryCount, setRetryCount] = useState(0);
+  const skillOptions = [
+    { value: 'listening', label: t('ui.chipListening') },
+    { value: 'shadowing', label: t('ui.chipShadowing') },
+    { value: 'dictation', label: t('ui.chipDictation') },
+  ];
 
   const swatches = useMemo<SwatchSpec[]>(
     () => [
@@ -113,30 +144,21 @@ export default function UiKitGallery() {
   ];
 
   return (
-    <Screen>
-      <View className="gap-1">
-        <Text variant="eyebrow">{t('ui.primitivesTitle')}</Text>
-        <Text variant="display">{t('ui.galleryTitle')}</Text>
-        <Text className="text-sm text-muted-foreground">{t('ui.gallerySubtitle')}</Text>
-      </View>
+    <Screen keyboardAware>
+      <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.tabs.profile} />
+      <ScreenHeader title={t('ui.galleryTitle')} description={t('ui.gallerySubtitle')} />
 
       <Card className="gap-4">
         <Text variant="title">{t('ui.controlsTitle')}</Text>
 
         <View className="gap-2">
           <Text variant="subtitle">{t('ui.themeModeLabel')}</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {themeOptions.map((option) => (
-              <Chip
-                key={option.value}
-                label={option.label}
-                selected={preference === option.value}
-                onPress={() => {
-                  void setPreference(option.value);
-                }}
-              />
-            ))}
-          </View>
+          <SegmentedControl
+            value={preference}
+            options={themeOptions}
+            onValueChange={(value) => void setPreference(value)}
+            accessibilityLabel={t('ui.themeModeLabel')}
+          />
         </View>
 
         <View className="gap-2">
@@ -169,7 +191,7 @@ export default function UiKitGallery() {
           </Text>
           <View className="flex-row gap-3">
             {lightPresets.map((preset) => (
-              <Pressable
+              <AnimatedPressable
                 key={preset.value}
                 accessibilityRole="button"
                 onPress={() => {
@@ -214,7 +236,7 @@ export default function UiKitGallery() {
                     {preset.palette.surface}
                   </Text>
                 </View>
-              </Pressable>
+              </AnimatedPressable>
             ))}
           </View>
         </View>
@@ -239,6 +261,20 @@ export default function UiKitGallery() {
           </View>
         </View>
       </Card>
+
+      <View className="gap-2">
+        <SectionHeader title={t('ui.mascotsTitle')} count={mascotMoods.length} />
+        <View className="flex-row flex-wrap gap-y-2">
+          {mascotMoods.map((mood) => (
+            <View key={mood} className="w-1/3 px-1">
+              <View className="items-center gap-1 rounded-md border border-border bg-surface p-2">
+                <Mascot mood={mood} size="md" />
+                <Text variant="micro" className="text-center">{mood}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
 
       <Card className="gap-4">
         <View className="gap-1">
@@ -266,10 +302,12 @@ export default function UiKitGallery() {
         <View className="gap-2">
           <Text variant="eyebrow">{t('ui.variantEyebrow')}</Text>
           <Text variant="display">{t('ui.variantDisplay')}</Text>
-          <Text variant="title">{t('ui.variantTitle')}</Text>
-          <Text variant="subtitle">{t('ui.variantSubtitle')}</Text>
-          <Text variant="default">{t('ui.variantDefault')}</Text>
+          <Text variant="h1">{t('ui.variantTitle')}</Text>
+          <Text variant="h2">{t('ui.variantSubtitle')}</Text>
+          <Text variant="h3">{t('ui.variantH3')}</Text>
+          <Text variant="body">{t('ui.variantDefault')}</Text>
           <Text variant="caption">{t('ui.variantCaption')}</Text>
+          <Text variant="micro" numeric>{t('ui.variantMicro')} · 00:42</Text>
         </View>
       </Card>
 
@@ -319,7 +357,8 @@ export default function UiKitGallery() {
         </View>
 
         <View className="flex-row flex-wrap items-center gap-2">
-          <Button size="sm">{t('ui.buttonSmall')}</Button>
+          <Button size="xs">{t('ui.buttonExtraSmall')}</Button>
+          <Button size="sm" shape="pill">{t('ui.buttonSmall')}</Button>
           <Button size="default">{t('ui.buttonMedium')}</Button>
           <Button size="lg">{t('ui.buttonLarge')}</Button>
           <Button
@@ -385,7 +424,7 @@ export default function UiKitGallery() {
           helperText={t('ui.inputHelper')}
           value={goalText}
           onChangeText={setGoalText}
-          leftSlot={<Icon icon={Search} size={18} tone="muted" />}
+          leftIcon={<Icon icon={Search} size={18} tone="muted" />}
         />
         <Input
           label={t('ui.inputErrorLabel')}
@@ -394,6 +433,43 @@ export default function UiKitGallery() {
           onChangeText={setErrorText}
           error={errorText.trim().length < 3 ? t('ui.inputErrorMessage') : undefined}
         />
+      </Card>
+
+      <Card className="gap-3">
+        <SectionHeader title={t('ui.selectionTitle')} />
+        <ListItem
+          title={t('ui.switchLabel')}
+          right={<Switch value={reminders} onValueChange={setReminders} accessibilityLabel={t('ui.switchLabel')} />}
+        />
+        <Checkbox checked={saveForReview} onCheckedChange={setSaveForReview} label={t('ui.checkboxLabel')} />
+        <Divider />
+        <RadioGroup value={skill} options={skillOptions} onValueChange={setSkill} accessibilityLabel={t('ui.selectionTitle')} />
+        <SearchInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('ui.searchPlaceholder')}
+          clearLabel={t('ui.clearSearch')}
+        />
+      </Card>
+
+      <Card className="gap-3">
+        <SectionHeader title={t('ui.avatarTitle')} />
+        <View className="flex-row items-center gap-3">
+          <Avatar name="Minh Anh" size="xs" />
+          <Avatar name="Hữu Lễ" size="sm" />
+          <Avatar name="Gia Huy" />
+          <Avatar name="Minh Anh" size="lg" plus />
+        </View>
+        <Divider />
+        <View className="flex-row items-center gap-3">
+          <ProgressRing value={progress} size={68} tone="primary" label={t('ui.progressRingLabel')} />
+          <StatTile
+            className="flex-1"
+            value={240}
+            label={t('ui.statLabel')}
+            icon={<Icon icon={Sparkles} size={16} tone="accent" />}
+          />
+        </View>
       </Card>
 
       <Card className="gap-4">
@@ -437,7 +513,7 @@ export default function UiKitGallery() {
           <Text variant="title">{t('ui.progressTitle')}</Text>
           <Text variant="subtitle">{progress}%</Text>
         </View>
-        <ProgressBar value={progress} tone="primary" />
+        <ProgressBar value={progress} tone="primary" accessibilityLabel={t('ui.progressTitle')} />
         <ProgressBar value={Math.min(100, progress + 15)} tone="accent" />
         <ProgressBar value={88} tone="success" />
         <ProgressBar value={42} tone="warning" />
@@ -503,6 +579,33 @@ export default function UiKitGallery() {
         ) : null}
         <LoadingState />
       </View>
+
+      <Card padding="none" className="overflow-hidden">
+        <View className="gap-3 p-3.5">
+          <SectionHeader title={t('ui.overlaysTitle')} />
+          <AlertBanner tone="info" message={t('ui.sheetBody')} />
+          <Button variant="outline" onPress={() => setDialogOpen(true)}>{t('ui.dialogAction')}</Button>
+          <Accordion title={t('ui.accordionTitle')}>
+            <Text>{t('ui.accordionBody')}</Text>
+          </Accordion>
+          <MarkdownText value={t('ui.markdownSample')} />
+        </View>
+        <ActionFooter>
+          <Button fullWidth onPress={() => showToast({ tone: 'success', message: t('ui.toastBody') })}>
+            {t('ui.toastAction')}
+          </Button>
+        </ActionFooter>
+      </Card>
+
+      <Dialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        title={t('ui.dialogTitle')}
+        mascot={<Mascot mood="coffee-study" size="lg" />}
+        footer={<Button onPress={() => setDialogOpen(false)}>{t('common:actions.close')}</Button>}
+      >
+        <Text>{t('ui.dialogBody')}</Text>
+      </Dialog>
 
       <Sheet
         open={sheetOpen}

@@ -46,13 +46,13 @@ export function Badge({ label, tone = 'default', icon, className }: BadgeProps) 
   return (
     <View
       className={cn(
-        'flex-row items-center gap-1 self-start rounded-pill px-2.5 py-1',
+        'flex-row items-center gap-1 self-start rounded-pill px-2 py-0.5',
         containerClasses[tone],
         className,
       )}
     >
       {icon ?? null}
-      <Text className={cn('text-xs font-semibold', textClasses[tone])}>{label}</Text>
+      <Text variant="micro" className={cn('font-semibold', textClasses[tone])}>{label}</Text>
     </View>
   );
 }

@@ -1,8 +1,8 @@
-import { GraduationCap } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@/components/ui/card';
-import { Icon } from '@/components/ui/icon';
+import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { Text } from '@/components/ui/text';
 
 export default function PracticeTabScreen() {
@@ -10,11 +10,10 @@ export default function PracticeTabScreen() {
 
   return (
     <Screen edges={['top']}>
-      <Text variant="eyebrow">{t('tabs.practice')}</Text>
-      <Text variant="display">{t('tabs.practiceTitle')}</Text>
-      <Card className="gap-3">
-        <Icon icon={GraduationCap} tone="primary" size={24} />
-        <Text className="leading-6 text-muted-foreground">{t('tabs.practiceSubtitle')}</Text>
+      <ScreenHeader title={t('tabs.practiceTitle')} />
+      <Card padding="lg" className="flex-row items-center gap-3">
+        <Text className="flex-1 text-muted-foreground">{t('tabs.practiceSubtitle')}</Text>
+        <Mascot mood="timer-rush" size="lg" />
       </Card>
     </Screen>
   );

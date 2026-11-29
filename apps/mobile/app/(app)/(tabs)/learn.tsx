@@ -1,10 +1,11 @@
 import { Link } from 'expo-router';
-import { BookOpen } from 'lucide-react-native';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Icon } from '@/components/ui/icon';
+import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { Text } from '@/components/ui/text';
 import { APP_ROUTES } from '@/navigation/routes';
 
@@ -13,16 +14,17 @@ export default function LearnTabScreen() {
 
   return (
     <Screen edges={['top']}>
-      <Text variant="eyebrow">{t('tabs.learn')}</Text>
-      <Text variant="display">{t('tabs.learnTitle')}</Text>
-      <Card className="gap-3">
-        <Icon icon={BookOpen} tone="primary" size={24} />
-        <Text className="leading-6 text-muted-foreground">{t('tabs.learnSubtitle')}</Text>
+      <ScreenHeader title={t('tabs.learnTitle')} />
+      <Card padding="lg" className="gap-3">
+        <View className="flex-row items-center gap-3">
+          <Text className="flex-1 text-muted-foreground">{t('tabs.learnSubtitle')}</Text>
+          <Mascot mood="explorer" size="lg" />
+        </View>
         <Link href={APP_ROUTES.lesson} asChild>
-          <Button>{t('tabs.learnLessonCta')}</Button>
+          <Button fullWidth>{t('tabs.learnLessonCta')}</Button>
         </Link>
         <Link href={APP_ROUTES.progress} asChild>
-          <Button variant="outline">{t('tabs.learnProgressCta')}</Button>
+          <Button variant="outline" fullWidth>{t('tabs.learnProgressCta')}</Button>
         </Link>
       </Card>
     </Screen>

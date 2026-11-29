@@ -49,6 +49,7 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/progress.tsx',
     './(app)/settings.tsx',
     './sign-in.tsx',
+    './register.tsx',
     './auth/callback.tsx',
   ]) {
     assert.equal(contextKeys.has(expectedKey), true, `Expected route ${expectedKey} to exist`);
@@ -68,6 +69,7 @@ test('the root route handles every session state explicitly', () => {
 });
 
 test('APP_ROUTES and CurriculumContext helpers preserve route contracts', () => {
+  assert.equal(APP_ROUTES.register, '/register');
   assert.equal(APP_ROUTES.onboarding, '/(app)/onboarding');
   assert.equal(APP_ROUTES.tabs.home, '/(app)/(tabs)');
   assert.equal(APP_ROUTES.tabs.learn, '/(app)/(tabs)/learn');

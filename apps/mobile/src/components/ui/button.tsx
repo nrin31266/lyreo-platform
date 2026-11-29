@@ -1,12 +1,13 @@
 import { cva, type VariantProps } from 'class-variance-authority';
-import * as Haptics from 'expo-haptics';
 import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, type Pressable, View } from 'react-native';
 import { cn } from '../../lib/utils';
+import { AnimatedPressable } from './animated-pressable';
 import { Text } from './text';
+import { useSafeThemeColors } from './use-safe-theme';
 
 const buttonVariants = cva(
-  'flex-row items-center justify-center gap-2 rounded-full px-4 active:opacity-85 disabled:opacity-50',
+  'flex-row items-center justify-center gap-2 active:opacity-85 disabled:opacity-50',
   {
     variants: {
       variant: {
@@ -17,12 +18,17 @@ const buttonVariants = cva(
         destructive: 'bg-destructive',
       },
       size: {
+        xs: 'min-h-8 px-2.5 py-1',
         sm: 'min-h-9 px-3 py-1.5',
-        default: 'min-h-12 px-5 py-3',
-        lg: 'min-h-[54px] px-6 py-4',
+        default: 'min-h-[42px] px-4 py-2',
+        lg: 'min-h-[46px] px-5 py-2.5',
+      },
+      shape: {
+        rounded: 'rounded-xl',
+        pill: 'rounded-full',
       },
     },
-    defaultVariants: { variant: 'default', size: 'default' },
+    defaultVariants: { variant: 'default', size: 'default', shape: 'rounded' },
   },
 );
 
@@ -36,13 +42,23 @@ const labelVariants = cva('text-center font-semibold', {
       destructive: 'text-destructive-foreground',
     },
     size: {
+      xs: 'text-xs',
       sm: 'text-xs',
       default: 'text-sm',
-      lg: 'text-base',
+      lg: 'text-[15px]',
     },
   },
   defaultVariants: { variant: 'default', size: 'default' },
 });
+
+const sizeHitSlop = { xs: 8, sm: 6, default: 3, lg: 1 };
+const spinnerColors = {
+  default: 'primaryForeground',
+  secondary: 'secondaryForeground',
+  outline: 'foreground',
+  ghost: 'foreground',
+  destructive: 'destructiveForeground',
+} as const;
 
 export type ButtonProps = Omit<ComponentProps<typeof Pressable>, 'children'> &
   VariantProps<typeof buttonVariants> & {
@@ -52,6 +68,7 @@ export type ButtonProps = Omit<ComponentProps<typeof Pressable>, 'children'> &
     haptic?: boolean;
     leftIcon?: ReactNode;
     rightIcon?: ReactNode;
+    fullWidth?: boolean;
   };
 
 export function Button({
@@ -59,33 +76,36 @@ export function Button({
   labelClassName,
   variant = 'default',
   size = 'default',
+  shape = 'rounded',
+  fullWidth = false,
   loading = false,
   disabled,
-  haptic = false,
+  haptic = variant === 'default',
   leftIcon,
   rightIcon,
   onPress,
   children,
+  accessibilityRole = 'button',
+  accessibilityState,
   ...props
 }: ButtonProps) {
   const isDisabled = Boolean(disabled || loading);
+  const colors = useSafeThemeColors();
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: isDisabled, busy: loading }}
-      disabled={isDisabled}
-      className={cn(buttonVariants({ variant, size }), className)}
-      onPress={(event) => {
-        if (isDisabled) return;
-        if (haptic) {
-          void Haptics.selectionAsync().catch(() => undefined);
-        }
-        onPress?.(event);
-      }}
+    <AnimatedPressable
       {...props}
+      accessibilityRole={accessibilityRole}
+      accessibilityState={{ ...accessibilityState, disabled: isDisabled, busy: loading }}
+      disabled={isDisabled}
+      className={cn(buttonVariants({ variant, size, shape }), fullWidth && 'w-full', className)}
+      hitSlop={props.hitSlop ?? sizeHitSlop[size ?? 'default']}
+      haptic={haptic}
+      onPress={onPress}
     >
-      {loading ? <ActivityIndicator size="small" /> : leftIcon ?? null}
+      {loading ? (
+        <ActivityIndicator size="small" color={colors[spinnerColors[variant ?? 'default']]} />
+      ) : leftIcon}
       {typeof children === 'string' || typeof children === 'number' ? (
         <Text className={cn(labelVariants({ variant, size }), labelClassName)}>
           {children}
@@ -94,6 +114,6 @@ export function Button({
         <View className="flex-row items-center gap-1.5">{children}</View>
       )}
       {!loading ? rightIcon ?? null : null}
-    </Pressable>
+    </AnimatedPressable>
   );
 }

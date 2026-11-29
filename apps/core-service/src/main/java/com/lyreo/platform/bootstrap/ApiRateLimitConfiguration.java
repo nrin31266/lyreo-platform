@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Duration;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -29,6 +31,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Configuration
 public class ApiRateLimitConfiguration {
+    private static final PathPatternRequestMatcher AUTH_CREDENTIALS =
+        PathPatternRequestMatcher.withDefaults().matcher("/api/v1/auth/{action:login|register}");
 
     @Bean
     public LocalRateLimitService apiRateLimitService(
@@ -39,7 +43,19 @@ public class ApiRateLimitConfiguration {
     }
 
     @Bean
-    public OncePerRequestFilter apiRateLimitFilter(LocalRateLimitService limiter, ApiProblemWriter problemWriter) {
+    public LocalRateLimitService authRateLimitService(
+        @Value("${lyreo.rate-limit.auth-tokens-per-minute:15}") long tokensPerMinute,
+        @Value("${lyreo.rate-limit.max-client-keys:100000}") long maxClientKeys
+    ) {
+        return new LocalRateLimitService(tokensPerMinute, Duration.ofMinutes(1), maxClientKeys);
+    }
+
+    @Bean
+    public OncePerRequestFilter apiRateLimitFilter(
+        @Qualifier("apiRateLimitService") LocalRateLimitService limiter,
+        @Qualifier("authRateLimitService") LocalRateLimitService authLimiter,
+        ApiProblemWriter problemWriter
+    ) {
         return new OncePerRequestFilter() {
             @Override
             protected void doFilterInternal(
@@ -58,7 +74,9 @@ public class ApiRateLimitConfiguration {
                     : request.getRemoteAddr();
                 String bucketKey = principal + ":" + coarseScope(request.getRequestURI());
 
-                var result = limiter.tryConsumeProbe(bucketKey);
+                var result = AUTH_CREDENTIALS.matches(request)
+                    ? authLimiter.tryConsumeProbe(request.getRemoteAddr() + ":auth")
+                    : limiter.tryConsumeProbe(bucketKey);
                 if (!result.allowed()) {
                     long waitSeconds = result.secondsToWaitForRefill();
                     response.setHeader("Retry-After", String.valueOf(waitSeconds));

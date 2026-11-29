@@ -9,6 +9,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
@@ -113,7 +114,7 @@ export function AudioPlayerBar({
   };
 
   return (
-    <Card className={cn('gap-3 p-4', className)}>
+    <Card padding="sm" className={cn('gap-2.5', className)}>
       {title ? <Text variant="subtitle">{title}</Text> : null}
 
       {error ? (
@@ -125,22 +126,22 @@ export function AudioPlayerBar({
             </Text>
           </View>
           {onRetry ? (
-            <Chip label={t('common:actions.retry')} onPress={onRetry} />
+            <Button size="xs" variant="outline" onPress={onRetry}>{t('common:actions.retry')}</Button>
           ) : null}
         </View>
       ) : null}
 
       <View className="gap-1.5">
-        <ProgressBar value={progress} />
+        <ProgressBar value={progress} accessibilityLabel={t('media.playbackProgress')} />
         <View className="flex-row items-center justify-between">
-          <Text variant="caption">
+          <Text variant="caption" numeric>
             {isLoading ? t('media.loading') : formatTimeMs(positionMs)}
           </Text>
-          <Text variant="caption">{formatTimeMs(durationMs)}</Text>
+          <Text variant="caption" numeric>{formatTimeMs(durationMs)}</Text>
         </View>
       </View>
 
-      <View className="flex-row items-center justify-between gap-2">
+      <View className="flex-row flex-wrap items-center justify-between gap-2">
         <View className="flex-row items-center gap-1">
           <IconButton
             accessibilityLabel={t('media.seekBackward')}

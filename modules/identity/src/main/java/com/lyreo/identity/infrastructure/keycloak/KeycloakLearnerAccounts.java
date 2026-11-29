@@ -3,64 +3,34 @@ package com.lyreo.identity.infrastructure.keycloak;
 import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.contracts.errors.ServiceUnavailableException;
 import com.lyreo.identity.application.port.LearnerAccountProvider;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.time.Duration;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 import tools.jackson.databind.JsonNode;
 
 @Component
 public class KeycloakLearnerAccounts implements LearnerAccountProvider {
-    private final RestClient http;
-    private final String realmUrl;
-    private final String adminUrl;
-    private final String secret;
+    private final KeycloakRealmClient keycloak;
 
-    public KeycloakLearnerAccounts(
-        @Value("${lyreo.identity.admin-realm-url:}") String realmUrl,
-        @Value("${lyreo.identity.admin-client-secret:}") String secret
-    ) {
-        this.realmUrl = realmUrl.strip().replaceFirst("/+$", "");
-        this.secret = secret;
-        if (configured()) {
-            URI uri = URI.create(this.realmUrl);
-            if (uri.getHost() == null || !Set.of("http", "https").contains(uri.getScheme())
-                || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null
-                || !uri.getPath().matches(".*/realms/[^/]+")) {
-                throw new IllegalArgumentException("Keycloak admin realm URL must be an HTTP(S) realm URL");
-            }
-            int realmPath = this.realmUrl.lastIndexOf("/realms/");
-            this.adminUrl = this.realmUrl.substring(0, realmPath) + "/admin" + this.realmUrl.substring(realmPath);
-        } else {
-            this.adminUrl = "";
-        }
-        var factory = new JdkClientHttpRequestFactory(HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(3)).followRedirects(HttpClient.Redirect.NEVER).build());
-        factory.setReadTimeout(Duration.ofSeconds(5));
-        http = RestClient.builder().requestFactory(factory).build();
+    KeycloakLearnerAccounts(KeycloakRealmClient keycloak) {
+        this.keycloak = keycloak;
     }
 
     @Override
     public boolean configured() {
-        return !secret.isBlank() && !realmUrl.isBlank();
+        return keycloak.configured();
     }
 
     @Override
     public Optional<Connection> connect(UUID subject) {
         try {
-            String token = token();
+            String token = keycloak.adminToken();
             String userPath = "/users/" + subject;
             JsonNode user = read(token, userPath);
             Set<String> roles = roles(token, userPath);
@@ -77,19 +47,8 @@ public class KeycloakLearnerAccounts implements LearnerAccountProvider {
         }
     }
 
-    private String token() {
-        var form = new LinkedMultiValueMap<String, String>();
-        form.add("grant_type", "client_credentials");
-        JsonNode token = http.post().uri(realmUrl + "/protocol/openid-connect/token")
-            .headers(headers -> headers.setBasicAuth("lyreo-core-service", secret))
-            .contentType(MediaType.APPLICATION_FORM_URLENCODED).body(form)
-            .retrieve().body(JsonNode.class);
-        if (token == null || token.path("access_token").asString("").isBlank()) throw unavailable();
-        return token.path("access_token").asString();
-    }
-
     private JsonNode read(String token, String path) {
-        JsonNode body = http.get().uri(adminUrl + path)
+        JsonNode body = keycloak.http().get().uri(keycloak.adminUrl() + path)
             .headers(headers -> headers.setBearerAuth(token)).retrieve().body(JsonNode.class);
         if (body == null) throw unavailable();
         return body;
@@ -136,7 +95,8 @@ public class KeycloakLearnerAccounts implements LearnerAccountProvider {
 
         @Override public void endSessions() {
             try {
-                http.post().uri(adminUrl + path + "/logout").headers(headers -> headers.setBearerAuth(token))
+                keycloak.http().post().uri(keycloak.adminUrl() + path + "/logout")
+                    .headers(headers -> headers.setBearerAuth(token))
                     .retrieve().toBodilessEntity();
             } catch (RestClientException failure) {
                 throw unavailable();
@@ -150,7 +110,7 @@ public class KeycloakLearnerAccounts implements LearnerAccountProvider {
 
         private void put(String target, Object data, boolean passwordReset) {
             try {
-                http.put().uri(adminUrl + target).headers(headers -> headers.setBearerAuth(token))
+                keycloak.http().put().uri(keycloak.adminUrl() + target).headers(headers -> headers.setBearerAuth(token))
                     .contentType(MediaType.APPLICATION_JSON).body(data).retrieve().toBodilessEntity();
             } catch (RestClientResponseException failure) {
                 if (passwordReset && failure.getStatusCode().value() == 400) {

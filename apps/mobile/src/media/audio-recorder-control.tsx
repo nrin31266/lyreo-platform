@@ -10,6 +10,7 @@ import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Text } from '@/components/ui/text';
+import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
 import { cn } from '@/lib/utils';
 import { METERING_WAVEFORM_BARS } from './recorder-utils';
 import { formatTimeMs } from './types';
@@ -31,6 +32,7 @@ export function AudioRecorderControl({
   className,
 }: AudioRecorderControlProps) {
   const { t } = useTranslation(['mobile', 'common']);
+  const colors = useSafeThemeColors();
   const [mode, setMode] = useState<RecordingMode>(initialMode);
 
   useEffect(() => {
@@ -75,7 +77,7 @@ export function AudioRecorderControl({
   };
 
   const handlePressOut = () => {
-    if (mode === 'hold' && isRecording) {
+    if (mode === 'hold') {
       void stopRecording();
     }
   };
@@ -93,7 +95,7 @@ export function AudioRecorderControl({
     previewDurationMs > 0 ? (previewPositionMs / previewDurationMs) * 100 : 0;
 
   return (
-    <Card className={cn('gap-3 p-4', className)}>
+    <Card padding="sm" className={cn('gap-2.5', className)}>
       <View className="flex-row items-center justify-between gap-2">
         <Badge
           label={
@@ -105,7 +107,7 @@ export function AudioRecorderControl({
           }
           tone={isRecording ? 'destructive' : recordingUri ? 'success' : 'default'}
         />
-        <Text variant="caption">
+        <Text variant="caption" numeric>
           {formatTimeMs(durationMs)} / {formatTimeMs(maxDurationSeconds * 1000)}
         </Text>
       </View>
@@ -176,14 +178,14 @@ export function AudioRecorderControl({
           onPressIn={mode === 'hold' ? handlePressIn : undefined}
           onPressOut={mode === 'hold' ? handlePressOut : undefined}
           className={cn(
-            'min-h-12 w-full flex-row items-center justify-center gap-2 rounded-full px-5 py-3 active:opacity-85',
+            'min-h-11 w-full flex-row items-center justify-center gap-2 rounded-xl px-4 py-2 active:opacity-85',
             isRecording ? 'bg-destructive' : 'bg-primary',
           )}
         >
           <Icon
             icon={isRecording ? Square : Mic}
             size={18}
-            tone="primaryForeground"
+            color={isRecording ? colors.destructiveForeground : colors.primaryForeground}
           />
           <Text
             className={cn(
@@ -215,8 +217,8 @@ export function AudioRecorderControl({
               onPress={() => void togglePreview()}
             />
             <View className="flex-1 gap-1">
-              <ProgressBar value={previewProgress} />
-              <Text variant="caption">
+              <ProgressBar value={previewProgress} accessibilityLabel={t('media.playbackProgress')} />
+              <Text variant="caption" numeric>
                 {formatTimeMs(previewPositionMs)} / {formatTimeMs(previewDurationMs)}
               </Text>
             </View>

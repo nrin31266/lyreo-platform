@@ -613,7 +613,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     inFlightDownloads.clear();
     await serializeMetadata(async () => {
       loadedIndex = createEmptyIndex();
-      await getDriver().purgeCacheDir().catch(() => undefined);
+      await getDriver().purgeCacheDir();
     });
   }
 

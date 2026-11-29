@@ -25,6 +25,7 @@ export type CurriculumContext = {
 export const APP_ROUTES = {
   root: '/',
   signIn: '/sign-in',
+  register: '/register',
   authCallback: '/auth/callback',
   onboarding: '/(app)/onboarding',
   tabs: {

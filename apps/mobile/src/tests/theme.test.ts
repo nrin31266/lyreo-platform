@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { contrastRatio, lightSurfaceThemes, semanticThemes } from '../theme';
+import { contrastRatio, getSemanticTheme, lightSurfaceThemes, radius, semanticThemes } from '../theme';
+import { themeCssVariables } from '../theme/semantic';
 
 const themeVariants = [
   ['light.white', lightSurfaceThemes.white],
@@ -44,8 +45,8 @@ for (const [name, colors] of themeVariants) {
     }
 
     const uiControlPairs: Array<[string, string, string]> = [
-      ['input on background', colors.input, colors.background],
-      ['input on surface', colors.input, colors.surface],
+      ['focus ring on background', colors.focusRing, colors.background],
+      ['focus ring on surface', colors.focusRing, colors.surface],
     ];
 
     for (const [label, foreground, background] of uiControlPairs) {
@@ -57,6 +58,8 @@ for (const [name, colors] of themeVariants) {
   test(`${name} theme keeps surface elevation and muted tokens distinct`, () => {
     assert.notEqual(colors.background, colors.surface, `${name} background must differ from surface`);
     assert.notEqual(colors.secondary, colors.muted, `${name} secondary must differ from muted`);
+    assert.notEqual(colors.input, colors.surface);
+    assert.notEqual(colors.input, colors.focusRing);
   });
 }
 
@@ -70,4 +73,28 @@ test('dark theme maintains 3 distinct elevation layers', () => {
 test('light surface presets swap canvas and surface roles distinctly', () => {
   assert.notEqual(lightSurfaceThemes.white.background, lightSurfaceThemes.softCanvas.background);
   assert.notEqual(lightSurfaceThemes.white.surface, lightSurfaceThemes.softCanvas.surface);
+});
+
+test('soft canvas is the default light theme and white remains selectable', () => {
+  assert.equal(semanticThemes.light, lightSurfaceThemes.softCanvas);
+  assert.equal(getSemanticTheme('light'), lightSurfaceThemes.softCanvas);
+  assert.equal(getSemanticTheme('light', 'white'), lightSurfaceThemes.white);
+});
+
+test('CSS theme roles expose RGB channels and preserve the scrim alpha', () => {
+  const dark = themeCssVariables(semanticThemes.dark);
+  const light = themeCssVariables(semanticThemes.light);
+  assert.equal(dark['--background'], '9 9 11');
+  assert.equal(dark['--surface'], '19 19 23');
+  assert.equal(dark['--surface-elevated'], '28 28 34');
+  assert.equal(light['--background'], '250 250 250');
+  assert.equal(light['--focus-ring'], '79 70 229');
+  assert.equal(dark['--overlay'], semanticThemes.dark.overlay);
+  assert.equal(light['--overlay'], semanticThemes.light.overlay);
+});
+
+test('common corners and full pill follow the foundation scale', () => {
+  assert.equal(radius['2xl'], 24);
+  assert.equal(radius.lg - radius.md, 4);
+  assert.equal(radius.full, 9999);
 });

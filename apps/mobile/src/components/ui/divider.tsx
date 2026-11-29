@@ -6,5 +6,5 @@ export type DividerProps = {
 };
 
 export function Divider({ className }: DividerProps) {
-  return <View className={cn('h-px w-full bg-border', className)} />;
+  return <View className={cn('h-px self-stretch bg-border', className)} />;
 }

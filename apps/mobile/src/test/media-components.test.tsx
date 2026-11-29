@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { AppState, Linking } from 'react-native';
+import { Avatar } from '@/components/ui/avatar';
 import { AudioPlayerBar } from '@/media/audio-player-bar';
 import { AudioRecorderControl } from '@/media/audio-recorder-control';
 import { AuthImage } from '@/media/auth-image';
@@ -22,6 +23,10 @@ jest.mock('@/auth/use-session', () => ({
     refreshSession: mockRefreshSession,
     invalidateSession: mockInvalidateSession,
   }),
+}));
+
+jest.mock('@/config/env', () => ({
+  getMobileEnv: () => ({ coreApiUrl: 'https://core.lyreo.test' }),
 }));
 
 jest.mock('@/providers/AppThemeProvider', () => ({
@@ -69,6 +74,7 @@ const mockPlayerInstance = {
   setPlaybackRate: jest.fn(),
   shouldCorrectPitch: true,
 };
+const mockUseExpoAudioPlayer = jest.fn((_source: unknown, _options: unknown) => mockPlayerInstance);
 
 let mockPlayerStatus = {
   id: 'player-1',
@@ -118,7 +124,7 @@ jest.mock('expo-audio', () => ({
     requestRecordingPermissionsAsync: () => mockRequestRecordingPermissionsAsync(),
   },
   setAudioModeAsync: (mode: unknown) => mockSetAudioModeAsync(mode),
-  useAudioPlayer: () => mockPlayerInstance,
+  useAudioPlayer: (source: unknown, options: unknown) => mockUseExpoAudioPlayer(source, options),
   useAudioPlayerStatus: () => mockPlayerStatus,
   useAudioRecorder: () => mockRecorderInstance,
   useAudioRecorderState: () => mockRecorderState,
@@ -313,6 +319,22 @@ it('useAudioPlayer caches protected audio to file://, sets iOS silent mode, and 
   addEventSpy.mockRestore();
 });
 
+it('uses Expo asset caching for bundled audio without asking for a Bearer token', async () => {
+  let controller!: ReturnType<typeof useAudioPlayer>;
+  function Harness() {
+    controller = useAudioPlayer({ sourceUri: 17 });
+    return null;
+  }
+
+  const view = await render(<Harness />);
+  expect(mockUseExpoAudioPlayer).toHaveBeenCalledWith(17, { updateInterval: 100, downloadFirst: true });
+  expect(mockGetCachedAudioUri).not.toHaveBeenCalled();
+  expect(mockGetValidAccessToken).not.toHaveBeenCalled();
+  await controller.play();
+  expect(mockPlayerInstance.play).toHaveBeenCalledTimes(1);
+  await view.unmount();
+});
+
 it('YouTubePlayer passes segment bounds, pauses in background, and shows offline fallback UI', async () => {
   const view = await render(
     <YouTubePlayer
@@ -338,10 +360,20 @@ it('YouTubePlayer passes segment bounds, pauses in background, and shows offline
       sourceStartMs={5000}
       sourceEndMs={25000}
       isOffline
+      showControls
     />,
   );
   expect(view.getByText('media.youtubeOffline')).toBeTruthy();
+  expect(view.queryByText('media.audioError')).toBeNull();
+  expect(view.queryByRole('button', { name: 'common:actions.retry' })).toBeNull();
   await view.unmount();
+});
+
+it('keeps the locked thumbnail label accessible in the compact image presentation', async () => {
+  const view = await render(<AuthImage locked compactFallback />);
+  expect(view.getByLabelText('media.lockedCover')).toBeTruthy();
+  expect(view.getByTestId('icon-Lock')).toBeTruthy();
+  expect(view.queryByText('media.lockedCover')).toBeNull();
 });
 
 it('AuthImage sends Bearer + ETag headers, retries once on 401, and renders 403/404 fallbacks', async () => {
@@ -393,6 +425,19 @@ it('AuthImage sends Bearer + ETag headers, retries once on 401, and renders 403/
   await view.rerender(<AuthImage uri={null} initials="ab" />);
   expect(view.getByText('AB')).toBeTruthy();
   await view.unmount();
+});
+
+it('Avatar resolves Core profile photo paths and keeps Bearer tokens on Core origin', async () => {
+  const view = await render(<Avatar name="Minh Anh" uri="/api/v1/learner/profile/avatar?v=1" />);
+  expect(mockExpoImageProps.at(-1)?.source).toEqual(expect.objectContaining({
+    uri: 'https://core.lyreo.test/api/v1/learner/profile/avatar?v=1',
+    headers: { Authorization: 'Bearer access-token-1' },
+  }));
+
+  mockGetValidAccessToken.mockClear();
+  await view.rerender(<Avatar name="Minh Anh" uri="//example.test/photo.png" />);
+  expect(view.getByText('MA')).toBeTruthy();
+  expect(mockGetValidAccessToken).not.toHaveBeenCalled();
 });
 
 it('useAudioRecorder configures AAC .m4a, supports tap/hold recording, and surfaces denied permission settings action', async () => {

@@ -17,7 +17,13 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ canGoBack: () => false, replace: jest.fn() }),
 }));
 jest.mock('react-i18next', () => ({
-  useTranslation: () => ({ t: (key: string) => key, i18n: { resolvedLanguage: 'en' } }),
+  useTranslation: () => ({
+    t: (key: string, options?: { count?: number; severity?: string }) => {
+      const value = options?.severity ?? options?.count;
+      return value === undefined ? key : `${key}: ${value}`;
+    },
+    i18n: { resolvedLanguage: 'en' },
+  }),
 }));
 
 const coreResource = jest.mocked(useCoreResource);
@@ -137,4 +143,31 @@ it('uses the authenticated analytics result instead of showing a sample weakness
   expect(view.getByText('common:weakness.empty')).toBeTruthy();
   expect(view.queryByText('Past perfect')).toBeNull();
   await view.unmount();
+});
+
+it('renders active days and makes weakness severity available as a badge and progress value', async () => {
+  coreResource.mockReturnValue({
+    resource: {
+      status: 'ready',
+      data: {
+        hasHistory: true,
+        week: { activeDays: 3, studySeconds: 0 },
+        skills: [{ skillCode: 'GENERAL', score: 65 }],
+        weaknesses: [{
+          weaknessType: 'GRAMMAR_SUBTOPIC',
+          weaknessKey: 'past-perfect',
+          severity: 72,
+          sampleCount: 4,
+          labelEn: 'Past perfect',
+        }],
+      },
+    },
+    reload: jest.fn(),
+  });
+
+  const view = await render(<LearnerProgress />);
+  expect(view.getByText('progress.activeDays: 3')).toBeTruthy();
+  expect(view.queryByText('progress.activitySummary')).toBeNull();
+  expect(view.getByText('progress.weaknessSeverity: 72%')).toBeTruthy();
+  expect(view.getByRole('progressbar', { name: 'Past perfect', value: { min: 0, max: 100, now: 72 } })).toBeTruthy();
 });

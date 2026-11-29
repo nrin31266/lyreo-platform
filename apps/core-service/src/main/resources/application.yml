@@ -90,6 +90,7 @@ lyreo:
 
   rate-limit:
     tokens-per-minute: ${API_RATE_LIMIT_TOKENS_PER_MINUTE:120}
+    auth-tokens-per-minute: ${API_AUTH_RATE_LIMIT_TOKENS_PER_MINUTE:15}
     max-client-keys: ${API_RATE_LIMIT_MAX_CLIENT_KEYS:100000}
 
   ai-service:

@@ -27,7 +27,7 @@ export function ApiProvider({ children }: PropsWithChildren) {
     setActiveQueryClient(queryClient);
     const detachListeners = attachMobileQueryListeners();
     const detachSessionListener = sessionEvents.onSessionEnded((reason) => {
-      if (reason === 'logout' || reason === 'forbidden_role') {
+      if (reason === 'forbidden_role') {
         void runFullPurgePipeline({
           reason,
           queryClient,

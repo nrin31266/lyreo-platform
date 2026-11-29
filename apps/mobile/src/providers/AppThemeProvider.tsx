@@ -7,6 +7,7 @@ import {
   type ThemeMode,
   type ThemePreference,
 } from '@/theme';
+import { themeCssVariables } from '@/theme/semantic';
 import { useColorScheme as useNativeWindColorScheme, vars } from 'nativewind';
 import {
   createContext,
@@ -42,52 +43,11 @@ function isLightSurfacePreset(value: string | null): value is LightSurfacePreset
   return value === 'white' || value === 'softCanvas';
 }
 
-function themeVariables(colors: ThemeColors) {
-  return vars({
-    '--background': colors.background,
-    '--foreground': colors.foreground,
-    '--surface': colors.surface,
-    '--surface-elevated': colors.surfaceElevated,
-    '--primary': colors.primary,
-    '--primary-foreground': colors.primaryForeground,
-    '--primary-subtle': colors.primarySubtle,
-    '--primary-subtle-foreground': colors.primarySubtleForeground,
-    '--secondary': colors.secondary,
-    '--secondary-foreground': colors.secondaryForeground,
-    '--muted': colors.muted,
-    '--muted-foreground': colors.mutedForeground,
-    '--accent': colors.accent,
-    '--accent-foreground': colors.accentForeground,
-    '--accent-subtle': colors.accentSubtle,
-    '--accent-subtle-foreground': colors.accentSubtleForeground,
-    '--border': colors.border,
-    '--input': colors.input,
-    '--focus-ring': colors.focusRing,
-    '--success': colors.success,
-    '--success-foreground': colors.successForeground,
-    '--success-subtle': colors.successSubtle,
-    '--success-subtle-foreground': colors.successSubtleForeground,
-    '--warning': colors.warning,
-    '--warning-foreground': colors.warningForeground,
-    '--warning-subtle': colors.warningSubtle,
-    '--warning-subtle-foreground': colors.warningSubtleForeground,
-    '--destructive': colors.destructive,
-    '--destructive-foreground': colors.destructiveForeground,
-    '--destructive-subtle': colors.destructiveSubtle,
-    '--destructive-subtle-foreground': colors.destructiveSubtleForeground,
-    '--info': colors.info,
-    '--info-foreground': colors.infoForeground,
-    '--info-subtle': colors.infoSubtle,
-    '--info-subtle-foreground': colors.infoSubtleForeground,
-    '--overlay': colors.overlay,
-  });
-}
-
 export function AppThemeProvider({ children }: PropsWithChildren) {
   const systemScheme = useColorScheme();
   const { setColorScheme } = useNativeWindColorScheme();
   const [preference, setPreferenceState] = useState<ThemePreference>('system');
-  const [lightPreset, setLightPresetState] = useState<LightSurfacePreset>('white');
+  const [lightPreset, setLightPresetState] = useState<LightSurfacePreset>('softCanvas');
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
@@ -113,7 +73,7 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
   const systemMode: ThemeMode = systemScheme === 'dark' ? 'dark' : 'light';
   const mode: ThemeMode = preference === 'system' ? systemMode : preference;
   const colors = useMemo(() => getSemanticTheme(mode, lightPreset), [mode, lightPreset]);
-  const cssVars = useMemo(() => themeVariables(colors), [colors]);
+  const cssVars = useMemo(() => vars(themeCssVariables(colors)), [colors]);
 
   useEffect(() => {
     try {
@@ -167,6 +127,6 @@ export function useOptionalAppTheme(): Pick<ThemeContextValue, 'colors' | 'mode'
   if (value) return value;
   return {
     mode: 'light',
-    colors: getSemanticTheme('light', 'white'),
+    colors: getSemanticTheme('light'),
   };
 }

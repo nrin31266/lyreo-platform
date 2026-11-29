@@ -12,17 +12,37 @@
     "learnerRoleRequired": "This mobile app is for Lyreo learner accounts. Please sign in with a learner account.",
     "name": "Listen. Notice. Speak.",
     "copy": "Build listening confidence with structured lessons, dictation, shadowing, vocabulary, grammar, and TOEIC practice.",
-    "note": "Authentication uses Keycloak Authorization Code + PKCE. Your learning history and preferences stay attached to your account."
+    "register": "Create account",
+    "emailLabel": "Email",
+    "passwordLabel": "Password",
+    "displayNameLabel": "Display name",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "forgotPassword": "Forgot your password?",
+    "forgotPasswordHelp": "Password reset by email is currently unavailable. Contact your Lyreo administrator for help.",
+    "requiredEmail": "Enter your email.",
+    "invalidEmail": "Enter a valid email address.",
+    "requiredPassword": "Enter your password.",
+    "requiredDisplayName": "Enter your display name.",
+    "invalidDisplayName": "Use up to 80 characters.",
+    "invalidCredentials": "That email or password is incorrect.",
+    "emailAlreadyRegistered": "This email is already registered.",
+    "weakPassword": "Choose a stronger password that meets the requirements.",
+    "passwordLength": "Use at least 8 characters.",
+    "rateLimited": "Too many attempts. Please wait and try again.",
+    "registrationFailed": "Your account could not be created. Please try again."
   },
   "states": {
     "error": {
       "title": "Something went wrong",
-      "message": "The content could not be loaded. Please try again."
+      "message": "The content could not be loaded. Please try again.",
+      "recovery": "Try opening this screen again."
     },
     "empty": {
       "title": "Nothing here yet",
       "message": "Content will appear here when it is available."
-    }
+    },
+    "offline": "You’re offline."
   },
   "notFound": {
     "title": "Page not found",
@@ -30,12 +50,7 @@
     "action": "Go home"
   },
   "account": {
-    "eyebrow": "AUTHENTICATED CORE PROFILE",
     "title": "Your account",
-    "loading": "Loading your Lyreo account…",
-    "loadFailed": "We could not load your account from Lyreo Core.",
-    "noEmail": "Your authenticated account does not currently include an email address.",
-    "coreVerified": "Loaded securely from GET /api/v1/me",
     "gateLoading": "Preparing your learning space…",
     "gateError": "We could not verify your learner profile. Check your connection and try again."
   },
@@ -47,7 +62,7 @@
     "continueEyebrow": "CONTINUE LEARNING · 12 MIN",
     "continueTitle": "Making plans naturally",
     "continueMeta": "Shadowing · Dictation · useful phrases",
-    "continueAction": "Continue",
+    "continueAction": "Continue learning",
     "today": "Today",
     "vocabulary": "Vocabulary",
     "wordsDue": "words due",
@@ -58,9 +73,16 @@
     "weakCopy": "You missed this pattern in recent grammar practice.",
     "review": "Review a focused activity",
     "progress": "Progress",
-    "settings": "Learning settings",
     "devTools": "Developer tools",
-    "mediaLab": "Media Lab"
+    "mediaLab": "Media Lab",
+    "greeting": "Hello, {{name}}",
+    "streak": "{{count}}-day streak",
+    "xp": "Study XP",
+    "diamonds": "Diamonds",
+    "dailyGoal": "Today’s goal · {{minutes}} min",
+    "metricStreak": "Current streak: {{value}}",
+    "metricDiamonds": "Diamonds: {{value}}",
+    "metricXp": "XP: {{value}}"
   },
   "lesson": {
     "back": "← Home",
@@ -88,7 +110,9 @@
     "week": "This week",
     "activitySummary": "{{minutes}} min of study · {{days}} active days",
     "toeicListening": "TOEIC Listening",
-    "toeicReading": "TOEIC Reading"
+    "toeicReading": "TOEIC Reading",
+    "activeDays": "Active days this week: {{count}}",
+    "weaknessSeverity": "Severity: {{severity}}"
   },
   "notifications": {
     "title": "Notifications",
@@ -102,36 +126,38 @@
       "STUDY_REMINDER": "Study reminder",
       "REWARD": "Reward",
       "PROMO": "Offer"
-    }
+    },
+    "unreadLabel": "Notifications, {{count}} unread"
   },
   "settings": {
-    "back": "← Home",
-    "title": "Learning settings",
-    "lead": "Persistent learning preferences sync across devices. Language, theme, temporary playback speed, expanded notes and other device/session choices stay local.",
-    "appearance": "App appearance",
+    "back": "Back",
+    "title": "Settings",
     "language": "Language",
     "theme": "Theme",
-    "shadowing": "Shadowing",
-    "thoughtGroups": "Thought groups",
-    "karaoke": "Karaoke highlighting",
-    "sentenceIpa": "Sentence IPA",
-    "dictation": "Dictation",
-    "properNounHints": "Proper-noun hints",
-    "translation": "Translation",
-    "vocabularyGrammar": "Vocabulary & grammar notes",
-    "vocabularyNotes": "Vocabulary notes",
-    "grammarNotes": "Grammar notes",
-    "save": "Save learning preferences",
-    "saved": "Saved across your Lyreo devices.",
-    "loadFailed": "Could not load preferences. Local defaults are shown.",
-    "saveFailed": "Could not save preferences.",
-    "localPreferenceNote": "Language and appearance are device preferences; learning preferences continue to sync with your Lyreo account.",
-    "displayTiming": {
-      "OFF": "Off",
-      "TAP_TO_SHOW": "Tap to show",
-      "AFTER_ATTEMPT": "After attempt",
-      "ALWAYS": "Always"
-    }
+    "audioPlayback": "Audio & playback",
+    "preferredAccent": "Default accent",
+    "defaultPlaybackSpeed": "Default playback speed",
+    "accents": {
+      "US": "American English (US)",
+      "UK": "British English (UK)"
+    },
+    "storageData": "Storage & data",
+    "clearCache": "Clear audio & image cache",
+    "clearCacheConfirm": "Clear cache",
+    "clearCacheMessage": "Lyreo will remove cached audio and images from this device. Content will download again as needed.",
+    "clearCacheSuccess": "Audio and image cache cleared.",
+    "clearCacheFailed": "Could not clear the entire cache. Try again.",
+    "resetDisplay": "Reset lesson display defaults",
+    "resetDisplayHint": "Adjust display options in each lesson",
+    "resetDisplayConfirm": "Reset defaults",
+    "resetDisplayMessage": "Restore the default settings for transcript display, translations, and hints across your devices. Your accent and playback speed stay as set.",
+    "resetDisplaySuccess": "Lesson display defaults restored.",
+    "resetDisplayFailed": "Could not reset lesson display defaults. Try again.",
+    "about": "About the app",
+    "appVersion": "App version",
+    "offline": "Connect to the internet to change your synced settings.",
+    "loadFailed": "Could not load your settings.",
+    "saveFailed": "Could not save this setting. Try changing it again."
   },
   "ui": {
     "galleryTitle": "UI Kit Gallery",
@@ -169,8 +195,8 @@
     "buttonDisabled": "Disabled",
     "buttonToggleLoading": "Toggle loading",
     "buttonSmall": "Small (36)",
-    "buttonMedium": "Default (48)",
-    "buttonLarge": "Large (54)",
+    "buttonMedium": "Default (42)",
+    "buttonLarge": "Large (46)",
     "iconButtonsTitle": "Icon Buttons & Icons",
     "cardsTitle": "Cards",
     "cardDefault": "Default surface card",
@@ -214,7 +240,28 @@
     "emptyMessage": "Highlight any expression inside a lesson to review it later.",
     "errorTitle": "Sync paused",
     "errorMessage": "Could not reach Lyreo Core. Check your connection and try again.",
-    "retryCount": "Retry taps: {{count}}"
+    "retryCount": "Retry taps: {{count}}",
+    "buttonExtraSmall": "Extra small (32)",
+    "variantH3": "Small heading",
+    "variantMicro": "Micro text · time and labels",
+    "selectionTitle": "Selection controls",
+    "switchLabel": "Listening reminders",
+    "checkboxLabel": "Save for review",
+    "searchPlaceholder": "Search lessons",
+    "clearSearch": "Clear search",
+    "overlaysTitle": "Feedback & overlays",
+    "dialogAction": "Open dialog",
+    "dialogTitle": "Ready to practice?",
+    "dialogBody": "Take a breath and start with one short exercise.",
+    "toastAction": "Show toast",
+    "toastBody": "Study goal saved.",
+    "mascotsTitle": "Lyrebird mascots",
+    "avatarTitle": "Avatars",
+    "statLabel": "Study points",
+    "progressRingLabel": "Daily goal",
+    "accordionTitle": "How does review work?",
+    "accordionBody": "Review saved phrases to strengthen long-term recall.",
+    "markdownSample": "**Review tip**\n\nSay the phrase out loud, then write it **from memory**."
   },
   "tabs": {
     "home": "Home",
@@ -234,7 +281,7 @@
     "profileSubtitle": "Manage your learning progress, announcements, and preferences.",
     "progressLink": "Study progress",
     "notificationsLink": "Notifications",
-    "settingsLink": "Learning settings"
+    "planFree": "Free"
   },
   "onboarding": {
     "title": "Personalize your study plan",
@@ -329,6 +376,7 @@
   "media": {
     "play": "Play",
     "pause": "Pause",
+    "playbackProgress": "Playback progress",
     "loading": "Loading audio…",
     "seekBackward": "Back 5 seconds",
     "seekForward": "Forward 5 seconds",
@@ -365,12 +413,26 @@
     "maxDuration": "Max {{seconds}}s",
     "labTitle": "Media Engine Lab",
     "labSubtitle": "Interactive sandbox for cached audio, YouTube playback, protected images, and AAC .m4a recording.",
-    "labAudioSection": "Cached Audio Player (file://)",
+    "labAudioSection": "Sample listening audio",
     "labYoutubeSection": "YouTube Wrapper",
     "labImageSection": "Protected AuthImage",
     "labRecorderSection": "AAC .m4a Recorder",
-    "labImageProtected": "Protected cover",
+    "labImageProtected": "Protected profile photo",
     "labImageLocked": "Locked (403)",
-    "labImageMissing": "Fallback (404)"
+    "labImageMissing": "Fallback (404)",
+    "labSimulateOffline": "Simulate offline",
+    "labOfflineEnabled": "Offline preview enabled.",
+    "labOfflineMessage": "Offline preview is active for the video.",
+    "labAudioReset": "Reset audio",
+    "labAudioResetDone": "Audio reset to the beginning.",
+    "labRecordingDone": "Recording ready to preview."
+  },
+  "profile": {
+    "quickControls": "Quick controls",
+    "themeSystem": "System",
+    "signOutTitle": "Sign out of Lyreo?",
+    "signOutMessage": "Sign in again whenever you’re ready to study.",
+    "languageVi": "Tiếng Việt",
+    "languageEn": "English"
   }
 }

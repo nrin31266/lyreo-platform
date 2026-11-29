@@ -366,6 +366,14 @@ test('purgeAudioCache integrates with MOB-03 purge registry', async () => {
   });
   assert.equal((await cache.getCacheStats()).entryCount, 1);
 
+  const purgeCacheDir = harness.driver.purgeCacheDir;
+  harness.driver.purgeCacheDir = async () => {
+    throw new Error('Cache is not writable');
+  };
+  await assert.rejects(cache.purgeAudioCache(), /Cache is not writable/);
+  assert.equal((await cache.getCacheStats()).entryCount, 0);
+
+  harness.driver.purgeCacheDir = purgeCacheDir;
   await cache.purgeAudioCache();
   assert.equal((await cache.getCacheStats()).entryCount, 0);
   assert.equal(harness.files.size, 0);

@@ -1,6 +1,7 @@
 package com.lyreo.platform.web;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -9,35 +10,39 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.lyreo.platform.bootstrap.ApiRateLimitConfiguration;
 import com.lyreo.platform.observability.CorrelationIdFilter;
 import com.lyreo.platform.security.LocalRateLimitService;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 class ApiRateLimitContractTest {
 
     private MockMvc mockMvc;
-    private LocalRateLimitService rateLimitService;
-
     @RestController
     static class RateLimitTestController {
         @GetMapping("/api/v1/test/limited")
         public ResponseEntity<String> limited() {
             return ResponseEntity.ok("success");
         }
+
+        @PostMapping({"/api/v1/auth/login", "/api/v1/auth/register"})
+        public ResponseEntity<Void> auth() {
+            return ResponseEntity.ok().build();
+        }
     }
 
     @BeforeEach
     void setUp() {
-        // 2 requests per minute capacity
-        rateLimitService = new LocalRateLimitService(2, java.time.Duration.ofMinutes(1));
         ApiRateLimitConfiguration config = new ApiRateLimitConfiguration();
         OncePerRequestFilter filter = config.apiRateLimitFilter(
-            rateLimitService,
+            new LocalRateLimitService(2, Duration.ofMinutes(1)),
+            new LocalRateLimitService(1, Duration.ofMinutes(1)),
             new ApiProblemWriter(TestMappers.productionJsonMapper())
         );
 
@@ -45,6 +50,24 @@ class ApiRateLimitContractTest {
             .setControllerAdvice(new ApiExceptionHandler())
             .addFilters(new CorrelationIdFilter(), filter)
             .build();
+    }
+
+    @Test
+    void loginAndRegistrationShareAStricterBucketPerRemoteIp() throws Exception {
+        mockMvc.perform(post("/api/v1/auth/login")).andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/auth/register").header("X-Forwarded-For", "203.0.113.42"))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().exists("Retry-After"))
+            .andExpect(jsonPath("$.code").value("RATE_LIMITED"));
+
+        mockMvc.perform(post("/api/v1/auth/register").with(request -> {
+                request.setRemoteAddr("203.0.113.42");
+                return request;
+            }))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/test/limited")).andExpect(status().isOk());
     }
 
     @Test

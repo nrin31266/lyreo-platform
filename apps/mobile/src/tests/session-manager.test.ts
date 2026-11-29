@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  SessionAccessRejectedError,
   SessionManager,
   type PersistentSession,
   type TokenSet,
@@ -40,7 +41,6 @@ test('bootstrap without a refresh token becomes unauthenticated and removes lega
     storage: memory.storage,
     refreshTokens: async () => tokenSet(),
     isAccessTokenFresh: () => true,
-    isInvalidRefreshError: () => true,
   });
 
   assert.equal(await manager.bootstrap(), 'empty');
@@ -59,7 +59,6 @@ test('bootstrap validates a persisted session by refreshing it', async () => {
       return tokenSet({ refreshToken: 'rotated-refresh' });
     },
     isAccessTokenFresh: () => true,
-    isInvalidRefreshError: () => true,
   });
 
   assert.equal(await manager.bootstrap(), 'restored');
@@ -73,9 +72,8 @@ test('an invalid refresh clears the persistent session', async () => {
   const memory = memoryStorage({ refreshToken: 'revoked' });
   const manager = new SessionManager({
     storage: memory.storage,
-    refreshTokens: async () => { throw new Error('invalid_grant'); },
+    refreshTokens: async () => { throw new SessionAccessRejectedError('expired', new Error('invalid_grant')); },
     isAccessTokenFresh: () => false,
-    isInvalidRefreshError: () => true,
   });
 
   assert.equal(await manager.bootstrap(), 'invalid');
@@ -95,13 +93,11 @@ test('a temporary refresh failure preserves the persisted session for retry', as
       return tokenSet({ accessToken: 'retry-access', refreshToken: 'retry-refresh' });
     },
     isAccessTokenFresh: () => false,
-    isInvalidRefreshError: () => false,
   });
 
   assert.equal(await manager.bootstrap(), 'unavailable');
   assert.equal(manager.getSnapshot().status, 'unauthenticated');
   assert.deepEqual(memory.current(), persisted);
-  assert.equal(manager.getLastRefreshFailure(), 'unavailable');
   assert.equal(await manager.refreshSession(), 'retry-access');
   assert.equal(manager.getSnapshot().status, 'authenticated');
   assert.equal(memory.current()?.refreshToken, 'retry-refresh');
@@ -113,14 +109,12 @@ test('a temporary refresh failure keeps an established session mounted', async (
     storage: memory.storage,
     refreshTokens: async () => { throw new TypeError('Network request failed'); },
     isAccessTokenFresh: () => false,
-    isInvalidRefreshError: () => false,
   });
   await manager.acceptTokenSet(tokenSet());
 
   await assert.rejects(() => manager.refreshSession());
 
   assert.equal(manager.getSnapshot().status, 'authenticated');
-  assert.equal(manager.getLastRefreshFailure(), 'unavailable');
   assert.equal(memory.current()?.refreshToken, 'refresh-1');
   assert.equal(memory.clearCount(), 0);
 });
@@ -132,7 +126,6 @@ test('refresh after suspend does not clear the persisted credentials', async () 
     storage: memory.storage,
     refreshTokens: async () => tokenSet(),
     isAccessTokenFresh: () => false,
-    isInvalidRefreshError: () => false,
   });
 
   manager.suspend();
@@ -154,7 +147,6 @@ test('concurrent expired-token requests share one refresh and persist rotation',
       return refreshResult;
     },
     isAccessTokenFresh: () => false,
-    isInvalidRefreshError: () => true,
   });
   await manager.acceptTokenSet(tokenSet());
 
@@ -173,7 +165,6 @@ test('fresh access tokens stay in memory and logout clears all session material'
     storage: memory.storage,
     refreshTokens: async () => { refreshCount += 1; return tokenSet(); },
     isAccessTokenFresh: () => true,
-    isInvalidRefreshError: () => true,
   });
   await manager.acceptTokenSet(tokenSet());
 
@@ -192,7 +183,6 @@ test('a refresh response arriving after logout cannot restore the session', asyn
     storage: memory.storage,
     refreshTokens: () => refreshResult,
     isAccessTokenFresh: () => false,
-    isInvalidRefreshError: () => false,
   });
   await manager.acceptTokenSet(tokenSet());
 
@@ -223,7 +213,6 @@ test('logout clears a rotated token even when its secure write is in progress', 
     storage: memory.storage,
     refreshTokens: async () => tokenSet({ refreshToken: 'rotated-refresh' }),
     isAccessTokenFresh: () => false,
-    isInvalidRefreshError: () => false,
   });
   await manager.acceptTokenSet(tokenSet());
 
@@ -245,14 +234,13 @@ test('a late invalid refresh cannot clear a newer sign-in', async () => {
     storage: memory.storage,
     refreshTokens: () => refreshResult,
     isAccessTokenFresh: () => true,
-    isInvalidRefreshError: () => true,
   });
   await manager.acceptTokenSet(tokenSet());
 
   const pendingRefresh = manager.refreshSession();
   await manager.invalidate();
   await manager.acceptTokenSet(tokenSet({ accessToken: 'new-access', refreshToken: 'new-refresh' }));
-  rejectRefresh(new Error('invalid_grant'));
+  rejectRefresh(new SessionAccessRejectedError('expired', new Error('invalid_grant')));
   await pendingRefresh;
 
   assert.equal(manager.getSnapshot().status, 'authenticated');
@@ -273,7 +261,6 @@ test('refreshSession skips duplicate refresh when failedAccessToken is already s
       });
     },
     isAccessTokenFresh: () => true,
-    isInvalidRefreshError: () => true,
   });
   await manager.acceptTokenSet(tokenSet({ accessToken: 'access-1', refreshToken: 'refresh-1' }));
 

@@ -1,277 +1,214 @@
-import type { ThemePreference } from '@/theme';
-import { supportedLocales, type SupportedLocale } from '@lyreo/i18n';
-import type { ReactNode } from 'react';
-import { useCallback, useEffect, useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { useNetInfo } from '@react-native-community/netinfo';
+import Constants from 'expo-constants';
+import { Image } from 'expo-image';
+import type { Icon as PhosphorIcon } from 'phosphor-react-native';
+import { HardDrivesIcon } from 'phosphor-react-native/src/icons/HardDrives';
+import { HeadphonesIcon } from 'phosphor-react-native/src/icons/Headphones';
+import { InfoIcon } from 'phosphor-react-native/src/icons/Info';
+import { type ReactNode, useState } from 'react';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '@/api/errors';
 import { BackButton } from '@/components/navigation/back-button';
-import { useApiClient } from '@/api/api-provider';
-import { useSession } from '@/auth/use-session';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Divider } from '@/components/ui/divider';
+import { ListItem } from '@/components/ui/list-item';
+import { RadioGroup } from '@/components/ui/radio-group';
 import { Screen } from '@/components/ui/screen';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
-import {
-  defaultLearnerPreferences,
-  getLearnerPreferences,
-  updateLearnerPreferences,
-  type DisplayTiming,
-  type LearnerPreferences,
-} from '@/features/preferences/api';
-import { useAppLocale } from '@/providers/LocaleProvider';
+import { useToast } from '@/components/ui/toast';
+import { defaultLearnerPreferences, type LearnerPreferences } from '@/features/preferences/api';
+import { useLearnerPreferences } from '@/features/preferences/use-learner-preferences';
+import { purgeAudioCache } from '@/media/audio-cache';
+import { APP_ROUTES } from '@/navigation/routes';
 import { useAppTheme } from '@/providers/AppThemeProvider';
 
-const displayTimings: DisplayTiming[] = ['OFF', 'TAP_TO_SHOW', 'AFTER_ATTEMPT', 'ALWAYS'];
-const themePreferences: ThemePreference[] = ['system', 'light', 'dark'];
+type AudioField = 'preferredAccent' | 'defaultPlaybackSpeed';
+type DataAction = 'clearCache' | 'resetDisplay';
+
+const accents = ['US', 'UK'] as const;
+const playbackSpeeds = [0.75, 1, 1.25, 1.5];
+const { preferredAccent: _accent, defaultPlaybackSpeed: _speed, ...displayDefaults } = defaultLearnerPreferences;
+
+function formatSpeed(speed: number) {
+  return `${Number.isInteger(speed) ? speed.toFixed(1) : speed}×`;
+}
 
 export default function SettingsScreen() {
-  const client = useApiClient();
-  const session = useSession();
-  const { preference: themePreference, setPreference: setThemePreference } = useAppTheme();
-  const { locale, setLocale } = useAppLocale();
   const { t } = useTranslation(['mobile', 'common']);
-  const [preferences, setPreferences] = useState<LearnerPreferences>(defaultLearnerPreferences);
-  const [loadState, setLoadState] = useState<'loading' | 'loaded' | 'error'>('loading');
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const { showToast } = useToast();
+  const { isConnected, isInternetReachable } = useNetInfo();
+  const offline = isConnected === false || isInternetReachable === false;
+  const { preferences, isFallback, isError, refetch, updatePreferences } = useLearnerPreferences();
+  const [picker, setPicker] = useState<{ field: AudioField; open: boolean }>({ field: 'preferredAccent', open: false });
+  const [confirmation, setConfirmation] = useState<{ action: DataAction; open: boolean }>({ action: 'clearCache', open: false });
+  const [dataActionPending, setDataActionPending] = useState(false);
+  const loadFailed = isError || offline;
+  const canEdit = !isFallback && !isError && !offline;
+  const accentLabel = accents.find(accent => accent === preferences.preferredAccent);
+  const accentPicker = picker.field === 'preferredAccent';
+  const pickerLabel = t(`settings.${picker.field}`);
+  const pickerValue = accentPicker ? preferences.preferredAccent : String(preferences.defaultPlaybackSpeed);
+  const pickerOptions = accentPicker
+    ? accents.map(value => ({ value, label: t(`settings.accents.${value}`), disabled: !canEdit }))
+    : playbackSpeeds.map(speed => ({ value: String(speed), label: formatSpeed(speed), disabled: !canEdit }));
 
-  const load = useCallback((signal?: AbortSignal) => {
-    setLoadState('loading');
-    setMessage(null);
-    void getLearnerPreferences(client, signal)
-      .then(value => {
-        setPreferences(value);
-        setLoadState('loaded');
-      })
-      .catch(() => {
-        if (signal?.aborted) return;
-        setLoadState('error');
-      });
-  }, [client]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    load(controller.signal);
-    return () => controller.abort();
-  }, [load]);
-
-  async function save() {
-    setSaving(true);
-    setMessage(null);
+  async function saveAudioPreference(value: string) {
+    closePicker();
+    if (!canEdit || value === pickerValue) return;
+    const patch: Partial<LearnerPreferences> = accentPicker
+      ? { preferredAccent: value }
+      : { defaultPlaybackSpeed: Number(value) };
     try {
-      const saved = await updateLearnerPreferences(client, preferences);
-      setPreferences(saved);
-      setMessage({ text: t('mobile:settings.saved'), error: false });
-    } catch {
-      setMessage({ text: t('mobile:settings.saveFailed'), error: true });
-    } finally {
-      setSaving(false);
+      await updatePreferences(patch);
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === 'aborted') return;
+      showToast({ message: t('settings.saveFailed'), tone: 'error' });
     }
   }
 
-  return (
-    <Screen>
-      <BackButton label={t('mobile:settings.back')} />
-      <Text className="mt-2 text-[40px] font-semibold tracking-tight text-foreground">{t('mobile:settings.title')}</Text>
-      <Text className="leading-[22px] text-muted-foreground">{t('mobile:settings.lead')}</Text>
+  function closePicker() {
+    setPicker(previous => ({ ...previous, open: false }));
+  }
 
-      <Section title={t('mobile:settings.appearance')}>
-        <Text className="mb-2 text-xs leading-[18px] text-muted-foreground">{t('mobile:settings.localPreferenceNote')}</Text>
-        <ChoiceChips<SupportedLocale>
-          label={t('mobile:settings.language')}
-          value={locale}
-          values={supportedLocales}
-          renderLabel={value => t(`common:language.${value === 'en' ? 'english' : 'vietnamese'}`)}
-          onChange={value => void setLocale(value)}
+  function closeConfirmation() {
+    setConfirmation(previous => ({ ...previous, open: false }));
+  }
+
+  async function runDataAction() {
+    const { action } = confirmation;
+    closeConfirmation();
+    if (dataActionPending || (action === 'resetDisplay' && !canEdit)) return;
+
+    setDataActionPending(true);
+    try {
+      if (action === 'clearCache') {
+        const [audio, images] = await Promise.allSettled([purgeAudioCache(), Image.clearDiskCache()]);
+        if (audio.status === 'rejected' || images.status === 'rejected' || !images.value) {
+          showToast({ message: t('settings.clearCacheFailed'), tone: 'error' });
+          return;
+        }
+      } else {
+        await updatePreferences(displayDefaults);
+      }
+      showToast({ message: t(`settings.${action}Success`), tone: 'success' });
+    } catch (error) {
+      if (error instanceof ApiError && error.kind === 'aborted') return;
+      showToast({ message: t(`settings.${action}Failed`), tone: 'error' });
+    } finally {
+      setDataActionPending(false);
+    }
+  }
+
+  function audioPickerRow(field: AudioField, label: string) {
+    return (
+      <ListItem
+        title={t(`settings.${field}`)}
+        right={<RowValue>{label}</RowValue>}
+        disabled={!canEdit}
+        showChevron
+        onPress={() => setPicker({ field, open: true })}
+      />
+    );
+  }
+
+  return (
+    <Screen contentClassName="gap-4">
+      <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.tabs.profile} />
+      <ScreenHeader title={t('settings.title')} />
+
+      {loadFailed ? (
+        <ErrorState message={t(offline ? 'settings.offline' : 'settings.loadFailed')} onRetry={offline ? undefined : () => void refetch()} />
+      ) : null}
+      {isFallback && !loadFailed ? <LoadingState /> : null}
+      {!isFallback ? (
+        <Section title={t('settings.audioPlayback')} icon={HeadphonesIcon}>
+          {audioPickerRow('preferredAccent', accentLabel ? t(`settings.accents.${accentLabel}`) : preferences.preferredAccent)}
+          <Divider className="mx-3" />
+          {audioPickerRow('defaultPlaybackSpeed', formatSpeed(preferences.defaultPlaybackSpeed))}
+        </Section>
+      ) : null}
+
+      <Section title={t('settings.storageData')} icon={HardDrivesIcon}>
+        <ListItem
+          title={t('settings.clearCache')}
+          disabled={dataActionPending}
+          showChevron
+          onPress={() => setConfirmation({ action: 'clearCache', open: true })}
         />
-        <ChoiceChips<ThemePreference>
-          label={t('mobile:settings.theme')}
-          value={themePreference}
-          values={themePreferences}
-          renderLabel={value => t(`common:theme.${value}`)}
-          onChange={value => void setThemePreference(value)}
+        <Divider className="mx-3" />
+        <ListItem
+          title={t('settings.resetDisplay')}
+          subtitle={t('settings.resetDisplayHint')}
+          disabled={!canEdit || dataActionPending}
+          showChevron
+          onPress={() => setConfirmation({ action: 'resetDisplay', open: true })}
         />
       </Section>
 
-      {loadState === 'loading' ? <LoadingState /> : null}
-      {loadState === 'error' ? (
-        <ErrorState message={t('mobile:settings.loadFailed')} onRetry={() => load()} />
-      ) : null}
-      {loadState !== 'loading' ? (
-        <>
-          <Section title={t('mobile:settings.shadowing')}>
-            <Toggle
-              label={t('mobile:settings.thoughtGroups')}
-              value={preferences.thoughtGroups}
-              disabled={saving}
-              set={thoughtGroups => setPreferences(previous => ({ ...previous, thoughtGroups }))}
-            />
-            <Toggle
-              label={t('mobile:settings.karaoke')}
-              value={preferences.karaokeHighlighting}
-              disabled={saving}
-              set={karaokeHighlighting => setPreferences(previous => ({ ...previous, karaokeHighlighting }))}
-            />
-            <Choice
-              label={t('mobile:settings.sentenceIpa')}
-              value={preferences.sentenceIpa}
-              disabled={saving}
-              onChange={sentenceIpa => setPreferences(previous => ({ ...previous, sentenceIpa }))}
-            />
-          </Section>
+      <Section title={t('settings.about')} icon={InfoIcon}>
+        <ListItem title={t('settings.appVersion')} right={<RowValue>{Constants.expoConfig?.version ?? '0.1.0'}</RowValue>} />
+      </Section>
 
-          <Section title={t('mobile:settings.dictation')}>
-            <Toggle
-              label={t('mobile:settings.properNounHints')}
-              value={preferences.properNounHints}
-              disabled={saving}
-              set={properNounHints => setPreferences(previous => ({ ...previous, properNounHints }))}
-            />
-            <Choice
-              label={t('mobile:settings.translation')}
-              value={preferences.translation}
-              disabled={saving}
-              onChange={translation => setPreferences(previous => ({ ...previous, translation }))}
-            />
-          </Section>
+      <Sheet open={picker.open} onClose={closePicker} title={pickerLabel} closeLabel={t('common:actions.close')}>
+        <RadioGroup
+          value={pickerValue}
+          options={pickerOptions}
+          accessibilityLabel={pickerLabel}
+          onValueChange={value => void saveAudioPreference(value)}
+        />
+      </Sheet>
 
-          <Section title={t('mobile:settings.vocabularyGrammar')}>
-            <Choice
-              label={t('mobile:settings.vocabularyNotes')}
-              value={preferences.vocabularyNotes}
-              disabled={saving}
-              onChange={vocabularyNotes => setPreferences(previous => ({ ...previous, vocabularyNotes }))}
-            />
-            <Choice
-              label={t('mobile:settings.grammarNotes')}
-              value={preferences.grammarNotes}
-              disabled={saving}
-              onChange={grammarNotes => setPreferences(previous => ({ ...previous, grammarNotes }))}
-            />
-          </Section>
-
-          <Button size="lg" onPress={() => void save()} disabled={saving}>
-            {saving ? t('common:status.saving') : t('mobile:settings.save')}
-          </Button>
-          {message ? (
-            <Text className={message.error ? 'text-sm text-destructive' : 'text-sm text-success'}>
-              {message.text}
-            </Text>
-          ) : null}
-        </>
-      ) : null}
-
-      <Button variant="outline" size="lg" onPress={() => void session.signOut()}>
-        {t('common:actions.signOut')}
-      </Button>
+      <Dialog
+        open={confirmation.open}
+        onClose={closeConfirmation}
+        title={t(`settings.${confirmation.action}`)}
+        footer={(
+          <View className="flex-row gap-2">
+            <Button className="flex-1" variant="outline" onPress={closeConfirmation}>
+              {t('common:actions.cancel')}
+            </Button>
+            <Button
+              className="flex-1"
+              variant="destructive"
+              disabled={dataActionPending || (confirmation.action === 'resetDisplay' && !canEdit)}
+              onPress={() => void runDataAction()}
+            >
+              {t(`settings.${confirmation.action}Confirm`)}
+            </Button>
+          </View>
+        )}
+      >
+        <Text>{t(`settings.${confirmation.action}Message`)}</Text>
+      </Dialog>
     </Screen>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View className="rounded-lg border border-border bg-surface p-5">
-      <Text className="mb-2 text-xl font-semibold text-foreground">{title}</Text>
-      {children}
-    </View>
-  );
-}
-
-function Toggle({
-  label,
-  value,
-  disabled,
-  set,
-}: {
-  label: string;
-  value: boolean;
-  disabled?: boolean;
-  set: (value: boolean) => void;
-}) {
+function Section({ title, icon: Icon, children }: { title: string; icon: PhosphorIcon; children: ReactNode }) {
   const { colors } = useAppTheme();
-  return (
-    <View className="min-h-12 flex-row items-center justify-between gap-3 border-b border-border py-2.5">
-      <Text className="flex-1 font-semibold text-foreground">{label}</Text>
-      <Switch
-        accessibilityLabel={label}
-        hitSlop={8}
-        value={value}
-        disabled={disabled}
-        onValueChange={set}
-        trackColor={{ false: colors.input, true: colors.primary }}
-        thumbColor={value ? colors.primaryForeground : colors.surface}
-      />
-    </View>
-  );
-}
 
-function Choice({
-  label,
-  value,
-  disabled,
-  onChange,
-}: {
-  label: string;
-  value: DisplayTiming;
-  disabled?: boolean;
-  onChange: (value: DisplayTiming) => void;
-}) {
-  const { t } = useTranslation('mobile');
   return (
-    <ChoiceChips
-      label={label}
-      value={value}
-      disabled={disabled}
-      values={displayTimings}
-      renderLabel={option => t(`settings.displayTiming.${option}`)}
-      onChange={onChange}
-    />
-  );
-}
-
-function ChoiceChips<T extends string>({
-  label,
-  value,
-  values,
-  renderLabel,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: T;
-  values: readonly T[];
-  renderLabel: (value: T) => string;
-  onChange: (value: T) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <View className="gap-2 border-b border-border py-3 last:border-b-0">
-      <Text className="font-semibold text-foreground">{label}</Text>
-      <View className="flex-row flex-wrap gap-2">
-        {values.map(option => {
-          const active = option === value;
-          return (
-            <Pressable
-              key={option}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: active, disabled: !!disabled }}
-              disabled={disabled}
-              onPress={() => onChange(option)}
-              className={active
-                ? 'min-h-12 justify-center rounded-full border border-primary bg-primary px-2.5 py-2'
-                : 'min-h-12 justify-center rounded-full border border-border bg-surface px-2.5 py-2'}
-            >
-              <Text className={active
-                ? 'text-sm font-medium text-primary-foreground'
-                : 'text-sm font-medium text-muted-foreground'}
-              >
-                {renderLabel(option)}
-              </Text>
-            </Pressable>
-          );
-        })}
+    <View className="gap-2">
+      <View className="flex-row items-center gap-2 px-1">
+        <Icon color={colors.primary} size={19} weight="duotone" />
+        <Text variant="h3" accessibilityRole="header">{title}</Text>
       </View>
+      <Card padding="none">{children}</Card>
     </View>
+  );
+}
+
+function RowValue({ children }: { children: string }) {
+  return (
+    <Text variant="caption" className="max-w-[45%] shrink text-right text-muted-foreground">
+      {children}
+    </Text>
   );
 }

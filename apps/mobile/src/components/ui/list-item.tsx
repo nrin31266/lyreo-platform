@@ -29,13 +29,13 @@ export function ListItem({
   const content = (
     <View
       className={cn(
-        'min-h-12 flex-row items-center gap-3 rounded-md px-3 py-2.5',
+        'min-h-11 flex-row items-center gap-3 rounded-md px-3 py-2.5',
         className,
       )}
     >
       {left ?? null}
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className="text-base font-medium text-foreground">{title}</Text>
+        <Text className="font-medium">{title}</Text>
         {subtitle ? (
           <Text className="text-xs text-muted-foreground">{subtitle}</Text>
         ) : null}

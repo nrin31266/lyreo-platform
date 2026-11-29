@@ -191,7 +191,10 @@ export function OnboardingScreen() {
       <View className="gap-4">
         <View className="gap-2">
           <Text variant="eyebrow">{t('onboarding.stepLabel', { step, total: TOTAL_STEPS })}</Text>
-          <ProgressBar value={(step / TOTAL_STEPS) * 100} />
+          <ProgressBar
+            value={(step / TOTAL_STEPS) * 100}
+            accessibilityLabel={t('onboarding.stepLabel', { step, total: TOTAL_STEPS })}
+          />
           <Text variant="display" className="mt-1">{t('onboarding.title')}</Text>
         </View>
 

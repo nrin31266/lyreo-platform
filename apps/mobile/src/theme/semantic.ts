@@ -61,7 +61,7 @@ const lightWhiteTheme: ThemeColors = {
   accentSubtle: primitiveColors.amber100,
   accentSubtleForeground: primitiveColors.amber800,
   border: primitiveColors.zinc250,
-  input: primitiveColors.zinc500,
+  input: primitiveColors.zinc300,
   focusRing: primitiveColors.indigo600,
   success: primitiveColors.emerald700,
   successForeground: primitiveColors.white,
@@ -107,7 +107,7 @@ const darkTheme: ThemeColors = {
   accentSubtle: primitiveColors.amber950,
   accentSubtleForeground: primitiveColors.amber200,
   border: primitiveColors.zinc700,
-  input: primitiveColors.zinc500,
+  input: primitiveColors.zinc700,
   focusRing: primitiveColors.indigo400,
   success: primitiveColors.emerald400,
   successForeground: primitiveColors.emerald950,
@@ -134,13 +134,24 @@ export const lightSurfaceThemes: Record<LightSurfacePreset, ThemeColors> = {
 };
 
 export const semanticThemes: Record<ThemeMode, ThemeColors> = {
-  light: lightWhiteTheme,
+  light: lightSoftCanvasTheme,
   dark: darkTheme,
 };
 
 export function getSemanticTheme(
   mode: ThemeMode,
-  lightPreset: LightSurfacePreset = 'white',
+  lightPreset: LightSurfacePreset = 'softCanvas',
 ): ThemeColors {
   return mode === 'dark' ? darkTheme : lightSurfaceThemes[lightPreset];
+}
+
+export function themeCssVariables(colors: ThemeColors): Record<string, string> {
+  const { overlay, ...solidColors } = colors;
+  const channels = Object.entries(solidColors).map(([role, hex]) => {
+    const variable = `--${role.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`;
+    const rgb = [1, 3, 5].map((start) => Number.parseInt(hex.slice(start, start + 2), 16));
+    return [variable, rgb.join(' ')];
+  });
+  // The scrim already includes a theme-specific alpha. Keep it as a complete color.
+  return { ...Object.fromEntries(channels), '--overlay': overlay };
 }

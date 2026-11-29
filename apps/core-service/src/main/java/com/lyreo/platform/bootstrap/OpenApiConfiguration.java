@@ -1,5 +1,6 @@
 package com.lyreo.platform.bootstrap;
 
+import com.lyreo.platform.web.ApiErrorCodes;
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
 import io.swagger.v3.oas.models.headers.Header;
@@ -176,26 +177,54 @@ public class OpenApiConfiguration {
 
             // Operation security and rate limit documentation scoped to API paths
             openApi.getPaths().forEach((pathPattern, pathItem) -> {
-                boolean isPublic = !pathPattern.startsWith("/api/");
+                boolean isApi = pathPattern.startsWith("/api/");
+                boolean isMobileAuth = pathPattern.startsWith("/api/v1/auth/");
                 pathItem.readOperations().forEach(operation -> {
-                    if (isPublic) {
+                    if (!isApi || isMobileAuth) {
                         operation.setSecurity(Collections.emptyList());
-                    } else {
-                        if (operation.getSecurity() == null || operation.getSecurity().isEmpty()) {
-                            operation.setSecurity(List.of(new SecurityRequirement().addList(BEARER_AUTH)));
-                        }
-                        if (operation.getResponses() != null) {
-                            operation.getResponses().addApiResponse("429", new ApiResponse()
-                                .description("Rate limit quota exceeded")
-                                .addHeaderObject("Retry-After", new Header()
-                                    .description("Seconds to wait before retrying")
-                                    .schema(new IntegerSchema().example(60)))
-                                .content(problemContent));
-                        }
+                    } else if (operation.getSecurity() == null || operation.getSecurity().isEmpty()) {
+                        operation.setSecurity(List.of(new SecurityRequirement().addList(BEARER_AUTH)));
+                    }
+                    var responses = operation.getResponses();
+                    if (isApi && responses != null) {
+                        responses.addApiResponse("429", new ApiResponse()
+                            .description("Rate limit quota exceeded")
+                            .addHeaderObject("Retry-After", new Header()
+                                .description("Seconds to wait before retrying")
+                                .schema(new IntegerSchema().example(60)))
+                            .content(problemContent));
+                    }
+                    if (isMobileAuth && responses != null) {
+                        operation.setTags(List.of("Identity"));
+                        describeMobileAuthResponses(pathPattern, responses, problemContent);
                     }
                 });
             });
         };
+    }
+
+    private static void describeMobileAuthResponses(String path, ApiResponses responses, Content problems) {
+        boolean register = path.endsWith("/register");
+        boolean login = path.endsWith("/login");
+        boolean refresh = path.endsWith("/refresh");
+        String badRequest = register ? "Invalid input or WEAK_PASSWORD" : "Invalid input";
+        responses.addApiResponse("400", new ApiResponse().description(badRequest).content(problems));
+        if (login || refresh) {
+            responses.addApiResponse("401", new ApiResponse()
+                .description(login ? ApiErrorCodes.INVALID_CREDENTIALS : ApiErrorCodes.INVALID_REFRESH_TOKEN)
+                .content(problems));
+        }
+        if (register) {
+            responses.addApiResponse("409", new ApiResponse()
+                .description(ApiErrorCodes.EMAIL_ALREADY_REGISTERED).content(problems));
+        }
+        if (register || login || refresh) {
+            responses.addApiResponse("403", new ApiResponse()
+                .description(ApiErrorCodes.ACCOUNT_LOCKED + " or " + ApiErrorCodes.LEARNER_ROLE_REQUIRED)
+                .content(problems));
+            responses.addApiResponse("503", new ApiResponse()
+                .description("Authentication provider temporarily unavailable").content(problems));
+        }
     }
 
     private static void describeLearnerSchemas(OpenAPI openApi) {

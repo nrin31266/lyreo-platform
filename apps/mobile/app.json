@@ -6,12 +6,7 @@
     "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "backgroundColor": "#FFFFFF",
-      "dark": {
-        "backgroundColor": "#0B0B0E"
-      }
-    },
+    "icon": "./assets/brand/icon.png",
     "ios": {
       "bundleIdentifier": "com.lyreo.mobile",
       "supportsTablet": true,
@@ -24,6 +19,11 @@
     },
     "android": {
       "package": "com.lyreo.mobile",
+      "softwareKeyboardLayoutMode": "resize",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
+        "backgroundColor": "#4F46E5"
+      },
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
@@ -33,6 +33,19 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/brand/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#FAFAFA",
+          "dark": {
+            "image": "./assets/brand/splash-icon.png",
+            "backgroundColor": "#09090B"
+          }
+        }
+      ],
       "expo-secure-store",
       "expo-localization",
       [
@@ -120,7 +133,8 @@
       "typedRoutes": true
     },
     "web": {
-      "bundler": "metro"
+      "bundler": "metro",
+      "favicon": "./assets/brand/icon.png"
     },
     "extra": {
       "router": {},

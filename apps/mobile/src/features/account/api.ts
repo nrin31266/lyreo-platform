@@ -5,6 +5,7 @@ export type CurrentUser = {
   subject: string;
   email: string;
   roles?: string[];
+  displayName?: string;
 };
 
 export const LEARNER_ROLE = 'LEARNER';

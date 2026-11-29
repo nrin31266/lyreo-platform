@@ -1,7 +1,7 @@
 import * as AppTheme from '../../providers/AppThemeProvider';
 import { getSemanticTheme, type ThemeColors } from '../../theme';
 
-const fallbackColors = getSemanticTheme('light', 'white');
+const fallbackColors = getSemanticTheme('light');
 
 /**
  * Resolves semantic theme colors safely even when components render outside

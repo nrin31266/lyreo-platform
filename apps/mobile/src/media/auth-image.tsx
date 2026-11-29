@@ -17,6 +17,7 @@ export type AuthImageProps = {
   locked?: boolean;
   initials?: string;
   fallbackVariant?: 'avatar' | 'cover';
+  compactFallback?: boolean;
   accessibilityLabel?: string;
   auth?: MediaAuthAdapter;
   contentFit?: ImageProps['contentFit'];
@@ -38,6 +39,7 @@ export function AuthImage({
   locked = false,
   initials,
   fallbackVariant = 'avatar',
+  compactFallback = false,
   accessibilityLabel,
   auth: authOverride,
   contentFit = 'cover',
@@ -137,9 +139,11 @@ export function AuthImage({
         style={style}
       >
         <Icon icon={Lock} size={22} tone="muted" />
-        <Text variant="caption" className="text-center">
-          {t('media.lockedCover')}
-        </Text>
+        {compactFallback ? null : (
+          <Text variant="caption" className="text-center">
+            {t('media.lockedCover')}
+          </Text>
+        )}
       </View>
     );
   }

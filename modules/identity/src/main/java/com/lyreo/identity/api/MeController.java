@@ -1,5 +1,6 @@
 package com.lyreo.identity.api;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lyreo.identity.application.AppUserProvisioningService;
 import java.util.List;
 import java.util.Objects;
@@ -31,11 +32,13 @@ public class MeController {
             .distinct()
             .sorted()
             .toList();
+        String givenName = jwt.getClaimAsString("given_name");
         return new MeResponse(
             user.id(),
             user.keycloakSubject(),
             user.emailSnapshot() == null ? "" : user.emailSnapshot(),
-            roles
+            roles,
+            givenName == null || givenName.isBlank() ? null : givenName.strip()
         );
     }
 
@@ -43,8 +46,13 @@ public class MeController {
         UUID id,
         String subject,
         String email,
-        List<String> roles
+        List<String> roles,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String displayName
     ) {
+        public MeResponse(UUID id, String subject, String email, List<String> roles) {
+            this(id, subject, email, roles, null);
+        }
+
         public MeResponse(UUID id, String subject, String email) {
             this(id, subject, email, List.of());
         }

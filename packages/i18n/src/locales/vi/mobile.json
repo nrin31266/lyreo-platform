@@ -12,17 +12,37 @@
     "learnerRoleRequired": "Ứng dụng di động này dành cho tài khoản học viên Lyreo. Vui lòng đăng nhập bằng tài khoản học viên.",
     "name": "Nghe. Nhận biết. Nói.",
     "copy": "Xây dựng khả năng nghe với bài học có cấu trúc, dictation, shadowing, từ vựng, ngữ pháp và luyện TOEIC.",
-    "note": "Đăng nhập dùng Keycloak Authorization Code + PKCE. Lịch sử học và tùy chọn của bạn được gắn với tài khoản."
+    "register": "Tạo tài khoản",
+    "emailLabel": "Email",
+    "passwordLabel": "Mật khẩu",
+    "displayNameLabel": "Tên hiển thị",
+    "showPassword": "Hiện mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
+    "forgotPassword": "Quên mật khẩu?",
+    "forgotPasswordHelp": "Tính năng đặt lại mật khẩu qua email hiện chưa mở. Hãy liên hệ quản trị viên Lyreo để được hỗ trợ.",
+    "requiredEmail": "Hãy nhập email.",
+    "invalidEmail": "Hãy nhập email hợp lệ.",
+    "requiredPassword": "Hãy nhập mật khẩu.",
+    "requiredDisplayName": "Hãy nhập tên hiển thị.",
+    "invalidDisplayName": "Tên hiển thị tối đa 80 ký tự.",
+    "invalidCredentials": "Email hoặc mật khẩu không đúng.",
+    "emailAlreadyRegistered": "Email này đã được đăng ký.",
+    "weakPassword": "Hãy chọn mật khẩu mạnh hơn và đáp ứng các yêu cầu.",
+    "passwordLength": "Dùng ít nhất 8 ký tự.",
+    "rateLimited": "Bạn đã thử quá nhiều lần. Hãy chờ rồi thử lại.",
+    "registrationFailed": "Chưa thể tạo tài khoản. Hãy thử lại."
   },
   "states": {
     "error": {
       "title": "Đã xảy ra lỗi",
-      "message": "Không thể tải nội dung. Vui lòng thử lại."
+      "message": "Không thể tải nội dung. Vui lòng thử lại.",
+      "recovery": "Hãy thử mở lại màn hình này."
     },
     "empty": {
       "title": "Chưa có nội dung",
       "message": "Nội dung sẽ xuất hiện tại đây khi sẵn sàng."
-    }
+    },
+    "offline": "Bạn đang ngoại tuyến."
   },
   "notFound": {
     "title": "Không tìm thấy trang",
@@ -30,12 +50,7 @@
     "action": "Về trang chủ"
   },
   "account": {
-    "eyebrow": "HỒ SƠ CORE ĐÃ XÁC THỰC",
     "title": "Tài khoản của bạn",
-    "loading": "Đang tải tài khoản Lyreo…",
-    "loadFailed": "Không thể tải tài khoản của bạn từ Lyreo Core.",
-    "noEmail": "Tài khoản đã xác thực hiện chưa có địa chỉ email.",
-    "coreVerified": "Được tải an toàn từ GET /api/v1/me",
     "gateLoading": "Đang chuẩn bị không gian học tập…",
     "gateError": "Không thể xác minh hồ sơ học viên. Hãy kiểm tra kết nối và thử lại."
   },
@@ -47,7 +62,7 @@
     "continueEyebrow": "HỌC TIẾP · 12 PHÚT",
     "continueTitle": "Lên kế hoạch một cách tự nhiên",
     "continueMeta": "Shadowing · Dictation · cụm từ hữu ích",
-    "continueAction": "Tiếp tục",
+    "continueAction": "Tiếp tục học",
     "today": "Hôm nay",
     "vocabulary": "Từ vựng",
     "wordsDue": "từ cần ôn",
@@ -58,9 +73,16 @@
     "weakCopy": "Bạn đã sai mẫu ngữ pháp này trong các bài luyện gần đây.",
     "review": "Ôn một hoạt động tập trung",
     "progress": "Tiến độ",
-    "settings": "Cài đặt học tập",
     "devTools": "Công cụ lập trình",
-    "mediaLab": "Media Lab"
+    "mediaLab": "Media Lab",
+    "greeting": "Chào {{name}}",
+    "streak": "Chuỗi {{count}} ngày",
+    "xp": "XP học tập",
+    "diamonds": "Kim cương",
+    "dailyGoal": "Mục tiêu hôm nay · {{minutes}} phút",
+    "metricStreak": "Chuỗi ngày: {{value}}",
+    "metricDiamonds": "Kim cương: {{value}}",
+    "metricXp": "XP: {{value}}"
   },
   "lesson": {
     "back": "← Trang chủ",
@@ -88,7 +110,9 @@
     "week": "Tuần này",
     "activitySummary": "{{minutes}} phút học · {{days}} ngày hoạt động",
     "toeicListening": "TOEIC Nghe",
-    "toeicReading": "TOEIC Đọc"
+    "toeicReading": "TOEIC Đọc",
+    "activeDays": "Số ngày hoạt động tuần này: {{count}}",
+    "weaknessSeverity": "Mức độ: {{severity}}"
   },
   "notifications": {
     "title": "Thông báo",
@@ -102,36 +126,38 @@
       "STUDY_REMINDER": "Nhắc học",
       "REWARD": "Phần thưởng",
       "PROMO": "Ưu đãi"
-    }
+    },
+    "unreadLabel": "Thông báo, {{count}} chưa đọc"
   },
   "settings": {
-    "back": "← Trang chủ",
-    "title": "Cài đặt học tập",
-    "lead": "Các preference học tập được đồng bộ giữa thiết bị. Ngôn ngữ, giao diện, tốc độ phát tạm thời, panel mở rộng và lựa chọn theo session được lưu cục bộ.",
-    "appearance": "Giao diện ứng dụng",
+    "back": "Quay lại",
+    "title": "Cài đặt",
     "language": "Ngôn ngữ",
     "theme": "Chủ đề",
-    "shadowing": "Shadowing",
-    "thoughtGroups": "Nhóm ý",
-    "karaoke": "Karaoke highlighting",
-    "sentenceIpa": "IPA cả câu",
-    "dictation": "Dictation",
-    "properNounHints": "Gợi ý tên riêng",
-    "translation": "Bản dịch",
-    "vocabularyGrammar": "Ghi chú từ vựng & ngữ pháp",
-    "vocabularyNotes": "Ghi chú từ vựng",
-    "grammarNotes": "Ghi chú ngữ pháp",
-    "save": "Lưu cài đặt học tập",
-    "saved": "Đã đồng bộ trên các thiết bị Lyreo của bạn.",
-    "loadFailed": "Không thể tải preference. Đang hiển thị giá trị mặc định cục bộ.",
-    "saveFailed": "Không thể lưu preference.",
-    "localPreferenceNote": "Ngôn ngữ và giao diện được lưu trên thiết bị; preference học tập vẫn đồng bộ với tài khoản Lyreo.",
-    "displayTiming": {
-      "OFF": "Tắt",
-      "TAP_TO_SHOW": "Chạm để hiện",
-      "AFTER_ATTEMPT": "Sau khi làm",
-      "ALWAYS": "Luôn hiện"
-    }
+    "audioPlayback": "Âm thanh & phát lại",
+    "preferredAccent": "Giọng phát âm mặc định",
+    "defaultPlaybackSpeed": "Tốc độ phát mặc định",
+    "accents": {
+      "US": "Anh – Mỹ (US)",
+      "UK": "Anh – Anh (UK)"
+    },
+    "storageData": "Bộ nhớ & dữ liệu",
+    "clearCache": "Xóa bộ nhớ đệm âm thanh và ảnh",
+    "clearCacheConfirm": "Xóa bộ nhớ đệm",
+    "clearCacheMessage": "Lyreo sẽ xóa âm thanh và ảnh đã lưu đệm trên thiết bị này. Nội dung sẽ được tải lại khi cần.",
+    "clearCacheSuccess": "Đã xóa bộ nhớ đệm âm thanh và ảnh.",
+    "clearCacheFailed": "Chưa xóa hết bộ nhớ đệm. Hãy thử lại.",
+    "resetDisplay": "Đặt lại mặc định hiển thị bài học",
+    "resetDisplayHint": "Chỉnh tùy chọn hiển thị ngay trong từng bài học",
+    "resetDisplayConfirm": "Đặt lại",
+    "resetDisplayMessage": "Khôi phục cách hiển thị lời thoại, bản dịch và gợi ý trên các thiết bị. Giọng phát âm và tốc độ phát được giữ nguyên.",
+    "resetDisplaySuccess": "Đã khôi phục mặc định hiển thị bài học.",
+    "resetDisplayFailed": "Chưa đặt lại được mặc định hiển thị bài học. Hãy thử lại.",
+    "about": "Thông tin ứng dụng",
+    "appVersion": "Phiên bản",
+    "offline": "Kết nối mạng để thay đổi cài đặt đồng bộ.",
+    "loadFailed": "Không thể tải cài đặt.",
+    "saveFailed": "Không thể lưu tùy chọn này. Hãy thử thay đổi lại."
   },
   "ui": {
     "galleryTitle": "Thư viện UI Kit",
@@ -169,8 +195,8 @@
     "buttonDisabled": "Vô hiệu hóa",
     "buttonToggleLoading": "Bật/tắt tải",
     "buttonSmall": "Nhỏ (36)",
-    "buttonMedium": "Mặc định (48)",
-    "buttonLarge": "Lớn (54)",
+    "buttonMedium": "Mặc định (42)",
+    "buttonLarge": "Lớn (46)",
     "iconButtonsTitle": "Nút biểu tượng & Biểu tượng",
     "cardsTitle": "Thẻ nội dung (Card)",
     "cardDefault": "Thẻ bề mặt mặc định",
@@ -214,7 +240,28 @@
     "emptyMessage": "Đánh dấu cụm từ bất kỳ trong bài học để ôn lại sau.",
     "errorTitle": "Tạm gián đoạn đồng bộ",
     "errorMessage": "Không thể kết nối tới Lyreo Core. Kiểm tra mạng và thử lại.",
-    "retryCount": "Số lần thử lại: {{count}}"
+    "retryCount": "Số lần thử lại: {{count}}",
+    "buttonExtraSmall": "Rất nhỏ (32)",
+    "variantH3": "Tiêu đề nhỏ",
+    "variantMicro": "Chữ nhỏ · thời gian và nhãn",
+    "selectionTitle": "Điều khiển lựa chọn",
+    "switchLabel": "Nhắc lịch luyện nghe",
+    "checkboxLabel": "Lưu để ôn tập",
+    "searchPlaceholder": "Tìm bài học",
+    "clearSearch": "Xóa tìm kiếm",
+    "overlaysTitle": "Phản hồi và lớp phủ",
+    "dialogAction": "Mở hộp thoại",
+    "dialogTitle": "Sẵn sàng luyện tập?",
+    "dialogBody": "Hít thở rồi bắt đầu bằng một bài tập ngắn.",
+    "toastAction": "Hiện thông báo",
+    "toastBody": "Đã lưu mục tiêu học.",
+    "mascotsTitle": "Biểu cảm Lyrebird",
+    "avatarTitle": "Ảnh đại diện",
+    "statLabel": "Điểm học tập",
+    "progressRingLabel": "Mục tiêu hằng ngày",
+    "accordionTitle": "Ôn tập như thế nào?",
+    "accordionBody": "Ôn cụm từ đã lưu để ghi nhớ lâu hơn.",
+    "markdownSample": "**Mẹo ôn tập**\n\nĐọc to cụm từ, rồi viết lại **theo trí nhớ**."
   },
   "tabs": {
     "home": "Trang chủ",
@@ -234,7 +281,7 @@
     "profileSubtitle": "Quản lý tiến độ học tập, thông báo và tùy chọn cá nhân.",
     "progressLink": "Tiến độ học tập",
     "notificationsLink": "Thông báo",
-    "settingsLink": "Cài đặt học tập"
+    "planFree": "Miễn phí"
   },
   "onboarding": {
     "title": "Cá nhân hóa lộ trình học",
@@ -329,6 +376,7 @@
   "media": {
     "play": "Phát",
     "pause": "Tạm dừng",
+    "playbackProgress": "Tiến độ phát",
     "loading": "Đang tải âm thanh…",
     "seekBackward": "Tua lùi 5 giây",
     "seekForward": "Tua tới 5 giây",
@@ -360,17 +408,31 @@
     "openSettings": "Mở cài đặt",
     "recordingTooLarge": "Bản ghi vượt quá giới hạn 8 MB. Vui lòng ghi ngắn hơn.",
     "recordingError": "Không thể hoàn tất bản ghi âm. Vui lòng thử lại.",
-    "modeTap": "Chế độ chạm",
-    "modeHold": "Chế độ giữ",
+    "modeTap": "Chạm",
+    "modeHold": "Nhấn giữ",
     "maxDuration": "Tối đa {{seconds}} giây",
     "labTitle": "Phòng thử nghiệm Media",
     "labSubtitle": "Môi trường thử nghiệm phát âm thanh cache (file://), YouTube, AuthImage và ghi âm AAC .m4a.",
-    "labAudioSection": "Trình phát âm thanh Cache (file://)",
+    "labAudioSection": "Âm thanh luyện nghe mẫu",
     "labYoutubeSection": "Trình phát YouTube dùng chung",
     "labImageSection": "Ảnh bảo vệ AuthImage",
     "labRecorderSection": "Ghi âm AAC .m4a",
-    "labImageProtected": "Ảnh bìa có bảo vệ",
+    "labImageProtected": "Ảnh hồ sơ được bảo vệ",
     "labImageLocked": "Đã khóa (403)",
-    "labImageMissing": "Dự phòng (404)"
+    "labImageMissing": "Dự phòng (404)",
+    "labSimulateOffline": "Mô phỏng mất mạng",
+    "labOfflineEnabled": "Đã bật mô phỏng mất mạng.",
+    "labOfflineMessage": "Đang xem thử trạng thái mất mạng của video.",
+    "labAudioReset": "Đặt lại âm thanh",
+    "labAudioResetDone": "Đã đưa âm thanh về đầu.",
+    "labRecordingDone": "Bản ghi đã sẵn sàng để nghe lại."
+  },
+  "profile": {
+    "quickControls": "Tùy chỉnh nhanh",
+    "themeSystem": "Hệ thống",
+    "signOutTitle": "Đăng xuất khỏi Lyreo?",
+    "signOutMessage": "Bạn có thể đăng nhập lại khi muốn tiếp tục học.",
+    "languageVi": "Tiếng Việt",
+    "languageEn": "English"
   }
 }

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable } from 'react-native';
 import { cn } from '../../lib/utils';
+import { AnimatedPressable } from './animated-pressable';
 import { Text } from './text';
 
 export type ChipProps = {
@@ -21,13 +21,14 @@ export function Chip({
   className,
 }: ChipProps) {
   return (
-    <Pressable
+    <AnimatedPressable
       accessibilityRole="button"
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
       onPress={onPress}
+      hitSlop={8}
       className={cn(
-        'min-h-10 flex-row items-center gap-1.5 rounded-pill border px-3.5 py-2 active:opacity-80 disabled:opacity-50',
+        'min-h-8 flex-row items-center gap-1.5 rounded-pill border px-2.5 active:opacity-80 disabled:opacity-50',
         selected
           ? 'border-primary bg-primary'
           : 'border-border bg-surface',
@@ -37,12 +38,12 @@ export function Chip({
       {icon ?? null}
       <Text
         className={cn(
-          'text-sm font-medium',
+          'text-xs font-medium',
           selected ? 'text-primary-foreground' : 'text-foreground',
         )}
       >
         {label}
       </Text>
-    </Pressable>
+    </AnimatedPressable>
   );
 }

@@ -2,21 +2,30 @@ import type { ComponentProps } from 'react';
 import { Text as RNText } from 'react-native';
 import { cn } from '../../lib/utils';
 
-export type TextVariant = 'default' | 'display' | 'title' | 'subtitle' | 'caption' | 'eyebrow';
+const variantClasses = {
+  display: 'text-[26px]/[34px] font-bold tracking-tight text-foreground',
+  h1: 'text-[22px]/[30px] font-bold text-foreground',
+  h2: 'text-[18px]/[25px] font-semibold text-foreground',
+  h3: 'text-[16px]/[22px] font-semibold text-foreground',
+  body: 'text-[14px]/[20px] text-foreground',
+  caption: 'text-[12px]/[17px] text-muted-foreground',
+  micro: 'text-[11px]/[15px] text-muted-foreground',
+  eyebrow: 'text-[11px]/[15px] font-bold uppercase tracking-wider text-primary',
+} as const;
+
+const variantAliases = {
+  default: 'body',
+  title: 'h2',
+  subtitle: 'h3',
+} as const;
+
+export type TextVariant = keyof typeof variantClasses | keyof typeof variantAliases;
 export type TextFont = 'sans' | 'display' | 'comparison';
 
 export type TextProps = ComponentProps<typeof RNText> & {
   variant?: TextVariant;
   font?: TextFont;
-};
-
-const variantClasses: Record<TextVariant, string> = {
-  default: 'text-base text-foreground',
-  display: 'text-3xl font-bold tracking-tight text-foreground',
-  title: 'text-xl font-bold text-foreground',
-  subtitle: 'text-base font-semibold text-foreground',
-  caption: 'text-xs text-muted-foreground',
-  eyebrow: 'text-xs font-bold uppercase tracking-wider text-primary',
+  numeric?: boolean;
 };
 
 const fontClasses: Record<TextFont, string> = {
@@ -25,10 +34,14 @@ const fontClasses: Record<TextFont, string> = {
   comparison: 'font-comparison',
 };
 
-export function Text({ className, variant = 'default', font = 'sans', ...props }: TextProps) {
+export function Text({ className, variant = 'body', font = 'sans', numeric = false, style, ...props }: TextProps) {
+  const resolvedVariant = variant === 'default' || variant === 'title' || variant === 'subtitle'
+    ? variantAliases[variant]
+    : variant;
   return (
     <RNText
-      className={cn(fontClasses[font], variantClasses[variant], className)}
+      className={cn(fontClasses[font], variantClasses[resolvedVariant], className)}
+      style={[{ includeFontPadding: false, fontVariant: numeric ? ['tabular-nums'] : undefined }, style]}
       {...props}
     />
   );

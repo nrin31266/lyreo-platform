@@ -5,8 +5,15 @@ See engineering security authority thuộc
 
 ### FR-IDN-001 — Đăng nhập bắt buộc
 
-Phase đầu không có Guest Mode. Mobile/Admin dùng OIDC Authorization Code + PKCE;
-Keycloak quản identity, credential và role `ADMIN`/`LEARNER`.
+Phase đầu không có Guest Mode. Learner đăng nhập bằng form native trên Mobile. Learner mới
+đăng ký bằng email, mật khẩu và tên hiển thị, rồi vào onboarding ba bước khi Core cấp phiên.
+Email chuẩn hóa là username của tài khoản mới; tài khoản hiện có vẫn đăng nhập bằng email
+hoặc username. Mobile tạo, làm mới và kết thúc phiên qua Core bằng
+[API auth Mobile](../architecture/http-api-contract.md#mobile-native-authentication).
+
+Core chuyển yêu cầu tới Keycloak qua confidential client. Keycloak quản identity, credential,
+chính sách mật khẩu, token và role `ADMIN`/`LEARNER`; Core kiểm tra role và khóa tài khoản
+trước khi trả token. Admin Web dùng OIDC Authorization Code + PKCE trực tiếp với Keycloak.
 
 ### FR-IDN-002 — JIT app-user provisioning
 
@@ -47,8 +54,15 @@ preferences không dùng SecureStore. Precedence chi tiết: [Configuration](../
 
 ### FR-IDN-005 — Learner Settings IA
 
-Settings được nhóm General, Audio & Playback, Shadowing, Dictation, Vocabulary &
-Grammar, Pronunciation, Notifications và Accessibility; không gom thành một danh sách toggle phẳng.
+Trên Mobile, Cá nhân có tùy chỉnh nhanh cho giao diện và ngôn ngữ trên thiết bị.
+Cài đặt nhóm giọng phát âm và tốc độ phát mặc định, thao tác bộ nhớ và phiên bản
+ứng dụng. Thay đổi giọng và tốc độ được lưu ngay. Nếu lưu thất bại, Mobile
+khôi phục lựa chọn liên quan và báo lỗi. Xóa bộ nhớ đệm âm thanh và ảnh chỉ áp
+dụng trên thiết bị hiện tại. Đặt lại mặc định hiển thị bài học đồng bộ qua tài
+khoản và giữ giọng phát âm cùng tốc độ phát hiện tại. Cả hai thao tác có xác nhận.
+
+Tùy chọn hiển thị chi tiết được chỉnh trong từng bài học và có thể lưu làm
+mặc định theo FR-IDN-004. Xem MOB-07/08/09 trong [kế hoạch Mobile](../mobile/HANDOFF_AND_BACKLOG.md).
 
 ### FR-IDN-006 — Learner profile and Admin directory
 
@@ -84,7 +98,7 @@ nằm ngoài phạm vi thao tác.
 <a id="us-idn-001--đăng-nhập-an-toàn"></a>
 ### US-IDN-001 — Đăng nhập an toàn
 
-Là learner/admin, tôi muốn đăng nhập qua identity provider để dùng đúng dữ liệu và quyền của mình.
+Là learner/admin, tôi muốn đăng nhập bằng tài khoản Keycloak để dùng đúng dữ liệu và quyền của mình.
 
 #### AC-IDN-001 — Session hợp lệ
 
@@ -95,6 +109,12 @@ cần, và resource/role được kiểm tra phía server.
 
 Given không có session hợp lệ, when mở app protected, then người dùng được đưa tới login/register;
 không có guest progress tạm được tạo.
+
+#### AC-IDN-007 — Đăng ký Mobile
+
+Given email chưa đăng ký và mật khẩu hợp lệ, when learner gửi tên hiển thị, email và mật khẩu,
+then Keycloak tạo tài khoản learner, Core xác thực và trả phiên, và Mobile mở onboarding.
+Email trùng hoặc mật khẩu bị từ chối hiển thị lỗi tương ứng để learner sửa dữ liệu.
 
 <a id="us-idn-002--onboarding-và-preferences"></a>
 ### US-IDN-002 — Onboarding và preferences

@@ -1,3 +1,5 @@
+import type { SessionEndReason } from './session-events';
+
 export type SessionStatus = 'bootstrapping' | 'authenticated' | 'unauthenticated';
 
 export type SessionSnapshot = {
@@ -28,10 +30,12 @@ type SessionManagerDependencies = {
   storage: SessionStorage;
   refreshTokens: (refreshToken: string) => Promise<TokenSet>;
   isAccessTokenFresh: (token: TokenSet) => boolean;
-  isInvalidRefreshError: (error: unknown) => boolean;
+  onAccessRejected?: (
+    error: SessionAccessRejectedError,
+    invalidate: () => Promise<void>,
+  ) => Promise<void>;
 };
 
-export type RefreshFailure = 'invalid' | 'unavailable' | null;
 export type BootstrapResult = 'empty' | 'restored' | 'invalid' | 'unavailable';
 
 export class SessionUnavailableError extends Error {
@@ -44,6 +48,16 @@ export class SessionUnavailableError extends Error {
   }
 }
 
+export class SessionAccessRejectedError extends Error {
+  constructor(
+    readonly reason: Exclude<SessionEndReason, 'logout'>,
+    cause: unknown,
+  ) {
+    super('The learner session can no longer be used', { cause });
+    this.name = 'SessionAccessRejectedError';
+  }
+}
+
 export class SessionManager {
   private readonly dependencies: SessionManagerDependencies;
   private readonly listeners = new Set<(snapshot: SessionSnapshot) => void>();
@@ -52,7 +66,6 @@ export class SessionManager {
   private persistentSession: PersistentSession | null = null;
   private refreshInFlight: Promise<string | null> | null = null;
   private bootstrapInFlight: Promise<BootstrapResult> | null = null;
-  private lastRefreshFailure: RefreshFailure = null;
   private generation = 0;
   private storageMutation: Promise<void> = Promise.resolve();
 
@@ -70,10 +83,6 @@ export class SessionManager {
 
   getRefreshToken(): string | undefined {
     return this.persistentSession?.refreshToken;
-  }
-
-  getLastRefreshFailure(): RefreshFailure {
-    return this.lastRefreshFailure;
   }
 
   subscribe(listener: (snapshot: SessionSnapshot) => void): () => void {
@@ -98,7 +107,7 @@ export class SessionManager {
     const refreshToken = tokens.refreshToken ?? this.persistentSession?.refreshToken;
     if (!refreshToken) {
       await this.invalidate();
-      throw new Error('OIDC token response did not include a refresh token');
+      throw new Error('The token response did not include a refresh token');
     }
 
     const persistentSession: PersistentSession = {
@@ -119,7 +128,6 @@ export class SessionManager {
 
     this.persistentSession = persistentSession;
     this.accessSession = tokens;
-    this.lastRefreshFailure = null;
     this.updateSnapshot('authenticated');
     return tokens.accessToken;
   }
@@ -154,7 +162,6 @@ export class SessionManager {
     this.refreshInFlight = null;
     this.accessSession = null;
     this.persistentSession = null;
-    this.lastRefreshFailure = null;
     this.updateSnapshot('unauthenticated');
     await this.scheduleStorageMutation(() => this.dependencies.storage.clear());
   }
@@ -164,7 +171,6 @@ export class SessionManager {
     this.refreshInFlight = null;
     this.accessSession = null;
     this.persistentSession = null;
-    this.lastRefreshFailure = 'unavailable';
     this.updateSnapshot('unauthenticated');
   }
 
@@ -184,11 +190,13 @@ export class SessionManager {
     try {
       accessToken = await this.refreshSession();
     } catch (error) {
+      if (error instanceof SessionAccessRejectedError && error.reason === 'expired') {
+        return 'invalid';
+      }
       if (error instanceof SessionUnavailableError) return 'unavailable';
       throw error;
     }
-    if (accessToken) return 'restored';
-    return this.lastRefreshFailure === 'invalid' ? 'invalid' : 'unavailable';
+    return accessToken ? 'restored' : 'unavailable';
   }
 
   private async performRefresh(): Promise<string | null> {
@@ -204,21 +212,19 @@ export class SessionManager {
       return await this.acceptTokenSet(tokens, generation);
     } catch (error) {
       if (generation !== this.generation) return null;
-      if (this.dependencies.isInvalidRefreshError(error)) {
-        const invalidatedGeneration = this.generation + 1;
-        await this.invalidate();
-        if (this.generation === invalidatedGeneration && this.snapshot.status === 'unauthenticated') {
-          this.lastRefreshFailure = 'invalid';
+      if (error instanceof SessionAccessRejectedError) {
+        if (this.dependencies.onAccessRejected) {
+          await this.dependencies.onAccessRejected(error, () => this.invalidate());
+        } else {
+          await this.invalidate();
         }
-      } else {
-        this.accessSession = null;
-        this.lastRefreshFailure = 'unavailable';
-        if (this.snapshot.status !== 'authenticated') {
-          this.updateSnapshot('unauthenticated');
-        }
-        throw new SessionUnavailableError(error);
+        throw error;
       }
-      return null;
+      this.accessSession = null;
+      if (this.snapshot.status !== 'authenticated') {
+        this.updateSnapshot('unauthenticated');
+      }
+      throw new SessionUnavailableError(error);
     }
   }
 

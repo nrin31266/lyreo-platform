@@ -232,6 +232,7 @@ and a lighter dark-mode blue for text contrast, and preserve safe areas and touc
 
 This supersedes the old preset selection in D-025/D-026, while retaining their independent platform
 ownership and all API, workflow and timing policies. The owning READMEs describe each foundation.
+The Mobile presentation is superseded by [D-040](#d-040--mobile-zincindigoamber-theme-2026-11-29).
 
 
 ## D-029 — App-local theme ownership; shared translations only (2026-10-31)
@@ -364,3 +365,32 @@ and the [execution boundary](architecture/ai-execution.md).
   cross-check. The existing learner SRS contract stays in service until the saved-word model
   supports entries from multiple contexts.
 - **Owner.** [Lexicon and Vocabulary requirements](requirements/lexicon-vocabulary.md#fr-voc-003--admin-quản-lý-bộ-từ-vựng).
+
+## D-040 — Mobile Zinc/Indigo/Amber theme (2026-11-29)
+
+Mobile uses Zinc text and surfaces, Indigo primary actions, Amber accents, and Be Vietnam Pro
+for Vietnamese and English typography. The default Light preset is Soft Canvas with a
+`#FAFAFA` background and `#FFFFFF` cards. Dark mode follows the same semantic roles. Compact
+visible controls preserve touch targets and safe areas. This supersedes Mobile presentation in
+[D-028](#d-028--luma-stoneblue-presentation-for-admin-and-mobile-2026-10-31). Admin Web continues
+to own its Luma Stone/Blue theme. See the [Mobile UI foundation](../apps/mobile/README.md#ui-theme-ownership).
+
+## D-041 — Mobile native login and registration through Core (2026-11-29)
+
+Mobile uses native form screens and Core session endpoints. The confidential
+`lyreo-core-service` client performs Keycloak password grants and creates learner accounts
+in Keycloak. Issuance through Core keeps the token issuer consistent across emulator, device
+and desktop network addresses. Keycloak remains authoritative for credentials, token signing,
+roles, brute-force protection and session revocation. Admin Web uses Authorization Code + PKCE.
+The public Mobile Keycloak client remains available for future browser-based authentication.
+
+[RFC 9700 §2.4](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.4) prohibits the Resource
+Owner Password Credentials grant. Lyreo accepts that exception for the first-party Mobile
+flow. Core handles learner passwords during the request. This increases the credential exposure
+surface and cannot complete interactive MFA or other required user actions. The password grant
+is enabled only on the confidential client. Deployed traffic uses HTTPS, credentials and tokens are
+excluded from logs and storage on Core, and the client secret stays server-side. Core limits auth
+requests by IP and checks signed token claims, the learner role and account access before delivery.
+Keycloak rotates refresh tokens with zero reuse. See the
+[Mobile auth contract](architecture/http-api-contract.md#mobile-native-authentication) and
+[Keycloak deployment setup](../infra/keycloak/README.md#6-productionself-host-path).

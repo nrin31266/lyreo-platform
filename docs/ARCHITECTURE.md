@@ -5,15 +5,13 @@ Lyreo is an English-learning system with Mobile as the primary learner client, A
 ## System and containers
 
 ```text
-Mobile / Admin Web / planned Learner Web
-                 | OIDC + PKCE
-              Keycloak
-                 |
-                 v
-       Core Service (Spring Boot)
-          |       |          |
-     PostgreSQL  R2      AI Service (FastAPI)
-     state/jobs  artifacts  technical inference
+Mobile -- native auth and API --> Core Service (Spring Boot)
+Admin Web ---------------- API --> Core Service
+Admin Web ---------- OIDC PKCE --> Keycloak <-- confidential auth -- Core Service
+
+Core Service --> PostgreSQL (state and jobs)
+             --> R2 (artifacts)
+             --> AI Service (FastAPI, technical inference)
 ```
 
 Core is one deployable Java modular monolith. PostgreSQL stores normalized product and workflow state. Flyway owns its schema. R2 stores large artifacts behind a storage port; local development uses filesystem storage. The AI Service has no business database or workflow ownership.
@@ -39,7 +37,7 @@ An asynchronous Lesson build accepts an authorized request, persists a job and p
 
 When business work needs inference, Core selects capability, route, prompt, and expected output. FastAPI executes technical STT, alignment, TTS, NLP, generic LLM, or judging and returns a normalized result. Core audits the invocation and commits business state. The [AI execution contract](architecture/ai-execution.md) owns that boundary.
 
-Public clients authenticate with Keycloak and call Core. Core enforces resource authorization, scoring, and rewards. The [HTTP contract](architecture/http-api-contract.md) owns versioning, successful responses, Problem Details, and correlation IDs.
+Mobile signs learners in and registers them through Core's confidential Keycloak client. Admin Web authenticates with Keycloak over OIDC Authorization Code with PKCE. Core validates Keycloak access tokens and enforces resource authorization, scoring, and rewards. The [HTTP contract](architecture/http-api-contract.md) owns versioning, successful responses, Problem Details, and correlation IDs.
 
 Library drafts, shared questions, source conflict handling and learner snapshots follow the
 [editorial architecture](architecture/library-editorial.md).

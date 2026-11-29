@@ -19,7 +19,7 @@ import {
 } from './types';
 
 export type UseAudioPlayerOptions = {
-  sourceUri: string | null | undefined;
+  sourceUri: string | number | null | undefined;
   cacheKey?: string;
   ttlMs?: number;
   defaultPlaybackSpeed?: number;
@@ -78,7 +78,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     [authOverride, session.getValidAccessToken, session.invalidateSession, session.refreshSession],
   );
 
-  const player = useExpoAudioPlayer(null, { updateInterval: 100 });
+  const bundledSource = typeof sourceUri === 'number' ? sourceUri : null;
+  const player = useExpoAudioPlayer(bundledSource, {
+    updateInterval: 100,
+    downloadFirst: bundledSource !== null,
+  });
   const status = useAudioPlayerStatus(player);
 
   const [localUri, setLocalUri] = useState<string | null>(null);
@@ -122,6 +126,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   useEffect(() => {
     const requestId = ++requestIdRef.current;
+
+    if (typeof sourceUri === 'number') {
+      setLocalUri(null);
+      setIsDownloading(false);
+      setDownloadError(null);
+      return;
+    }
 
     if (!sourceUri) {
       setLocalUri(null);
@@ -233,8 +244,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     }
   }, [loopRange, player, positionMs, status.didJustFinish, status.playing]);
 
+  const hasSource = Boolean(localUri) || bundledSource !== null;
   const play = useCallback(async () => {
-    if (!localUri || downloadError) return;
+    if (!hasSource || downloadError) return;
     await setAudioModeAsync({
       playsInSilentMode: true,
       shouldPlayInBackground: false,
@@ -244,7 +256,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     player.shouldCorrectPitch = true;
     player.setPlaybackRate(rateRef.current);
     player.play();
-  }, [downloadError, localUri, player]);
+  }, [downloadError, hasSource, player]);
 
   const pause = useCallback(() => {
     player.pause();
@@ -279,8 +291,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   }, []);
 
   const retry = useCallback(() => {
+    if (bundledSource !== null) {
+      player.replace(bundledSource);
+      return;
+    }
     setReloadNonce((n) => n + 1);
-  }, []);
+  }, [bundledSource, player]);
 
   const runtimeError: MediaErrorInfo | null = useMemo(() => {
     if (downloadError) return downloadError;
@@ -290,7 +306,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     return null;
   }, [downloadError, status.error]);
 
-  const isLoading = isDownloading || (Boolean(localUri) && !status.isLoaded && !runtimeError);
+  const isLoading = isDownloading || (hasSource && !status.isLoaded && !runtimeError);
 
   return {
     localUri,

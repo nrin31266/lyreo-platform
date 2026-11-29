@@ -5,13 +5,14 @@ import type { PropsWithChildren } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
+import { cancelRegisteredRevisionQueues } from '@/api/purge-registry';
 import { createMobileQueryClient } from '@/api/query-client';
 import { queryKeys } from '@/api/query-keys';
 import { useCoreResource } from '@/api/use-core-resource';
 import { AskAiTrigger, type AskAiContext } from '@/features/chat/ask-ai-trigger';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { useEntitlements } from '@/features/entitlement/use-entitlements';
-import { defaultLearnerPreferences } from '@/features/preferences/api';
+import { defaultLearnerPreferences, type LearnerPreferences } from '@/features/preferences/api';
 import { useLearnerPreferences } from '@/features/preferences/use-learner-preferences';
 import { SaveWordButton } from '@/features/vocabulary/save-word-button';
 import { Text } from '@/components/ui/text';
@@ -148,6 +149,94 @@ it('useLearnerPreferences provides default fallback and updates query cache on s
   queryClient.clear();
 });
 
+it('serializes preference edits and rolls back only the failed edit', async () => {
+  const original = { ...defaultLearnerPreferences, preferredAccent: 'AU', defaultPlaybackSpeed: 1.25 };
+  const saves: Array<{
+    body: LearnerPreferences;
+    resolve: (value: LearnerPreferences) => void;
+    reject: (error: unknown) => void;
+  }> = [];
+  const request = jest.fn((_path: string, init?: RequestInit) => {
+    if (init?.method !== 'PUT') return Promise.resolve(original);
+    return new Promise<LearnerPreferences>((resolve, reject) => {
+      saves.push({ body: JSON.parse(String(init.body)) as LearnerPreferences, resolve, reject });
+    });
+  });
+  mockedUseApiClient.mockReturnValue({ request: request as never });
+  const queryClient = createTestQueryClient();
+  const key = queryKeys.learner.preferences();
+  const failed = jest.fn();
+  let write!: ReturnType<typeof useLearnerPreferences>['updatePreferences'];
+
+  function Probe() {
+    write = useLearnerPreferences().updatePreferences;
+    return null;
+  }
+
+  const view = await render(<TestHarness queryClient={queryClient}><Probe /></TestHarness>);
+  await waitFor(() => expect(queryClient.getQueryData(key)).toEqual(original));
+
+  await act(async () => {
+    void write({ thoughtGroups: false }).catch(failed);
+    void write({ translation: 'ALWAYS' });
+    void write({ thoughtGroups: true });
+  });
+  expect(queryClient.getQueryData(key)).toEqual({ ...original, translation: 'ALWAYS' });
+  expect(saves.map(save => save.body)).toEqual([{ ...original, thoughtGroups: false }]);
+
+  const error = new ApiError({ kind: 'server' });
+  await act(async () => saves[0].reject(error));
+  expect(failed).toHaveBeenCalledWith(error);
+  expect(saves[1].body).toEqual({ ...original, translation: 'ALWAYS' });
+  expect(queryClient.getQueryData(key)).toEqual({ ...original, translation: 'ALWAYS' });
+
+  const savedTranslation = { ...saves[1].body, defaultPlaybackSpeed: 1.5 };
+  await act(async () => saves[1].resolve(savedTranslation));
+  expect(saves[2].body).toEqual({ ...savedTranslation, thoughtGroups: true });
+  await act(async () => saves[2].resolve(saves[2].body));
+  expect(queryClient.getQueryData(key)).toEqual(savedTranslation);
+  await view.unmount();
+});
+
+it('cancels preference writes during session purge and discards late responses', async () => {
+  let finish!: (value: LearnerPreferences) => void;
+  let signal: AbortSignal | null | undefined;
+  const request = jest.fn((_path: string, init?: RequestInit) => {
+    if (init?.method !== 'PUT') return Promise.resolve(defaultLearnerPreferences);
+    signal = init.signal;
+    return new Promise<LearnerPreferences>(resolve => { finish = resolve; });
+  });
+  mockedUseApiClient.mockReturnValue({ request: request as never });
+  const queryClient = createTestQueryClient();
+  const key = queryKeys.learner.preferences();
+  const rejectedWrite = jest.fn();
+  let write!: ReturnType<typeof useLearnerPreferences>['updatePreferences'];
+
+  function Probe() {
+    write = useLearnerPreferences().updatePreferences;
+    return null;
+  }
+
+  const view = await render(<TestHarness queryClient={queryClient}><Probe /></TestHarness>);
+  await waitFor(() => expect(queryClient.getQueryData(key)).toEqual(defaultLearnerPreferences));
+  await act(async () => {
+    void write({ thoughtGroups: false }).catch(rejectedWrite);
+    void write({ translation: 'ALWAYS' }).catch(rejectedWrite);
+  });
+  expect(request).toHaveBeenCalledTimes(2);
+
+  await view.unmount();
+  await act(async () => {
+    cancelRegisteredRevisionQueues();
+    queryClient.clear();
+    finish({ ...defaultLearnerPreferences, thoughtGroups: false });
+  });
+  expect(signal?.aborted).toBe(true);
+  expect(rejectedWrite).toHaveBeenCalledTimes(2);
+  expect(request).toHaveBeenCalledTimes(2);
+  expect(queryClient.getQueryData(key)).toBeUndefined();
+});
+
 it('useEntitlements and UpgradePromptSheet handle lockReasons, 403 error codes, usage, and UTC resetAt', async () => {
   const request = jest.fn().mockResolvedValue({
     learnerId: 'u-1',
@@ -203,7 +292,7 @@ it('useEntitlements and UpgradePromptSheet handle lockReasons, 403 error codes, 
   );
 
   await waitFor(() => {
-    expect(view.getByTestId('tier').props.children).toBe('FREE');
+    expect(view.getByTestId('tier', { includeHiddenElements: true }).props.children).toBe('FREE');
     expect(view.getByText('entitlement.quotaTitle')).toBeTruthy();
     expect(view.getByText('entitlement.usageCount:{"used":5,"limit":5}')).toBeTruthy();
     expect(view.getByText(/UTC/)).toBeTruthy();

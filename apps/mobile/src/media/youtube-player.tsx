@@ -161,6 +161,12 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       setIsPlaying(false);
     }, []);
 
+    useEffect(() => {
+      if (!offline) return;
+      pause();
+      setIsReady(false);
+    }, [offline, pause]);
+
     const setRate = useCallback((rate: number) => {
       hasUserRateOverrideRef.current = true;
       setPlaybackRateState(clampPlaybackRate(rate));
@@ -335,9 +341,11 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
             <Text className="text-center text-sm text-muted-foreground">
               {offline ? t('media.youtubeOffline') : t('media.youtubeError')}
             </Text>
-            <Button size="sm" variant="outline" onPress={handleRetry}>
-              {t('common:actions.retry')}
-            </Button>
+            {offline ? null : (
+              <Button size="sm" variant="outline" onPress={handleRetry}>
+                {t('common:actions.retry')}
+              </Button>
+            )}
           </Card>
         ) : (
           <View className="overflow-hidden rounded-lg border border-border bg-surface">
@@ -361,7 +369,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
           </View>
         )}
 
-        {showControls ? (
+        {showControls && !activeError ? (
           <AudioPlayerBar controller={controller} onRetry={handleRetry} />
         ) : null}
       </View>

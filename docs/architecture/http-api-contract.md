@@ -10,7 +10,7 @@ Return typed resources or DTOs directly, without a global success envelope. Use 
 
 Public failures use RFC 9457 Problem Details with `application/problem+json`. Include safe `type`, `title`, `status`, `detail`, `instance`, stable uppercase `code`, and `correlationId`. Validation failures may include field violations. Never expose stack traces, provider raw errors, credentials, or private storage references. Unexpected infrastructure failures return a safe `500` with `INTERNAL_ERROR`; generic Java exception classes are not globally mapped to client 4xx responses.
 
-Authentication failures return `401` with `AUTHENTICATION_REQUIRED` and the appropriate Bearer challenge. Authenticated requests lacking authority return `403` with `ACCESS_DENIED`. Rate limits return `429` with `RATE_LIMITED` and `Retry-After`. Intentional not-found and state-conflict outcomes use explicit application errors. Bean Validation checks transport shape; domain and application layers enforce business invariants.
+Bearer authentication failures on protected APIs return `401` with `AUTHENTICATION_REQUIRED` and the appropriate Bearer challenge. Authenticated requests lacking authority return `403` with `ACCESS_DENIED`. Rate limits return `429` with `RATE_LIMITED` and `Retry-After`. Intentional not-found and state-conflict outcomes use explicit application errors. Bean Validation checks transport shape; domain and application layers enforce business invariants.
 
 ## Correlation and DTO boundaries
 
@@ -22,6 +22,42 @@ Domain/application models remain HTTP-agnostic. Public transport uses explicit A
 
 Core generates OpenAPI from the implemented HTTP boundary. Development/test may expose the descriptor and Swagger UI; production disables them by default unless deliberately enabled in a controlled environment. The generated descriptor is the source for current endpoint and schema inventory.
 
+## Mobile native authentication
+
+Mobile sends JSON to the following Core endpoints without an `Authorization` header.
+Successful token responses use `Cache-Control: no-store` and return
+`{accessToken, refreshToken, expiresIn, tokenType}`. `expiresIn` is in seconds and
+`tokenType` is `Bearer`. Store and send the new refresh token after each refresh.
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| `POST /api/v1/auth/login` | `{identifier, password}`, where identifier is an email or username up to 254 characters | `200` with tokens |
+| `POST /api/v1/auth/register` | `{email, password, displayName}` with email up to 254 characters, password 8–1024 characters and trimmed name 1–80 characters | `201` with tokens |
+| `POST /api/v1/auth/refresh` | `{refreshToken}` | `200` with rotated tokens |
+| `POST /api/v1/auth/logout` | `{refreshToken}` | `204` after best-effort Keycloak revocation |
+
+Login accepts a non-blank password up to 1024 characters. Refresh and logout accept a non-blank
+token up to 16,384 characters. Keycloak creates learner accounts using trimmed, lowercase email
+as username and the display name as first name. Registration sets the email verified until
+email verification is available. The first authenticated Learner request provisions Core's
+user and profile as needed. If account creation succeeds and token issuance fails, the account
+can sign in later with the registered credentials.
+
+| HTTP | RFC 9457 code | Meaning |
+| --- | --- | --- |
+| `400` | `REQUEST_VALIDATION_FAILED` | Missing or invalid input, with field violations when available |
+| `400` | `WEAK_PASSWORD` | Keycloak rejected the registration password policy |
+| `401` | `INVALID_CREDENTIALS` | Keycloak rejected sign-in credentials |
+| `401` | `INVALID_REFRESH_TOKEN` | Keycloak rejected a stale, revoked, or invalid session token |
+| `403` | `ACCOUNT_LOCKED` | A validated learner account or session is blocked |
+| `403` | `LEARNER_ROLE_REQUIRED` | A validated identity lacks the learner role |
+| `409` | `EMAIL_ALREADY_REGISTERED` | The email is already in use |
+| `429` | `RATE_LIMITED` | The request exceeded its bucket, with `Retry-After` in seconds |
+| `503` | `SERVICE_UNAVAILABLE` | Authentication provider or verified token issuance is temporarily unavailable |
+
+Login and register share a separate per-remote-IP bucket of 15 requests per minute by default
+(`API_AUTH_RATE_LIMIT_TOKENS_PER_MINUTE`). Refresh and logout use the general Core API limiter.
+Keycloak enforces its brute-force and refresh-token policies in addition to the Core limits.
 
 ## Job observation
 
@@ -383,7 +419,7 @@ All protected endpoints use `BearerAuth` (`Authorization: Bearer <JWT>`) and ret
 
 | HTTP Status | `code` | Extra Problem Details fields | Client action |
 |---|---|---|---|
-| `401` | `AUTHENTICATION_REQUIRED` | — | Refresh OIDC token once or re-authenticate |
+| `401` | `AUTHENTICATION_REQUIRED` | — | Refresh the session token once or re-authenticate |
 | `403` | `ACCESS_DENIED` | — | Wrong role (e.g., `LEARNER` calling `/api/v1/admin/**`) |
 | `403` | `FEATURE_ENTITLEMENT_REQUIRED` | `featureKey` | Show feature upgrade / locked state |
 | `403` | `QUOTA_EXCEEDED` | `featureKey`, `limitType`, `limit`, `remaining`, `resetAt` | Display quota limit & UTC ISO-8601 `resetAt` |
@@ -399,7 +435,9 @@ All paginated collection endpoints standardize on `{items, total, page, size, ha
 ### Endpoint Summary by Module Owner
 
 - **Identity & Learner (`modules/identity`, `modules/learner`)**:
-  - `GET /api/v1/me`: returns `id`, `subject`, `email`, and `roles` (`List<String>`).
+  - `GET /api/v1/me` returns `id`, `subject`, `email`, `roles` (`List<String>`), and optional
+    `displayName` from the verified Keycloak `given_name` claim. Mobile uses it until the
+    learner sets a name in their profile.
   - `GET/PATCH /api/v1/learner/profile`: includes `toeicTargetScore` (10–990 in increments of 5, nullable), `avatarUrl`, plus `PUT /api/v1/learner/onboarding`.
   - `GET/PUT /api/v1/learner/profile/avatar`: `GET` supports `If-None-Match` -> `304 Not Modified` before reading bytes.
 - **Entitlement (`modules/entitlement`)**:
