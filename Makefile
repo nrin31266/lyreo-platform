@@ -1,6 +1,6 @@
-.PHONY: help init-env doctor setup setup-media deps deps-java data-fetch data-check lexicon-fetch lexicon-check dev-infra dev-config db-shell db-reset db-recreate seed down dev core ai admin mobile \
-        mobile-ios-device-register mobile-ios-build \
-        android-check android-emulator-create android-emulator mobile-android-install \
+.PHONY: help init-env doctor setup setup-media deps deps-java data-fetch data-check lexicon-fetch lexicon-check dev-infra dev-config db-shell db-reset db-recreate seed down dev core ai admin mobile mobile-c \
+        ios-device ios-build mobile-ios-device-register mobile-ios-build \
+        android-check emu-create emu android android-emulator-create android-emulator mobile-android-install \
         ai-local clean \
         test-java verify-java test-ai test-data-import test-tooling test-frontend typecheck build-web validate-docs validate-repo validate check prod-config verify-prod-env down-v \
         import-clean-lexicon import-clean-grammar-toeic import-clean-vocabulary migrate setup-data data-storage-check data-ai-pilot
@@ -24,6 +24,7 @@ help:
 	  '  make ai-local                    Run FastAPI locally with WhisperX and Kokoro' \
 	  '  make admin                       Run Admin Vite dev server' \
 	  '  make mobile                      Run Expo Metro bundler (requires Dev Build installed on device/emulator)' \
+	  '  make mobile-c                    Run Expo Metro bundler with cleared cache (-c)' \
 	  '' \
 	  'Data' \
 	  '  make setup-data [DATASET=...]     Install frozen lexicon, grammar-toeic, vocabulary or all releases and seed demo content' \
@@ -47,12 +48,12 @@ help:
 	  '  make down-v CONFIRM=lyreo-volumes Delete ALL volumes, including imports and Keycloak' \
 	  '' \
 	  'Mobile native' \
-	  '  make mobile-ios-device-register  Register a physical iOS device with EAS (run once per device)' \
-	  '  make mobile-ios-build            Trigger EAS cloud build for iOS development profile' \
+	  '  make ios-device                  Register a physical iOS device with EAS (run once per device)' \
+	  '  make ios-build                   Trigger EAS cloud build for iOS development profile' \
 	  '  make android-check               Verify Android CLI tools, KVM, and AVD readiness' \
-	  '  make android-emulator-create     Create the canonical Lyreo Android emulator (idempotent)' \
-	  '  make android-emulator            Start the Android emulator (no Android Studio needed)' \
-	  '  make mobile-android-install      Build and install Android Dev Build into running emulator/device' \
+	  '  make emu-create                  Create the canonical Lyreo Android emulator (idempotent)' \
+	  '  make emu                         Start the Android emulator (no Android Studio needed)' \
+	  '  make android                     Build and install Android Dev Build into running emulator/device' \
 	  '' \
 	  'Verification' \
 	  '  make validate                    Offline repository/syntax guardrails' \
@@ -76,8 +77,8 @@ help:
 	  '' \
 	  'make setup prepares everything and imports frozen content when R2 is configured (or run make setup-data later).' \
 	  '' \
-	  'Android first-time: make android-check -> make android-emulator-create -> make android-emulator -> make mobile-android-install -> make mobile' \
-	  'iOS first-time:     make mobile-ios-device-register -> make mobile-ios-build -> install IPA from EAS URL -> make mobile'
+	  'Android first-time: make android-check -> make emu-create -> make emu -> make android -> make mobile' \
+	  'iOS first-time:     make ios-device -> make ios-build -> install IPA from EAS URL -> make mobile'
 
 init-env:
 	./scripts/init-dev-env.sh
@@ -204,38 +205,51 @@ admin:
 mobile:
 	pnpm --filter @lyreo/mobile start
 
+mobile-c:
+	pnpm --filter @lyreo/mobile exec expo start --dev-client --port 8082 -c
+
 # Register a physical iOS device (UDID) with EAS for ad-hoc/internal distribution.
 # Run this once per new device before triggering a new iOS development build.
 # Requires EAS login: npx eas-cli@latest login
-mobile-ios-device-register:
+ios-device:
 	cd apps/mobile && npx eas-cli@latest device:create
+
+mobile-ios-device-register: ios-device
 
 # Trigger an EAS cloud build for the iOS development profile.
 # Use this after: adding a native module, changing Expo plugins/SDK, or registering a new device.
 # The resulting .ipa is installed via the EAS build URL — no Xcode or macOS required on Fedora/Linux.
-mobile-ios-build:
+ios-build:
 	cd apps/mobile && npx eas-cli@latest build --platform ios --profile development
+
+mobile-ios-build: ios-build
 
 # Verify Android CLI tools, KVM access, and canonical AVD status.
 android-check:
 	./apps/mobile/scripts/android-emulator.sh check
 
-# Create the canonical Lyreo Android emulator (idempotent — safe to re-run).
-# Requires: Android SDK with cmdline-tools and system-images;android-36;google_apis;x86_64.
-android-emulator-create:
+# Create the canonical Medium_Phone Android emulator (idempotent — safe to re-run).
+# Requires: Android SDK with cmdline-tools and system-images;android-36.1;google_apis_ps16k;x86_64.
+emu-create:
 	./apps/mobile/scripts/android-emulator.sh create
+
+android-emulator-create: emu-create
 
 # Start the canonical emulator without Android Studio.
 # Run this in a dedicated terminal; Metro runs separately with: make mobile
-android-emulator:
+emu:
 	./apps/mobile/scripts/android-emulator.sh start
+
+android-emulator: emu
 
 # Build and install the Android Development Build into the running emulator or connected device.
 # Uses --no-bundler so that 'make mobile' retains sole responsibility for running Metro.
 # Requires an emulator or device to be visible via adb before running.
 # Automatically sets sdk.dir and prioritizes canonical JDK 17 LTS (or 21 LTS fallback) when host Java is >= 24 (Spring Boot 4 backend).
-mobile-android-install:
+android:
 	./apps/mobile/scripts/android-install.sh
+
+mobile-android-install: android
 
 test-java:
 	./mvnw -B test

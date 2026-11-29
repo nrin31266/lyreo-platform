@@ -2,7 +2,7 @@
 # apps/mobile/scripts/android-emulator.sh
 #
 # Android AVD helper for Lyreo development on Linux.
-# Manages the canonical Lyreo_Pixel8_API36 emulator without Android Studio.
+# Manages the canonical Medium_Phone (Android 36.1, google_apis_ps16k, medium_phone) emulator without Android Studio.
 #
 # Primary interface: Modern Android CLI (`android sdk ...`, `android emulator ...`)
 # Supported fallback: Android Command-line Tools (`sdkmanager`, `avdmanager`)
@@ -21,15 +21,18 @@ set -euo pipefail
 
 # ── Constants ──────────────────────────────────────────────────────────────────
 
-AVD_NAME="Lyreo_Pixel8_API36"
-API_LEVEL="36"
+AVD_NAME="${ANDROID_AVD_NAME:-Medium_Phone}"
+API_LEVEL="36.1"
+SYSTEM_IMAGE_TAG="google_apis_ps16k"
 ABI="x86_64"
 # Package identifiers:
-# Modern Android CLI: system-images/android-36/google_apis/x86_64
-# Legacy SDKManager:   system-images;android-36;google_apis;x86_64
-SYSTEM_IMAGE_PKG="system-images/android-${API_LEVEL}/google_apis/${ABI}"
-LEGACY_SYSTEM_IMAGE="system-images;android-${API_LEVEL};google_apis;${ABI}"
-DEVICE_PROFILE="pixel_8"
+# Modern Android CLI: system-images/android-36.1/google_apis_ps16k/x86_64
+# Legacy SDKManager:   system-images;android-36.1;google_apis_ps16k;x86_64
+PLATFORM_PKG="platforms/android-${API_LEVEL}"
+LEGACY_PLATFORM_PKG="platforms;android-${API_LEVEL}"
+SYSTEM_IMAGE_PKG="system-images/android-${API_LEVEL}/${SYSTEM_IMAGE_TAG}/${ABI}"
+LEGACY_SYSTEM_IMAGE="system-images;android-${API_LEVEL};${SYSTEM_IMAGE_TAG};${ABI}"
+DEVICE_PROFILE="medium_phone"
 
 # ── SDK detection ──────────────────────────────────────────────────────────────
 
@@ -134,6 +137,40 @@ avd_exists() {
   return 1
 }
 
+set_avd_prop() {
+  local config_file="$1"
+  local key="$2"
+  local value="$3"
+  local tmp_file="${config_file}.tmp"
+  if grep -q "^${key}=" "${config_file}" 2>/dev/null; then
+    awk -v k="${key}" -v v="${value}" '
+      BEGIN { FS=OFS="=" }
+      $1 == k { print k, v; next }
+      { print }
+    ' "${config_file}" > "${tmp_file}" && mv "${tmp_file}" "${config_file}"
+  else
+    printf '%s=%s\n' "${key}" "${value}" >> "${config_file}"
+  fi
+}
+
+running_avd_serial() {
+  local target_avd="$1"
+  command -v adb >/dev/null 2>&1 || return 1
+  local serial avd_name
+  while read -r serial _; do
+    [[ "${serial}" == emulator-* ]] || continue
+    avd_name=$(adb -s "${serial}" shell getprop ro.boot.qemu.avd_name 2>/dev/null | tr -d '\r' || true)
+    if [ -z "${avd_name}" ]; then
+      avd_name=$(adb -s "${serial}" shell getprop ro.kernel.qemu.avd_name 2>/dev/null | tr -d '\r' || true)
+    fi
+    if [ "${avd_name}" = "${target_avd}" ]; then
+      echo "${serial}"
+      return 0
+    fi
+  done < <(adb devices 2>/dev/null | awk 'NR>1 && $2 == "device" { print $1, $2 }')
+  return 1
+}
+
 # ── Commands ───────────────────────────────────────────────────────────────────
 
 cmd_check() {
@@ -184,7 +221,7 @@ cmd_check() {
   if avd_exists "${AVD_NAME}"; then
     echo "  Canonical AVD '${AVD_NAME}': EXISTS"
   else
-    echo "  Canonical AVD '${AVD_NAME}': not created yet (run: make android-emulator-create)"
+    echo "  Canonical AVD '${AVD_NAME}': not created yet (run: make emu-create)"
   fi
 
   echo ""
@@ -197,36 +234,31 @@ cmd_create() {
   # 1. Idempotency: skip if AVD already exists
   if avd_exists "${AVD_NAME}"; then
     echo "AVD '${AVD_NAME}' already exists. Nothing to do."
-    echo "To start it: make android-emulator"
+    echo "To start it: make emu"
     exit 0
   fi
 
-  # 2. Ensure system image is installed
-  local image_dir="${SDK_ROOT}/system-images/android-${API_LEVEL}/google_apis/${ABI}"
+  # 2. Ensure platform and system image are installed
+  local platform_dir="${SDK_ROOT}/platforms/android-${API_LEVEL}"
+  local image_dir="${SDK_ROOT}/system-images/android-${API_LEVEL}/${SYSTEM_IMAGE_TAG}/${ABI}"
   echo "Checking system image: ${SYSTEM_IMAGE_PKG}"
-  if [ ! -d "${image_dir}" ]; then
-    echo "Installing system image (this may take a while)..."
+  if [ ! -d "${platform_dir}" ] || [ ! -d "${image_dir}" ]; then
+    echo "Installing platform/system image (this may take a while)..."
     if command -v android >/dev/null 2>&1; then
       # Modern Android CLI
-      android sdk install "${SYSTEM_IMAGE_PKG}"
+      android sdk install "${PLATFORM_PKG}" "${SYSTEM_IMAGE_PKG}"
     elif command -v sdkmanager >/dev/null 2>&1; then
       # Legacy sdkmanager fallback
-      yes | sdkmanager "${LEGACY_SYSTEM_IMAGE}"
+      yes | sdkmanager "${LEGACY_PLATFORM_PKG}" "${LEGACY_SYSTEM_IMAGE}"
     else
       echo "ERROR: Neither 'android' CLI nor 'sdkmanager' found to install system image." >&2
       exit 1
     fi
   else
-    echo "System image already installed at ${image_dir}."
+    echo "Platform and system image already installed at ${image_dir}."
   fi
 
-  # 3. Create canonical AVD
-  # NOTE ON TOOL CHOICE:
-  # `android emulator create` in Android CLI 1.0 only accepts generic templates
-  # (e.g. medium_phone) and hardcodes `google_apis_playstore`. It does not support
-  # custom naming (--name), package specification, or device profiles (pixel_8).
-  # Therefore, `avdmanager create avd` is used here to ensure the exact canonical
-  # name 'Lyreo_Pixel8_API36', device 'pixel_8', and 'google_apis' image are configured.
+  # 3. Create canonical AVD matching Medium_Phone (1080x2400 @ 420dpi, API 36.1 16KB)
   echo "Creating canonical AVD: ${AVD_NAME}"
   if ! command -v avdmanager >/dev/null 2>&1; then
     echo "ERROR: avdmanager is required for canonical AVD creation." >&2
@@ -238,6 +270,7 @@ cmd_create() {
     --name "${AVD_NAME}" \
     --package "${LEGACY_SYSTEM_IMAGE}" \
     --device "${DEVICE_PROFILE}" \
+    --sdcard 512M \
     --force 2>/dev/null || {
     if ! avd_exists "${AVD_NAME}"; then
       echo "ERROR: AVD creation failed." >&2
@@ -245,14 +278,33 @@ cmd_create() {
     fi
   }
 
+  local config_file="${HOME}/.android/avd/${AVD_NAME}.avd/config.ini"
+  if [ -f "${config_file}" ]; then
+    if [ "${AVD_NAME}" = "Medium_Phone" ]; then
+      set_avd_prop "${config_file}" "avd.ini.displayname" "Medium Phone"
+    fi
+    set_avd_prop "${config_file}" "hw.ramSize" "3072"
+    set_avd_prop "${config_file}" "hw.cpu.ncore" "4"
+    set_avd_prop "${config_file}" "disk.dataPartition.size" "10G"
+    set_avd_prop "${config_file}" "hw.keyboard" "yes"
+    set_avd_prop "${config_file}" "hw.gpu.enabled" "yes"
+    set_avd_prop "${config_file}" "hw.gpu.mode" "auto"
+    set_avd_prop "${config_file}" "showDeviceFrame" "yes"
+    set_avd_prop "${config_file}" "skin.dynamic" "yes"
+    set_avd_prop "${config_file}" "fastboot.forceColdBoot" "no"
+    set_avd_prop "${config_file}" "fastboot.forceFastBoot" "yes"
+    set_avd_prop "${config_file}" "runtime.network.latency" "none"
+    set_avd_prop "${config_file}" "runtime.network.speed" "full"
+  fi
+
   echo ""
   echo "AVD '${AVD_NAME}' created successfully."
   echo "  API level : Android ${API_LEVEL}"
   echo "  ABI       : ${ABI}"
-  echo "  Image     : google_apis"
+  echo "  Image     : ${SYSTEM_IMAGE_TAG} (16 KB Page Size Google APIs)"
   echo "  Device    : ${DEVICE_PROFILE}"
   echo ""
-  echo "Start it with: make android-emulator"
+  echo "Start it with: make emu"
 }
 
 cmd_start() {
@@ -260,8 +312,14 @@ cmd_start() {
 
   if ! avd_exists "${AVD_NAME}"; then
     echo "ERROR: AVD '${AVD_NAME}' does not exist." >&2
-    echo "  Create it first: make android-emulator-create" >&2
+    echo "  Create it first: make emu-create" >&2
     exit 1
+  fi
+
+  local running_serial
+  if running_serial="$(running_avd_serial "${AVD_NAME}")"; then
+    echo "Emulator '${AVD_NAME}' is already running (${running_serial})."
+    exit 0
   fi
 
   check_kvm
@@ -273,23 +331,22 @@ cmd_start() {
   echo "  Press Ctrl-C to stop."
   echo ""
 
-  # NOTE ON TOOL CHOICE:
-  # We invoke `emulator` binary directly with configurable GPU mode instead of
-  # `android emulator start`. The `android emulator start` command currently
-  # only exposes `--cold` and defaults to host GPU rendering without renderer flags.
-  # Passing `-gpu ${gpu_mode}`, `-no-snapshot`, and `-no-boot-anim` to the
-  # emulator binary provides optimal graphics on host GPU with safe software fallback
-  # across Linux distributions (Fedora, Ubuntu, Arch, Debian).
   if ! command -v emulator >/dev/null 2>&1; then
     echo "ERROR: emulator binary not found in PATH or SDK." >&2
     exit 1
   fi
 
+  local -a extra_flags=()
+  if [ "${ANDROID_EMULATOR_COLD:-0}" = "1" ]; then
+    extra_flags+=("-no-snapshot-load")
+  fi
+
   exec emulator \
     -avd "${AVD_NAME}" \
     -gpu "${gpu_mode}" \
-    -no-snapshot \
-    -no-boot-anim
+    -netdelay none \
+    -netspeed full \
+    "${extra_flags[@]}"
 }
 
 cmd_list() {

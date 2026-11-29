@@ -41,7 +41,7 @@ the Keycloak values are public metadata retained for browser-based flows. Keep s
 ## 2. Android Development (Linux CLI / No Android Studio needed)
 
 ### Prerequisites
-- **JDK 17 LTS (canonical)** or 21 LTS for Android native compilation (matches EAS build image; Spring Boot 4 backend uses Java 25). `make mobile-android-install` automatically prioritizes JDK 17 when available.
+- **JDK 17 LTS (canonical)** or 21 LTS for Android native compilation (matches EAS build image; Spring Boot 4 backend uses Java 25). `make android` automatically prioritizes JDK 17 when available.
 - **Android Command-line Tools** (`adb`, `emulator`). If not installed yet:
   ```bash
   curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
@@ -54,16 +54,16 @@ the Keycloak values are public metadata retained for browser-based flows. Keep s
 ### First-Time Android Setup (Run once)
 
 ```bash
-# 1. Create the canonical emulator (Lyreo_Pixel8_API36)
-make android-emulator-create
+# 1. Create the canonical emulator (Medium_Phone · Android 36.1 16KB)
+make emu-create
 
 # 2. Start the emulator in a dedicated terminal (Terminal 1)
-make android-emulator
+make emu
 
 # 3. Build & install the Lyreo Dev Build into the running emulator (Terminal 2)
-make mobile-android-install
+make android
 
-# 4. Start Metro bundler (Terminal 2)
+# 4. Start Metro bundler (Terminal 2; use `make mobile-c` to clear Metro cache)
 make mobile
 ```
 
@@ -71,7 +71,7 @@ make mobile
 
 1. **Terminal 1** (Start emulator):
    ```bash
-   make android-emulator
+   make emu
    ```
 2. **Terminal 2** (Start Metro):
    ```bash
@@ -87,7 +87,7 @@ With USB debugging enabled and the device authorized, confirm `adb devices -l` l
 ```bash
 adb reverse tcp:8080 tcp:8080   # Core
 adb reverse tcp:8082 tcp:8082   # Metro
-make mobile-android-install      # First install or native dependency change
+make android                     # First install or native dependency change
 make mobile                      # Start Metro; open Lyreo on the phone
 ```
 
@@ -103,10 +103,10 @@ physical device explicitly with `adb -s <serial>` (and `ANDROID_SERIAL=<serial>`
 
 ```bash
 # 1. Register your iPhone UDID (interactive EAS cloud flow)
-make mobile-ios-device-register
+make ios-device
 
 # 2. Build the Development Build in EAS Cloud
-make mobile-ios-build
+make ios-build
 
 # 3. Open the install URL printed by EAS in Safari on your iPhone and tap "Install"
 
@@ -131,7 +131,7 @@ make mobile
 | Editing `.tsx` screens, components, UI, styles | **Hot-reload** (`make mobile` is enough) |
 | Updating translation strings in `@lyreo/i18n` | **Hot-reload** (`make mobile` is enough) |
 | Changing `EXPO_PUBLIC_*` in `.env` | Restart Metro (`make mobile`) |
-| Adding/removing npm packages with native code | Rebuild (`make mobile-android-install` or `make mobile-ios-build`) |
+| Adding/removing npm packages with native code | Rebuild (`make android` or `make ios-build`) |
 | Modifying Expo config plugins in `app.json` | Rebuild native app |
 | Upgrading Expo SDK version | Rebuild native app |
 
@@ -171,7 +171,7 @@ make mobile
 |---|---|
 | **`/dev/kvm: Permission denied`** | Add your user to the KVM group: `sudo usermod -aG kvm $(whoami)`, then log out and back in. |
 | **Port 8081 already in use** | Keycloak runs on 8081. Mobile Metro runs on port **8082** by default to avoid conflicts. `make mobile` automatically uses 8082. |
-| **Android native build fails on Java 25** | Android Gradle Plugin (AGP) requires JDK 17 (or 21 LTS). Install JDK 17 via SDKMAN (`sdk install java 17.0.14-tem`). `make mobile-android-install` automatically prioritizes JDK 17. |
+| **Android native build fails on Java 25** | Android Gradle Plugin (AGP) requires JDK 17 (or 21 LTS). Install JDK 17 via SDKMAN (`sdk install java 17.0.14-tem`). `make android` automatically prioritizes JDK 17. |
 | **Emulator cannot reach backend services** | In the Android emulator, `localhost` refers to the emulator itself. Use `10.0.2.2` to access host services (e.g. `http://10.0.2.2:8080` for Core). |
 
 
