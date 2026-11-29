@@ -13,7 +13,7 @@ void mobileI18n.use(initReactI18next).init({
   resources: mobileI18nResources,
   lng: deviceLocale(),
   fallbackLng: 'en',
-  ns: ['common', 'mobile'],
-  defaultNS: 'common',
+  ns: ['mobile', 'common'],
+  defaultNS: 'mobile',
   interpolation: { escapeValue: false },
 });

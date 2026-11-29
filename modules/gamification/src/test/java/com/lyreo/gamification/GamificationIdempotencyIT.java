@@ -161,10 +161,22 @@ class GamificationIdempotencyIT {
             .andExpect(jsonPath("$.currentStreak").value(0))
             .andExpect(jsonPath("$.longestStreak").value(2));
 
+        var learnerSummaryAuth = auth(learner.toString(), "LEARNER");
+        mvc.perform(get("/api/v1/gamification/summary").with(learnerSummaryAuth))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.currentStreak").value(0))
+            .andExpect(jsonPath("$.longestStreak").value(2))
+            .andExpect(jsonPath("$.studiedToday").value(false));
+
         streakService.recordActivity(UUID.randomUUID(), learner, today.minusDays(1).atTime(12, 0).toInstant(ZoneOffset.UTC));
         mvc.perform(get(url).with(admin))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.currentStreak").value(3));
+
+        mvc.perform(get("/api/v1/gamification/summary").with(learnerSummaryAuth))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.currentStreak").value(3))
+            .andExpect(jsonPath("$.studiedToday").value(false));
     }
 
     @Test
@@ -178,7 +190,8 @@ class GamificationIdempotencyIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.level").value(1))
             .andExpect(jsonPath("$.xp").value(0))
-            .andExpect(jsonPath("$.diamondBalance").value(0));
+            .andExpect(jsonPath("$.diamondBalance").value(0))
+            .andExpect(jsonPath("$.studiedToday").value(false));
 
         UUID learnerId = jdbc.queryForObject(
             "SELECT id FROM app_user WHERE keycloak_subject = ?",
@@ -377,7 +390,8 @@ class GamificationIdempotencyIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.level").value(2))
             .andExpect(jsonPath("$.currentStreak").value(3))
-            .andExpect(jsonPath("$.longestStreak").value(3));
+            .andExpect(jsonPath("$.longestStreak").value(3))
+            .andExpect(jsonPath("$.studiedToday").value(true));
 
         mvc.perform(get("/api/v1/gamification/missions").with(learnerAuth))
             .andExpect(status().isOk())

@@ -112,12 +112,21 @@ public class PublishedGrammarCatalogs {
 
     @Transactional(isolation=Isolation.REPEATABLE_READ)
     public AssessmentSessions.View start(UUID learnerId,String kind,UUID id,int limit,List<UUID> selected) {
-        var prepared = prepareStart(learnerId, kind, id, limit, selected);
+        return start(learnerId, kind, id, limit, selected, (List<UUID>) null);
+    }
+
+    @Transactional(isolation=Isolation.REPEATABLE_READ)
+    public AssessmentSessions.View start(UUID learnerId,String kind,UUID id,int limit,List<UUID> selected,List<UUID> subtopicIds) {
+        var prepared = prepareStart(learnerId, kind, id, limit, selected, subtopicIds);
         return sessions.start(learnerId,"grammar",id,"PRACTICE",prepared.snapshot());
     }
 
     public AssessmentSessions.View start(UUID learnerId,String kind,UUID id,int limit,List<UUID> selected,String idempotencyKey) {
-        var prepared = prepareStart(learnerId, kind, id, limit, selected);
+        return start(learnerId, kind, id, limit, selected, (List<UUID>) null, idempotencyKey);
+    }
+
+    public AssessmentSessions.View start(UUID learnerId,String kind,UUID id,int limit,List<UUID> selected,List<UUID> subtopicIds,String idempotencyKey) {
+        var prepared = prepareStart(learnerId, kind, id, limit, selected, subtopicIds);
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
             return sessions.start(learnerId,"grammar",id,"PRACTICE",prepared.snapshot());
         }
@@ -134,16 +143,67 @@ public class PublishedGrammarCatalogs {
 
     private record PreparedStart(AssessmentSessions.Snapshot snapshot, String fingerprint) {}
 
-    private PreparedStart prepareStart(UUID learnerId,String kind,UUID id,int limit,List<UUID> selected) {
+    private PreparedStart prepareStart(UUID learnerId,String kind,UUID id,int limit,List<UUID> selected,List<UUID> subtopicIds) {
         if(limit<1 || limit>50) throw new RequestValidationException("Choose between 1 and 50 questions");
         var data=content(learnerId,kind,id);
-        if(selected!=null && (selected.size()>50 || new HashSet<>(selected).size()!=selected.size() || !data.questions().stream().map(GrammarCatalog.QuestionRef::itemId).toList().containsAll(selected))) throw new RequestValidationException("Choose questions belonging to this catalog");
-        var refs=data.questions().stream().filter(ref->selected==null || selected.contains(ref.itemId())).limit(limit).toList();
+        boolean hasSubtopics = subtopicIds != null && !subtopicIds.isEmpty();
+        Map<UUID, UUID> itemSubtopics = "topic".equals(kind)
+            ? new LinkedHashMap<>(source.itemSubtopicIdsForTopic(id))
+            : Map.of();
+        if (hasSubtopics) {
+            if (subtopicIds.size() > 50 || subtopicIds.stream().anyMatch(Objects::isNull)
+                || new HashSet<>(subtopicIds).size() != subtopicIds.size()) {
+                throw new RequestValidationException("Invalid subtopicIds");
+            }
+            if ("bank".equals(kind)) {
+                throw new RequestValidationException("Bank catalogs do not support subtopicIds");
+            }
+            if ("subtopic".equals(kind)) {
+                if (subtopicIds.size() != 1 || !subtopicIds.getFirst().equals(id)) {
+                    throw new RequestValidationException("Choose subtopics belonging to this catalog");
+                }
+            } else if ("topic".equals(kind)) {
+                for (UUID subId : subtopicIds) {
+                    GrammarCatalog subData;
+                    try {
+                        subData = visibleMetadata("subtopic", subId).content();
+                    } catch (ResourceNotFoundException missingOrUnpublished) {
+                        throw new RequestValidationException("Choose subtopics belonging to this topic");
+                    }
+                    if (!id.equals(subData.parentId())) {
+                        throw new RequestValidationException("Choose subtopics belonging to this topic");
+                    }
+                    if ("FEATURE".equals(subData.accessMode()) && subData.requiredFeatureKey() != null) {
+                        entitlements.requireFeature(learnerId, FeatureKey.of(subData.requiredFeatureKey()));
+                    }
+                    for (var qRef : subData.questions()) {
+                        itemSubtopics.putIfAbsent(qRef.itemId(), subId);
+                    }
+                }
+            }
+        }
+        Set<UUID> subtopicFilter = ("topic".equals(kind) && hasSubtopics) ? Set.copyOf(subtopicIds) : null;
+        List<GrammarCatalog.QuestionRef> candidateRefs = data.questions().stream()
+            .filter(ref -> subtopicFilter == null || subtopicFilter.contains(itemSubtopics.get(ref.itemId())))
+            .toList();
+        Set<UUID> candidateItemIds = candidateRefs.stream()
+            .map(GrammarCatalog.QuestionRef::itemId)
+            .collect(Collectors.toSet());
+        if(selected!=null && (selected.size()>50 || selected.stream().anyMatch(Objects::isNull) || new HashSet<>(selected).size()!=selected.size() || !candidateItemIds.containsAll(selected))) {
+            throw new RequestValidationException("Choose questions belonging to this catalog");
+        }
+        var refs=candidateRefs.stream().filter(ref->selected==null || selected.contains(ref.itemId())).limit(limit).toList();
         var items=new ArrayList<AssessmentSessions.Item>();int number=0;
-        for(var ref:refs) items.add(new AssessmentSessions.Item(ref.itemId(),ref.itemId(),ref.publicationId(),0,++number,kind.equals("topic")?id:data.parentId(),kind.equals("subtopic")?id:null,null,questions.published(ref.itemId(),ref.publicationId()),null));
+        for(var ref:refs) {
+            UUID resolvedSubtopicId = "subtopic".equals(kind)
+                ? id
+                : ("topic".equals(kind) ? itemSubtopics.get(ref.itemId()) : null);
+            items.add(new AssessmentSessions.Item(ref.itemId(),ref.itemId(),ref.publicationId(),0,++number,kind.equals("topic")?id:data.parentId(),resolvedSubtopicId,null,questions.published(ref.itemId(),ref.publicationId()),null));
+        }
         UUID publication=documents.published(editor.namespace(kind),id,GrammarCatalog.class).map(DocumentStore.Publication::id).orElse(null);
         String selectedPart = selected == null ? "" : selected.stream().map(UUID::toString).collect(Collectors.joining(","));
-        String fingerprint = "grammar:" + kind + ":" + id + ":" + limit + ":" + selectedPart;
+        String subtopicsPart = subtopicIds == null ? "" : subtopicIds.stream().map(UUID::toString).collect(Collectors.joining(","));
+        String fingerprint = "grammar:" + kind + ":" + id + ":" + limit + ":" + selectedPart + ":" + subtopicsPart;
         return new PreparedStart(new AssessmentSessions.Snapshot(data.title(),publication,items,List.of()), fingerprint);
     }
 

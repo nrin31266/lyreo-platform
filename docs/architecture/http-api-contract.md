@@ -10,7 +10,7 @@ Return typed resources or DTOs directly, without a global success envelope. Use 
 
 Public failures use RFC 9457 Problem Details with `application/problem+json`. Include safe `type`, `title`, `status`, `detail`, `instance`, stable uppercase `code`, and `correlationId`. Validation failures may include field violations. Never expose stack traces, provider raw errors, credentials, or private storage references. Unexpected infrastructure failures return a safe `500` with `INTERNAL_ERROR`; generic Java exception classes are not globally mapped to client 4xx responses.
 
-Authentication failures return `401` with `AUTHENTICATION_REQUIRED` and the appropriate Bearer challenge. Authenticated requests lacking authority return `403` with `ACCESS_DENIED`. Rate limits return `429` with `RATE_LIMITED` and `Retry-After`. Intentional not-found and state-conflict outcomes use explicit application errors. Bean Validation checks transport shape; domain and application layers enforce business invariants.
+Bearer authentication failures on protected APIs return `401` with `AUTHENTICATION_REQUIRED` and the appropriate Bearer challenge. Authenticated requests lacking authority return `403` with `ACCESS_DENIED`. Rate limits return `429` with `RATE_LIMITED` and `Retry-After`. Intentional not-found and state-conflict outcomes use explicit application errors. Bean Validation checks transport shape; domain and application layers enforce business invariants.
 
 ## Correlation and DTO boundaries
 
@@ -22,6 +22,42 @@ Domain/application models remain HTTP-agnostic. Public transport uses explicit A
 
 Core generates OpenAPI from the implemented HTTP boundary. Development/test may expose the descriptor and Swagger UI; production disables them by default unless deliberately enabled in a controlled environment. The generated descriptor is the source for current endpoint and schema inventory.
 
+## Mobile native authentication
+
+Mobile sends JSON to the following Core endpoints without an `Authorization` header.
+Successful token responses use `Cache-Control: no-store` and return
+`{accessToken, refreshToken, expiresIn, tokenType}`. `expiresIn` is in seconds and
+`tokenType` is `Bearer`. Store and send the new refresh token after each refresh.
+
+| Method and path | Request | Result |
+| --- | --- | --- |
+| `POST /api/v1/auth/login` | `{identifier, password}`, where identifier is an email or username up to 254 characters | `200` with tokens |
+| `POST /api/v1/auth/register` | `{email, password, displayName}` with email up to 254 characters, password 8–1024 characters and trimmed name 1–80 characters | `201` with tokens |
+| `POST /api/v1/auth/refresh` | `{refreshToken}` | `200` with rotated tokens |
+| `POST /api/v1/auth/logout` | `{refreshToken}` | `204` after best-effort Keycloak revocation |
+
+Login accepts a non-blank password up to 1024 characters. Refresh and logout accept a non-blank
+token up to 16,384 characters. Keycloak creates learner accounts using trimmed, lowercase email
+as username and the display name as first name. Registration sets the email verified until
+email verification is available. The first authenticated Learner request provisions Core's
+user and profile as needed. If account creation succeeds and token issuance fails, the account
+can sign in later with the registered credentials.
+
+| HTTP | RFC 9457 code | Meaning |
+| --- | --- | --- |
+| `400` | `REQUEST_VALIDATION_FAILED` | Missing or invalid input, with field violations when available |
+| `400` | `WEAK_PASSWORD` | Keycloak rejected the registration password policy |
+| `401` | `INVALID_CREDENTIALS` | Keycloak rejected sign-in credentials |
+| `401` | `INVALID_REFRESH_TOKEN` | Keycloak rejected a stale, revoked, or invalid session token |
+| `403` | `ACCOUNT_LOCKED` | A validated learner account or session is blocked |
+| `403` | `LEARNER_ROLE_REQUIRED` | A validated identity lacks the learner role |
+| `409` | `EMAIL_ALREADY_REGISTERED` | The email is already in use |
+| `429` | `RATE_LIMITED` | The request exceeded its bucket, with `Retry-After` in seconds |
+| `503` | `SERVICE_UNAVAILABLE` | Authentication provider or verified token issuance is temporarily unavailable |
+
+Login and register share a separate per-remote-IP bucket of 15 requests per minute by default
+(`API_AUTH_RATE_LIMIT_TOKENS_PER_MINUTE`). Refresh and logout use the general Core API limiter.
+Keycloak enforces its brute-force and refresh-token policies in addition to the Core limits.
 
 ## Job observation
 
@@ -383,7 +419,7 @@ All protected endpoints use `BearerAuth` (`Authorization: Bearer <JWT>`) and ret
 
 | HTTP Status | `code` | Extra Problem Details fields | Client action |
 |---|---|---|---|
-| `401` | `AUTHENTICATION_REQUIRED` | — | Refresh OIDC token once or re-authenticate |
+| `401` | `AUTHENTICATION_REQUIRED` | — | Refresh the session token once or re-authenticate |
 | `403` | `ACCESS_DENIED` | — | Wrong role (e.g., `LEARNER` calling `/api/v1/admin/**`) |
 | `403` | `FEATURE_ENTITLEMENT_REQUIRED` | `featureKey` | Show feature upgrade / locked state |
 | `403` | `QUOTA_EXCEEDED` | `featureKey`, `limitType`, `limit`, `remaining`, `resetAt` | Display quota limit & UTC ISO-8601 `resetAt` |
@@ -399,7 +435,9 @@ All paginated collection endpoints standardize on `{items, total, page, size, ha
 ### Endpoint Summary by Module Owner
 
 - **Identity & Learner (`modules/identity`, `modules/learner`)**:
-  - `GET /api/v1/me`: returns `id`, `subject`, `email`, and `roles` (`List<String>`).
+  - `GET /api/v1/me` returns `id`, `subject`, `email`, `roles` (`List<String>`), and optional
+    `displayName` from the verified Keycloak `given_name` claim. Mobile uses it until the
+    learner sets a name in their profile.
   - `GET/PATCH /api/v1/learner/profile`: includes `toeicTargetScore` (10–990 in increments of 5, nullable), `avatarUrl`, plus `PUT /api/v1/learner/onboarding`.
   - `GET/PUT /api/v1/learner/profile/avatar`: `GET` supports `If-None-Match` -> `304 Not Modified` before reading bytes.
 - **Entitlement (`modules/entitlement`)**:
@@ -417,7 +455,7 @@ All paginated collection endpoints standardize on `{items, total, page, size, ha
   - Learner Shadowing: `GET /api/v1/lessons/{lessonId}/activities/{activityId}/shadowing/sentences/{sentenceId}/constraints`, `POST .../attempts` (multipart `audio`, requires `Idempotency-Key` UUID + `revision`, `202` + `Location`), `GET /api/v1/shadowing-attempts/{id}`, `GET /api/v1/shadowing-attempts/{id}/audio` (supports HTTP `Range` / `206`), `POST /api/v1/shadowing-attempts/{id}/cancel`.
   - Lexicon (`ROLE_LEARNER` or `ROLE_ADMIN`): `GET /api/v1/lexicon/search`, `GET /api/v1/lexicon/{id}`, `GET /api/v1/lexicon/by-headword/{headwordId}`, `GET /api/v1/lexicon/{id}/pronunciations/{pronunciationId}/audio` (supports HTTP `Range` / `206`).
 - **Grammar, TOEIC & Assessment (`modules/grammar`, `modules/toeic`, `modules/assessment`)**:
-  - Grammar: `GET /api/v1/grammar/catalogs/{kind}` (+ `parentId`), `GET /api/v1/grammar/catalogs/{kind}/page`, `GET /api/v1/grammar/catalogs/{kind}/{id}`, `POST /api/v1/grammar/catalogs/{kind}/{id}/sessions`.
+  - Grammar: `GET /api/v1/grammar/catalogs/{kind}` (+ `parentId`), `GET /api/v1/grammar/catalogs/{kind}/page`, `GET /api/v1/grammar/catalogs/{kind}/{id}`, `POST /api/v1/grammar/catalogs/{kind}/{id}/sessions` (accepts optional `limit`, `itemIds[]`, and `subtopicIds[]` validated against published subtopics belonging to the topic, enforcing subtopic feature access and populating `subtopicId` on session items).
   - TOEIC: `GET /api/v1/toeic/catalog`, `GET /api/v1/toeic/catalog/page`, `GET /api/v1/toeic/catalog/{id}` (includes `parts` breakdown), `POST /api/v1/toeic/catalog/{id}/sessions` (supports `parts: [1..7]` for `DRILL`). `FULL_TEST` submissions compute ETS-approximated `listeningScaledScore`, `readingScaledScore` (5–495), and `totalScaledScore` (10–990); `DRILL` keeps scaled fields `null` and provides `accuracyPercent`.
   - Admin question context: `GET /api/v1/admin/assessment-items/{id}/context` returns imported TOEIC placement metadata and available passage/transcript.
   - Sessions: `GET /api/v1/assessment-sessions?domain=...&status=...&catalogId=...&page=0&size=20` (paginated `{items, total, page, size, hasMore}` using lightweight `ScoreSummary`), `GET /api/v1/assessment-sessions/{id}`, `PUT /api/v1/assessment-sessions/{id}/answers`, `POST /api/v1/assessment-sessions/{id}/submit`, `GET /api/v1/assessment-sessions/{id}/media/{assetId}` (supports HTTP `Range` / `206`).
@@ -425,10 +463,10 @@ All paginated collection endpoints standardize on `{items, total, page, size, ha
   - Learner: `GET /api/v1/curriculum/paths` (includes `coverUrl`), `GET /api/v1/curriculum/paths/{id}/cover` (`If-None-Match` `304`), `GET /api/v1/curriculum/paths/{id}`, `POST /api/v1/curriculum/paths/{id}/enroll`, `GET /api/v1/curriculum/continue` (includes `contentTitle`, `config`, `coverUrl`).
   - Admin: `GET/POST /api/v1/admin/curriculum/paths`, `GET/PUT/DELETE /api/v1/admin/curriculum/paths/{id}`, `PUT /api/v1/admin/curriculum/paths/{id}/status`, `POST /api/v1/admin/curriculum/paths/{id}/sections`, `POST /api/v1/admin/curriculum/paths/{id}/sections/{sectionId}/items`.
 - **Gamification, Analytics & Chat (`modules/gamification`, `modules/analytics`, `modules/chat`, `modules/assessment`)**:
-  - Learner Gamification: `GET /api/v1/gamification/summary`, `GET /api/v1/gamification/missions`, `POST /api/v1/gamification/missions/{missionId}/claim` (manual claim with optional `Idempotency-Key`), `GET /api/v1/gamification/achievements`, `GET /api/v1/gamification/achievements/{id}/badge` (`If-None-Match` `304`), `GET /api/v1/gamification/ledger` (`{balance, items, total, page, size, hasMore}`).
+  - Learner Gamification: `GET /api/v1/gamification/summary` (evaluates UTC streak rollover and includes `studiedToday`), `GET /api/v1/gamification/missions`, `POST /api/v1/gamification/missions/{missionId}/claim` (manual claim with optional `Idempotency-Key`), `GET /api/v1/gamification/achievements`, `GET /api/v1/gamification/achievements/{id}/badge` (`If-None-Match` `304`), `GET /api/v1/gamification/ledger` (`{balance, items, total, page, size, hasMore}`).
   - Admin Gamification: `GET /api/v1/admin/gamification/learners/{learnerId}`, `POST /api/v1/admin/gamification/learners/{learnerId}/diamonds`, `GET/POST /api/v1/admin/gamification/missions`, `PUT /api/v1/admin/gamification/missions/{id}`, `GET/POST /api/v1/admin/gamification/achievements`, `PUT /api/v1/admin/gamification/achievements/{id}`, `GET/PUT /api/v1/admin/gamification/reward-policy` (`ruleVersion` optional; changes audited to `reward_policy_audit`).
-    In the Admin learner summary, `currentStreak` is zero after a full UTC day without study or when there is no history.
-  - Learner Analytics: `GET /api/v1/analytics/overview`.
+    In both the Learner and Admin gamification summaries, `currentStreak` is zero after a full UTC day without study or when there is no history, and `studiedToday` indicates whether `lastStudyDate` matches today's UTC date.
+  - Learner Analytics: `GET /api/v1/analytics/overview` (returns localized `label` and `labelEn` for all `weaknessType` categories).
   - Admin Analytics: `GET /api/v1/admin/analytics/summary`, `GET /api/v1/admin/analytics/dashboard?days=7|14|30` (unified operational dashboard KPIs with prior-period deltas, continuous daily series, jobs/AI/account health, content inventory, top curriculum paths, and weakness hotspots), `GET /api/v1/admin/analytics/learners/{learnerId}`, `GET /api/v1/admin/analytics/learners/{learnerId}/study-profile`.
   - Learner Chat: `POST /api/v1/chat/ask` (supports `Idempotency-Key` replay / `409` conflict), `GET /api/v1/chat/conversations` (paginated `{items, total, page, size, hasMore}` with `lastMessagePreview` & `messageCount`), `GET/PATCH/DELETE /api/v1/chat/conversations/{id}`.
   - Admin Chat: `GET /api/v1/admin/chat/summary` (privacy-preserving aggregate telemetry & thread metadata only).

@@ -1,6 +1,7 @@
 package com.lyreo.platform.web;
 
 import com.lyreo.contracts.errors.IdempotencyConflictException;
+import com.lyreo.contracts.errors.IdentityAuthException;
 import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.contracts.errors.ResourceNotFoundException;
 import com.lyreo.contracts.errors.ServiceUnavailableException;
@@ -13,9 +14,11 @@ import com.lyreo.platform.observability.CorrelationIdAccessor;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -458,6 +461,30 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity.status(status)
             .contentType(ApiProblemWriter.APPLICATION_PROBLEM_JSON)
             .body(problem);
+    }
+
+    @ExceptionHandler(IdentityAuthException.class)
+    public ResponseEntity<ProblemDetail> handleIdentityAuth(IdentityAuthException ex, HttpServletRequest request) {
+        HttpStatus status = switch (ex.reason()) {
+            case INVALID_CREDENTIALS, INVALID_REFRESH_TOKEN -> HttpStatus.UNAUTHORIZED;
+            case ACCOUNT_LOCKED, LEARNER_ROLE_REQUIRED -> HttpStatus.FORBIDDEN;
+            case EMAIL_ALREADY_REGISTERED -> HttpStatus.CONFLICT;
+            case WEAK_PASSWORD -> HttpStatus.BAD_REQUEST;
+        };
+        String code = switch (ex.reason()) {
+            case INVALID_CREDENTIALS -> ApiErrorCodes.INVALID_CREDENTIALS;
+            case INVALID_REFRESH_TOKEN -> ApiErrorCodes.INVALID_REFRESH_TOKEN;
+            case ACCOUNT_LOCKED -> ApiErrorCodes.ACCOUNT_LOCKED;
+            case LEARNER_ROLE_REQUIRED -> ApiErrorCodes.LEARNER_ROLE_REQUIRED;
+            case EMAIL_ALREADY_REGISTERED -> ApiErrorCodes.EMAIL_ALREADY_REGISTERED;
+            case WEAK_PASSWORD -> ApiErrorCodes.WEAK_PASSWORD;
+        };
+        String type = code.toLowerCase(Locale.ROOT).replace('_', '-');
+        ProblemDetail problem = ApiProblemFactory.create(
+            status, type, status.getReasonPhrase(), ex.getMessage(), code, request, null
+        );
+        return ResponseEntity.status(status).cacheControl(CacheControl.noStore())
+            .contentType(ApiProblemWriter.APPLICATION_PROBLEM_JSON).body(problem);
     }
 
     @ExceptionHandler(ServiceUnavailableException.class)

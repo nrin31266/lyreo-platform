@@ -38,8 +38,24 @@ type ApiErrorOptions = {
   currentRevision?: number;
   expiredAt?: string;
   retryAfterSeconds?: number;
+  wwwAuthenticateError?: string;
+  wwwAuthenticateDescription?: string;
+  isSessionRevokedOrLocked?: boolean;
+  etag?: string;
+  location?: string;
   cause?: unknown;
 };
+
+export class RequestTimeoutError extends Error {
+  constructor(timeoutMs?: number) {
+    super(
+      timeoutMs !== undefined
+        ? `Request timed out after ${timeoutMs}ms`
+        : 'Request timed out',
+    );
+    this.name = 'TimeoutError';
+  }
+}
 
 export class ApiError extends Error {
   readonly kind: ApiErrorKind;
@@ -59,6 +75,11 @@ export class ApiError extends Error {
   readonly currentRevision?: number;
   readonly expiredAt?: string;
   readonly retryAfterSeconds?: number;
+  readonly wwwAuthenticateError?: string;
+  readonly wwwAuthenticateDescription?: string;
+  readonly isSessionRevokedOrLocked: boolean;
+  readonly etag?: string;
+  readonly location?: string;
   override readonly cause?: unknown;
 
   constructor(options: ApiErrorOptions) {
@@ -81,13 +102,45 @@ export class ApiError extends Error {
     this.currentRevision = options.currentRevision;
     this.expiredAt = options.expiredAt;
     this.retryAfterSeconds = options.retryAfterSeconds;
+    this.wwwAuthenticateError = options.wwwAuthenticateError;
+    this.wwwAuthenticateDescription = options.wwwAuthenticateDescription;
+    this.isSessionRevokedOrLocked = Boolean(options.isSessionRevokedOrLocked);
+    this.etag = options.etag;
+    this.location = options.location;
     this.cause = options.cause;
   }
+}
+
+const SESSION_REVOKED_MARKER = 'this session is no longer valid';
+
+export function parseWwwAuthenticate(header: string | null): {
+  error?: string;
+  errorDescription?: string;
+} {
+  if (!header) return {};
+  const errorMatch = header.match(/(?:^|[\s,])error\s*=\s*(?:"([^"]*)"|([^,\s]+))/i);
+  const descMatch = header.match(
+    /(?:^|[\s,])error_description\s*=\s*(?:"([^"]*)"|([^,\s]+))/i,
+  );
+  const error = (errorMatch?.[1] ?? errorMatch?.[2])?.trim() || undefined;
+  const errorDescription = (descMatch?.[1] ?? descMatch?.[2])?.trim() || undefined;
+  return { error, errorDescription };
+}
+
+export function isLockedSessionResponse(response: Response): boolean {
+  if (response.status !== 401) return false;
+  const header = response.headers.get('WWW-Authenticate');
+  if (!header) return false;
+  return header.toLowerCase().includes(SESSION_REVOKED_MARKER);
 }
 
 export async function apiErrorFromResponse(response: Response): Promise<ApiError> {
   const body = await readProblemBody(response);
   const status = response.status;
+  const wwwAuthHeader = response.headers.get('WWW-Authenticate');
+  const wwwAuth = parseWwwAuthenticate(wwwAuthHeader);
+  const isSessionRevokedOrLocked = isLockedSessionResponse(response);
+
   return new ApiError({
     kind: kindForStatus(status),
     status,
@@ -108,12 +161,22 @@ export async function apiErrorFromResponse(response: Response): Promise<ApiError
     currentRevision: numberProperty(body, 'currentRevision'),
     expiredAt: stringProperty(body, 'expiredAt'),
     retryAfterSeconds: parseRetryAfter(response.headers.get('Retry-After')),
+    wwwAuthenticateError: wwwAuth.error,
+    wwwAuthenticateDescription: wwwAuth.errorDescription,
+    isSessionRevokedOrLocked,
+    etag: response.headers.get('ETag') ?? undefined,
+    location: response.headers.get('Location') ?? undefined,
   });
 }
 
-export function apiErrorFromRequestFailure(cause: unknown): ApiError {
+export function apiErrorFromRequestFailure(
+  cause: unknown,
+  options?: { timedOut?: boolean },
+): ApiError {
+  if (options?.timedOut) return new ApiError({ kind: 'timeout', cause });
   if (cause instanceof ApiError) return cause;
   if (cause instanceof SessionUnavailableError) return new ApiError({ kind: 'network', cause });
+  if (isTimeoutError(cause)) return new ApiError({ kind: 'timeout', cause });
   if (isAbortError(cause)) return new ApiError({ kind: 'aborted', cause });
   if (cause instanceof TypeError) return new ApiError({ kind: 'network', cause });
   return new ApiError({ kind: 'unknown', cause });
@@ -126,6 +189,14 @@ export function unauthorizedApiError(): ApiError {
     code: 'AUTHENTICATION_REQUIRED',
     title: 'Authentication required',
   });
+}
+
+export function parseRetryAfter(raw: string | null): number | undefined {
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
 }
 
 function kindForStatus(status: number): ApiErrorKind {
@@ -173,14 +244,13 @@ function numberProperty(record: Record<string, unknown> | null, key: string): nu
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-function parseRetryAfter(raw: string | null): number | undefined {
-  if (!raw) return undefined;
-  const parsed = Number(raw.trim());
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isTimeoutError(value: unknown): boolean {
+  return value instanceof RequestTimeoutError
+    || (value instanceof Error && value.name === 'TimeoutError');
 }
 
 function isAbortError(value: unknown): boolean {

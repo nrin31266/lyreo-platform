@@ -74,7 +74,13 @@ If Docker, external models, datasets, or a device is unavailable, report the exa
 ## Repository skill maintenance
 
 Registry-managed skills live in `.agents/skills`; `skills-lock.json` records their origins and
-content hashes. `.claude/skills` points to the same directory. Update the project scope explicitly:
+content hashes. `.claude/skills` points to the same directory.
+
+In the desktop app, open **Skills** in the sidebar or type `@` in the composer and select a skill.
+In the Codex CLI or IDE extension, type `$shadcn` to select the shadcn skill. The CLI also lists
+skills via `/skills`.
+
+Update the project scope explicitly:
 
 ```bash
 DO_NOT_TRACK=1 pnpm dlx skills@latest update --project --yes
@@ -91,11 +97,13 @@ MCP clients that read `.mcp.json` (Claude Code, Antigravity, Cursor): `cp .mcp.e
 The example lists only project tools (CodeGraph, shadcn); put personal servers and tokens in your own
 user-level config, never in this file.
 
-CodeGraph 1.6.2 is an optional, project-scoped navigation tool, not a runtime dependency or a
-verification gate. [Project Codex config](../.codex/config.toml) runs its MCP server through pnpm,
-exposes only `codegraph_explore`, and sets `DO_NOT_TRACK=1` for that process. Reload Codex to load
-project MCP configuration; this repo is trusted in the current desktop profile. Other machines
-must trust the project before Codex loads project configuration.
+Load [project Codex config](../.codex/config.toml) by opening the repo as a trusted local project
+and restarting Codex after config changes. Use `/mcp` in Codex or `codex mcp list` from the repo
+root to check the servers. The shadcn MCP server uses the Admin Web CLI and its registry settings.
+
+CodeGraph 1.6.2 is an optional, project-scoped navigation tool. Its MCP server exposes
+`codegraph_explore` and runs with `DO_NOT_TRACK=1`. Each checkout needs a local index before
+the tool can query it.
 
 Setup and CLI diagnostics from the repo root:
 

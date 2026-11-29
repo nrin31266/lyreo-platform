@@ -4,12 +4,12 @@ Expo SDK 57 + React Native 0.86 (New Architecture), Expo Development Client.
 
 Mobile is the **learner experience**, providing dictation, shadowing, SRS vocabulary, TOEIC practice, and progress analytics.
 
-The current native UI follows Luma's Stone/Blue, Raleway and large-radius direction through
-its local `src/theme`, NativeWind and owned React Native components. Admin keeps an independent
-shadcn foundation. Screens respect safe areas and shared controls retain touch-friendly sizes.
-Raleway Regular/Medium/SemiBold/Bold/ExtraBold are embedded for Android/iOS by the `expo-font`
-plugin using `@expo-google-fonts/raleway` assets, including Vietnamese glyphs. After pulling the
-font/plugin change, rebuild the development client; restarting Metro alone does not embed fonts.
+Mobile uses Zinc, Indigo and Amber semantic tokens with Be Vietnam Pro typography.
+The default Light preset is Soft Canvas with a `#FAFAFA` background and `#FFFFFF` cards.
+Dark mode layers `#09090B` backgrounds, `#131317` cards and `#1C1C22` elevated surfaces.
+Screens respect safe areas and keep the touch targets of compact controls accessible.
+The `expo-font` plugin embeds regular through extra-bold Be Vietnam Pro, including Vietnamese
+glyphs. Rebuild the development client after font, splash, icon or native dependency changes.
 
 ---
 
@@ -29,12 +29,12 @@ recommended patch release used by CI, while other Node 24 patch releases remain 
 cp apps/mobile/.env.example apps/mobile/.env
 ```
 
-Default addresses in `apps/mobile/.env`:
-- **Android Emulator**: Reaches host services via `10.0.2.2` (Core: `10.0.2.2:8080`, Keycloak: `10.0.2.2:8081`).
-- **Physical Android via USB**: Use the `adb reverse` workflow below and set both service URLs to `localhost` on the device. A LAN IP requires Keycloak's advertised issuer and Core's expected issuer to match; do not change only the Mobile URL and assume authenticated API calls will work.
+The Android emulator reaches Core at `http://10.0.2.2:8080`. For a physical Android device
+connected by USB, use `adb reverse` and `http://localhost:8080`. Mobile uses Core for login,
+registration and refresh. Core connects to Keycloak with the configured realm URL and issuer.
 
 All four `EXPO_PUBLIC_*` values in `.env.example` are required. Mobile validates them at startup;
-they are public endpoint/client metadata and must never contain secrets.
+the Keycloak values are public metadata retained for browser-based flows. Keep secrets in Core.
 
 ---
 
@@ -82,12 +82,10 @@ make mobile
 ### Physical Android via USB (no emulator)
 
 With USB debugging enabled and the device authorized, confirm `adb devices -l` lists it. Set
-`EXPO_PUBLIC_API_BASE_URL=http://localhost:8080` and
-`EXPO_PUBLIC_KEYCLOAK_URL=http://localhost:8081` in the ignored `apps/mobile/.env`, then run:
+`EXPO_PUBLIC_API_BASE_URL=http://localhost:8080` in the ignored `apps/mobile/.env`, then run:
 
 ```bash
 adb reverse tcp:8080 tcp:8080   # Core
-adb reverse tcp:8081 tcp:8081   # Keycloak
 adb reverse tcp:8082 tcp:8082   # Metro
 make mobile-android-install      # First install or native dependency change
 make mobile                      # Start Metro; open Lyreo on the phone
@@ -146,14 +144,16 @@ make mobile
 - **Internationalization**: Uses `@lyreo/i18n` for shared EN/VI resources.
 - **Navigation**: Expo Router route groups separate public and authenticated screens. Root
   `Stack.Protected` guards derive only from `SessionProvider` status.
-- **Security & Storage**: The access token stays in memory. Refresh and ID token material use
-  `expo-secure-store`; a stored refresh token is validated through OIDC during app bootstrap.
-  Ordinary preferences (theme, locale) use `AsyncStorage`.
+- **Security & Storage**: The access token stays in memory. Mobile stores the refresh token in
+  `expo-secure-store` and gets a fresh token pair from Core at session bootstrap. Logout ends the
+  local session and asks Core to revoke the Keycloak refresh token. Theme and locale use `AsyncStorage`.
 - **API**: Feature code uses the shared authenticated client in `src/api`. It refreshes once and
   retries once on `401`, then invalidates the session. Core RFC 9457 errors are normalized with
   their stable code, field violations and correlation ID.
-- **OIDC callback**: The Development Build returns to `lyreo://auth/callback`. Run
-  `make setup` after pulling callback configuration changes so an existing realm is updated.
+- **Native authentication**: Sign in with an email or existing username. New learners enter an
+  email, password and display name, then start three-step onboarding. The
+  [Core auth contract](../../docs/architecture/http-api-contract.md#mobile-native-authentication)
+  and [Keycloak setup](../../infra/keycloak/README.md#3-local-setup) cover the server-side flow.
 - **Typecheck**:
   ```bash
   pnpm --filter @lyreo/mobile typecheck
@@ -181,9 +181,15 @@ Mobile owns its presentation foundation in `src/theme`:
 
 - `primitives.ts` owns the primitive palette, brand metadata and foundation exports.
 - `foundation.json` owns spacing, radius, motion and typography; NativeWind reads it directly.
-- `semantic.ts` owns native-compatible light/dark roles; screens consume the public `index.ts` exports.
+- `semantic.ts` owns native-compatible Light and Dark roles. The theme provider publishes the solid
+  colors as RGB channels for NativeWind opacity modifiers and keeps native color values available to components.
+- `assets/brand` uses the Lyrebird head for the app icon, splash and authentication header. The
+  transparent expressions in `assets/mascot` share a 320×320 frame across Light and Dark.
 
-The current direction is Stone/Blue, Raleway and large radius. Dark mode uses a lighter blue for
-readable text links. Feature code uses semantic roles; raw colors and direct primitive access are
-restricted to the token owners by repository validation. Admin owns its own theme CSS and status
-colors. Only locale metadata and translations remain shared through `@lyreo/i18n`.
+Feature code uses semantic roles for both Light and Dark. Repository validation restricts raw
+colors and direct primitive access to the token owners. Profile offers quick theme and language
+controls and, in development, links to the UI Kit Gallery and Media Lab. The gallery previews both
+Light presets, app primitives and all 26 mascot expressions. Media Lab exercises playback,
+recording, video and offline states. Learning Settings saves changes as learners make them.
+The tab bar uses native blur on iOS and Android 12+ with a translucent fallback on older Android.
+Admin owns its theme CSS and status colors. Mobile and Admin share translations through `@lyreo/i18n`.

@@ -41,6 +41,7 @@ services:
       KC_PROXY_HEADERS: xforwarded
       # The edge exposes Keycloak below /auth in this starter.
       KC_HTTP_RELATIVE_PATH: /auth
+      KC_HOSTNAME: ${KEYCLOAK_PUBLIC_URL:-http://localhost/auth}
       LYREO_CORE_CLIENT_SECRET: ${LYREO_CORE_CLIENT_SECRET:?set LYREO_CORE_CLIENT_SECRET}
     volumes:
       - ./infra/keycloak/import:/opt/keycloak/data/import:ro
@@ -84,6 +85,8 @@ services:
       KEYCLOAK_ISSUER_URI: ${KEYCLOAK_PUBLIC_URL:-http://localhost/auth}/realms/lyreo
       KEYCLOAK_JWK_SET_URI: http://keycloak:8080/auth/realms/lyreo/protocol/openid-connect/certs
       KEYCLOAK_ADMIN_REALM_URL: http://keycloak:8080/auth/realms/lyreo
+      # Core is internal. Tomcat resolves client addresses from the edge for rate limiting.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
       SPRING_PROFILES_ACTIVE: prod
     depends_on:
       postgres:

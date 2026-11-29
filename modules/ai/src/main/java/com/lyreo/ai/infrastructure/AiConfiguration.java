@@ -11,10 +11,12 @@ import com.lyreo.ai.infrastructure.persistence.JdbcAiInvocationAuditRepository;
 import com.lyreo.ai.infrastructure.persistence.JdbcAiRouteRepository;
 import com.lyreo.platform.security.SecretCipher;
 import java.time.Duration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.reactive.function.client.WebClient;
 
 @Configuration
@@ -55,8 +57,14 @@ public class AiConfiguration {
     }
 
     @Bean
-    JdbcAiInvocationAuditRepository aiInvocationAuditRepository(NamedParameterJdbcTemplate jdbc) {
-        return new JdbcAiInvocationAuditRepository(jdbc);
+    JdbcAiInvocationAuditRepository aiInvocationAuditRepository(
+        NamedParameterJdbcTemplate jdbc,
+        ObjectProvider<PlatformTransactionManager> txManagerProvider
+    ) {
+        PlatformTransactionManager txManager = txManagerProvider.getIfAvailable();
+        return txManager != null
+            ? new JdbcAiInvocationAuditRepository(jdbc, txManager)
+            : new JdbcAiInvocationAuditRepository(jdbc);
     }
 
     @Bean

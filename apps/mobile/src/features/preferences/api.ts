@@ -36,9 +36,11 @@ export function getLearnerPreferences(
 export function updateLearnerPreferences(
   client: ApiClient,
   preferences: LearnerPreferences,
+  signal?: AbortSignal,
 ): Promise<LearnerPreferences> {
   return client.request<LearnerPreferences>('/api/v1/learner/preferences', {
     method: 'PUT',
     body: JSON.stringify(preferences),
+    signal,
   });
 }

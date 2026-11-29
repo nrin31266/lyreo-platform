@@ -1,0 +1,62 @@
+export const queryKeys = {
+  me: () => ['me'] as const,
+  learner: {
+    all: () => ['learner'] as const,
+    profile: () => ['learner', 'profile'] as const,
+    preferences: () => ['learner', 'preferences'] as const,
+  },
+  entitlements: {
+    all: () => ['entitlements'] as const,
+  },
+  vocabulary: {
+    all: () => ['vocabulary'] as const,
+    packs: (params?: Record<string, unknown>) => ['vocabulary', 'packs', params ?? {}] as const,
+    units: (packId?: string) => ['vocabulary', 'units', packId ?? 'all'] as const,
+    due: () => ['vocabulary', 'due'] as const,
+    collections: () => ['vocabulary', 'collections'] as const,
+    savedItems: (params?: Record<string, unknown>) => ['vocabulary', 'saved-items', params ?? {}] as const,
+  },
+  curriculum: {
+    all: () => ['curriculum'] as const,
+    paths: () => ['curriculum', 'paths'] as const,
+    path: (pathId: string) => ['curriculum', 'paths', pathId] as const,
+    continueLearning: () => ['curriculum', 'continue'] as const,
+  },
+  gamification: {
+    all: () => ['gamification'] as const,
+    summary: () => ['gamification', 'summary'] as const,
+    missions: () => ['gamification', 'missions'] as const,
+    achievements: () => ['gamification', 'achievements'] as const,
+    ledger: (page = 0) => ['gamification', 'ledger', page] as const,
+  },
+  notifications: {
+    all: () => ['notifications'] as const,
+    feed: (unreadOnly = false) => ['notifications', 'feed', { unreadOnly }] as const,
+  },
+  analytics: {
+    all: () => ['analytics'] as const,
+    overview: () => ['analytics', 'overview'] as const,
+  },
+  lessons: {
+    all: () => ['lessons'] as const,
+    list: (params?: Record<string, unknown>) => ['lessons', 'list', params ?? {}] as const,
+    detail: (lessonId: string) => ['lessons', 'detail', lessonId] as const,
+    activity: (lessonId: string, activityId: string) =>
+      ['lessons', 'detail', lessonId, 'activity', activityId] as const,
+  },
+  lexicon: {
+    search: (q: string) => ['lexicon', 'search', q] as const,
+    entry: (id: string) => ['lexicon', 'entry', id] as const,
+    byHeadword: (headwordId: string) => ['lexicon', 'headword', headwordId] as const,
+  },
+  assessment: {
+    all: () => ['assessment'] as const,
+    sessions: (domain: 'grammar' | 'toeic') => ['assessment', 'sessions', domain] as const,
+    session: (sessionId: string) => ['assessment', 'session', sessionId] as const,
+  },
+  chat: {
+    all: () => ['chat'] as const,
+    conversations: () => ['chat', 'conversations'] as const,
+    conversation: (id: string) => ['chat', 'conversation', id] as const,
+  },
+} as const;

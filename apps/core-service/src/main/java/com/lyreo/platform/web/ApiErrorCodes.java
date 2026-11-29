@@ -7,6 +7,12 @@ public final class ApiErrorCodes {
     public static final String REQUEST_VALIDATION_FAILED = "REQUEST_VALIDATION_FAILED";
     public static final String MALFORMED_REQUEST = "MALFORMED_REQUEST";
     public static final String AUTHENTICATION_REQUIRED = "AUTHENTICATION_REQUIRED";
+    public static final String INVALID_CREDENTIALS = "INVALID_CREDENTIALS";
+    public static final String ACCOUNT_LOCKED = "ACCOUNT_LOCKED";
+    public static final String LEARNER_ROLE_REQUIRED = "LEARNER_ROLE_REQUIRED";
+    public static final String EMAIL_ALREADY_REGISTERED = "EMAIL_ALREADY_REGISTERED";
+    public static final String WEAK_PASSWORD = "WEAK_PASSWORD";
+    public static final String INVALID_REFRESH_TOKEN = "INVALID_REFRESH_TOKEN";
     public static final String ACCESS_DENIED = "ACCESS_DENIED";
     public static final String FEATURE_ENTITLEMENT_REQUIRED = "FEATURE_ENTITLEMENT_REQUIRED";
     public static final String QUOTA_EXCEEDED = "QUOTA_EXCEEDED";

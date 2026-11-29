@@ -1,11 +1,11 @@
 import { ActivityIndicator, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useAppTheme } from '@/providers/AppThemeProvider';
 import { Text } from '@/components/ui/text';
+import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
 
 export function LoadingState({ label }: { label?: string }) {
-  const { colors } = useAppTheme();
-  const { t } = useTranslation('common');
+  const colors = useSafeThemeColors();
+  const { t } = useTranslation(['mobile', 'common']);
   const loadingLabel = label ?? t('common:status.loading');
   return (
     <View className="items-center justify-center gap-3 rounded-lg bg-background p-6">

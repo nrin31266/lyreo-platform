@@ -48,6 +48,7 @@ public class SecurityConfiguration {
                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                 // Controller exists only in the dev Spring profile and additionally requires a shared token.
                 .requestMatchers("/internal/dev/**").permitAll()
+                .requestMatchers("/api/v1/auth/**").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/lexicon/**").hasAnyRole("LEARNER", "ADMIN")
                 .requestMatchers(

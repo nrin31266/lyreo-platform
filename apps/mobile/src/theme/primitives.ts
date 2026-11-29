@@ -7,94 +7,75 @@ export const lyreoBrand = {
 } as const;
 
 /**
- * Brand/primitive values are implementation details of the design system.
- * Feature code should prefer semantic theme roles such as `background`,
- * `foreground`, `primary`, or `border` instead of reaching for these names.
+ * Brand/primitive palette values are implementation details of the design system.
+ * Feature code must consume semantic theme roles instead of referencing these names.
  */
 export const primitiveColors = {
-  // Stone/Blue presentation palette
-  stone50: '#FAFAF9',
-  stone100: '#F5F5F4',
-  stone200: '#E7E5E4',
-  stone500: '#79716B',
-  stone600: '#57534E',
-  stone700: '#44403C',
-  stone800: '#292524',
-  stone900: '#1C1917',
-  blue300: '#8EC5FF',
-  blue700: '#1447E6',
-
-  // Neutral ink
-  ink950: '#1B0E0B',
-  ink900: '#2B1813',
-  ink700: '#6C625C',
-  ink500: '#9B8275',
-  ink300: '#C8A997',
-
-  // Neutral paper
-  paper50: '#FBFAF8',
-  paper100: '#EFEBE6',
-  paper200: '#DED8D2',
   white: '#FFFFFF',
+  zinc50: '#FAFAFA',
+  zinc100: '#F6F6F8',
+  zinc150: '#F1F1F4',
+  zinc200: '#ECECF0',
+  zinc250: '#E4E4E7',
+  zinc300: '#D4D4D8',
+  zinc500: '#71717A',
+  zinc600: '#52525B',
+  zinc700: '#2E2E33',
+  zinc750: '#27272D',
+  zinc800: '#1C1C22',
+  zinc850: '#1D1D22',
+  zinc900: '#131317',
+  zinc950: '#09090B',
+  zincTextLight: '#18181B',
+  zincTextDark: '#F4F4F5',
+  zincMutedDark: '#A1A1AA',
 
-  // Lyreo brand — inspired by the mascot
-  espresso950: '#1B0E0B',
-  espresso900: '#24130F',
-  chocolate800: '#2B1813',
-  chocolate700: '#3A2018',
-  brown600: '#4A2A20',
-  brown500: '#56271C',
-  chestnut500: '#86442C',
+  indigo50: '#EEF2FF',
+  indigo200: '#C7D2FE',
+  indigo400: '#818CF8',
+  indigo600: '#4F46E5',
+  indigo700: '#4338CA',
+  indigo950: '#1E1B4B',
 
-  copper500: '#CD865B',
-  apricot400: '#EDB07C',
-  peach300: '#F2C69E',
-  cream200: '#F3D5B4',
-  ivory100: '#F7F6F3',
+  amber100: '#FEF3C7',
+  amber200: '#FDE68A',
+  amber400: '#FBBF24',
+  amber700: '#B45309',
+  amber800: '#92400E',
+  amber950: '#451A03',
 
-  // Lyreo dark surfaces
-  cocoa950: '#211D1B',
-  cocoa900: '#292421',
-  cocoa800: '#332C28',
-  cocoa700: '#44372F',
-  cocoa500: '#8B7769',
+  emerald100: '#D1FAE5',
+  emerald200: '#A7F3D0',
+  emerald400: '#34D399',
+  emerald700: '#047857',
+  emerald800: '#065F46',
+  emerald900: '#064E3B',
+  emerald950: '#052E16',
 
-  // Lyreo dark text & accents
-  warmWhite50: '#FFF8EF',
-  sand300: '#DEC4B3',
-  copper400: '#DB9466',
-  apricot300: '#F0B986',
+  orange100: '#FFEDD5',
+  orange200: '#FED7AA',
+  orange400: '#FB923C',
+  orange700: '#C2410C',
+  orange800: '#9A3412',
+  orange950: '#431407',
 
-  // Functional colours — intentionally independent from brand colours
-  success700: '#2E7D5B',
-  success400: '#6FD0A0',
+  red100: '#FEE2E2',
+  red200: '#FECACA',
+  red400: '#F87171',
+  red700: '#B91C1C',
+  red800: '#991B1B',
+  red950: '#450A0A',
 
-  warning700: '#8A5918',
-  warning400: '#E8B04A',
+  sky100: '#E0F2FE',
+  sky200: '#BAE6FD',
+  sky400: '#38BDF8',
+  sky700: '#0369A1',
+  sky800: '#075985',
+  sky900: '#0C4A6E',
+  sky950: '#082F49',
 
-  danger950: '#1A1111',
-  danger700: '#A64B47',
-  danger400: '#E07A74',
-
-  // Kept temporarily for backwards compatibility with possible consumers.
-  forest950: '#0F1614',
-  forest900: '#173E35',
-  forest850: '#24312D',
-  forest800: '#213D35',
-  forest700: '#2B5C4E',
-  forest650: '#34443E',
-  forest600: '#3E6E5F',
-  forest500: '#4F7D6D',
-  forest300: '#8FC5B3',
-
-  gold950: '#3A3121',
-  gold700: '#9D7027',
-  gold500: '#D9A441',
-  gold300: '#E8BC62',
-  gold100: '#F2E1B9',
-
-  overlayLight: 'rgba(43, 19, 15, 0.42)',
-  overlayDark: 'rgba(10, 5, 4, 0.68)',
+  overlayLight: 'rgba(24, 24, 27, 0.45)',
+  overlayDark: 'rgba(0, 0, 0, 0.72)',
 } as const;
 
 export const spacing = Object.freeze(foundation.spacing);

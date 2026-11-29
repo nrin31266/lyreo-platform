@@ -25,15 +25,17 @@ import java.util.UUID;
 
 public class EnglishTutorService {
     public static final FeatureKey FEATURE_CHAT_TUTOR = FeatureKey.of("chat.tutor");
+    public static final int DEFAULT_MAX_OUTPUT_TOKENS = 1100;
 
     private final AiInvocationService ai;
     private final EnglishTutorPrompt prompts;
     private final EntitlementService entitlements;
     private final ChatRepository chatRepository;
     private final OperationIdempotencyService idempotency;
+    private final int maxOutputTokens;
 
     public EnglishTutorService(AiInvocationService ai, EnglishTutorPrompt prompts) {
-        this(ai, prompts, null, null, null);
+        this(ai, prompts, null, null, null, DEFAULT_MAX_OUTPUT_TOKENS);
     }
 
     public EnglishTutorService(
@@ -42,7 +44,7 @@ public class EnglishTutorService {
         EntitlementService entitlements,
         ChatRepository chatRepository
     ) {
-        this(ai, prompts, entitlements, chatRepository, null);
+        this(ai, prompts, entitlements, chatRepository, null, DEFAULT_MAX_OUTPUT_TOKENS);
     }
 
     public EnglishTutorService(
@@ -52,11 +54,23 @@ public class EnglishTutorService {
         ChatRepository chatRepository,
         OperationIdempotencyService idempotency
     ) {
+        this(ai, prompts, entitlements, chatRepository, idempotency, DEFAULT_MAX_OUTPUT_TOKENS);
+    }
+
+    public EnglishTutorService(
+        AiInvocationService ai,
+        EnglishTutorPrompt prompts,
+        EntitlementService entitlements,
+        ChatRepository chatRepository,
+        OperationIdempotencyService idempotency,
+        int maxOutputTokens
+    ) {
         this.ai = Objects.requireNonNull(ai, "ai");
         this.prompts = Objects.requireNonNull(prompts, "prompts");
         this.entitlements = entitlements;
         this.chatRepository = chatRepository;
         this.idempotency = idempotency;
+        this.maxOutputTokens = maxOutputTokens > 0 ? maxOutputTokens : DEFAULT_MAX_OUTPUT_TOKENS;
     }
 
     public String ask(String learnerLevel, String question) {
@@ -64,7 +78,7 @@ public class EnglishTutorService {
             AiCapability.GENERAL_LLM,
             prompts.systemPrompt(learnerLevel),
             Map.of("question", question),
-            Map.of("response_format", "text")
+            tutorOptions()
         );
         return extractAnswer(result);
     }
@@ -138,7 +152,7 @@ public class EnglishTutorService {
                 AiCapability.GENERAL_LLM,
                 prompts.systemPrompt(learnerLevel),
                 input,
-                Map.of("response_format", "text")
+                tutorOptions()
             );
             String answer = extractAnswer(result);
 
@@ -253,6 +267,14 @@ public class EnglishTutorService {
         Instant todayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant weekStart = todayStart.minusSeconds(6L * 86_400L);
         return chatRepository.summarizePlatform(todayStart, weekStart, 20);
+    }
+
+    private Map<String, Object> tutorOptions() {
+        return Map.of(
+            "response_format", "text",
+            "thinking", "disabled",
+            "max_output_tokens", maxOutputTokens
+        );
     }
 
     private static String extractAnswer(AiExecutionResult result) {

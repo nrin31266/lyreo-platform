@@ -231,30 +231,18 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
         return jdbc.query(
             """
             SELECT
-                lw.weakness_type,
-                lw.weakness_key,
-                COALESCE(gt.label, vp.title_vi || ' · ' || vu.title, hw.identity_form, vue.term, vc.term) AS label,
-                COALESCE(gt.label_en, vp.title_en || ' · ' || vu.title, hw.identity_form, vue.term, vc.term) AS label_en,
-                lw.severity,
-                lw.sample_count,
-                lw.updated_at
-            FROM learner_weakness lw
-            LEFT JOIN LATERAL (
-                SELECT COALESCE(NULLIF(gtv.title_vi, ''), gtv.title_en) AS label, gtv.title_en AS label_en
-                FROM grammar_topic_version gtv
-                WHERE gtv.catalog_id::text = lw.weakness_key
-                ORDER BY gtv.id DESC
-                LIMIT 1
-            ) gt ON lw.weakness_type = 'GRAMMAR_TOPIC'
-            LEFT JOIN vocabulary_unit vu ON lw.weakness_type = 'VOCABULARY_UNIT' AND vu.id::text = lw.weakness_key
-            LEFT JOIN vocabulary_pack vp ON vp.id = vu.pack_id
-            LEFT JOIN lexicon_headword hw ON lw.weakness_type = 'VOCABULARY' AND hw.id::text = lw.weakness_key
-            LEFT JOIN vocabulary_unit_entry vue ON lw.weakness_type = 'VOCABULARY' AND vue.id::text = lw.weakness_key
-            LEFT JOIN vocabulary_card vc ON lw.weakness_type = 'VOCABULARY' AND vc.id::text = lw.weakness_key
-            WHERE lw.learner_id = :learnerId
-              AND lw.severity > 0
-            ORDER BY lw.severity DESC, lw.sample_count DESC, lw.weakness_type ASC, lw.weakness_key ASC
-            """,
+                w.weakness_type,
+                w.weakness_key,
+                %s,
+                w.severity,
+                w.sample_count,
+                w.updated_at
+            FROM learner_weakness w
+            %s
+            WHERE w.learner_id = :learnerId
+              AND w.severity > 0
+            ORDER BY w.severity DESC, w.sample_count DESC, w.weakness_type ASC, w.weakness_key ASC
+            """.formatted(WEAKNESS_LABEL_COLUMNS, WEAKNESS_LABEL_JOINS),
             Map.of("learnerId", learnerId),
             (rs, rowNum) -> new WeaknessSummary(
                 rs.getString("weakness_type"),
@@ -523,31 +511,7 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
                 rs.getInt("toeic_question_count")
             )
         );
-        List<AdminAnalyticsSummary.WeaknessHotspot> topWeaknesses = jdbc.query(
-            """
-            SELECT
-                weakness_type,
-                weakness_key,
-                COUNT(DISTINCT learner_id)::int AS affected_learners,
-                ROUND(AVG(severity), 2) AS avg_severity,
-                COALESCE(SUM(sample_count), 0)::int AS total_samples,
-                MAX(updated_at) AS last_updated_at
-            FROM learner_weakness
-            WHERE severity > 0
-            GROUP BY weakness_type, weakness_key
-            ORDER BY avg_severity DESC, affected_learners DESC, weakness_type ASC, weakness_key ASC
-            LIMIT 12
-            """,
-            Map.of(),
-            (rs, rowNum) -> new AdminAnalyticsSummary.WeaknessHotspot(
-                rs.getString("weakness_type"),
-                rs.getString("weakness_key"),
-                rs.getInt("affected_learners"),
-                rs.getBigDecimal("avg_severity"),
-                rs.getInt("total_samples"),
-                rs.getTimestamp("last_updated_at").toInstant()
-            )
-        );
+        List<AdminAnalyticsSummary.WeaknessHotspot> topWeaknesses = queryWeaknessHotspots(12);
         return new AdminAnalyticsSummary(
             totals[0],
             totals[1],
@@ -853,52 +817,7 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
             )
         );
 
-        List<AdminAnalyticsSummary.WeaknessHotspot> topWeaknesses = jdbc.query(
-            """
-            SELECT
-                agg.*,
-                COALESCE(gt.label, vp.title_vi || ' · ' || vu.title, hw.identity_form, vue.term, vc.term) AS label,
-                COALESCE(gt.label_en, vp.title_en || ' · ' || vu.title, hw.identity_form, vue.term, vc.term) AS label_en
-            FROM (
-                SELECT
-                    weakness_type,
-                    weakness_key,
-                    COUNT(DISTINCT learner_id)::int AS affected_learners,
-                    ROUND(AVG(severity), 2) AS avg_severity,
-                    COALESCE(SUM(sample_count), 0)::int AS total_samples,
-                    MAX(updated_at) AS last_updated_at
-                FROM learner_weakness
-                WHERE severity > 0
-                GROUP BY weakness_type, weakness_key
-                ORDER BY avg_severity DESC, affected_learners DESC, weakness_type ASC, weakness_key ASC
-                LIMIT 8
-            ) agg
-            LEFT JOIN LATERAL (
-                SELECT COALESCE(NULLIF(gtv.title_vi, ''), gtv.title_en) AS label, gtv.title_en AS label_en
-                FROM grammar_topic_version gtv
-                WHERE gtv.catalog_id::text = agg.weakness_key
-                ORDER BY gtv.id DESC
-                LIMIT 1
-            ) gt ON agg.weakness_type = 'GRAMMAR_TOPIC'
-            LEFT JOIN vocabulary_unit vu ON agg.weakness_type = 'VOCABULARY_UNIT' AND vu.id::text = agg.weakness_key
-            LEFT JOIN vocabulary_pack vp ON vp.id = vu.pack_id
-            LEFT JOIN lexicon_headword hw ON agg.weakness_type = 'VOCABULARY' AND hw.id::text = agg.weakness_key
-            LEFT JOIN vocabulary_unit_entry vue ON agg.weakness_type = 'VOCABULARY' AND vue.id::text = agg.weakness_key
-            LEFT JOIN vocabulary_card vc ON agg.weakness_type = 'VOCABULARY' AND vc.id::text = agg.weakness_key
-            ORDER BY agg.avg_severity DESC, agg.affected_learners DESC, agg.weakness_type ASC, agg.weakness_key ASC
-            """,
-            Map.of(),
-            (rs, rowNum) -> new AdminAnalyticsSummary.WeaknessHotspot(
-                rs.getString("weakness_type"),
-                rs.getString("weakness_key"),
-                rs.getInt("affected_learners"),
-                rs.getBigDecimal("avg_severity"),
-                rs.getInt("total_samples"),
-                rs.getTimestamp("last_updated_at").toInstant(),
-                rs.getString("label"),
-                rs.getString("label_en")
-            )
-        );
+        List<AdminAnalyticsSummary.WeaknessHotspot> topWeaknesses = queryWeaknessHotspots(8);
 
         return new AdminDashboardSummary(
             new AdminDashboardSummary.Period(days, fromDate, todayUtc),
@@ -995,6 +914,136 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
             )
         );
     }
+
+    private List<AdminAnalyticsSummary.WeaknessHotspot> queryWeaknessHotspots(int limit) {
+        return jdbc.query(
+            """
+            SELECT
+                w.*,
+                %s
+            FROM (
+                SELECT
+                    weakness_type,
+                    weakness_key,
+                    COUNT(DISTINCT learner_id)::int AS affected_learners,
+                    ROUND(AVG(severity), 2) AS avg_severity,
+                    COALESCE(SUM(sample_count), 0)::int AS total_samples,
+                    MAX(updated_at) AS last_updated_at
+                FROM learner_weakness
+                WHERE severity > 0
+                GROUP BY weakness_type, weakness_key
+                ORDER BY avg_severity DESC, affected_learners DESC, weakness_type ASC, weakness_key ASC
+                LIMIT :limit
+            ) w
+            %s
+            ORDER BY w.avg_severity DESC, w.affected_learners DESC, w.weakness_type ASC, w.weakness_key ASC
+            """.formatted(WEAKNESS_LABEL_COLUMNS, WEAKNESS_LABEL_JOINS),
+            Map.of("limit", limit),
+            (rs, rowNum) -> new AdminAnalyticsSummary.WeaknessHotspot(
+                rs.getString("weakness_type"),
+                rs.getString("weakness_key"),
+                rs.getInt("affected_learners"),
+                rs.getBigDecimal("avg_severity"),
+                rs.getInt("total_samples"),
+                rs.getTimestamp("last_updated_at").toInstant(),
+                rs.getString("label"),
+                rs.getString("label_en")
+            )
+        );
+    }
+
+    private static final String WEAKNESS_LABEL_COLUMNS = """
+        COALESCE(
+            gt.label,
+            gs.label,
+            CASE WHEN w.weakness_type = 'GRAMMAR_TOPIC' AND w.weakness_key = 'GRAMMAR' THEN 'Ngữ pháp' END,
+            vp.title_vi || ' · ' || vu.title,
+            hw.identity_form,
+            vue.term,
+            vc.term,
+            CASE WHEN w.weakness_type = 'LESSON_ACTIVITY' THEN
+                CASE w.weakness_key
+                    WHEN 'SHADOWING' THEN 'Shadowing'
+                    WHEN 'DICTATION' THEN 'Chép chính tả'
+                    ELSE 'Luyện bài học'
+                END
+            END,
+            CASE WHEN w.weakness_type = 'TOEIC_PART' THEN 'TOEIC Part ' || w.weakness_key END,
+            CASE WHEN w.weakness_type = 'TOEIC_SECTION' THEN
+                CASE w.weakness_key
+                    WHEN 'LISTENING' THEN 'TOEIC Nghe'
+                    WHEN 'READING' THEN 'TOEIC Đọc'
+                    ELSE 'TOEIC ' || w.weakness_key
+                END
+            END,
+            CASE WHEN w.weakness_type = 'SHADOWING_ASSESSMENT' THEN
+                CASE w.weakness_key
+                    WHEN 'WORD_MISMATCH' THEN 'Shadowing · Lỗi từ'
+                    WHEN 'FLUENCY' THEN 'Shadowing · Nhịp và độ trôi chảy'
+                    ELSE 'Shadowing'
+                END
+            END
+        ) AS label,
+        COALESCE(
+            gt.label_en,
+            gs.label_en,
+            CASE WHEN w.weakness_type = 'GRAMMAR_TOPIC' AND w.weakness_key = 'GRAMMAR' THEN 'Grammar' END,
+            vp.title_en || ' · ' || vu.title,
+            hw.identity_form,
+            vue.term,
+            vc.term,
+            CASE WHEN w.weakness_type = 'LESSON_ACTIVITY' THEN
+                CASE w.weakness_key
+                    WHEN 'SHADOWING' THEN 'Shadowing'
+                    WHEN 'DICTATION' THEN 'Dictation'
+                    ELSE 'Lesson practice'
+                END
+            END,
+            CASE WHEN w.weakness_type = 'TOEIC_PART' THEN 'TOEIC Part ' || w.weakness_key END,
+            CASE WHEN w.weakness_type = 'TOEIC_SECTION' THEN
+                CASE w.weakness_key
+                    WHEN 'LISTENING' THEN 'TOEIC Listening'
+                    WHEN 'READING' THEN 'TOEIC Reading'
+                    ELSE 'TOEIC ' || w.weakness_key
+                END
+            END,
+            CASE WHEN w.weakness_type = 'SHADOWING_ASSESSMENT' THEN
+                CASE w.weakness_key
+                    WHEN 'WORD_MISMATCH' THEN 'Shadowing · Word mismatches'
+                    WHEN 'FLUENCY' THEN 'Shadowing · Rhythm and fluency'
+                    ELSE 'Shadowing'
+                END
+            END
+        ) AS label_en
+        """;
+
+    private static final String WEAKNESS_LABEL_JOINS = """
+        LEFT JOIN LATERAL (
+            SELECT COALESCE(NULLIF(gtv.title_vi, ''), gtv.title_en) AS label, gtv.title_en AS label_en
+            FROM grammar_topic_version gtv
+            WHERE gtv.catalog_id::text = w.weakness_key
+            ORDER BY (EXISTS (
+                SELECT 1 FROM dataset_active_release dar
+                WHERE dar.domain = 'grammar-toeic' AND dar.release_id = gtv.release_id
+            )) DESC, gtv.id DESC
+            LIMIT 1
+        ) gt ON w.weakness_type = 'GRAMMAR_TOPIC'
+        LEFT JOIN LATERAL (
+            SELECT COALESCE(NULLIF(gsv.title_vi, ''), gsv.title_en) AS label, gsv.title_en AS label_en
+            FROM grammar_subtopic_version gsv
+            WHERE gsv.catalog_id::text = w.weakness_key
+            ORDER BY (EXISTS (
+                SELECT 1 FROM dataset_active_release dar
+                WHERE dar.domain = 'grammar-toeic' AND dar.release_id = gsv.release_id
+            )) DESC, gsv.id DESC
+            LIMIT 1
+        ) gs ON w.weakness_type = 'GRAMMAR_TOPIC'
+        LEFT JOIN vocabulary_unit vu ON w.weakness_type = 'VOCABULARY_UNIT' AND vu.id::text = w.weakness_key
+        LEFT JOIN vocabulary_pack vp ON vp.id = vu.pack_id
+        LEFT JOIN lexicon_headword hw ON w.weakness_type = 'VOCABULARY' AND hw.id::text = w.weakness_key
+        LEFT JOIN vocabulary_unit_entry vue ON w.weakness_type = 'VOCABULARY' AND vue.id::text = w.weakness_key
+        LEFT JOIN vocabulary_card vc ON w.weakness_type = 'VOCABULARY' AND vc.id::text = w.weakness_key
+        """;
 
     private static String skillFor(String activityType) {
         return switch (activityType) {

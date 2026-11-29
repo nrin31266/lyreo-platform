@@ -29,6 +29,69 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
     }
     public String status(String kind,UUID id) {return jdbc.queryForObject("SELECT publication_status FROM "+table(kind)+"_catalog WHERE id=:id",Map.of("id",id),String.class);}
     @Override
+    public Map<UUID, UUID> itemSubtopicIdsForTopic(UUID topicId) {
+        if (topicId == null) {
+            return Map.of();
+        }
+        String sql = """
+            WITH published_subtopics AS (
+                SELECT d.id AS subtopic_id,
+                       (elem.q->>'itemId')::uuid AS item_id,
+                       COALESCE(CAST(p.content->>'orderIndex' AS integer), 0) AS subtopic_order,
+                       elem.ord::int AS item_order
+                FROM content_document d
+                JOIN content_publication p ON p.id = d.publication_id
+                CROSS JOIN LATERAL jsonb_array_elements(COALESCE(p.content->'questions', '[]'::jsonb))
+                    WITH ORDINALITY AS elem(q, ord)
+                WHERE d.namespace = 'grammar-subtopic'
+                  AND d.status = 'PUBLISHED'
+                  AND CAST(p.content->>'parentId' AS uuid) = :topicId
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM content_source_binding off
+                      WHERE off.namespace = d.namespace
+                        AND off.document_id = d.id
+                        AND NOT off.enabled
+                  )
+                UNION ALL
+                SELECT c.id AS subtopic_id,
+                       gm.item_id AS item_id,
+                       v.order_index AS subtopic_order,
+                       gm.order_index AS item_order
+                FROM grammar_subtopic_version v
+                JOIN grammar_subtopic_catalog c ON c.id = v.catalog_id
+                JOIN dataset_active_release a ON a.release_id = v.release_id
+                JOIN grammar_membership gm ON gm.subtopic_version_id = v.id
+                LEFT JOIN content_document d ON d.namespace = 'grammar-subtopic' AND d.id = c.id
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM content_source_binding b
+                        WHERE b.namespace = d.namespace
+                          AND b.document_id = d.id
+                          AND NOT b.enabled
+                    )
+                WHERE a.domain = 'grammar-toeic'
+                  AND v.topic_catalog_id = :topicId
+                  AND c.publication_status = 'PUBLISHED'
+                  AND (d.id IS NULL OR (d.status = 'DRAFT' AND d.publication_id IS NULL))
+            )
+            SELECT item_id, subtopic_id
+            FROM published_subtopics
+            WHERE item_id IS NOT NULL
+            ORDER BY subtopic_order, item_order, item_id, subtopic_id
+            """;
+        Map<UUID, UUID> result = new LinkedHashMap<>();
+        jdbc.query(sql, Map.of("topicId", topicId), rs -> {
+            UUID itemId = rs.getObject("item_id", UUID.class);
+            UUID subtopicId = rs.getObject("subtopic_id", UUID.class);
+            if (itemId != null && subtopicId != null) {
+                result.putIfAbsent(itemId, subtopicId);
+            }
+        });
+        return result;
+    }
+
+    @Override
     public void updateAccess(String kind, UUID id, String accessMode, String requiredFeatureKey) {
         jdbc.update(
             "UPDATE " + table(kind) + "_catalog SET access_mode = :accessMode, required_feature_key = :featureKey, updated_at = now() WHERE id = :id",

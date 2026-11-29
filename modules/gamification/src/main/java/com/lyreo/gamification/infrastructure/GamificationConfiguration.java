@@ -20,6 +20,7 @@ import com.lyreo.gamification.infrastructure.persistence.JdbcXpLedger;
 import com.lyreo.gamification.infrastructure.persistence.RuntimeRewardPolicyConfigRepository;
 import com.lyreo.platform.config.application.ConsumerReceiptStore;
 import com.lyreo.platform.config.application.RuntimeConfigService;
+import java.time.Clock;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -130,7 +131,8 @@ public class GamificationConfiguration {
         StreakRepository streakRepository,
         MissionProgressRepository missionRepository,
         AchievementRepository achievementRepository,
-        RewardPolicyConfigRepository policyConfig
+        RewardPolicyConfigRepository policyConfig,
+        ObjectProvider<Clock> clockProvider
     ) {
         return new GamificationQueryService(
             diamondLedger,
@@ -138,7 +140,8 @@ public class GamificationConfiguration {
             streakRepository,
             missionRepository,
             achievementRepository,
-            policyConfig
+            policyConfig,
+            clockProvider.getIfAvailable(Clock::systemUTC)
         );
     }
 

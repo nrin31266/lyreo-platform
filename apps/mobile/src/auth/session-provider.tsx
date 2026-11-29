@@ -1,5 +1,3 @@
-import * as AuthSession from 'expo-auth-session';
-
 import {
   createContext,
   type PropsWithChildren,
@@ -10,38 +8,48 @@ import {
   useRef,
   useState,
 } from 'react';
+import { ApiError } from '@/api/errors';
+import { runFullPurgePipeline } from '@/api/full-purge';
 import {
-  discoverOidc,
-  endOidcSession,
-  exchangeAuthorizationCode,
-  getAuthRequestConfig,
-  isInvalidOidcRefreshError,
-  isOidcAccessTokenFresh,
-  refreshOidcTokens,
-} from './oidc';
+  isCoreAccessTokenFresh,
+  loginWithCore,
+  logoutWithCore,
+  refreshWithCore,
+  registerWithCore,
+} from './core-auth';
+import { sessionEvents, type SessionEndReason } from './session-events';
 import {
-  resolveAuthorizationCallback,
-  type AuthorizationCallbackParams,
-} from './authorization-callback';
-import {
+  SessionAccessRejectedError,
   SessionManager,
   SessionUnavailableError,
   type SessionSnapshot,
   type SessionStatus,
+  type TokenSet,
 } from './session-manager';
-import { secureSessionStorage } from './session-storage';
+import { clearPkceRequest, secureSessionStorage } from './session-storage';
 
-export type SessionErrorCode = 'authenticationFailed' | 'identityUnavailable' | 'sessionExpired';
+export type SessionErrorCode =
+  | 'authenticationFailed'
+  | 'registrationFailed'
+  | 'identityUnavailable'
+  | 'sessionExpired'
+  | 'accountLocked'
+  | 'learnerRoleRequired'
+  | 'invalidCredentials'
+  | 'emailAlreadyRegistered'
+  | 'weakPassword'
+  | 'rateLimited';
 
 type SessionContextValue = {
   status: SessionStatus;
+  initializing: boolean;
+  authenticating: boolean;
   error: SessionErrorCode | null;
-  signInReady: boolean;
-  signIn: () => Promise<void>;
-  completeAuthorizationCallback: (params: AuthorizationCallbackParams) => Promise<void>;
+  login: (identifier: string, password: string) => Promise<void>;
+  register: (email: string, password: string, displayName: string) => Promise<void>;
   signOut: () => Promise<void>;
   getValidAccessToken: () => Promise<string | null>;
-  refreshSession: () => Promise<string | null>;
+  refreshSession: (failedAccessToken?: string) => Promise<string | null>;
   invalidateSession: () => Promise<void>;
   retryInitialization: () => Promise<void>;
   clearError: () => void;
@@ -49,64 +57,97 @@ type SessionContextValue = {
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
+function errorForSessionEnd(reason: SessionEndReason): SessionErrorCode | null {
+  switch (reason) {
+    case 'account_locked': return 'accountLocked';
+    case 'forbidden_role': return 'learnerRoleRequired';
+    case 'expired': return 'sessionExpired';
+    case 'logout': return null;
+  }
+}
+
+function errorForAuthFailure(error: unknown, fallback: SessionErrorCode): SessionErrorCode {
+  if (!(error instanceof ApiError)) return fallback;
+
+  switch (error.code) {
+    case 'INVALID_CREDENTIALS': return 'invalidCredentials';
+    case 'EMAIL_ALREADY_REGISTERED': return 'emailAlreadyRegistered';
+    case 'WEAK_PASSWORD': return 'weakPassword';
+    case 'ACCOUNT_LOCKED': return 'accountLocked';
+    case 'LEARNER_ROLE_REQUIRED': return 'learnerRoleRequired';
+  }
+
+  if (error.kind === 'rateLimited') return 'rateLimited';
+  if (error.kind === 'network' || error.kind === 'timeout' || error.kind === 'server') {
+    return 'identityUnavailable';
+  }
+  return fallback;
+}
+
 export function SessionProvider({ children }: PropsWithChildren) {
-  const discoveryRef = useRef<AuthSession.DiscoveryDocument | null>(null);
+  const [error, setError] = useState<SessionErrorCode | null>(null);
+  const [initializing, setInitializing] = useState(true);
+  const [authenticating, setAuthenticating] = useState(false);
+  const initializeInFlight = useRef<Promise<void> | null>(null);
+  const activeAuth = useRef<AbortController | null>(null);
+  const sessionCleanup = useRef<Promise<void> | null>(null);
   const managerRef = useRef<SessionManager | null>(null);
+
   if (!managerRef.current) {
     managerRef.current = new SessionManager({
       storage: secureSessionStorage,
-      refreshTokens: async refreshToken => {
-        if (!discoveryRef.current) throw new Error('OIDC discovery is unavailable');
-        return refreshOidcTokens(refreshToken, discoveryRef.current);
+      refreshTokens: refreshWithCore,
+      isAccessTokenFresh: isCoreAccessTokenFresh,
+      onAccessRejected: async (rejection, invalidateSession) => {
+        // This refresh owns the purge. ApiClient must see the original denial as an error.
+        if (sessionCleanup.current) {
+          await sessionCleanup.current;
+          return;
+        }
+        const cleanup = runFullPurgePipeline({
+          reason: rejection.reason,
+          invalidateSession,
+          emitEvent: false,
+        });
+        sessionCleanup.current = cleanup;
+        try {
+          await cleanup;
+          setError(errorForSessionEnd(rejection.reason));
+        } finally {
+          if (sessionCleanup.current === cleanup) sessionCleanup.current = null;
+        }
       },
-      isAccessTokenFresh: isOidcAccessTokenFresh,
-      isInvalidRefreshError: isInvalidOidcRefreshError,
     });
   }
   const manager = managerRef.current;
-
   const [snapshot, setSnapshot] = useState<SessionSnapshot>(() => manager.getSnapshot());
-  const [discovery, setDiscovery] = useState<AuthSession.DiscoveryDocument | null>(null);
-  const [initializing, setInitializing] = useState(true);
-  const [exchanging, setExchanging] = useState(false);
-  const [error, setError] = useState<SessionErrorCode | null>(null);
-  const initializeInFlight = useRef<Promise<void> | null>(null);
-  const handledResponse = useRef<AuthSession.AuthSessionResult | null>(null);
-  const handledCallbacks = useRef(new Set<string>());
-
-  const [request, response, promptAsync] = AuthSession.useAuthRequest(
-    getAuthRequestConfig(),
-    discovery,
-  );
 
   useEffect(() => manager.subscribe(setSnapshot), [manager]);
+  useEffect(() => sessionEvents.onSessionEnded(reason => {
+    setError(errorForSessionEnd(reason));
+  }), []);
 
   const initialize = useCallback((): Promise<void> => {
     if (initializeInFlight.current) return initializeInFlight.current;
     setInitializing(true);
     setError(null);
-
     const operation = (async () => {
       try {
-        const document = await discoverOidc();
-        discoveryRef.current = document;
-        setDiscovery(document);
+        await clearPkceRequest().catch(() => undefined);
         const result = await manager.bootstrap();
         if (result === 'invalid') setError('sessionExpired');
         if (result === 'unavailable') setError('identityUnavailable');
-      } catch {
-        manager.suspend();
-        setError('identityUnavailable');
+      } catch (failure) {
+        if (!(failure instanceof SessionAccessRejectedError)) {
+          manager.suspend();
+          setError('identityUnavailable');
+        }
       } finally {
         setInitializing(false);
+        initializeInFlight.current = null;
       }
     })();
-
     initializeInFlight.current = operation;
-    void operation.then(
-      () => { if (initializeInFlight.current === operation) initializeInFlight.current = null; },
-      () => { if (initializeInFlight.current === operation) initializeInFlight.current = null; },
-    );
     return operation;
   }, [manager]);
 
@@ -114,110 +155,82 @@ export function SessionProvider({ children }: PropsWithChildren) {
     void initialize();
   }, [initialize]);
 
-  const completeAuthorizationCallback = useCallback(async (
-    params: AuthorizationCallbackParams,
-  ): Promise<void> => {
-    const resolution = resolveAuthorizationCallback(params, request);
-    if (resolution.type !== 'exchange' || !discovery) {
-      setError('authenticationFailed');
-      return;
-    }
-    if (handledCallbacks.current.has(resolution.key)) return;
-    handledCallbacks.current.add(resolution.key);
+  const authenticate = useCallback(async (
+    requestTokens: (signal: AbortSignal) => Promise<TokenSet>,
+    fallback: SessionErrorCode,
+  ) => {
+    if (activeAuth.current || initializeInFlight.current) return;
 
-    setExchanging(true);
-    setError(null);
+    const controller = new AbortController();
+    activeAuth.current = controller;
+    setAuthenticating(true);
     try {
-      const tokens = await exchangeAuthorizationCode(
-        resolution.code,
-        resolution.codeVerifier,
-        discovery,
-      );
-      await manager.acceptTokenSet(tokens);
-    } catch {
-      setError('authenticationFailed');
+      await sessionCleanup.current;
+      if (controller.signal.aborted) return;
+      setError(null);
+      const tokens = await requestTokens(controller.signal);
+      if (!controller.signal.aborted) await manager.acceptTokenSet(tokens);
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(errorForAuthFailure(failure, fallback));
     } finally {
-      setExchanging(false);
-    }
-  }, [discovery, manager, request]);
-
-  useEffect(() => {
-    if (!response || handledResponse.current === response) return;
-    handledResponse.current = response;
-
-    if (response.type === 'error') {
-      void completeAuthorizationCallback({
-        error: response.params.error ?? response.error?.code ?? 'authorization_error',
-        state: response.params.state,
-      });
-      return;
-    }
-    if (response.type === 'success') {
-      void completeAuthorizationCallback({
-        code: response.params.code,
-        state: response.params.state,
-      });
-    }
-  }, [completeAuthorizationCallback, response]);
-
-  const signIn = useCallback(async () => {
-    setError(null);
-    if (!request || !discovery) {
-      setError('identityUnavailable');
-      return;
-    }
-    try {
-      await promptAsync();
-    } catch {
-      setError('authenticationFailed');
-    }
-  }, [discovery, promptAsync, request]);
-
-  const getValidAccessToken = useCallback(async () => {
-    const wasAuthenticated = manager.getSnapshot().status === 'authenticated';
-    try {
-      const token = await manager.getValidAccessToken();
-      if (!token && wasAuthenticated) setError('sessionExpired');
-      return token;
-    } catch (error) {
-      if (error instanceof SessionUnavailableError) setError('identityUnavailable');
-      throw error;
+      activeAuth.current = null;
+      setAuthenticating(false);
     }
   }, [manager]);
 
-  const refreshSession = useCallback(async () => {
-    const wasAuthenticated = manager.getSnapshot().status === 'authenticated';
+  const login = useCallback((identifier: string, password: string) =>
+    authenticate(signal => loginWithCore(identifier, password, signal), 'authenticationFailed'),
+  [authenticate]);
+
+  const register = useCallback((email: string, password: string, displayName: string) =>
+    authenticate(signal => registerWithCore(email, password, displayName, signal), 'registrationFailed'),
+  [authenticate]);
+
+  const readAccessToken = useCallback(async (read: () => Promise<string | null>) => {
     try {
-      const token = await manager.refreshSession();
-      if (!token && wasAuthenticated) setError('sessionExpired');
-      return token;
-    } catch (error) {
-      if (error instanceof SessionUnavailableError) setError('identityUnavailable');
-      throw error;
+      return await read();
+    } catch (failure) {
+      if (failure instanceof SessionAccessRejectedError) throw failure.cause;
+      if (failure instanceof SessionUnavailableError) setError('identityUnavailable');
+      throw failure;
     }
-  }, [manager]);
+  }, []);
+
+  const getValidAccessToken = useCallback(() =>
+    readAccessToken(() => manager.getValidAccessToken()), [manager, readAccessToken]);
+
+  const refreshSession = useCallback((failedAccessToken?: string) =>
+    readAccessToken(() => manager.refreshSession(failedAccessToken)), [manager, readAccessToken]);
 
   const invalidateSession = useCallback(async () => {
+    activeAuth.current?.abort();
     await manager.invalidate().catch(() => undefined);
   }, [manager]);
 
   const signOut = useCallback(async () => {
-    const idToken = manager.getIdToken();
-    setError(null);
-    await manager.invalidate().catch(() => undefined);
-    if (discovery) {
-      await endOidcSession(discovery, idToken).catch(() => undefined);
+    if (sessionCleanup.current) return sessionCleanup.current;
+    const refreshToken = manager.getRefreshToken();
+    const cleanup = runFullPurgePipeline({ reason: 'logout', invalidateSession });
+    sessionCleanup.current = cleanup;
+    try {
+      await Promise.all([
+        cleanup,
+        refreshToken ? logoutWithCore(refreshToken).catch(() => undefined) : undefined,
+      ]);
+    } finally {
+      if (sessionCleanup.current === cleanup) sessionCleanup.current = null;
     }
-  }, [discovery, manager]);
+  }, [invalidateSession, manager]);
 
   const clearError = useCallback(() => setError(null), []);
-  const status: SessionStatus = initializing || exchanging ? 'bootstrapping' : snapshot.status;
+  const status = initializing ? 'bootstrapping' : snapshot.status;
   const value = useMemo<SessionContextValue>(() => ({
     status,
+    initializing,
+    authenticating,
     error,
-    signInReady: Boolean(request && discovery),
-    signIn,
-    completeAuthorizationCallback,
+    login,
+    register,
     signOut,
     getValidAccessToken,
     refreshSession,
@@ -226,11 +239,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
     clearError,
   }), [
     status,
+    initializing,
+    authenticating,
     error,
-    request,
-    discovery,
-    signIn,
-    completeAuthorizationCallback,
+    login,
+    register,
     signOut,
     getValidAccessToken,
     refreshSession,

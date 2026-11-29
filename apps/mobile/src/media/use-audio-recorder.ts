@@ -1,0 +1,411 @@
+import {
+  AudioModule,
+  AudioQuality,
+  IOSOutputFormat,
+  type RecordingOptions,
+  setAudioModeAsync,
+  useAudioPlayer as useExpoAudioPlayer,
+  useAudioPlayerStatus,
+  useAudioRecorder as useExpoAudioRecorder,
+  useAudioRecorderState,
+} from 'expo-audio';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Linking } from 'react-native';
+import {
+  appendMeteringSample,
+  createAudioFormDataFactory,
+  DEFAULT_MAX_RECORDING_SECONDS,
+  MAX_RECORDING_BYTES,
+  type RecordingValidationResult,
+  validateRecordingFile,
+  validateRecordingSize,
+} from './recorder-utils';
+import type { MediaErrorInfo } from './types';
+
+export {
+  createAudioFormDataFactory,
+  DEFAULT_MAX_RECORDING_SECONDS,
+  MAX_RECORDING_BYTES,
+  validateRecordingFile,
+  validateRecordingSize,
+};
+
+export const AAC_M4A_RECORDING_OPTIONS: RecordingOptions = {
+  extension: '.m4a',
+  sampleRate: 44100,
+  numberOfChannels: 1,
+  bitRate: 64000,
+  isMeteringEnabled: true,
+  android: {
+    outputFormat: 'mpeg4',
+    audioEncoder: 'aac',
+  },
+  ios: {
+    outputFormat: IOSOutputFormat.MPEG4AAC,
+    audioQuality: AudioQuality.MEDIUM,
+    linearPCMBitDepth: 16,
+    linearPCMIsBigEndian: false,
+    linearPCMIsFloat: false,
+  },
+  web: {
+    mimeType: 'audio/mp4',
+    bitsPerSecond: 64000,
+  },
+};
+
+export type MicPermissionStatus = 'undetermined' | 'granted' | 'denied';
+
+export type UseAudioRecorderOptions = {
+  maxDurationSeconds?: number;
+  maxBytes?: number;
+  onRecordingComplete?: (uri: string, validation: RecordingValidationResult) => void;
+};
+
+export type AudioRecorderController = {
+  isRecording: boolean;
+  durationMs: number;
+  maxDurationSeconds: number;
+  meteringLevels: number[];
+  recordingUri: string | null;
+  fileSizeBytes: number | null;
+  permissionStatus: MicPermissionStatus;
+  canAskAgain: boolean;
+  error: MediaErrorInfo | null;
+  isPreviewPlaying: boolean;
+  previewPositionMs: number;
+  previewDurationMs: number;
+  startRecording: () => Promise<boolean>;
+  stopRecording: () => Promise<string | null>;
+  clearRecording: () => void;
+  togglePreview: () => Promise<void>;
+  stopPreview: () => void;
+  openSettings: () => Promise<void>;
+  createFormDataFactory: (partName?: string) => (() => FormData) | null;
+};
+
+export function useAudioRecorder(
+  options: UseAudioRecorderOptions = {},
+): AudioRecorderController {
+  const maxDurationSeconds = options.maxDurationSeconds ?? DEFAULT_MAX_RECORDING_SECONDS;
+  const maxBytes = options.maxBytes ?? MAX_RECORDING_BYTES;
+  const onRecordingComplete = options.onRecordingComplete;
+
+  const recorder = useExpoAudioRecorder(AAC_M4A_RECORDING_OPTIONS);
+  const recorderState = useAudioRecorderState(recorder, 100);
+
+  const previewPlayer = useExpoAudioPlayer(null, { updateInterval: 100 });
+  const previewStatus = useAudioPlayerStatus(previewPlayer);
+
+  const [permissionStatus, setPermissionStatus] = useState<MicPermissionStatus>('undetermined');
+  const [canAskAgain, setCanAskAgain] = useState(true);
+  const [recordingUri, setRecordingUri] = useState<string | null>(null);
+  const [fileSizeBytes, setFileSizeBytes] = useState<number | null>(null);
+  const [meteringLevels, setMeteringLevels] = useState<number[]>([]);
+  const [error, setError] = useState<MediaErrorInfo | null>(null);
+  const [localRecordingFlag, setLocalRecordingFlag] = useState(false);
+
+  const stoppingRef = useRef(false);
+  const startingRef = useRef(false);
+  const stopRequestedDuringStartRef = useRef(false);
+  const isRecordingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const recordingStartedRef = useRef(false);
+  const durationMs = Math.max(0, Math.round(recorderState.durationMillis ?? 0));
+  const isRecording = Boolean(recorderState.isRecording || localRecordingFlag);
+  isRecordingRef.current = isRecording;
+
+  const restorePlaybackAudioMode = useCallback(() => {
+    return setAudioModeAsync({
+      allowsRecording: false,
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+      interruptionMode: 'doNotMix',
+      interruptionModeAndroid: 'doNotMix',
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    void AudioModule.getRecordingPermissionsAsync()
+      .then((perm) => {
+        setPermissionStatus(perm.granted ? 'granted' : perm.status === 'denied' ? 'denied' : 'undetermined');
+        setCanAskAgain(perm.canAskAgain);
+      })
+      .catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!isRecording) return;
+    setMeteringLevels((prev) => appendMeteringSample(prev, recorderState.metering));
+  }, [isRecording, recorderState.durationMillis, recorderState.metering]);
+
+  const stopRecording = useCallback(async (): Promise<string | null> => {
+    if (startingRef.current) {
+      stopRequestedDuringStartRef.current = true;
+      return null;
+    }
+    if (stoppingRef.current || !isRecordingRef.current) {
+      return recordingUri;
+    }
+    stoppingRef.current = true;
+    recordingStartedRef.current = false;
+
+    try {
+      await recorder.stop();
+      isRecordingRef.current = false;
+      if (mountedRef.current) setLocalRecordingFlag(false);
+      await restorePlaybackAudioMode();
+
+      const uri = recorder.uri ?? recorderState.url ?? null;
+      if (!uri) {
+        if (mountedRef.current) setError({ code: 'unknown', message: 'Missing recording URI' });
+        return null;
+      }
+
+      const validation = await validateRecordingFile(uri, { maxBytes });
+      if (!validation.valid) {
+        if (mountedRef.current) {
+          setRecordingUri(null);
+          setFileSizeBytes(validation.sizeBytes);
+          setError({
+            code: validation.reason === 'tooLarge' ? 'recordingTooLarge' : 'unknown',
+            message:
+              validation.reason === 'tooLarge'
+                ? 'Recording exceeds maximum allowed size'
+                : 'Recording file is empty or missing',
+          });
+        }
+        return null;
+      }
+
+      if (mountedRef.current) {
+        setError(null);
+        setRecordingUri(uri);
+        setFileSizeBytes(validation.sizeBytes);
+        previewPlayer.replace(uri);
+        onRecordingComplete?.(uri, validation);
+      }
+      return uri;
+    } catch (err) {
+      isRecordingRef.current = false;
+      await restorePlaybackAudioMode();
+      if (mountedRef.current) {
+        setLocalRecordingFlag(false);
+        setError({
+          code: 'unknown',
+          message: err instanceof Error ? err.message : 'Recording failed',
+        });
+      }
+      return null;
+    } finally {
+      stoppingRef.current = false;
+    }
+  }, [maxBytes, onRecordingComplete, previewPlayer, recorder, recorderState.url, recordingUri, restorePlaybackAudioMode]);
+
+  useEffect(() => {
+    if (!isRecording || startingRef.current || stoppingRef.current) return;
+    const hitLimit = durationMs >= maxDurationSeconds * 1000;
+    const nativeAutoStopped = recordingStartedRef.current && localRecordingFlag && !recorderState.isRecording;
+    if (hitLimit || nativeAutoStopped) {
+      void stopRecording();
+    }
+  }, [durationMs, isRecording, localRecordingFlag, maxDurationSeconds, recorderState.isRecording, stopRecording]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        if (isRecordingRef.current) {
+          void stopRecording();
+        }
+        try {
+          previewPlayer.pause();
+        } catch {
+          // Ignore if player already released.
+        }
+      }
+    });
+    return () => {
+      subscription?.remove();
+    };
+  }, [previewPlayer, stopRecording]);
+
+  useEffect(() => {
+    return () => {
+      mountedRef.current = false;
+      stopRequestedDuringStartRef.current = true;
+      recordingStartedRef.current = false;
+      if (isRecordingRef.current) {
+        void recorder.stop().catch(() => undefined);
+      }
+      void restorePlaybackAudioMode();
+      try {
+        previewPlayer.pause();
+      } catch {
+        // Ignore if player already released.
+      }
+    };
+  }, [previewPlayer, recorder, restorePlaybackAudioMode]);
+
+  const startRecording = useCallback(async (): Promise<boolean> => {
+    if (!mountedRef.current || startingRef.current || isRecordingRef.current) {
+      return false;
+    }
+    startingRef.current = true;
+    stopRequestedDuringStartRef.current = false;
+    recordingStartedRef.current = false;
+    setError(null);
+
+    try {
+      const perm = await AudioModule.requestRecordingPermissionsAsync();
+      if (!mountedRef.current) return false;
+      setCanAskAgain(perm.canAskAgain);
+      if (!perm.granted) {
+        setPermissionStatus('denied');
+        setError({ code: 'permissionDenied' });
+        return false;
+      }
+      setPermissionStatus('granted');
+
+      if (!mountedRef.current || stopRequestedDuringStartRef.current) {
+        return false;
+      }
+
+      try {
+        previewPlayer.pause();
+      } catch {
+        // Ignore preview pause error.
+      }
+
+      setRecordingUri(null);
+      setFileSizeBytes(null);
+      setMeteringLevels([]);
+
+      await setAudioModeAsync({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
+        interruptionMode: 'doNotMix',
+        interruptionModeAndroid: 'doNotMix',
+      });
+
+      if (!mountedRef.current || stopRequestedDuringStartRef.current) {
+        await restorePlaybackAudioMode();
+        return false;
+      }
+
+      await recorder.prepareToRecordAsync(AAC_M4A_RECORDING_OPTIONS);
+      if (!mountedRef.current || stopRequestedDuringStartRef.current) {
+        await restorePlaybackAudioMode();
+        return false;
+      }
+
+      recorder.record({ forDuration: maxDurationSeconds });
+      recordingStartedRef.current = true;
+      isRecordingRef.current = true;
+      setLocalRecordingFlag(true);
+
+      if (stopRequestedDuringStartRef.current) {
+        startingRef.current = false;
+        await stopRecording();
+        return false;
+      }
+
+      return true;
+    } catch (err) {
+      isRecordingRef.current = false;
+      recordingStartedRef.current = false;
+      await restorePlaybackAudioMode();
+      if (mountedRef.current) {
+        setLocalRecordingFlag(false);
+        setError({
+          code: 'unknown',
+          message: err instanceof Error ? err.message : 'Unable to start recording',
+        });
+      }
+      return false;
+    } finally {
+      startingRef.current = false;
+      stopRequestedDuringStartRef.current = false;
+    }
+  }, [maxDurationSeconds, previewPlayer, recorder, restorePlaybackAudioMode, stopRecording]);
+
+  const clearRecording = useCallback(() => {
+    try {
+      previewPlayer.pause();
+      previewPlayer.replace(null);
+    } catch {
+      // Ignore cleanup errors.
+    }
+    setRecordingUri(null);
+    setFileSizeBytes(null);
+    setMeteringLevels([]);
+    setError(null);
+  }, [previewPlayer]);
+
+  const togglePreview = useCallback(async () => {
+    if (!recordingUri) return;
+    if (previewStatus.playing) {
+      previewPlayer.pause();
+      return;
+    }
+    await setAudioModeAsync({
+      allowsRecording: false,
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+      interruptionMode: 'doNotMix',
+      interruptionModeAndroid: 'doNotMix',
+    }).catch(() => undefined);
+    if (previewStatus.didJustFinish) {
+      await previewPlayer.seekTo(0);
+    }
+    previewPlayer.play();
+  }, [previewPlayer, previewStatus.didJustFinish, previewStatus.playing, recordingUri]);
+
+  const stopPreview = useCallback(() => {
+    try {
+      previewPlayer.pause();
+    } catch {
+      // Ignore if player already released.
+    }
+  }, [previewPlayer]);
+
+  const openSettings = useCallback(async () => {
+    await Linking.openSettings();
+  }, []);
+
+  const createFormDataFactory = useCallback(
+    (partName: string = 'audio') => {
+      if (!recordingUri) return null;
+      return createAudioFormDataFactory(recordingUri, partName);
+    },
+    [recordingUri],
+  );
+
+  const previewPositionMs = Number.isFinite(previewStatus.currentTime)
+    ? Math.max(0, Math.round(previewStatus.currentTime * 1000))
+    : 0;
+  const previewDurationMs = Number.isFinite(previewStatus.duration)
+    ? Math.max(0, Math.round(previewStatus.duration * 1000))
+    : 0;
+
+  return {
+    isRecording,
+    durationMs,
+    maxDurationSeconds,
+    meteringLevels,
+    recordingUri,
+    fileSizeBytes,
+    permissionStatus,
+    canAskAgain,
+    error,
+    isPreviewPlaying: Boolean(previewStatus.playing),
+    previewPositionMs,
+    previewDurationMs,
+    startRecording,
+    stopRecording,
+    clearRecording,
+    togglePreview,
+    stopPreview,
+    openSettings,
+    createFormDataFactory,
+  };
+}

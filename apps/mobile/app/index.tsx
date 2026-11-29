@@ -2,7 +2,6 @@ import { Redirect } from 'expo-router';
 import { View } from 'react-native';
 import { useSession } from '@/auth/use-session';
 import { LoadingState } from '@/components/states/loading-state';
-import { HomeScreen } from '@/features/home/home-screen';
 import { resolveRootRoute } from '@/navigation/root-route';
 
 export default function IndexRoute() {
@@ -17,9 +16,5 @@ export default function IndexRoute() {
     );
   }
 
-  if (route.screen === 'redirect') {
-    return <Redirect href={route.href} />;
-  }
-
-  return <HomeScreen />;
+  return <Redirect href={route.href} />;
 }

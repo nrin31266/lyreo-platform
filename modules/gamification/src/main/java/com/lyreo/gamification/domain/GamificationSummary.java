@@ -21,8 +21,52 @@ public record GamificationSummary(
     boolean maxLevelReached,
     int milestoneInterval,
     int nextMilestoneLevel,
-    int nextMilestoneDiamonds
+    int nextMilestoneDiamonds,
+    boolean studiedToday
 ) {
+    public GamificationSummary(
+        UUID learnerId,
+        int level,
+        long xp,
+        int xpPerLevel,
+        long xpIntoCurrentLevel,
+        long xpToNextLevel,
+        int diamondBalance,
+        int currentStreak,
+        int longestStreak,
+        LocalDate lastStudyDate,
+        String ruleVersion,
+        int xpGrowthPerLevel,
+        double xpLevelMultiplier,
+        int maxLevel,
+        boolean maxLevelReached,
+        int milestoneInterval,
+        int nextMilestoneLevel,
+        int nextMilestoneDiamonds
+    ) {
+        this(
+            learnerId,
+            level,
+            xp,
+            xpPerLevel,
+            xpIntoCurrentLevel,
+            xpToNextLevel,
+            diamondBalance,
+            currentStreak,
+            longestStreak,
+            lastStudyDate,
+            ruleVersion,
+            xpGrowthPerLevel,
+            xpLevelMultiplier,
+            maxLevel,
+            maxLevelReached,
+            milestoneInterval,
+            nextMilestoneLevel,
+            nextMilestoneDiamonds,
+            false
+        );
+    }
+
     public GamificationSummary(
         UUID learnerId,
         int level,

@@ -1,6 +1,9 @@
 package com.lyreo.vocabulary.infrastructure;
 
+import com.lyreo.entitlement.api.CapacityUsageProvider;
 import com.lyreo.entitlement.api.EntitlementService;
+import com.lyreo.entitlement.api.FeatureKey;
+import java.util.UUID;
 import com.lyreo.lexicon.api.LexiconLinkService;
 import com.lyreo.platform.config.application.OperationIdempotencyService;
 import com.lyreo.platform.content.AssetStore;
@@ -84,5 +87,21 @@ public class VocabularyConfiguration {
     @Bean
     VocabularyCollectionService vocabularyCollectionService(VocabularyCollectionRepository repository) {
         return new VocabularyCollectionService(repository);
+    }
+
+    @Bean
+    CapacityUsageProvider savedCardsCapacityUsageProvider(VocabularyRepository repository) {
+        FeatureKey key = FeatureKey.of("vocabulary.saved-cards");
+        return new CapacityUsageProvider() {
+            @Override
+            public FeatureKey featureKey() {
+                return key;
+            }
+
+            @Override
+            public int currentUsage(UUID userId) {
+                return repository.countCards(userId);
+            }
+        };
     }
 }

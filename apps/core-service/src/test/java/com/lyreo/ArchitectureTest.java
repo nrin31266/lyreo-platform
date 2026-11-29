@@ -14,6 +14,7 @@ import com.lyreo.ai.domain.AiRoute;
 import com.lyreo.identity.application.AppUserProvisioningService;
 import com.lyreo.identity.application.ProvisionedUser;
 import com.lyreo.identity.application.port.AppUserRepository;
+import com.lyreo.entitlement.api.CapacityUsageProvider;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureKey;
 import com.lyreo.entitlement.application.port.UserEntitlementGrantRepository;
@@ -42,6 +43,7 @@ class ArchitectureTest {
             .orElseThrow(() -> new AssertionError("entitlement module not found"));
         assertThat(entitlement.isExposed(EntitlementService.class)).isTrue();
         assertThat(entitlement.isExposed(FeatureKey.class)).isTrue();
+        assertThat(entitlement.isExposed(CapacityUsageProvider.class)).isTrue();
         assertThat(entitlement.isExposed(UserEntitlementGrantRepository.class)).isFalse();
 
         ApplicationModule ai = modules.getModuleByType(AiInvocationService.class)
