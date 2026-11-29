@@ -3,14 +3,14 @@ import { Text as RNText } from 'react-native';
 import { cn } from '../../lib/utils';
 
 const variantClasses = {
-  display: 'text-[26px]/[34px] font-bold tracking-tight text-foreground',
-  h1: 'text-[22px]/[30px] font-bold text-foreground',
-  h2: 'text-[18px]/[25px] font-semibold text-foreground',
-  h3: 'text-[16px]/[22px] font-semibold text-foreground',
-  body: 'text-[14px]/[20px] text-foreground',
-  caption: 'text-[12px]/[17px] text-muted-foreground',
-  micro: 'text-[11px]/[15px] text-muted-foreground',
-  eyebrow: 'text-[11px]/[15px] font-bold uppercase tracking-wider text-primary',
+  display: 'text-[26px]/[38px] font-bold tracking-tight text-foreground',
+  h1: 'text-[22px]/[32px] font-bold text-foreground',
+  h2: 'text-[18px]/[27px] font-semibold text-foreground',
+  h3: 'text-[16px]/[24px] font-semibold text-foreground',
+  body: 'text-[14px]/[21px] text-foreground',
+  caption: 'text-[12px]/[18px] text-muted-foreground',
+  micro: 'text-[11px]/[17px] text-muted-foreground',
+  eyebrow: 'text-[11px]/[17px] font-bold uppercase tracking-wider text-primary',
 } as const;
 
 const variantAliases = {

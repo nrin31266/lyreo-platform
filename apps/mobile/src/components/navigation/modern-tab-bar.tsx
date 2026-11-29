@@ -27,11 +27,13 @@ const pillEntrance = ZoomIn.springify().damping(18).stiffness(320)
 
 const topPadding = 6;
 const iconAndGapHeight = 34;
-const labelLineHeight = 15;
+const labelLineHeight = 17;
+const maxTabFontScale = 1.35;
 
 export function getTabBarSizing(width: number, fontScale: number, bottomInset: number) {
-  const labelLines = width / fontScale < 320 ? 2 : 1;
-  const rowHeight = Math.ceil(iconAndGapHeight + labelLines * labelLineHeight * fontScale);
+  const effectiveFontScale = Math.min(Math.max(fontScale, 1), maxTabFontScale);
+  const labelLines = width / effectiveFontScale < 320 ? 2 : 1;
+  const rowHeight = Math.ceil(iconAndGapHeight + labelLines * labelLineHeight * effectiveFontScale);
   const bottomPadding = Math.max(bottomInset, 6);
   return {
     labelLines,
@@ -71,7 +73,7 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
     >
       {showBlur ? (
         <BlurView
-          key={activeKey}
+          key={Platform.OS === 'android' ? activeKey : 'blur'}
           blurTarget={blurTargetRef}
           blurMethod="dimezisBlurViewSdk31Plus"
           tint={mode === 'dark' ? 'dark' : 'light'}
@@ -126,6 +128,9 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
               <Text
                 variant="micro"
                 numberOfLines={labelLines}
+                maxFontSizeMultiplier={maxTabFontScale}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
                 style={{ lineHeight: labelLineHeight }}
                 className={cn('self-stretch px-0.5 text-center', selected && 'font-semibold text-primary')}
               >

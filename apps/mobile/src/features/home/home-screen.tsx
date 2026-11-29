@@ -130,7 +130,7 @@ export function HomeScreen() {
       </View>
 
       <View className="mt-1 gap-0.5">
-        <Text accessibilityRole="header" variant="display" numberOfLines={1}>
+        <Text accessibilityRole="header" variant="display" numberOfLines={2}>
           {name ? t('home.greeting', { name }) : t('tabs.home')}
         </Text>
         {profile?.dailyMinutes ? (

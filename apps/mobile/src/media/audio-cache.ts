@@ -1,3 +1,4 @@
+import { runFullPurgePipeline } from '@/api/full-purge';
 import { registerPurgeHandler } from '@/api/purge-registry';
 import { sessionEvents } from '@/auth/session-events';
 import { type MediaAuthAdapter, refreshMediaToken } from './types';
@@ -157,7 +158,7 @@ export function parseRetryAfterSeconds(headers: Record<string, string>): number 
 export function isLockedSessionHeaders(headers: Record<string, string>): boolean {
   const wwwAuth = getHeaderCaseInsensitive(headers, 'WWW-Authenticate');
   if (!wwwAuth) return false;
-  return wwwAuth.includes(LOCKED_SESSION_MARKER);
+  return wwwAuth.toLowerCase().includes(LOCKED_SESSION_MARKER.toLowerCase());
 }
 
 function inferAudioExtension(
@@ -327,9 +328,6 @@ function resolveExpoFileUri(fileName: string): string {
 export function createAudioCache(options: AudioCacheOptions = {}) {
   const maxBytes = options.maxBytes ?? AUDIO_CACHE_MAX_BYTES;
   const now = options.now ?? (() => Date.now());
-  const onAccountLocked = options.onAccountLocked ?? (() => {
-    sessionEvents.emitSessionEnded('account_locked');
-  });
 
   let customDriver = options.driver;
   let expoDriver: AudioCacheDriver | null = null;
@@ -441,8 +439,18 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
 
     if (response.status === 401) {
       await cleanupPart();
+      const handleLockedSession = async () => {
+        await purgeAudioCache().catch(() => undefined);
+        await runFullPurgePipeline({
+          reason: 'account_locked',
+          invalidateSession: auth.invalidateSession,
+          emitEvent: !options.onAccountLocked,
+        }).catch(() => undefined);
+        options.onAccountLocked?.();
+      };
+
       if (isLockedSessionHeaders(response.headers)) {
-        onAccountLocked();
+        await handleLockedSession();
         throw new AudioCacheError({
           kind: 'unauthorized',
           status: 401,
@@ -468,7 +476,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       if (response.status === 401) {
         await cleanupPart();
         if (isLockedSessionHeaders(response.headers)) {
-          onAccountLocked();
+          await handleLockedSession();
           throw new AudioCacheError({
             kind: 'unauthorized',
             status: 401,
@@ -476,7 +484,11 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
             message: 'This session is no longer valid',
           });
         }
-        await auth.invalidateSession?.().catch(() => undefined);
+        await purgeAudioCache().catch(() => undefined);
+        await runFullPurgePipeline({
+          reason: 'expired',
+          invalidateSession: auth.invalidateSession,
+        }).catch(() => undefined);
         throw new AudioCacheError({
           kind: 'unauthorized',
           status: 401,

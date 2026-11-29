@@ -102,8 +102,8 @@ class KeycloakLearnerAuthTest {
             .satisfies(error -> assertThat(error.reason()).isEqualTo(Reason.INVALID_CREDENTIALS))
             .withNoCause();
         assertThatExceptionOfType(IdentityAuthException.class)
-            .isThrownBy(() -> auth.login("disabled", "correct pass"))
-            .satisfies(error -> assertThat(error.reason()).isEqualTo(Reason.ACCOUNT_LOCKED))
+            .isThrownBy(() -> auth.login("disabled", "wrong pass"))
+            .satisfies(error -> assertThat(error.reason()).isEqualTo(Reason.INVALID_CREDENTIALS))
             .withNoCause();
         assertThatExceptionOfType(ServiceUnavailableException.class)
             .isThrownBy(() -> auth.login("demo@example.test", "correct pass"))

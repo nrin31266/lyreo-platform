@@ -42,6 +42,7 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
+        lazy: false,
         sceneStyle: { backgroundColor: colors.background },
         tabBarStyle: { position: 'absolute', height },
       }}

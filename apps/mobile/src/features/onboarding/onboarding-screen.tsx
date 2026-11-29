@@ -187,7 +187,7 @@ export function OnboardingScreen() {
   }
 
   return (
-    <Screen contentClassName="flex-grow justify-between py-2">
+    <Screen keyboardAware contentClassName="flex-grow justify-between py-2">
       <View className="gap-4">
         <View className="gap-2">
           <Text variant="eyebrow">{t('onboarding.stepLabel', { step, total: TOTAL_STEPS })}</Text>

@@ -118,3 +118,57 @@ it.each(['preemptive', '401 retry'])('purges an invalid refresh exactly once dur
     await view.unmount();
   }
 });
+
+it.each([
+  ['INVALID_CREDENTIALS', 'invalidCredentials', 'login'],
+  ['EMAIL_ALREADY_REGISTERED', 'emailAlreadyRegistered', 'register'],
+  ['WEAK_PASSWORD', 'weakPassword', 'register'],
+  ['ACCOUNT_LOCKED', 'accountLocked', 'login'],
+  ['LEARNER_ROLE_REQUIRED', 'learnerRoleRequired', 'login'],
+] as const)('maps Core auth failure %s to SessionErrorCode %s', async (code, expectedError, mode) => {
+  jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce(respond({ code }, 401));
+  const { view, getSession } = await mountSession();
+
+  try {
+    await act(async () => {
+      if (mode === 'login') {
+        await getSession().login('learner@example.test', 'Passw0rd!');
+      } else {
+        await getSession().register('learner@example.test', 'weak', 'Learner');
+      }
+    });
+    expect(getSession().status).toBe('unauthenticated');
+    expect(getSession().error).toBe(expectedError);
+  } finally {
+    await view.unmount();
+  }
+});
+
+it.each([
+  ['ACCOUNT_LOCKED', 'accountLocked'],
+  ['LEARNER_ROLE_REQUIRED', 'learnerRoleRequired'],
+] as const)('purges session and surfaces %s when refresh is rejected with %s', async (code, expectedError) => {
+  jest.spyOn(globalThis, 'fetch')
+    .mockResolvedValueOnce(respond(tokens))
+    .mockResolvedValueOnce(respond({ code }, 403));
+  const queryClient = new QueryClient();
+  setActiveQueryClient(queryClient);
+  const purgeHandler = jest.fn();
+  const unregister = registerPurgeHandler('refresh-rejection-test', purgeHandler);
+  const { view, getSession } = await mountSession();
+
+  try {
+    await act(async () => getSession().login('learner', 'Passw0rd!'));
+    queryClient.setQueryData(['learner-private'], 'cached');
+    await act(async () => {
+      await expect(getSession().refreshSession('access')).rejects.toMatchObject({ code });
+    });
+    expect(getSession().status).toBe('unauthenticated');
+    expect(getSession().error).toBe(expectedError);
+    expect(queryClient.getQueryData(['learner-private'])).toBeUndefined();
+    expect(purgeHandler).toHaveBeenCalledTimes(1);
+  } finally {
+    unregister();
+    await view.unmount();
+  }
+});

@@ -1,11 +1,13 @@
 import '../global.css';
 import { useNetInfo } from '@react-native-community/netinfo';
+import { NavigationBar } from 'expo-navigation-bar';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { Stack } from 'expo-router/stack';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Platform } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSession } from '@/auth/use-session';
@@ -67,6 +69,12 @@ function ThemedNavigator() {
     }
   }, [isInitialBootstrapping]);
 
+  useEffect(() => {
+    if (Platform.OS === 'android') {
+      NavigationBar.setStyle(theme.mode === 'dark' ? 'dark' : 'light');
+    }
+  }, [theme.mode]);
+
   return (
     <>
       <StatusBar style={theme.mode === 'dark' ? 'light' : 'dark'} />
@@ -76,7 +84,6 @@ function ThemedNavigator() {
           screenOptions={{
             headerShown: false,
             contentStyle: { backgroundColor: theme.colors.background },
-            navigationBarColor: theme.colors.background,
           }}
         >
           <Stack.Screen name="index" />

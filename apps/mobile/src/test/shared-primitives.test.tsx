@@ -499,7 +499,7 @@ it('AskAiTrigger passes typed context and useCoreResource keeps prior data on fo
     expect(view.getByTestId('error').props.children).toBe('network');
   });
 
-  await fireEvent.press(view.getByRole('button', { name: 'Ask AI' }));
+  await fireEvent.press(view.getByRole('button', { name: 'chat.askAi' }));
   expect(onAskAi).toHaveBeenCalledWith(context);
 
   await view.unmount();

@@ -103,9 +103,9 @@ class KeycloakLearnerAuth implements LearnerAuthProvider {
         if (error == null || !"invalid_grant".equals(error.path("error").asString(""))) return unavailable();
         if (refreshing) return new IdentityAuthException(Reason.INVALID_REFRESH_TOKEN);
 
-        // Keycloak reports this description only after validating the disabled user's password.
-        return new IdentityAuthException("Account disabled".equals(error.path("error_description").asString(""))
-            ? Reason.ACCOUNT_LOCKED : Reason.INVALID_CREDENTIALS);
+        // Keycloak ValidateUsername checks enablement before ValidatePassword runs, so mapping
+        // "Account disabled" to ACCOUNT_LOCKED here would allow unauthenticated enumeration.
+        return new IdentityAuthException(Reason.INVALID_CREDENTIALS);
     }
 
     private static RuntimeException registrationRejection(RestClientResponseException failure) {

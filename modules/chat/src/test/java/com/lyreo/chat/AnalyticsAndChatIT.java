@@ -224,13 +224,18 @@ class AnalyticsAndChatIT {
             30, 100, 90, 100, null, null, now
         ));
         UUID subtopicId = UUID.randomUUID();
-        UUID releaseId = UUID.randomUUID();
+        UUID releaseId = UUID.fromString("00000000-0000-0000-0000-000000000099");
+        UUID staleReleaseId = UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff");
         UUID subTopicParentId = UUID.randomUUID();
         UUID subTopicParentVerId = UUID.randomUUID();
+        UUID staleTopicVerId = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO dataset_release(id, domain, package_version, schema_version, checksum_sha256, manifest_json)
-            VALUES (?, 'grammar-toeic', ?, '1.0.0', ?, '{}'::jsonb)
-            """, releaseId, "anl-" + releaseId.toString().substring(0, 8), "b".repeat(64));
+            VALUES (?, 'grammar-toeic', ?, '1.0.0', ?, '{}'::jsonb),
+                   (?, 'grammar-toeic', ?, '1.0.0', ?, '{}'::jsonb)
+            """,
+            staleReleaseId, "anl-old-" + staleReleaseId.toString().substring(0, 8), "a".repeat(64),
+            releaseId, "anl-" + releaseId.toString().substring(0, 8), "b".repeat(64));
         jdbc.update("""
             INSERT INTO grammar_topic_catalog(id, publication_status, access_mode, reconciliation_status)
             VALUES (?, 'PUBLISHED', 'PUBLIC', 'CONFIRMED')
@@ -238,8 +243,11 @@ class AnalyticsAndChatIT {
         jdbc.update("""
             INSERT INTO grammar_topic_version(
                 id, release_id, catalog_id, package_topic_id, title_en, title_vi, order_index, source_access_level, source_is_hidden
-            ) VALUES (?, ?, ?, ?, 'Tenses', 'Các thì', 1, 'FREE', false)
-            """, subTopicParentVerId, releaseId, subTopicParentId, UUID.randomUUID());
+            ) VALUES (?, ?, ?, ?, 'Old Tenses', 'Các thì cũ', 1, 'FREE', false),
+                     (?, ?, ?, ?, 'Tenses', 'Các thì', 1, 'FREE', false)
+            """,
+            staleTopicVerId, staleReleaseId, subTopicParentId, UUID.randomUUID(),
+            subTopicParentVerId, releaseId, subTopicParentId, UUID.randomUUID());
         jdbc.update("""
             INSERT INTO grammar_subtopic_catalog(id, topic_catalog_id, publication_status, access_mode, reconciliation_status)
             VALUES (?, ?, 'PUBLISHED', 'PUBLIC', 'CONFIRMED')
@@ -248,8 +256,20 @@ class AnalyticsAndChatIT {
             INSERT INTO grammar_subtopic_version(
                 id, release_id, catalog_id, topic_catalog_id, package_subtopic_id, package_topic_id, topic_version_id,
                 title_en, title_vi, order_index, source_access_level, source_is_hidden
-            ) VALUES (?, ?, ?, ?, ?, (SELECT package_topic_id FROM grammar_topic_version WHERE id = ?), ?, 'Present Perfect', 'Hiện tại hoàn thành', 1, 'FREE', false)
-            """, UUID.randomUUID(), releaseId, subtopicId, subTopicParentId, UUID.randomUUID(), subTopicParentVerId, subTopicParentVerId);
+            ) VALUES (?, ?, ?, ?, ?, (SELECT package_topic_id FROM grammar_topic_version WHERE id = ?), ?, 'Old Present Perfect', 'Hiện tại hoàn thành cũ', 1, 'FREE', false),
+                     (?, ?, ?, ?, ?, (SELECT package_topic_id FROM grammar_topic_version WHERE id = ?), ?, 'Present Perfect', 'Hiện tại hoàn thành', 1, 'FREE', false)
+            """,
+            UUID.randomUUID(), staleReleaseId, subtopicId, subTopicParentId, UUID.randomUUID(), staleTopicVerId, staleTopicVerId,
+            UUID.randomUUID(), releaseId, subtopicId, subTopicParentId, UUID.randomUUID(), subTopicParentVerId, subTopicParentVerId);
+        jdbc.update("""
+            INSERT INTO dataset_import_run(id, release_id, run_type, status, completed_at)
+            VALUES (?, ?, 'APPLY', 'SUCCEEDED', now())
+            """, UUID.randomUUID(), releaseId);
+        jdbc.update("""
+            INSERT INTO dataset_active_release(domain, release_id, activated_by)
+            VALUES ('grammar-toeic', ?, 'test-suite')
+            ON CONFLICT (domain) DO UPDATE SET release_id = EXCLUDED.release_id, activated_by = EXCLUDED.activated_by
+            """, releaseId);
         analyticsListener.onGrammarAnswered(new GrammarQuestionAnsweredEvent(
             learnerId, UUID.randomUUID(), UUID.randomUUID(), null, subtopicId, 1, false, now
         ));

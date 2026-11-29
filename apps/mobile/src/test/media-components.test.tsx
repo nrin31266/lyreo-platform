@@ -296,6 +296,7 @@ it('useAudioPlayer caches protected audio to file://, sets iOS silent mode, and 
   });
 
   expect(mockSetAudioModeAsync).toHaveBeenCalledWith({
+    allowsRecording: false,
     playsInSilentMode: true,
     shouldPlayInBackground: false,
     interruptionMode: 'doNotMix',
@@ -507,4 +508,115 @@ it('useAudioRecorder configures AAC .m4a, supports tap/hold recording, and surfa
 
   await view.unmount();
   openSettingsSpy.mockRestore();
+});
+
+it('useAudioPlayer replays from 0 after completion and aborts stale async loads/plays on pause or unmount', async () => {
+  mockPlayerStatus = {
+    ...mockPlayerStatus,
+    currentTime: 20,
+    duration: 20,
+    didJustFinish: true,
+    playing: false,
+  };
+
+  let controller!: ReturnType<typeof useAudioPlayer>;
+  function Harness() {
+    controller = useAudioPlayer({ sourceUri: 17 });
+    return null;
+  }
+
+  const view = await render(<Harness />);
+  await act(async () => {
+    await controller.play();
+  });
+  expect(mockPlayerInstance.seekTo).toHaveBeenCalledWith(0);
+  expect(mockPlayerInstance.play).toHaveBeenCalledTimes(1);
+
+  // Pause while play()'s setAudioModeAsync is pending prevents playback from resuming.
+  let resolveAudioMode!: () => void;
+  mockSetAudioModeAsync.mockImplementationOnce(
+    () => new Promise<undefined>((resolve) => { resolveAudioMode = () => resolve(undefined); }),
+  );
+  mockPlayerInstance.play.mockClear();
+  let pendingPlay: void | Promise<void>;
+  await act(async () => {
+    pendingPlay = controller.play();
+  });
+  await act(async () => {
+    controller.pause();
+    resolveAudioMode();
+    await pendingPlay;
+  });
+  expect(mockPlayerInstance.play).not.toHaveBeenCalled();
+  await view.unmount();
+
+  // Unmounting during pending download does not call player.replace afterward.
+  let resolveDownload!: (uri: string) => void;
+  mockGetCachedAudioUri.mockImplementationOnce(
+    () => new Promise<string>((resolve) => { resolveDownload = resolve; }),
+  );
+  mockPlayerInstance.replace.mockClear();
+  function DownloadHarness() {
+    useAudioPlayer({ sourceUri: 'https://core.lyreo.test/api/v1/lessons/9/audio' });
+    return null;
+  }
+  const pendingView = await render(<DownloadHarness />);
+  await pendingView.unmount();
+  await act(async () => {
+    resolveDownload('file:///cache/lyreo-media/audio/late.mp3');
+    await Promise.resolve();
+  });
+  expect(mockPlayerInstance.replace).not.toHaveBeenCalled();
+});
+
+it('useAudioRecorder restores allowsRecording=false on prepare failure, unmount, and forDuration auto-stop', async () => {
+  let recorderHandle!: ReturnType<typeof useAudioRecorder>;
+  function RecorderHarness() {
+    recorderHandle = useAudioRecorder();
+    return null;
+  }
+
+  mockRecorderInstance.prepareToRecordAsync.mockRejectedValueOnce(new Error('prepare boom'));
+  const view = await render(<RecorderHarness />);
+  mockSetAudioModeAsync.mockClear();
+  await act(async () => {
+    await recorderHandle.startRecording();
+  });
+  expect(recorderHandle.isRecording).toBe(false);
+  expect(recorderHandle.error?.code).toBe('unknown');
+  expect(mockSetAudioModeAsync).toHaveBeenLastCalledWith(expect.objectContaining({
+    allowsRecording: false,
+  }));
+
+  // Simulate active recording followed by native forDuration auto-stop.
+  mockRecorderState = { ...mockRecorderState, isRecording: true, durationMillis: 2500 };
+  await act(async () => {
+    await recorderHandle.startRecording();
+  });
+  expect(recorderHandle.isRecording).toBe(true);
+
+  mockSetAudioModeAsync.mockClear();
+  mockRecorderState = { ...mockRecorderState, isRecording: false, durationMillis: 60000 };
+  await view.rerender(<RecorderHarness />);
+  expect(recorderHandle.isRecording).toBe(false);
+  expect(recorderHandle.recordingUri).toBe('file:///cache/recording.m4a');
+  expect(mockSetAudioModeAsync).toHaveBeenLastCalledWith(expect.objectContaining({
+    allowsRecording: false,
+  }));
+
+  // Unmounting while actively recording stops recorder and restores playback audio mode.
+  mockRecorderState = { ...mockRecorderState, isRecording: true, durationMillis: 1200 };
+  await act(async () => {
+    await recorderHandle.startRecording();
+  });
+  mockRecorderInstance.stop.mockClear();
+  mockSetAudioModeAsync.mockClear();
+  await view.unmount();
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(mockRecorderInstance.stop).toHaveBeenCalled();
+  expect(mockSetAudioModeAsync).toHaveBeenLastCalledWith(expect.objectContaining({
+    allowsRecording: false,
+  }));
 });

@@ -108,9 +108,21 @@ export function useAudioRecorder(
   const startingRef = useRef(false);
   const stopRequestedDuringStartRef = useRef(false);
   const isRecordingRef = useRef(false);
+  const mountedRef = useRef(true);
+  const recordingStartedRef = useRef(false);
   const durationMs = Math.max(0, Math.round(recorderState.durationMillis ?? 0));
   const isRecording = Boolean(recorderState.isRecording || localRecordingFlag);
   isRecordingRef.current = isRecording;
+
+  const restorePlaybackAudioMode = useCallback(() => {
+    return setAudioModeAsync({
+      allowsRecording: false,
+      playsInSilentMode: true,
+      shouldPlayInBackground: false,
+      interruptionMode: 'doNotMix',
+      interruptionModeAndroid: 'doNotMix',
+    }).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     void AudioModule.getRecordingPermissionsAsync()
@@ -135,63 +147,68 @@ export function useAudioRecorder(
       return recordingUri;
     }
     stoppingRef.current = true;
+    recordingStartedRef.current = false;
 
     try {
       await recorder.stop();
       isRecordingRef.current = false;
-      setLocalRecordingFlag(false);
-      await setAudioModeAsync({
-        allowsRecording: false,
-        playsInSilentMode: true,
-        shouldPlayInBackground: false,
-        interruptionMode: 'doNotMix',
-        interruptionModeAndroid: 'doNotMix',
-      }).catch(() => undefined);
+      if (mountedRef.current) setLocalRecordingFlag(false);
+      await restorePlaybackAudioMode();
 
       const uri = recorder.uri ?? recorderState.url ?? null;
       if (!uri) {
-        setError({ code: 'unknown', message: 'Missing recording URI' });
+        if (mountedRef.current) setError({ code: 'unknown', message: 'Missing recording URI' });
         return null;
       }
 
       const validation = await validateRecordingFile(uri, { maxBytes });
       if (!validation.valid) {
-        setRecordingUri(null);
-        setFileSizeBytes(validation.sizeBytes);
-        setError({
-          code: validation.reason === 'tooLarge' ? 'recordingTooLarge' : 'unknown',
-          message:
-            validation.reason === 'tooLarge'
-              ? 'Recording exceeds maximum allowed size'
-              : 'Recording file is empty or missing',
-        });
+        if (mountedRef.current) {
+          setRecordingUri(null);
+          setFileSizeBytes(validation.sizeBytes);
+          setError({
+            code: validation.reason === 'tooLarge' ? 'recordingTooLarge' : 'unknown',
+            message:
+              validation.reason === 'tooLarge'
+                ? 'Recording exceeds maximum allowed size'
+                : 'Recording file is empty or missing',
+          });
+        }
         return null;
       }
 
-      setError(null);
-      setRecordingUri(uri);
-      setFileSizeBytes(validation.sizeBytes);
-      previewPlayer.replace(uri);
-      onRecordingComplete?.(uri, validation);
+      if (mountedRef.current) {
+        setError(null);
+        setRecordingUri(uri);
+        setFileSizeBytes(validation.sizeBytes);
+        previewPlayer.replace(uri);
+        onRecordingComplete?.(uri, validation);
+      }
       return uri;
     } catch (err) {
       isRecordingRef.current = false;
-      setLocalRecordingFlag(false);
-      setError({
-        code: 'unknown',
-        message: err instanceof Error ? err.message : 'Recording failed',
-      });
+      await restorePlaybackAudioMode();
+      if (mountedRef.current) {
+        setLocalRecordingFlag(false);
+        setError({
+          code: 'unknown',
+          message: err instanceof Error ? err.message : 'Recording failed',
+        });
+      }
       return null;
     } finally {
       stoppingRef.current = false;
     }
-  }, [maxBytes, onRecordingComplete, previewPlayer, recorder, recorderState.url, recordingUri]);
+  }, [maxBytes, onRecordingComplete, previewPlayer, recorder, recorderState.url, recordingUri, restorePlaybackAudioMode]);
 
   useEffect(() => {
-    if (isRecording && durationMs >= maxDurationSeconds * 1000) {
+    if (!isRecording || startingRef.current || stoppingRef.current) return;
+    const hitLimit = durationMs >= maxDurationSeconds * 1000;
+    const nativeAutoStopped = recordingStartedRef.current && localRecordingFlag && !recorderState.isRecording;
+    if (hitLimit || nativeAutoStopped) {
       void stopRecording();
     }
-  }, [durationMs, isRecording, maxDurationSeconds, stopRecording]);
+  }, [durationMs, isRecording, localRecordingFlag, maxDurationSeconds, recorderState.isRecording, stopRecording]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
@@ -213,27 +230,33 @@ export function useAudioRecorder(
 
   useEffect(() => {
     return () => {
+      mountedRef.current = false;
+      stopRequestedDuringStartRef.current = true;
+      recordingStartedRef.current = false;
       if (isRecordingRef.current) {
         void recorder.stop().catch(() => undefined);
       }
+      void restorePlaybackAudioMode();
       try {
         previewPlayer.pause();
       } catch {
         // Ignore if player already released.
       }
     };
-  }, [previewPlayer, recorder]);
+  }, [previewPlayer, recorder, restorePlaybackAudioMode]);
 
   const startRecording = useCallback(async (): Promise<boolean> => {
-    if (startingRef.current || isRecordingRef.current) {
+    if (!mountedRef.current || startingRef.current || isRecordingRef.current) {
       return false;
     }
     startingRef.current = true;
     stopRequestedDuringStartRef.current = false;
+    recordingStartedRef.current = false;
     setError(null);
 
     try {
       const perm = await AudioModule.requestRecordingPermissionsAsync();
+      if (!mountedRef.current) return false;
       setCanAskAgain(perm.canAskAgain);
       if (!perm.granted) {
         setPermissionStatus('denied');
@@ -242,7 +265,7 @@ export function useAudioRecorder(
       }
       setPermissionStatus('granted');
 
-      if (stopRequestedDuringStartRef.current) {
+      if (!mountedRef.current || stopRequestedDuringStartRef.current) {
         return false;
       }
 
@@ -264,19 +287,19 @@ export function useAudioRecorder(
         interruptionModeAndroid: 'doNotMix',
       });
 
-      if (stopRequestedDuringStartRef.current) {
-        await setAudioModeAsync({
-          allowsRecording: false,
-          playsInSilentMode: true,
-          shouldPlayInBackground: false,
-          interruptionMode: 'doNotMix',
-          interruptionModeAndroid: 'doNotMix',
-        }).catch(() => undefined);
+      if (!mountedRef.current || stopRequestedDuringStartRef.current) {
+        await restorePlaybackAudioMode();
         return false;
       }
 
       await recorder.prepareToRecordAsync(AAC_M4A_RECORDING_OPTIONS);
+      if (!mountedRef.current || stopRequestedDuringStartRef.current) {
+        await restorePlaybackAudioMode();
+        return false;
+      }
+
       recorder.record({ forDuration: maxDurationSeconds });
+      recordingStartedRef.current = true;
       isRecordingRef.current = true;
       setLocalRecordingFlag(true);
 
@@ -289,17 +312,21 @@ export function useAudioRecorder(
       return true;
     } catch (err) {
       isRecordingRef.current = false;
-      setLocalRecordingFlag(false);
-      setError({
-        code: 'unknown',
-        message: err instanceof Error ? err.message : 'Unable to start recording',
-      });
+      recordingStartedRef.current = false;
+      await restorePlaybackAudioMode();
+      if (mountedRef.current) {
+        setLocalRecordingFlag(false);
+        setError({
+          code: 'unknown',
+          message: err instanceof Error ? err.message : 'Unable to start recording',
+        });
+      }
       return false;
     } finally {
       startingRef.current = false;
       stopRequestedDuringStartRef.current = false;
     }
-  }, [maxDurationSeconds, previewPlayer, recorder, stopRecording]);
+  }, [maxDurationSeconds, previewPlayer, recorder, restorePlaybackAudioMode, stopRecording]);
 
   const clearRecording = useCallback(() => {
     try {

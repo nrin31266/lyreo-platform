@@ -101,9 +101,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   const hasUserRateOverrideRef = useRef(false);
   const lastLoopSeekAtRef = useRef(0);
   const requestIdRef = useRef(0);
+  const playGenerationRef = useRef(0);
+  const mountedRef = useRef(true);
+  const isFocusedRef = useRef(isFocused);
+  isFocusedRef.current = isFocused;
 
   useEffect(() => {
     void setAudioModeAsync({
+      allowsRecording: false,
       playsInSilentMode: true,
       shouldPlayInBackground: false,
       interruptionMode: 'doNotMix',
@@ -167,7 +172,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
     void getCachedAudioUri(sourceUri, auth, { cacheKey, ttlMs })
       .then((fileUri) => {
-        if (requestIdRef.current !== requestId) return;
+        if (!mountedRef.current || requestIdRef.current !== requestId) return;
         setLocalUri(fileUri);
         setIsDownloading(false);
         player.replace(fileUri);
@@ -175,15 +180,20 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
         player.setPlaybackRate(rateRef.current);
       })
       .catch((error: unknown) => {
-        if (requestIdRef.current !== requestId) return;
+        if (!mountedRef.current || requestIdRef.current !== requestId) return;
         setIsDownloading(false);
         setDownloadError(mapCacheErrorToMediaError(error));
       });
+
+    return () => {
+      requestIdRef.current += 1;
+    };
   }, [auth, cacheKey, player, reloadNonce, sourceUri, ttlMs]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       if (nextState !== 'active') {
+        playGenerationRef.current += 1;
         try {
           player.pause();
         } catch {
@@ -198,6 +208,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   useEffect(() => {
     if (!isFocused) {
+      playGenerationRef.current += 1;
       try {
         player.pause();
       } catch {
@@ -208,6 +219,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   useEffect(() => {
     return () => {
+      mountedRef.current = false;
+      requestIdRef.current += 1;
+      playGenerationRef.current += 1;
       try {
         player.pause();
       } catch {
@@ -246,19 +260,41 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   const hasSource = Boolean(localUri) || bundledSource !== null;
   const play = useCallback(async () => {
-    if (!hasSource || downloadError) return;
+    if (!hasSource || downloadError || !mountedRef.current || !isFocusedRef.current) return;
+    const playGeneration = ++playGenerationRef.current;
     await setAudioModeAsync({
+      allowsRecording: false,
       playsInSilentMode: true,
       shouldPlayInBackground: false,
       interruptionMode: 'doNotMix',
       interruptionModeAndroid: 'doNotMix',
     }).catch(() => undefined);
+    if (
+      !mountedRef.current
+      || playGenerationRef.current !== playGeneration
+      || !isFocusedRef.current
+      || AppState.currentState === 'background'
+      || AppState.currentState === 'inactive'
+    ) {
+      return;
+    }
+    if (!loopRange && (status.didJustFinish || (durationMs > 0 && positionMs >= durationMs))) {
+      await player.seekTo(0);
+      if (
+        !mountedRef.current
+        || playGenerationRef.current !== playGeneration
+        || !isFocusedRef.current
+      ) {
+        return;
+      }
+    }
     player.shouldCorrectPitch = true;
     player.setPlaybackRate(rateRef.current);
     player.play();
-  }, [downloadError, hasSource, player]);
+  }, [downloadError, durationMs, hasSource, loopRange, player, positionMs, status.didJustFinish]);
 
   const pause = useCallback(() => {
+    playGenerationRef.current += 1;
     player.pause();
   }, [player]);
 

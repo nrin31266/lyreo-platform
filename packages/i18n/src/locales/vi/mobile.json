@@ -55,30 +55,14 @@
     "gateError": "Không thể xác minh hồ sơ học viên. Hãy kiểm tra kết nối và thử lại."
   },
   "home": {
-    "eyebrow": "CHÀO BUỔI TỐI",
-    "title": "Duy trì nhịp học tiếng Anh của bạn.",
-    "level": "CẤP 12",
-    "levelName": "Trung cấp",
-    "continueEyebrow": "HỌC TIẾP · 12 PHÚT",
     "continueTitle": "Lên kế hoạch một cách tự nhiên",
     "continueMeta": "Shadowing · Dictation · cụm từ hữu ích",
     "continueAction": "Tiếp tục học",
-    "today": "Hôm nay",
-    "vocabulary": "Từ vựng",
-    "wordsDue": "từ cần ôn",
-    "studyTime": "Thời gian học",
-    "activities": "2 hoạt động",
-    "needsAttention": "Cần chú ý",
-    "weakTopic": "Quá khứ hoàn thành",
-    "weakCopy": "Bạn đã sai mẫu ngữ pháp này trong các bài luyện gần đây.",
-    "review": "Ôn một hoạt động tập trung",
-    "progress": "Tiến độ",
     "devTools": "Công cụ lập trình",
     "mediaLab": "Media Lab",
     "greeting": "Chào {{name}}",
     "streak": "Chuỗi {{count}} ngày",
     "xp": "XP học tập",
-    "diamonds": "Kim cương",
     "dailyGoal": "Mục tiêu hôm nay · {{minutes}} phút",
     "metricStreak": "Chuỗi ngày: {{value}}",
     "metricDiamonds": "Kim cương: {{value}}",
@@ -278,7 +262,6 @@
     "practiceTitle": "Luyện tập & TOEIC",
     "practiceSubtitle": "Các bài luyện ngữ pháp và luyện nghe đọc TOEIC sẽ hiển thị tại đây.",
     "profileTitle": "Hồ sơ của bạn",
-    "profileSubtitle": "Quản lý tiến độ học tập, thông báo và tùy chọn cá nhân.",
     "progressLink": "Tiến độ học tập",
     "notificationsLink": "Thông báo",
     "planFree": "Miễn phí"
@@ -382,7 +365,6 @@
     "seekForward": "Tua tới 5 giây",
     "speed": "Tốc độ",
     "speedRate": "{{rate}}×",
-    "loopAb": "A–B",
     "loopSetA": "Đặt điểm A",
     "loopSetB": "Đặt điểm B",
     "loopClear": "Xóa lặp A–B",
@@ -434,5 +416,8 @@
     "signOutMessage": "Bạn có thể đăng nhập lại khi muốn tiếp tục học.",
     "languageVi": "Tiếng Việt",
     "languageEn": "English"
+  },
+  "chat": {
+    "askAi": "Hỏi AI"
   }
 }

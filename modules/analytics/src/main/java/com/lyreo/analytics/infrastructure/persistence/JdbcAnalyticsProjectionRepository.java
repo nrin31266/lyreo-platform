@@ -1022,14 +1022,20 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
             SELECT COALESCE(NULLIF(gtv.title_vi, ''), gtv.title_en) AS label, gtv.title_en AS label_en
             FROM grammar_topic_version gtv
             WHERE gtv.catalog_id::text = w.weakness_key
-            ORDER BY gtv.id DESC
+            ORDER BY (EXISTS (
+                SELECT 1 FROM dataset_active_release dar
+                WHERE dar.domain = 'grammar-toeic' AND dar.release_id = gtv.release_id
+            )) DESC, gtv.id DESC
             LIMIT 1
         ) gt ON w.weakness_type = 'GRAMMAR_TOPIC'
         LEFT JOIN LATERAL (
             SELECT COALESCE(NULLIF(gsv.title_vi, ''), gsv.title_en) AS label, gsv.title_en AS label_en
             FROM grammar_subtopic_version gsv
             WHERE gsv.catalog_id::text = w.weakness_key
-            ORDER BY gsv.id DESC
+            ORDER BY (EXISTS (
+                SELECT 1 FROM dataset_active_release dar
+                WHERE dar.domain = 'grammar-toeic' AND dar.release_id = gsv.release_id
+            )) DESC, gsv.id DESC
             LIMIT 1
         ) gs ON w.weakness_type = 'GRAMMAR_TOPIC'
         LEFT JOIN vocabulary_unit vu ON w.weakness_type = 'VOCABULARY_UNIT' AND vu.id::text = w.weakness_key

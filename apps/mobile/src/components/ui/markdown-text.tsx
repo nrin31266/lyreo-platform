@@ -10,8 +10,8 @@ type MarkdownTextProps = {
 };
 
 const font = { fontFamily: typography.fontFamily.sans, includeFontPadding: false };
-const body = { ...font, fontSize: 14, lineHeight: 20 };
-const smallHeading = { ...font, fontSize: 16, lineHeight: 22 };
+const body = { ...font, fontSize: 14, lineHeight: 21 };
+const smallHeading = { ...font, fontSize: 16, lineHeight: 24 };
 
 const styles: MarkedStyles = {
   text: body,
@@ -22,8 +22,8 @@ const styles: MarkedStyles = {
   li: body,
   codespan: body,
   codeText: body,
-  h1: { ...font, fontSize: 22, lineHeight: 30 },
-  h2: { ...font, fontSize: 18, lineHeight: 25 },
+  h1: { ...font, fontSize: 22, lineHeight: 32 },
+  h2: { ...font, fontSize: 18, lineHeight: 27 },
   h3: smallHeading,
   h4: smallHeading,
   h5: smallHeading,

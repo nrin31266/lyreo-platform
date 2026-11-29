@@ -1,4 +1,5 @@
 import { Sparkles } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 
@@ -33,12 +34,15 @@ export type AskAiTriggerProps = {
 export function AskAiTrigger({
   context,
   onPress,
-  label = 'Ask AI',
+  label,
   disabled = false,
   size = 'sm',
   variant = 'outline',
   className,
 }: AskAiTriggerProps) {
+  const { t } = useTranslation('mobile');
+  const resolvedLabel = label ?? t('chat.askAi');
+
   return (
     <Button
       size={size}
@@ -48,7 +52,7 @@ export function AskAiTrigger({
       leftIcon={<Icon icon={Sparkles} size={16} tone="primary" />}
       onPress={() => onPress?.(context)}
     >
-      {label}
+      {resolvedLabel}
     </Button>
   );
 }

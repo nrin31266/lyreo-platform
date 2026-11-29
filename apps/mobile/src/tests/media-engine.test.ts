@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
-import { runRegisteredPurgeHandlers } from '../api/purge-registry';
+import { registerPurgeHandler, runRegisteredPurgeHandlers } from '../api/purge-registry';
 import { sessionEvents } from '../auth/session-events';
 import {
   type AudioCacheDriver,
@@ -268,9 +268,14 @@ test('audio cache refreshes token once on 401 and retries download once', async 
   assert.deepEqual(refreshCalls, ['stale-token']);
 });
 
-test('audio cache emits account_locked and skips refresh when WWW-Authenticate marks locked session', async () => {
+test('audio cache emits account_locked, runs full purge + invalidateSession, and skips refresh when WWW-Authenticate marks locked session (case-insensitive)', async () => {
   let refreshCalls = 0;
+  let invalidateCalls = 0;
+  let purgeHandlerCalls = 0;
   const lockedEvents: string[] = [];
+  const unregister = registerPurgeHandler('audio-cache-locked-test', () => {
+    purgeHandlerCalls += 1;
+  });
   const unsubscribe = sessionEvents.onSessionEnded((reason) => {
     lockedEvents.push(reason);
   });
@@ -279,7 +284,7 @@ test('audio cache emits account_locked and skips refresh when WWW-Authenticate m
     const harness = createMemoryAudioCacheDriver(async () => ({
       status: 401,
       headers: {
-        'www-authenticate': 'Bearer error="invalid_token", error_description="This session is no longer valid"',
+        'www-authenticate': 'Bearer error="invalid_token", error_description="THIS SESSION IS NO LONGER VALID"',
       },
       mimeType: null,
     }));
@@ -293,6 +298,9 @@ test('audio cache emits account_locked and skips refresh when WWW-Authenticate m
             refreshCalls += 1;
             return 'should-not-run';
           },
+          invalidateSession: async () => {
+            invalidateCalls += 1;
+          },
         }),
       (err) =>
         err instanceof AudioCacheError
@@ -301,9 +309,53 @@ test('audio cache emits account_locked and skips refresh when WWW-Authenticate m
     );
 
     assert.equal(refreshCalls, 0);
+    assert.equal(invalidateCalls, 1);
+    assert.equal(purgeHandlerCalls, 1);
     assert.deepEqual(lockedEvents, ['account_locked']);
     assert.equal(harness.files.size, 0);
   } finally {
+    unregister();
+    unsubscribe();
+  }
+});
+
+test('audio cache emits expired and runs full purge when retry after refresh still returns 401', async () => {
+  let invalidateCalls = 0;
+  let purgeHandlerCalls = 0;
+  const endedEvents: string[] = [];
+  const unregister = registerPurgeHandler('audio-cache-expired-test', () => {
+    purgeHandlerCalls += 1;
+  });
+  const unsubscribe = sessionEvents.onSessionEnded((reason) => {
+    endedEvents.push(reason);
+  });
+
+  try {
+    const harness = createMemoryAudioCacheDriver(async () => ({
+      status: 401,
+      headers: {},
+      mimeType: null,
+    }));
+
+    const cache = createAudioCache({ driver: harness.driver });
+    await assert.rejects(
+      () =>
+        cache.getCachedAudioUri('https://core.lyreo.test/audio/expired.mp3', {
+          getValidAccessToken: async () => 'stale-token',
+          refreshSession: async () => 'refreshed-but-rejected',
+          invalidateSession: async () => {
+            invalidateCalls += 1;
+          },
+        }),
+      (err) => err instanceof AudioCacheError && err.status === 401 && !err.isLockedSession,
+    );
+
+    assert.equal(invalidateCalls, 1);
+    assert.equal(purgeHandlerCalls, 1);
+    assert.deepEqual(endedEvents, ['expired']);
+    assert.equal(harness.files.size, 0);
+  } finally {
+    unregister();
     unsubscribe();
   }
 });

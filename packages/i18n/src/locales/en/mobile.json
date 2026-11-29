@@ -55,30 +55,14 @@
     "gateError": "We could not verify your learner profile. Check your connection and try again."
   },
   "home": {
-    "eyebrow": "GOOD EVENING",
-    "title": "Keep your English moving.",
-    "level": "LEVEL 12",
-    "levelName": "Intermediate",
-    "continueEyebrow": "CONTINUE LEARNING · 12 MIN",
     "continueTitle": "Making plans naturally",
     "continueMeta": "Shadowing · Dictation · useful phrases",
     "continueAction": "Continue learning",
-    "today": "Today",
-    "vocabulary": "Vocabulary",
-    "wordsDue": "words due",
-    "studyTime": "Study time",
-    "activities": "2 activities",
-    "needsAttention": "Needs attention",
-    "weakTopic": "Past perfect",
-    "weakCopy": "You missed this pattern in recent grammar practice.",
-    "review": "Review a focused activity",
-    "progress": "Progress",
     "devTools": "Developer tools",
     "mediaLab": "Media Lab",
     "greeting": "Hello, {{name}}",
     "streak": "{{count}}-day streak",
     "xp": "Study XP",
-    "diamonds": "Diamonds",
     "dailyGoal": "Today’s goal · {{minutes}} min",
     "metricStreak": "Current streak: {{value}}",
     "metricDiamonds": "Diamonds: {{value}}",
@@ -278,7 +262,6 @@
     "practiceTitle": "Practice & TOEIC",
     "practiceSubtitle": "Focused grammar drills and TOEIC listening and reading practice will appear here.",
     "profileTitle": "Your profile",
-    "profileSubtitle": "Manage your learning progress, announcements, and preferences.",
     "progressLink": "Study progress",
     "notificationsLink": "Notifications",
     "planFree": "Free"
@@ -382,7 +365,6 @@
     "seekForward": "Forward 5 seconds",
     "speed": "Speed",
     "speedRate": "{{rate}}×",
-    "loopAb": "A–B",
     "loopSetA": "Set A",
     "loopSetB": "Set B",
     "loopClear": "Clear A–B",
@@ -434,5 +416,8 @@
     "signOutMessage": "Sign in again whenever you’re ready to study.",
     "languageVi": "Tiếng Việt",
     "languageEn": "English"
+  },
+  "chat": {
+    "askAi": "Ask AI"
   }
 }
