@@ -6,3 +6,7 @@ startup_timeout_sec = 120
 
 [mcp_servers.codegraph.env]
 DO_NOT_TRACK = "1"
+
+[mcp_servers.shadcn]
+command = "pnpm"
+args = ["--filter", "@lyreo/admin-web", "exec", "shadcn", "mcp"]
