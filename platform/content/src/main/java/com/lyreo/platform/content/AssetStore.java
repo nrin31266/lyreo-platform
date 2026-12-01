@@ -32,13 +32,13 @@ public class AssetStore {
         };
         var params=Map.<String,Object>of("pattern",pattern,"mime",mimePrefix,"limit",clampedSize,"offset",(long)clampedPage*clampedSize);
         Long total=jdbc.queryForObject(
-            "SELECT count(*) FROM content_asset WHERE lower(filename) LIKE :pattern AND mime_type LIKE :mime",
+            "SELECT count(*) FROM content_asset WHERE created_by <> 'system:recording-cache' AND lower(filename) LIKE :pattern AND mime_type LIKE :mime",
             params,
             Long.class
         );
         List<AssetSummary> items=jdbc.query(
             "SELECT id,mime_type,size_bytes,filename,synthetic,created_by,created_at FROM content_asset "
-                +"WHERE lower(filename) LIKE :pattern AND mime_type LIKE :mime "
+                +"WHERE created_by <> 'system:recording-cache' AND lower(filename) LIKE :pattern AND mime_type LIKE :mime "
                 +"ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset",
             params,
             (rs,n)->new AssetSummary(
@@ -92,6 +92,56 @@ public class AssetStore {
         } catch(java.security.NoSuchAlgorithmException impossible) {throw new IllegalStateException(impossible);}
     }
 
+    /** Idempotent recording cache in an explicitly approved namespace. Never overwrites an object. */
+    public Asset cacheRecording(String namespace, byte[] bytes, java.time.Duration budget) {
+        if (namespace==null || namespace.length()>128 || !namespace.matches("[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)+"))
+            throw new RequestValidationException("An approved recording namespace is required");
+        if (bytes.length==0 || bytes.length>5*1024*1024 || !"audio/mpeg".equals(detect(bytes)))
+            throw new RequestValidationException("Choose an MP3 recording up to 5 MiB");
+        long deadline=System.nanoTime()+budget.toNanos();
+        probe(bytes,"audio/mpeg",deadline,60);
+        try {
+            String sha=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+            String key=namespace+"/sha256/"+sha.substring(0,2)+"/"+sha;
+            UUID id=UUID.nameUUIDFromBytes(("recording-cache:"+namespace+":"+sha).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            storage.putIfAbsent(key,"audio/mpeg",bytes,remaining(deadline));
+            // Verify reused bytes instead of trusting a pre-existing key or HEAD alone.
+            try(var input=storage.get(key,remaining(deadline))) {
+                if(!Arrays.equals(bytes,input.readNBytes(bytes.length+1))) throw new IllegalStateException("Recording cache content mismatch");
+            }
+            remaining(deadline);
+            jdbc.update("""
+                INSERT INTO content_asset(id,sha256,storage_key,mime_type,size_bytes,filename,synthetic,created_by)
+                VALUES(:id,:sha,:key,'audio/mpeg',:size,:name,false,'system:recording-cache') ON CONFLICT(id) DO NOTHING
+                """,Map.of("id",id,"sha",sha,"key",key,"size",bytes.length,"name",sha+".mp3"));
+            var stored=jdbc.queryForObject("SELECT sha256 FROM content_asset WHERE id=:id",Map.of("id",id),String.class);
+            if(!sha.equals(stored)) throw new IllegalStateException("Recording cache identity mismatch");
+            return get(id);
+        } catch(java.security.NoSuchAlgorithmException impossible) {throw new IllegalStateException(impossible);}
+          catch(java.io.IOException unavailable) {throw new IllegalStateException("Recording cache unavailable",unavailable);}
+    }
+
+    public boolean recordingAvailable(UUID id) {
+        try { return storage.exists(key(id),java.time.Duration.ofSeconds(3)); }
+        catch(ResourceNotFoundException missing) {return false;}
+    }
+
+    public byte[] recordingBytes(UUID id) {
+        try(var input=storage.get(key(id),java.time.Duration.ofSeconds(10))) {
+            byte[] bytes=input.readNBytes(5*1024*1024+1);
+            if(bytes.length==0 || bytes.length>5*1024*1024) throw new IllegalStateException("Invalid recording cache size");
+            return bytes;
+        } catch(java.io.IOException|RuntimeException failure) {
+            throw new ServiceUnavailableException("MEDIA_UNAVAILABLE","Recording storage is unavailable",null);
+        }
+    }
+
+    private static java.time.Duration remaining(long deadline) {
+        long nanos=deadline-System.nanoTime();
+        if(nanos<=0) throw new ServiceUnavailableException("MEDIA_TIMEOUT","Media processing timed out",null);
+        return java.time.Duration.ofNanos(Math.min(nanos,java.time.Duration.ofSeconds(10).toNanos()));
+    }
+
     @Transactional
     public void delete(UUID id) {
         String storageKey = key(id);
@@ -129,17 +179,33 @@ public class AssetStore {
         throw new RequestValidationException("Supported files: MP3, WAV, M4A, JPEG, PNG, WebP");
     }
     private void probe(byte[] bytes,String mime) {
+        probe(bytes,mime,Long.MAX_VALUE,Double.POSITIVE_INFINITY);
+    }
+    private void probe(byte[] bytes,String mime,long deadline,double maxDuration) {
         Path file=null,output=null;
+        Process active=null;
         try {
             file=Files.createTempFile("lyreo-media-",".bin");output=Files.createTempFile("lyreo-probe-",".json");Files.write(file,bytes);
-            var process=new ProcessBuilder("ffprobe","-v","error","-protocol_whitelist","file,pipe","-show_streams","-show_format","-of","json",file.toString()).redirectOutput(output.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            if(!process.waitFor(30,TimeUnit.SECONDS)) {process.destroyForcibly();throw new RequestValidationException("Media verification timed out");}
+            var probeCommand=new ArrayList<>(List.of("ffprobe","-v","error","-protocol_whitelist","file,pipe"));
+            if(Double.isFinite(maxDuration)) probeCommand.addAll(List.of("-show_entries","stream=codec_name,codec_type,width,height:format=duration"));
+            else probeCommand.addAll(List.of("-show_streams","-show_format"));
+            probeCommand.addAll(List.of("-of","json",file.toString()));
+            var process=new ProcessBuilder(probeCommand).redirectOutput(output.toFile()).redirectError(ProcessBuilder.Redirect.DISCARD).start();
+            active=process;
+            if(!process.waitFor(processBudget(deadline),TimeUnit.MILLISECONDS)) {process.destroyForcibly();throw new RequestValidationException("Media verification timed out");}
             if(process.exitValue()!=0) throw new RequestValidationException("Media cannot be decoded");
             var info=json.readTree(Files.readString(output));boolean found=false;
+            if(Double.isFinite(maxDuration)) {
+                double duration=info.path("format").path("duration").asDouble(Double.NaN);
+                if(!Double.isFinite(duration) || duration<=0 || duration>maxDuration) throw new RequestValidationException("Recording duration is invalid");
+            }
             for(var stream:info.path("streams")) {
                 String type=stream.path("codec_type").asText();
                 if(mime.startsWith("audio/") && type.equals("video")) throw new RequestValidationException("Choose an audio file without video");
-                if(mime.startsWith("audio/") && type.equals("audio")) found=true;
+                if(mime.startsWith("audio/") && type.equals("audio")) {
+                    if(Double.isFinite(maxDuration) && !"mp3".equals(stream.path("codec_name").asString())) throw new RequestValidationException("Choose an MP3 recording");
+                    found=true;
+                }
                 if(mime.startsWith("image/") && type.equals("video")) {
                     long pixels=stream.path("width").asLong()*stream.path("height").asLong();
                     if(pixels<=0 || pixels>40_000_000) throw new RequestValidationException("Image dimensions exceed the supported size");found=true;
@@ -148,10 +214,17 @@ public class AssetStore {
             if(!found) throw new RequestValidationException("Media contains no supported stream");
             var decoder=new ProcessBuilder("ffmpeg","-nostdin","-v","error","-xerror","-threads","2","-protocol_whitelist","file,pipe","-i",file.toString(),"-map",mime.startsWith("audio/")?"0:a:0":"0:v:0","-f","null","-")
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            if(!decoder.waitFor(30,TimeUnit.SECONDS)) {decoder.destroyForcibly();throw new RequestValidationException("Media verification timed out");}
+            active=decoder;
+            if(!decoder.waitFor(processBudget(deadline),TimeUnit.MILLISECONDS)) {decoder.destroyForcibly();throw new RequestValidationException("Media verification timed out");}
             if(decoder.exitValue()!=0) throw new RequestValidationException("Media cannot be decoded");
         } catch(java.io.IOException failure){throw new ServiceUnavailableException("MEDIA_TOOLS_UNAVAILABLE","Media verification requires FFmpeg and ffprobe",failure);}
           catch(InterruptedException failure){Thread.currentThread().interrupt();throw new IllegalStateException(failure);}
-        finally {try{if(file!=null) Files.deleteIfExists(file);if(output!=null) Files.deleteIfExists(output);}catch(java.io.IOException ignored){}}
+        finally {if(active!=null && active.isAlive()) active.destroyForcibly();try{if(file!=null) Files.deleteIfExists(file);if(output!=null) Files.deleteIfExists(output);}catch(java.io.IOException ignored){}}
+    }
+    private static long processBudget(long deadline) {
+        if(deadline==Long.MAX_VALUE) return 30_000;
+        long millis=(deadline-System.nanoTime())/1_000_000;
+        if(millis<=0) throw new RequestValidationException("Media verification timed out");
+        return Math.min(30_000,millis);
     }
 }

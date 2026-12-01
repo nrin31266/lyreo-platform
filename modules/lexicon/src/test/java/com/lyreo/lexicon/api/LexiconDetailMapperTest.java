@@ -18,6 +18,23 @@ class LexiconDetailMapperTest {
     private final LexiconDetailMapper mapper = new LexiconDetailMapper(new ObjectMapper());
 
     @Test
+    void importedRecordingExposesCoreEndpointWithoutInventingAnAssetOrChangingIdentity() {
+        var original = entry("", "");
+        UUID recording = UUID.randomUUID();
+        var sound = new LexiconEntry.Pronunciation(recording, original.senses().getFirst().itemId(), "UK", null,
+            "en-uk-book.ogg", "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/99/En-uk-book.ogg/En-uk-book.ogg.mp3",
+            "https://upload.wikimedia.org/wikipedia/commons/9/99/En-uk-book.ogg", null, "[]");
+        var value = new LexiconEntry(original.id(), original.headwordId(), original.canonicalForm(), original.normalizedForm(),
+            original.type(), original.language(), original.sourceMetadataJson(), original.licenseText(), original.items(),
+            original.forms(), original.senses(), List.of(sound), original.translations());
+        var response = mapper.from(value).pronunciations().getFirst();
+        assertThat(response.audioEndpoint()).isEqualTo("/api/v1/lexicon/" + original.id() + "/pronunciations/" + recording + "/audio");
+        assertThat(response.assetId()).isNull();
+        assertThat(response.ipa()).isNull();
+        assertThat(response.id()).isEqualTo(recording);
+    }
+
+    @Test
     void exposesVietnameseSourceMeaningWithoutInternalLocators() {
         var old = entry("", "");
         var sense = old.senses().getFirst();

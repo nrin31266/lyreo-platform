@@ -30,6 +30,10 @@ public interface VocabularyRepository {
         return Optional.empty();
     }
 
+    default java.util.Map<String, UUID> findSavedCardIds(UUID learnerId,List<String> dedupKeys) {
+        throw new UnsupportedOperationException("Batch saved-state lookup is not implemented");
+    }
+
     default Optional<VocabularyCard> findCardForUpdate(UUID learnerId, UUID cardId) {
         return findCard(learnerId, cardId);
     }

@@ -65,6 +65,11 @@ management:
         include: health,info,metrics
 
 lyreo:
+  lexicon:
+    audio:
+      # Shared Core storage; explicitly empty/invalid namespaces still fail closed.
+      cache-namespace: ${LYREO_LEXICON_AUDIO_NAMESPACE:lexicon-audio/runtime-v1}
+      user-agent: ${LYREO_LEXICON_AUDIO_USER_AGENT:Lyreo/0.1 (dictionary pronunciation)}
   identity:
     admin-realm-url: ${KEYCLOAK_ADMIN_REALM_URL:${KEYCLOAK_ISSUER_URI:http://localhost:8081/realms/lyreo}}
     admin-client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}

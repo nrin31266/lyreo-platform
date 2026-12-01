@@ -69,3 +69,13 @@ entitlements/default policies are deferred.
 ## OQ-008 — Bộ từ cá nhân
 
 **Status:** open. Chủ sản phẩm cần chốt bộ mặc định cho thao tác lưu nhanh, một nghĩa có thuộc nhiều bộ, chính sách giữ từ khi xóa bộ cuối và phạm vi tùy chỉnh bìa. Bộ cá nhân phục vụ quản lý từ đã lưu. Luồng Học sở hữu phiên học và lịch ôn. [Yêu cầu Vocabulary](lexicon-vocabulary.md#fr-voc-001--save-and-review-card)
+
+## OQ-009 — Dictionary TTS fallback acceptance
+
+**Status:** deferred for MOB-10 by the owner in [PR #49](https://github.com/nrin31266/lyreo-platform/pull/49) (2026-12-01). FR-LEX-003 includes on-demand device/server TTS fallback. MOB-10 phase 3 explicitly
+prioritizes real source recordings and defers TTS, with no AI provider integration. Missing/broken
+recordings remain unavailable, never silently synthesized or substituted across regions/scopes.
+Recording-only behavior is accepted for this milestone. Full FR-LEX-003 TTS acceptance remains open;
+before implementing it, product must specify supported locales/regions, explicit
+reading scope, synthetic labeling, privacy and server cost/quota policy if applicable.
+See [pronunciation strategy](lexicon-vocabulary.md#fr-lex-003--pronunciation-audio-strategy).

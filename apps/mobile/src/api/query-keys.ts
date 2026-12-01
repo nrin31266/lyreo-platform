@@ -15,6 +15,7 @@ export const queryKeys = {
     due: () => ['vocabulary', 'due'] as const,
     collections: () => ['vocabulary', 'collections'] as const,
     savedItems: (params?: Record<string, unknown>) => ['vocabulary', 'saved-items', params ?? {}] as const,
+    savedStatus: (targets: readonly unknown[]) => ['vocabulary', 'saved-items', 'status', targets] as const,
   },
   curriculum: {
     all: () => ['curriculum'] as const,

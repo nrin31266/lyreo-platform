@@ -79,6 +79,7 @@ export type AudioCacheDriver = {
     url: string,
     partFileName: string,
     headers: Record<string, string>,
+    timeoutMs?: number,
   ) => Promise<AudioDownloadResponse>;
   digestSha256: (input: string) => Promise<string>;
 };
@@ -93,6 +94,7 @@ export type AudioCacheOptions = {
 export type GetCachedAudioOptions = {
   cacheKey?: string;
   ttlMs?: number;
+  downloadTimeoutMs?: number;
 };
 
 export type AudioCacheStats = {
@@ -301,10 +303,32 @@ export function createExpoAudioCacheDriver(): AudioCacheDriver {
         dir.delete();
       }
     },
-    async downloadToFile(url: string, partFileName: string, headers: Record<string, string>) {
+    async downloadToFile(url: string, partFileName: string, headers: Record<string, string>, timeoutMs?: number) {
       const legacyFs = loadLegacyFs();
       const partFile = getFileHandle(partFileName);
-      const result = await legacyFs.downloadAsync(url, partFile.uri, { headers });
+      if (timeoutMs === undefined) {
+        const result = await legacyFs.downloadAsync(url, partFile.uri, { headers });
+        return { status: result.status, headers: result.headers ?? {}, mimeType: result.mimeType ?? null };
+      }
+      // Opt-in deadline for short pronunciation clips. Other MOB-04 callers keep their defaults.
+      const task = legacyFs.createDownloadResumable(url, partFile.uri, { headers });
+      const downloading = task.downloadAsync();
+      let expired = false;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          expired = true;
+          void task.cancelAsync().catch(() => undefined);
+          reject(new AudioCacheError({ kind: 'network', message: 'Audio download timed out' }));
+        }, Math.max(1, Math.min(60_000, timeoutMs)));
+      });
+      void downloading.finally(() => {
+        if (expired && partFile.exists) partFile.delete();
+      }).catch(() => undefined);
+      let result;
+      try { result = await Promise.race([downloading, timeout]); }
+      finally { if (timer !== undefined) clearTimeout(timer); }
+      if (!result) throw new AudioCacheError({ kind: 'network' });
       return {
         status: result.status,
         headers: result.headers ?? {},
@@ -402,6 +426,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     auth: MediaAuthAdapter,
     ttlMs: number | undefined,
     partNonce: number,
+    timeoutMs?: number,
   ): Promise<string> {
     const startGeneration = generation;
     const driver = getDriver();
@@ -417,7 +442,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       try {
         return await driver.downloadToFile(url, partFileName, {
           Authorization: `Bearer ${token}`,
-        });
+        }, timeoutMs);
       } catch (error) {
         await cleanupPart();
         throw new AudioCacheError({ kind: 'network', cause: error });
@@ -608,6 +633,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       auth,
       requestOptions.ttlMs,
       partNonce,
+      requestOptions.downloadTimeoutMs,
     );
     inFlightDownloads.set(key, downloadPromise);
 

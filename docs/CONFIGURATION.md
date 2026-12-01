@@ -95,3 +95,33 @@ with fixed English text and speed 1.0, persists a versioned manifest in the conf
 and skips valid successes on retry. Discovery does not load the heavy model; preview playback
 only downloads existing audio through authenticated Admin endpoints. Generation failures are visible
 in the picker and jobs screen. Model weights/GPU availability are still required for generation.
+
+## Dictionary recording cache
+
+Pronunciation recordings use the **same Core AssetStore/ObjectStoragePort** as all other media,
+selected by `STORAGE_MODE` (D-006, D-033). Team development and production use R2. Only an explicit
+system-wide `STORAGE_MODE=local` uses local storage; there is no separate Lexicon storage backend.
+
+`LYREO_LEXICON_AUDIO_NAMESPACE` defaults to `lexicon-audio/runtime-v1` in the Core template,
+application configuration and `make init-env`. Initialization backfills missing/empty values and
+preserves non-empty developer selections. A namespace must contain at least two slash-separated
+lowercase alphanumeric/underscore/hyphen segments, at most 128 characters. Explicit invalid/empty
+runtime configuration fails closed. The owner approved `lexicon-audio/runtime-v1` on `lyreo-dev`.
+Object names append `sha256/<prefix>/<hash>`; conditional creation never overwrites existing bytes.
+
+Runtime assets (`created_by=system:recording-cache`) are excluded from Media Browser items and
+pagination counts. Existing FK-restricted references are checked by the transactional database
+DELETE before any object deletion, returning a controlled conflict. Platform content never queries
+Lexicon tables. Runtime cache rows remain separate from imported snapshots; no migration is needed.
+
+On a READY cache hit Core checks object existence through the shared store. A missing object expires
+only that exact cache-key/asset pair; an atomic claim then repairs it through the usual bounded
+source fetch/validation/conditional-put flow. Changing namespaces isolates cache identities. When
+moving a developer's old pronunciation-only local cache to R2, inspect old runtime rows and HEAD
+only their exact keys: mark verified missing READY rows stale with a key/asset compare-and-set.
+Keep unavailable/forbidden checks as errors, not missing. Do not delete old rows/files or bucket
+objects, copy whole caches, or mutate imported pronunciation data. Retain old files as local artifacts.
+
+`LYREO_LEXICON_AUDIO_USER_AGENT` identifies the application and public project/contact URL; never
+include secrets. Real R2 tests must report conditional-put/412 and byte verification separately
+from fixture/local-storage tests, and operate only in the owner-approved namespace.

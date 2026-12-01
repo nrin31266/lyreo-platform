@@ -470,3 +470,20 @@ test('recorder-utils validates <= 8 MiB size and creates fresh audio/mp4 FormDat
   assert.equal(normalizeMeteringLevel(0), 1);
   assert.equal(appendMeteringSample([0.1, 0.2, 0.3], -30, 3).length, 3);
 });
+
+test('pronunciation opts into a bounded native download without changing existing cache callers', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/mpeg' }));
+  const original = harness.driver.downloadToFile;
+  let seenTimeout: number | undefined;
+  harness.driver.downloadToFile = async (url, file, headers, timeout) => {
+    seenTimeout = timeout;
+    return original(url, file, headers, timeout);
+  };
+  const cache = createAudioCache({ driver: harness.driver });
+  const auth = { getValidAccessToken: async () => 'fixture-token', refreshSession: async () => null };
+  const uri = await cache.getCachedAudioUri('http://localhost:8080/api/v1/lexicon/fixture/audio', auth, { downloadTimeoutMs: 30_000 });
+  assert.equal(seenTimeout, 30_000);
+  assert.ok(uri.startsWith('file://'));
+  await cache.getCachedAudioUri('http://localhost:8080/api/v1/lessons/fixture/audio', auth);
+  assert.equal(seenTimeout, undefined);
+});

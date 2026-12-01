@@ -24,6 +24,20 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 public class VocabularyCommandService {
+    public record SavedStatus(SavedVocabularyTarget target,boolean saved,UUID cardId) {}
+
+    @Transactional(readOnly=true)
+    public List<SavedStatus> savedStatuses(UUID learnerId,List<SavedVocabularyTarget> targets) {
+        if(targets==null || targets.isEmpty() || targets.size()>100 || targets.stream().anyMatch(Objects::isNull))
+            throw new RequestValidationException("Provide between 1 and 100 saved-state targets");
+        var keys=targets.stream().map(SavedVocabularyTarget::dedupKey).toList();
+        var cards=repository.findSavedCardIds(learnerId,keys.stream().distinct().toList());
+        var result=new ArrayList<SavedStatus>();
+        for(int i=0;i<targets.size();i++) {
+            UUID card=cards.get(keys.get(i));result.add(new SavedStatus(targets.get(i),card!=null,card));
+        }
+        return List.copyOf(result);
+    }
     private static final FeatureKey SAVED_CARDS_FEATURE = FeatureKey.of("vocabulary.saved-cards");
 
     private final VocabularyRepository repository;
@@ -402,10 +416,10 @@ public class VocabularyCommandService {
 
     private static String buildDedupKey(EnrichedSaveInput input) {
         if (input.sourceEntryId() != null && input.senseIndex() != null) {
-            return "ENTRY:" + input.sourceEntryId() + ":SENSE:" + input.senseIndex();
+            return com.lyreo.vocabulary.domain.SavedVocabularyKeys.entrySense(input.sourceEntryId(),input.senseIndex());
         }
         if (input.lexiconSenseId() != null) {
-            return "LEXICON_SENSE:" + input.lexiconSenseId();
+            return com.lyreo.vocabulary.domain.SavedVocabularyKeys.lexiconSense(input.lexiconSenseId());
         }
         if (input.senseIndex() != null) {
             return "TERM:" + norm(input.term()) + ":SENSE:" + input.senseIndex()

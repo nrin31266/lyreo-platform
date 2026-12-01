@@ -54,6 +54,12 @@ PY
   fi
 }
 
+# Backfill only a missing/empty pronunciation namespace; preserve developer-owned prefixes.
+AUDIO_NAMESPACE=$(get_env "$CORE_ENV" LYREO_LEXICON_AUDIO_NAMESPACE)
+if [[ -z "${AUDIO_NAMESPACE//[\"\'[:space:]]/}" ]]; then
+  set_env "$CORE_ENV" LYREO_LEXICON_AUDIO_NAMESPACE lexicon-audio/runtime-v1
+fi
+
 # Keep the local confidential client secret in sync with Keycloak and Core.
 CORE_SECRET=$(get_env "$DOCKER_ENV" LYREO_CORE_CLIENT_SECRET)
 if [[ -z "$CORE_SECRET" || "$CORE_SECRET" == "lyreo-local-core-secret-change-me" ]]; then

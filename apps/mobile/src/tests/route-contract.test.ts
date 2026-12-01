@@ -8,6 +8,8 @@ import { resolveRootRoute } from '@/navigation/root-route';
 import {
   APP_ROUTES,
   buildLessonRoute,
+  buildLexiconEntryRoute,
+  buildLexiconSearchRoute,
   encodeCurriculumContext,
   parseCurriculumContext,
   type CurriculumContext,
@@ -45,6 +47,8 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/(tabs)/profile.tsx',
     './(app)/onboarding.tsx',
     './(app)/lesson.tsx',
+    './(app)/lexicon.tsx',
+    './(app)/lexicon-entry.tsx',
     './(app)/notifications.tsx',
     './(app)/progress.tsx',
     './(app)/settings.tsx',
@@ -54,6 +58,15 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
   ]) {
     assert.equal(contextKeys.has(expectedKey), true, `Expected route ${expectedKey} to exist`);
   }
+});
+
+test('MOB-07 can open Lexicon by headword without changing the five tabs', () => {
+  assert.equal(Object.keys(APP_ROUTES.tabs).filter(key => key !== 'root').length, 5);
+  assert.equal(buildLexiconSearchRoute('went').pathname, APP_ROUTES.lexicon.search);
+  assert.deepEqual(buildLexiconEntryRoute({ headwordId: 'headword-id' }, { surface: 'went' }).params, {
+    headwordId: 'headword-id', surface: 'went',
+  });
+  assert.deepEqual(buildLexiconEntryRoute({ entryId: 'entry-id' }).params, { entryId: 'entry-id' });
 });
 
 test('the root route handles every session state explicitly', () => {

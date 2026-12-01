@@ -432,6 +432,63 @@ All protected endpoints use `BearerAuth` (`Authorization: Bearer <JWT>`) and ret
 
 All paginated collection endpoints standardize on `{items, total, page, size, hasMore}` (with `balance` also included on `/api/v1/gamification/ledger`, and `unreadCount` on `/api/v1/notifications`).
 
+### Lexicon pronunciation playback
+
+- Search/detail have no upstream or storage I/O. A non-null pronunciation `audioEndpoint` means
+  the recording is eligible for Core playback, not a promise that its external source is reachable.
+  Imported recording `assetId` remains optional; source/variant/group identities do not change as
+  the runtime cache warms. Published editorial assets keep the existing audio path.
+- `GET /api/v1/lexicon/{id}/pronunciations/{pronunciationId}/playback` prepares only the requested
+  recording and returns `{audioEndpoint, audioVersion, attribution}` with `Cache-Control: no-store`.
+  `attribution` contains `title`, `author`, `credit`, `licenseName`, `licenseUrl`, `sourcePage`,
+  `sourceRevision`, `modified`; it is plain text plus validated public links. Existing editorial
+  assets may return null attribution; their published provenance remains in detail. Legacy HTTP
+  license hyperlinks on the official Creative Commons/GNU hosts are preserved as source metadata;
+  they are never backend fetch targets. Mobile opens these public attribution links over HTTPS.
+- `GET /api/v1/lexicon/{id}/pronunciations/{pronunciationId}/audio` also supports preparation for
+  existing callers. It validates current publication and recording membership before cache access,
+  then serves bytes through Core: full `200`, single range `206`, invalid/multiple range `416`.
+  Keep `Accept-Ranges`, `Content-Range`, `no-store` and `nosniff`; never redirect to storage or return keys.
+- Only server-owned recording URLs are accepted. Current source support is HTTPS MP3 on the exact
+  Wikimedia upload host; Commons metadata uses a fixed API. Anonymous outbound requests have no
+  learner Bearer/cookies, automatic redirect/retry/proxy inheritance. Connection DNS resolution
+  rejects non-public IPv4/IPv6 and supplies the checked addresses to the TLS client.
+- Preparation has a 60-second processing budget, 90-second fenced cache lease (all transitions use the supplied
+  application Clock), at most two active preparations per Core instance and a short atomic claim per source. Concurrent request losers
+  receive `503 AUDIO_PREPARATION_BUSY` and `Retry-After: 2`; no background polling is required.
+  Source requests have 3-second connect/DNS and 10-second body budgets. Audio is limited to 5 MiB
+  and 60 seconds, metadata to 256 KiB; content type, magic, stream and full decode are checked.
+- Safe Problem Details use recording-specific codes: `AUDIO_SOURCE_NOT_FOUND` (`404`, negative
+  cache 1 hour, without a client `Retry-After`), `AUDIO_SOURCE_BUSY` (`503`, bounded upstream `Retry-After` and host cooldown),
+  `AUDIO_SOURCE_TIMEOUT`, `AUDIO_SOURCE_UNAVAILABLE`, `AUDIO_SOURCE_REDIRECT_BLOCKED`,
+  `AUDIO_SOURCE_BLOCKED`, `AUDIO_SOURCE_INVALID`, `AUDIO_ATTRIBUTION_UNAVAILABLE`,
+  `AUDIO_STORAGE_UNAVAILABLE`, `AUDIO_CACHE_NOT_CONFIGURED`. Temporary failures use bounded
+  `Retry-After`; current entry/recording absence retains the ordinary `404` contract. Core's own
+  request limiter still returns `429`. Never include upstream response bodies or credentials.
+- Mobile explicitly requests playback with a 75-second ApiClient timeout, then downloads only the
+  verified relative Core endpoint through the MOB-04 audio cache (30-second opt-in file deadline).
+  One player receives `file://`; stale requests cannot autoplay after selection/focus changes.
+  `audioVersion` participates in the device cache key. No automatic infinite preparation retries.
+- Cache prefix configuration is owned by [Configuration](../CONFIGURATION.md#dictionary-recording-cache).
+  Runtime cache rows never update imported pronunciation snapshots. No bulk fetch/backfill or
+  automatic shared-bucket deletion is part of this flow.
+
+### Batch saved-vocabulary state
+
+`POST /api/v1/vocabulary/saved-items/status` is an authenticated learner read, without a required
+`Idempotency-Key`. Body: `{targets: [...]}` with 1..100 non-null targets. Each target identifies
+exactly one kind:
+
+- `{type: "LEXICON_SENSE", lexiconSenseId: UUID}`
+- `{type: "ENTRY_SENSE", sourceEntryId: UUID, senseIndex: 0..50}`
+
+Response: `{statuses: [{target, saved, cardId}]}` in request order, including repeated targets;
+`cardId` is null when unsaved. Invalid/ambiguous targets return `400`. The lookup reuses the save
+identity rules and executes one learner-scoped SQL batch; it does not change cards, collections,
+review counts, quotas or XP. Headword/text similarity is not evidence that a sense was saved.
+Clients invalidate the `['vocabulary','saved-items']` query prefix after save/delete, including
+MOB-07/10/11/14 callers. Missing/error results are unknown, not a fabricated unsaved state.
+
 ### Endpoint Summary by Module Owner
 
 - **Identity & Learner (`modules/identity`, `modules/learner`)**:

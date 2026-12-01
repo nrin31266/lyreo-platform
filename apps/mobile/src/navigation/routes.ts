@@ -37,6 +37,10 @@ export const APP_ROUTES = {
     profile: '/(app)/(tabs)/profile',
   },
   lesson: '/(app)/lesson',
+  lexicon: {
+    search: '/(app)/lexicon',
+    entry: '/(app)/lexicon-entry',
+  },
   notifications: '/(app)/notifications',
   progress: '/(app)/progress',
   settings: '/(app)/settings',
@@ -45,6 +49,23 @@ export const APP_ROUTES = {
     mediaLab: '/dev/media-lab',
   },
 } as const;
+
+/** Lexicon identities are distinct from curated Vocabulary entry IDs. */
+export type LexiconEntryTarget =
+  | { entryId: string; headwordId?: never }
+  | { headwordId: string; entryId?: never };
+
+export function buildLexiconSearchRoute(query?: string) {
+  return { pathname: APP_ROUTES.lexicon.search, params: query ? { q: query } : {} } as const;
+}
+
+/** MOB-07: pass headwordId when resolved, or open search with the unresolved surface. */
+export function buildLexiconEntryRoute(target: LexiconEntryTarget, options?: { senseId?: string; surface?: string }) {
+  return {
+    pathname: APP_ROUTES.lexicon.entry,
+    params: { ...target, ...options },
+  } as const;
+}
 
 export function encodeCurriculumContext(context: CurriculumContext): string {
   return JSON.stringify(context);
