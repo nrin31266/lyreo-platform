@@ -39,6 +39,37 @@ public final class S3ObjectStorageAdapter implements ObjectStoragePort {
     }
 
     @Override
+    public InputStream get(String key, Duration timeout) {
+        return client.getObject(GetObjectRequest.builder().bucket(bucket).key(key)
+            .overrideConfiguration(o -> o.apiCallTimeout(timeout).apiCallAttemptTimeout(timeout)).build());
+    }
+
+    @Override
+    public boolean exists(String key, Duration timeout) {
+        try {
+            client.headObject(software.amazon.awssdk.services.s3.model.HeadObjectRequest.builder().bucket(bucket).key(key)
+                .overrideConfiguration(o -> o.apiCallTimeout(timeout).apiCallAttemptTimeout(timeout)).build());
+            return true;
+        } catch (software.amazon.awssdk.services.s3.model.S3Exception failure) {
+            if (failure.statusCode()==404) return false;
+            throw failure;
+        }
+    }
+
+    @Override
+    public StoredObject putIfAbsent(String key, String mime, byte[] bytes, Duration timeout) {
+        try {
+            var response=client.putObject(PutObjectRequest.builder().bucket(bucket).key(key).contentType(mime)
+                .ifNoneMatch("*").overrideConfiguration(o -> o.apiCallTimeout(timeout).apiCallAttemptTimeout(timeout)).build(),RequestBody.fromBytes(bytes));
+            return new StoredObject(key,bytes.length,response.eTag());
+        } catch (software.amazon.awssdk.services.s3.model.S3Exception failure) {
+            // No overwrite, even when another instance won the same content-addressed key.
+            if (failure.statusCode()!=412) throw failure;
+            return new StoredObject(key,bytes.length,null);
+        }
+    }
+
+    @Override
     public boolean exists(String objectKey) {
         try {
             client.headObject(software.amazon.awssdk.services.s3.model.HeadObjectRequest.builder().bucket(bucket).key(objectKey)

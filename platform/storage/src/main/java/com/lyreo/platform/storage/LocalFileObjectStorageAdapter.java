@@ -50,6 +50,21 @@ public final class LocalFileObjectStorageAdapter implements ObjectStoragePort {
     }
 
     @Override
+    public StoredObject putIfAbsent(String key, String mime, byte[] bytes, Duration timeout) {
+        Path target=resolve(key), temporary=null;
+        try {
+            Files.createDirectories(target.getParent());
+            temporary=Files.createTempFile(target.getParent(),".recording-",".part");
+            Files.write(temporary,bytes);
+            // A hard link publishes a complete file atomically and cannot replace an existing name.
+            try { Files.createLink(target,temporary); }
+            catch (java.nio.file.FileAlreadyExistsException alreadyStored) { /* Verified by the caller. */ }
+            return new StoredObject(key,bytes.length,sha256(bytes));
+        } catch (IOException failure) { throw new IllegalStateException("Unable to cache media",failure); }
+        finally { if(temporary!=null) try {Files.deleteIfExists(temporary);} catch(IOException ignored) {} }
+    }
+
+    @Override
     public boolean exists(String objectKey) { return Files.isRegularFile(resolve(objectKey)); }
 
     @Override

@@ -35,6 +35,7 @@ data/generated/
 # OS
 .DS_Store
 .data/
+.local/
 
 # Personal AI assistant conventions
 CLAUDE.local.md

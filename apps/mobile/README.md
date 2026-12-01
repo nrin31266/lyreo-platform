@@ -193,3 +193,38 @@ Light presets, app primitives and all 26 mascot expressions. Media Lab exercises
 recording, video and offline states. Learning Settings saves changes as learners make them.
 The tab bar uses native blur on iOS and Android 12+ with a translucent fallback on older Android.
 Admin owns its theme CSS and status colors. Mobile and Admin share translations through `@lyreo/i18n`.
+
+## Dictionary navigation (MOB-10)
+
+The Vocabulary tab opens the dictionary without adding a sixth tab. Route constants and
+builders are owned by [`src/navigation/routes.ts`](src/navigation/routes.ts):
+
+- `buildLexiconSearchRoute(query?)` opens `/(app)/lexicon`; `q` preserves query case.
+- `buildLexiconEntryRoute({ entryId }, { senseId?, surface? })` opens a search result.
+- `buildLexiconEntryRoute({ headwordId }, { senseId?, surface? })` opens a resolved Lesson link
+  through `GET /api/v1/lexicon/by-headword/{headwordId}`. Pass exactly one identity; neither is
+  a curated Vocabulary entry ID. Unresolved Lesson surfaces should open search instead.
+- `senseId` selects a readable mode for the requested sense and highlights it; `surface` supplies the search
+  recovery action if the link is unavailable. Back preserves the caller's navigation stack and
+  falls back to Vocabulary when opened without history. The Lesson owner controls playback focus.
+
+The implementation lives in `src/features/lexicon`. It reads live learner APIs, preserves search
+ranking and separates source meanings by reading mode; see the
+[Lexicon requirements](../../docs/requirements/lexicon-vocabulary.md).
+Pronunciation buttons resolve a recording-specific Core playback descriptor on user intent, then
+reuse MOB-04's authenticated file cache and one `file://` player. Source `audioUrl` is never passed
+to the downloader. Preparing uses a 75-second JSON timeout, longer than Core's 60-second processing
+budget; pronunciation file downloads opt into a 30-second cancellable native deadline. Switching
+recording, collapsing pronunciation, leaving the screen or backgrounding stops playback and
+invalidates pending autoplay. Attribution is recording-specific; source failures remain visible.
+
+Core pronunciation bytes can use a separate local cache while existing media stays on R2; configure
+it as described in [Configuration](../../docs/CONFIGURATION.md#dictionary-recording-cache).
+No new native dependency is required. Do not rebuild the Dev Client for this change.
+
+Saved-state uses bounded `POST /vocabulary/saved-items/status` batches and the shared
+`['vocabulary','saved-items']` invalidation prefix. It matches exact sense identity, not headword;
+lookup failures are unknown and saving remains idempotent. Lesson callers use the existing route
+builders and their own media-focus lifecycle; no route/tab contract changes are required.
+TTS remains deferred under [OQ-009](../../docs/requirements/open-questions.md#oq-009--dictionary-tts-fallback-acceptance).
+Device playback and shared R2 verification must be reported separately from fixture tests.

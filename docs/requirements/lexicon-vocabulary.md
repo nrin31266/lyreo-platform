@@ -30,6 +30,18 @@ LLM không generate toàn bộ dictionary.
 Ưu tiên recording thật; first use có thể fetch/normalize/cache object storage.
 Device/server TTS là fallback on-demand, không pre-generate hàng chục nghìn từ.
 
+Recording nguồn được chuẩn bị khi người học yêu cầu nghe, không khi search/detail. Cache runtime
+nằm ngoài snapshot import bất biến, tái sử dụng AssetStore và giữ identity/cách đọc/vùng/phạm vi
+nguồn. Giai đoạn hiện tại hỗ trợ MP3 Wikimedia đã có URL tường minh trong release; không suy ra
+URL theo headword hoặc ghép recording thiếu IPA với một phiên âm khác.
+
+Attribution audio độc lập với license văn bản: giữ tác giả, credit/chỉ dẫn attribution, license,
+trang file nguồn và revision nguồn đã đối chiếu. Metadata thiếu hoặc nguồn không còn khả dụng
+phải báo trung thực; không tự thay bằng recording vùng khác hay TTS. Hợp đồng HTTP và giới hạn
+cache nằm tại [pronunciation playback](../architecture/http-api-contract.md#lexicon-pronunciation-playback).
+TTS chưa được triển khai trong MOB-10 giai đoạn 3; quyết định nghiệm thu đầy đủ FR-LEX-003 còn ở
+[OQ-009](open-questions.md#oq-009--dictionary-tts-fallback-acceptance).
+
 ### FR-LEX-004 — Admin dictionary workspace
 
 Admin tìm headword/form, lọc loại mục, từ loại, nội dung Việt và trạng thái biên tập.

@@ -44,6 +44,23 @@ import tools.jackson.databind.ObjectMapper;
 
 class SavedVocabularyCollectionIT {
 
+    @Test
+    void batchSavedStatePersistsExactLexiconSensesAndIsPrivateToEachLearner() {
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID(),one=UUID.randomUUID(),two=UUID.randomUUID();
+        jdbc.update("INSERT INTO app_user(id,keycloak_subject) VALUES (?,?)",a,"batch-a-"+a);
+        jdbc.update("INSERT INTO app_user(id,keycloak_subject) VALUES (?,?)",b,"batch-b-"+b);
+        var targets=List.of(
+            new com.lyreo.vocabulary.application.SavedVocabularyTarget(com.lyreo.vocabulary.application.SavedVocabularyTarget.Type.LEXICON_SENSE,one,null,null),
+            new com.lyreo.vocabulary.application.SavedVocabularyTarget(com.lyreo.vocabulary.application.SavedVocabularyTarget.Type.LEXICON_SENSE,two,null,null));
+        for(var sense:List.of(one,two)) commandService.saveItem(a,new SaveItemCommand(null,"bank","noun","nghĩa "+sense,null,null,null,null,"LEXICON",null,null,null,sense,null,null,null,null),null);
+        assertThat(commandService.savedStatuses(a,targets)).allMatch(VocabularyCommandService.SavedStatus::saved);
+        assertThat(commandService.savedStatuses(b,targets)).noneMatch(VocabularyCommandService.SavedStatus::saved);
+        var restarted=new com.lyreo.vocabulary.infrastructure.persistence.JdbcVocabularyRepository(namedJdbc,mapper);
+        var ids=restarted.findSavedCardIds(a,targets.stream().map(com.lyreo.vocabulary.application.SavedVocabularyTarget::dedupKey).toList());
+        assertThat(ids).hasSize(2);
+        assertThat(jdbc.queryForObject("SELECT sum(review_count) FROM vocabulary_card WHERE learner_id=?",Integer.class,a)).isZero();
+    }
+
     private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:18.6-alpine");
     private static DriverManagerDataSource dataSource;
     private static JdbcTemplate jdbc;
@@ -199,6 +216,11 @@ class SavedVocabularyCollectionIT {
         assertThat(sense1.headwordId()).isEqualTo(bankHeadwordId);
         assertThat(sense0.meaningVi()).isEqualTo("ngân hàng");
         assertThat(sense1.meaningVi()).isEqualTo("bờ sông");
+        var savedTargets=List.of(
+            new com.lyreo.vocabulary.application.SavedVocabularyTarget(com.lyreo.vocabulary.application.SavedVocabularyTarget.Type.ENTRY_SENSE,null,entryId,0),
+            new com.lyreo.vocabulary.application.SavedVocabularyTarget(com.lyreo.vocabulary.application.SavedVocabularyTarget.Type.ENTRY_SENSE,null,entryId,1));
+        assertThat(commandService.savedStatuses(learnerA,savedTargets)).extracting(VocabularyCommandService.SavedStatus::cardId).containsExactly(sense0.id(),sense1.id());
+        assertThat(commandService.savedStatuses(learnerB,savedTargets)).noneMatch(VocabularyCommandService.SavedStatus::saved);
 
         // 2. Concurrent duplicate save of sense0 -> deduplicates to exact same card
         CountDownLatch ready = new CountDownLatch(2);

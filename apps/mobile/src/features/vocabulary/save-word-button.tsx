@@ -14,6 +14,7 @@ export type SaveWordButtonProps = {
   item: SaveVocabularyItemInput;
   saved?: boolean;
   onSaved?: (savedItem: SavedVocabularyItem) => void;
+  onError?: (error: unknown) => void;
   onOpenCollectionPicker?: (
     item: SaveVocabularyItemInput,
     saveWithCollections: (collectionIds?: string[]) => Promise<SavedVocabularyItem | undefined>,
@@ -28,6 +29,7 @@ export function SaveWordButton({
   item,
   saved = false,
   onSaved,
+  onError,
   onOpenCollectionPicker,
   size = 'sm',
   variant = 'outline',
@@ -55,12 +57,13 @@ export function SaveWordButton({
         setLocallySaved(true);
         onSaved?.(result);
         return result;
-      } catch {
-        // 403 opens UpgradePromptSheet via useSaveVocabulary; other errors remain inspectable via hook.
+      } catch (error) {
+        // 403 keeps the shared paywall; callers can also present localized failure feedback.
+        onError?.(error);
         return undefined;
       }
     },
-    [item, onSaved, saveItem],
+    [item, onError, onSaved, saveItem],
   );
 
   const handlePress = useCallback(() => {

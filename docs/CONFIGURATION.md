@@ -95,3 +95,25 @@ with fixed English text and speed 1.0, persists a versioned manifest in the conf
 and skips valid successes on retry. Discovery does not load the heavy model; preview playback
 only downloads existing audio through authenticated Admin endpoints. Generation failures are visible
 in the picker and jobs screen. Model weights/GPU availability are still required for generation.
+
+## Dictionary recording cache
+
+`LYREO_LEXICON_AUDIO_STORAGE_MODE=local` selects an isolated pronunciation cache only; it does not
+switch Lesson/Vocabulary/editorial assets away from the normal Core storage. Set
+`LYREO_LEXICON_AUDIO_LOCAL_ROOT` to a stable ignored directory (prefer an absolute path locally).
+`LYREO_LEXICON_AUDIO_NAMESPACE` is required and must contain at least two slash-separated lowercase
+alphanumeric/underscore/hyphen segments, at most 128 characters. Empty disables source preparation.
+For local-only verification, a developer-owned example is `lexicon-audio/sonhv-local`.
+
+`shared` uses Core's configured AssetStore/ObjectStoragePort. Do not enable it on the team's R2
+bucket until that exact prefix is approved. Object names append `sha256/<prefix>/<hash>` under
+the configured namespace; conditional creation never overwrites an existing key. Existing bytes
+are checked before reuse, and repeated uploads use the same cache asset identity. There is no
+automatic deletion/eviction of shared objects. Local cache metadata is technical content_asset
+metadata; the Lexicon cache owner serves its bytes, independently of the global asset browser.
+Keep the same local root across Core restarts. Source cache misses can repair missing local bytes.
+
+`LYREO_LEXICON_AUDIO_USER_AGENT` must identify the application and a public contact/project URL;
+never put secrets into it. All four settings are server-only and documented in the Core
+`.env.example`. Cache states/leases live in the local PostgreSQL database, not the import release.
+A test using local storage does not verify shared R2 access, conditional-put compatibility or latency.

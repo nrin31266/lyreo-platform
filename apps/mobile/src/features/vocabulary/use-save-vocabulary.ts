@@ -4,6 +4,7 @@ import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
+import { savedTargetKey, type SavedVocabularyStatusResponse, type SavedVocabularyTarget } from './saved-vocabulary-api';
 
 export type SaveVocabularyItemInput = {
   headwordId?: string;
@@ -68,10 +69,23 @@ export function useSaveVocabulary() {
         body: JSON.stringify(input),
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (savedItem, input) => {
       setUpgradeError(null);
+      const target: SavedVocabularyTarget | null = input.sourceEntryId && input.senseIndex !== undefined
+        ? { type: 'ENTRY_SENSE', sourceEntryId: input.sourceEntryId, senseIndex: input.senseIndex }
+        : input.lexiconSenseId ? { type: 'LEXICON_SENSE', lexiconSenseId: input.lexiconSenseId } : null;
+      if (target) {
+        await queryClient.cancelQueries({ queryKey: ['vocabulary', 'saved-items', 'status'] });
+        queryClient.setQueriesData<SavedVocabularyStatusResponse>(
+          { queryKey: ['vocabulary', 'saved-items', 'status'] },
+          previous => previous ? { statuses: previous.statuses.map(status => savedTargetKey(status.target) === savedTargetKey(target)
+            ? { ...status, saved: true, cardId: savedItem.id } : status) } : previous,
+        );
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.due() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.collections() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.savedItems().slice(0, 2) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.entitlements.all() }),
       ]);
     },

@@ -49,7 +49,7 @@ final class LexiconDetailMapper {
     }
 
     private LexiconController.PronunciationResponse pronunciation(java.util.UUID entryId, LexiconEntry.Pronunciation p) {
-        String endpoint = p.assetId() != null
+        String endpoint = p.assetId() != null || com.lyreo.lexicon.application.RecordingSource.from(p).isPresent()
             ? "/api/v1/lexicon/" + entryId + "/pronunciations/" + p.id() + "/audio"
             : null;
         return new LexiconController.PronunciationResponse(p.id(), p.itemId(), p.accent(), p.ipa(), p.audioFile(),

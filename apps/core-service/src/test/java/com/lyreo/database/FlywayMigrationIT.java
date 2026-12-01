@@ -111,7 +111,7 @@ class FlywayMigrationIT {
     void verifiesConsolidatedBaselineMigrationsSucceeded() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).hasSize(21).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
+        assertThat(applied).hasSize(22).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("001");
         assertThat(applied[0].getDescription()).isEqualTo("baseline schema");
@@ -139,7 +139,9 @@ class FlywayMigrationIT {
         assertThat(applied[19].getDescription()).isEqualTo("pr47 integrity hardening");
         assertThat(applied[19].getChecksum()).isEqualTo(-1291842960);
         assertThat(applied[20].getDescription()).isEqualTo("reconcile wallets and seed lesson audio");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("021");
+        assertThat(applied[21].getVersion().getVersion()).isEqualTo("022");
+        assertThat(applied[21].getDescription()).isEqualTo("lexicon pronunciation audio cache");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("022");
 
         String userIdNullable = jdbcTemplate.queryForObject("""
             SELECT is_nullable FROM information_schema.columns

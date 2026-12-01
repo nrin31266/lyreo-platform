@@ -68,6 +68,16 @@ public class JdbcVocabularyRepository implements VocabularyRepository {
     }
 
     @Override
+    public Map<String,UUID> findSavedCardIds(UUID learnerId,List<String> keys) {
+        if(keys.isEmpty()) return Map.of();
+        var result=new java.util.LinkedHashMap<String,UUID>();
+        jdbc.query("SELECT dedup_key,id FROM vocabulary_card WHERE learner_id=:learner AND dedup_key IN (:keys)",
+            Map.of("learner",learnerId,"keys",keys), (org.springframework.jdbc.core.RowCallbackHandler) row ->
+                result.put(row.getString("dedup_key"),row.getObject("id",UUID.class)));
+        return result;
+    }
+
+    @Override
     public Optional<VocabularyCard> findCard(UUID learnerId, UUID cardId) {
         return jdbc.query("SELECT * FROM vocabulary_card WHERE id=:id AND learner_id=:learner",
             Map.of("id", cardId, "learner", learnerId), this::map).stream().findFirst();

@@ -1,0 +1,27 @@
+import { useQuery } from '@tanstack/react-query';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useMemo } from 'react';
+import { useApiClient } from '@/api/api-provider';
+import { queryKeys } from '@/api/query-keys';
+import { getSavedVocabularyStatuses, savedTargetKey, type SavedVocabularyTarget } from './saved-vocabulary-api';
+
+export function useSavedVocabularyStatus(input: SavedVocabularyTarget[]) {
+  const client = useApiClient();
+  const targets = useMemo(() => [...new Map(input.map(target => [savedTargetKey(target), target])).entries()]
+    .sort(([a], [b]) => a.localeCompare(b)).map(([, target]) => target), [input]);
+  const result = useQuery({
+    queryKey: queryKeys.vocabulary.savedStatus(targets),
+    enabled: targets.length > 0,
+    queryFn: ({ signal }) => getSavedVocabularyStatuses(client, targets, signal),
+    retry: false,
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+  const { refetch } = result;
+  useFocusEffect(useCallback(() => {
+    if (targets.length) void refetch();
+  }, [refetch, targets.length]));
+  const savedLexiconSenseIds = useMemo(() => new Set(result.data?.statuses.flatMap(status =>
+    status.saved && status.target.type === 'LEXICON_SENSE' ? [status.target.lexiconSenseId] : []) ?? []), [result.data]);
+  return { ...result, savedLexiconSenseIds, isLoading: targets.length > 0 && result.isPending };
+}

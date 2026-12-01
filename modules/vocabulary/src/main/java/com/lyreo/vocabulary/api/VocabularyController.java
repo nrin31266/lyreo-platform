@@ -2,6 +2,7 @@ package com.lyreo.vocabulary.api;
 
 import com.lyreo.identity.application.AppUserProvisioningService;
 import com.lyreo.vocabulary.application.VocabularyCommandService;
+import com.lyreo.vocabulary.application.SavedVocabularyTarget;
 import com.lyreo.vocabulary.application.port.SpacedRepetitionScheduler;
 import com.lyreo.vocabulary.domain.VocabularyCard;
 import jakarta.validation.Valid;
@@ -75,6 +76,15 @@ public class VocabularyController {
             duePage.hasMore()
         );
     }
+
+    @PostMapping("/saved-items/status")
+    public SavedStatusResponse savedStatus(@AuthenticationPrincipal Jwt jwt,@Valid @RequestBody SavedStatusRequest request) {
+        return new SavedStatusResponse(vocabulary.savedStatuses(learnerId(jwt),request.targets()));
+    }
+
+    public record SavedStatusRequest(@NotNull @Size(min=1,max=100)
+        List<@NotNull SavedVocabularyTarget> targets) {}
+    public record SavedStatusResponse(List<VocabularyCommandService.SavedStatus> statuses) {}
 
     @DeleteMapping("/cards/{cardId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
