@@ -1,15 +1,15 @@
 import { useRouter } from 'expo-router';
-import { BookOpen, Search } from 'lucide-react-native';
+import { Search } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Keyboard, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Icon } from '@/components/ui/icon';
 import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
-import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
@@ -26,6 +26,7 @@ const resultKey = (hit: LexiconSearchHit) => hit.entryId;
 export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
   const { t } = useTranslation('mobile');
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [input, setInput] = useState(initialQuery);
   useEffect(() => setInput(initialQuery), [initialQuery]);
   const query = input.trim();
@@ -41,18 +42,13 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
   const renderItem = useCallback(({ item }: { item: LexiconSearchHit }) => <LexiconSearchResultItem hit={item} onPress={openEntry} />, [openEntry]);
 
   return (
-    <Screen scroll={false}>
-      <View className={compact ? 'gap-1 pb-3' : 'gap-4 pb-4'}>
-        {compact ? (
-          <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-3">
-            <BackButton label={t('lexicon.backToVocabulary')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
-            <Text variant="h3" accessibilityRole="header">{t('lexicon.title')}</Text>
-          </View>
-        ) : <>
+    <Screen scroll={false} edges={['top']} padded={false} className="px-4 pt-3">
+      <View className="gap-1 pb-3">
+        <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-3">
           <BackButton label={t('lexicon.backToVocabulary')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
-          <ScreenHeader title={t('lexicon.title')} eyebrow={t('lexicon.eyebrow')} description={t('lexicon.searchDescription')} action={<Icon icon={BookOpen} tone="primary" size={28} />} />
-        </>}
-        <SearchInput label={compact ? undefined : t('lexicon.searchLabel')} accessibilityLabel={t('lexicon.searchLabel')} placeholder={t('lexicon.searchPlaceholder')} clearLabel={t('lexicon.clear')} value={input} onChangeText={setInput} loading={busy} maxLength={120} autoCorrect={false} spellCheck={false} onSubmitEditing={result.searchNow} />
+          <Text variant="h3" accessibilityRole="header">{t('lexicon.title')}</Text>
+        </View>
+        <SearchInput accessibilityLabel={t('lexicon.searchLabel')} placeholder={t('lexicon.searchPlaceholder')} clearLabel={t('lexicon.clear')} value={input} onChangeText={setInput} loading={busy} maxLength={120} autoCorrect={false} spellCheck={false} onSubmitEditing={result.searchNow} />
       </View>
       <FlatList
         data={hits}
@@ -61,7 +57,7 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ gap: compact ? 8 : 10, paddingBottom: 16, flexGrow: 1 }}
+        contentContainerStyle={{ gap: compact ? 8 : 10, paddingBottom: insets.bottom + 20, flexGrow: 1 }}
         ListHeaderComponent={hits.length ? <Text variant="caption" className="pb-1 font-medium" accessibilityLiveRegion="polite">{t('lexicon.resultsFor', { query })}</Text> : null}
         ListEmptyComponent={!query ? (
           <View className="flex-1 items-center justify-center gap-4 py-8">

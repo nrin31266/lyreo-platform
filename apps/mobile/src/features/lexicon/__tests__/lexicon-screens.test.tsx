@@ -13,10 +13,11 @@ import { LexiconSenseSection } from '../components/lexicon-sense-section';
 import { enSense, entry, entryId, hit, viSense } from './fixtures';
 
 const mockPush = jest.fn();
+const mockToggleRecording = jest.fn();
 const mockLocale = { resolvedLanguage: 'vi', language: 'vi' };
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/features/vocabulary/use-saved-vocabulary-status', () => ({ useSavedVocabularyStatus: () => ({ savedLexiconSenseIds: new Set(), isLoading: false, isError: false }) }));
-jest.mock('../use-pronunciation-playback', () => ({ usePronunciationPlayback: () => ({ currentId: null, isLoading: false, isPlaying: false, error: null, selected: null, toggle: jest.fn() }) }));
+jest.mock('../use-pronunciation-playback', () => ({ usePronunciationPlayback: () => ({ currentId: null, isLoading: false, isPlaying: false, error: null, selected: null, toggle: mockToggleRecording }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn() }) }));
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('@/components/ui/mascot', () => ({ Mascot: () => null }));
@@ -101,14 +102,14 @@ it('keeps an accessible search field while replacing the introduction only for a
   const { Wrapper } = harness();
   const view = await render(<Wrapper><LexiconSearchScreen /></Wrapper>);
   expect(view.getByText('lexicon.startTitle')).toBeTruthy();
-  expect(view.getByText('lexicon.searchDescription')).toBeTruthy();
+  expect(view.getByRole('header', { name: 'lexicon.title' })).toBeTruthy();
   await fireEvent.changeText(view.getByLabelText('lexicon.searchLabel'), 'went');
   await waitFor(() => expect(view.getByText('go')).toBeTruthy());
   expect(view.queryByText('lexicon.searchDescription')).toBeNull();
   expect(view.getByDisplayValue('went')).toBeTruthy();
   await fireEvent.press(view.getByLabelText('lexicon.clear'));
   expect(view.getByText('lexicon.startTitle')).toBeTruthy();
-  expect(view.getByText('lexicon.searchDescription')).toBeTruthy();
+  expect(view.getByRole('header', { name: 'lexicon.title' })).toBeTruthy();
   await view.unmount();
 });
 
@@ -182,8 +183,7 @@ it('shows EN-only coverage and honest pronunciation metadata without downloading
   expect(view.getByText('lexicon.missingVi')).toBeTruthy();
   expect(view.getByText('/ɡəʊ/')).toBeTruthy();
   expect(view.getByText('UK')).toBeTruthy();
-  await fireEvent.press(view.getByRole('button', { name: 'lexicon.pronunciation' }));
-  await fireEvent.press(view.getByRole('button', { name: 'lexicon.recordingCount' }));
+  await fireEvent.press(view.getByRole('button', { name: 'lexicon.additionalRecordings' }));
   expect(view.getByText('lexicon.noProtectedAudio')).toBeTruthy();
   expect(view.queryByRole('button', { name: /play/i })).toBeNull();
   expect(request).toHaveBeenCalledTimes(1);
@@ -207,4 +207,29 @@ it('does not fetch malformed detail links and respects Retry-After before offeri
   await fireEvent.press(recovery.getByRole('button', { name: 'common:actions.retry' }));
   expect(retry).toHaveBeenCalledTimes(1);
   await recovery.unmount();
+});
+
+it('offers eligible regional recordings on arrival with a single tap and keeps extras accessible', async () => {
+  const recording = { id: 'uk-real', itemId: null, accent: 'UK', ipa: '/ɡəʊ/', audioFile: 'Technical file.ogg', audioUrl: null, sourceUrl: null, tags: [], assetId: null,
+    audioEndpoint: `/api/v1/lexicon/${entryId}/pronunciations/uk-real/audio`, pronunciationContext: {}, regions: ['UK'] };
+  const value = entry({ pronunciationVariants: [{ id: 'uk', form: 'go', notation: '/ɡəʊ/', notationSystem: 'IPA', usage: null, scopeStatus: 'UNSPECIFIED', partOfSpeech: null, regions: ['UK'], recordings: [recording] }] });
+  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue(value) });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><LexiconEntryScreen target={{ entryId }} /></Wrapper>);
+  await waitFor(() => expect(view.getByRole('button', { name: 'lexicon.playRecording' })).toBeTruthy());
+  expect(view.queryByText('Technical file.ogg')).toBeNull();
+  expect(view.queryByText('AU')).toBeNull();
+  await fireEvent.press(view.getByRole('button', { name: 'lexicon.playRecording' }));
+  expect(mockToggleRecording).toHaveBeenCalledWith(recording);
+  await view.unmount();
+});
+
+it('labels notation-only extras without suggesting zero additional recordings', async () => {
+  const value = entry({ pronunciationVariants: [{ id: 'notation-only', form: 'go', notation: '/ɡəʊ/', notationSystem: 'IPA', usage: null, scopeStatus: 'UNSPECIFIED', partOfSpeech: null, regions: [], recordings: [] }] });
+  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue(value) });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><LexiconEntryScreen target={{ entryId }} /></Wrapper>);
+  await waitFor(() => expect(view.getByRole('button', { name: 'lexicon.otherReadings' })).toBeTruthy());
+  expect(view.queryByRole('button', { name: 'lexicon.additionalRecordings' })).toBeNull();
+  await view.unmount();
 });

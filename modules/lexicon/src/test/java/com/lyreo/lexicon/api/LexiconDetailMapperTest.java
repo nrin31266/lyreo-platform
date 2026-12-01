@@ -22,7 +22,7 @@ class LexiconDetailMapperTest {
         var original = entry("", "");
         UUID recording = UUID.randomUUID();
         var sound = new LexiconEntry.Pronunciation(recording, original.senses().getFirst().itemId(), "UK", null,
-            "En-uk-book.ogg", "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/99/En-uk-book.ogg/En-uk-book.ogg.mp3",
+            "en-uk-book.ogg", "https://upload.wikimedia.org/wikipedia/commons/transcoded/9/99/En-uk-book.ogg/En-uk-book.ogg.mp3",
             "https://upload.wikimedia.org/wikipedia/commons/9/99/En-uk-book.ogg", null, "[]");
         var value = new LexiconEntry(original.id(), original.headwordId(), original.canonicalForm(), original.normalizedForm(),
             original.type(), original.language(), original.sourceMetadataJson(), original.licenseText(), original.items(),

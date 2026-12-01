@@ -27,7 +27,6 @@ export function LexiconSenseCard({ entry, sense, mode, number, highlighted, save
   const cooldown = useRetryCooldown(error);
   const examples = readableExamples(sense);
   const { input, tooLong } = buildLexiconSaveInput(entry, sense);
-  const source = sense.sourceContext.source;
   return (
     <View className={`gap-2 border-t border-border py-3 ${highlighted ? 'rounded-md bg-primary-subtle px-2' : ''}`}>
       <Text selectable className="text-base leading-6">
@@ -45,7 +44,6 @@ export function LexiconSenseCard({ entry, sense, mode, number, highlighted, save
       {examples.length > 2 ? <Button variant="ghost" size="sm" className="self-start" accessibilityState={{ expanded }} onPress={() => setExpanded(value => !value)}>{expanded ? t('lexicon.showLess') : t('lexicon.moreExamples', { count: examples.length - 2 })}</Button> : null}
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <View className="min-w-0 flex-1 gap-1">
-          {typeof source === 'string' ? <Text variant="caption">{source}</Text> : null}
           {sense.translationStatus === 'VERIFIED' ? <Text variant="caption" className="text-success">{t('lexicon.verified')}</Text> : null}
         </View>
         <SaveWordButton
@@ -53,8 +51,8 @@ export function LexiconSenseCard({ entry, sense, mode, number, highlighted, save
           item={input}
           saved={saved}
           disabled={tooLong || saved || cooldown > 0}
-          variant="ghost"
-          size="xs"
+          variant="outline"
+          size="sm"
           className="min-h-12"
           onSaved={() => { setError(null); onSaved(sense.id); }}
           onError={setError}

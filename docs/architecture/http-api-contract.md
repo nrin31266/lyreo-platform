@@ -453,13 +453,13 @@ All paginated collection endpoints standardize on `{items, total, page, size, ha
   Wikimedia upload host; Commons metadata uses a fixed API. Anonymous outbound requests have no
   learner Bearer/cookies, automatic redirect/retry/proxy inheritance. Connection DNS resolution
   rejects non-public IPv4/IPv6 and supplies the checked addresses to the TLS client.
-- Preparation has a 60-second processing budget, 90-second fenced cache lease, at most two active
-  preparations per Core instance and a short atomic claim per source. Concurrent request losers
+- Preparation has a 60-second processing budget, 90-second fenced cache lease (all transitions use the supplied
+  application Clock), at most two active preparations per Core instance and a short atomic claim per source. Concurrent request losers
   receive `503 AUDIO_PREPARATION_BUSY` and `Retry-After: 2`; no background polling is required.
   Source requests have 3-second connect/DNS and 10-second body budgets. Audio is limited to 5 MiB
   and 60 seconds, metadata to 256 KiB; content type, magic, stream and full decode are checked.
 - Safe Problem Details use recording-specific codes: `AUDIO_SOURCE_NOT_FOUND` (`404`, negative
-  cache 1 hour), `AUDIO_SOURCE_BUSY` (`503`, bounded upstream `Retry-After` and host cooldown),
+  cache 1 hour, without a client `Retry-After`), `AUDIO_SOURCE_BUSY` (`503`, bounded upstream `Retry-After` and host cooldown),
   `AUDIO_SOURCE_TIMEOUT`, `AUDIO_SOURCE_UNAVAILABLE`, `AUDIO_SOURCE_REDIRECT_BLOCKED`,
   `AUDIO_SOURCE_BLOCKED`, `AUDIO_SOURCE_INVALID`, `AUDIO_ATTRIBUTION_UNAVAILABLE`,
   `AUDIO_STORAGE_UNAVAILABLE`, `AUDIO_CACHE_NOT_CONFIGURED`. Temporary failures use bounded
@@ -469,7 +469,7 @@ All paginated collection endpoints standardize on `{items, total, page, size, ha
   verified relative Core endpoint through the MOB-04 audio cache (30-second opt-in file deadline).
   One player receives `file://`; stale requests cannot autoplay after selection/focus changes.
   `audioVersion` participates in the device cache key. No automatic infinite preparation retries.
-- Cache mode/prefix configuration is owned by [Configuration](../CONFIGURATION.md#dictionary-recording-cache).
+- Cache prefix configuration is owned by [Configuration](../CONFIGURATION.md#dictionary-recording-cache).
   Runtime cache rows never update imported pronunciation snapshots. No bulk fetch/backfill or
   automatic shared-bucket deletion is part of this flow.
 

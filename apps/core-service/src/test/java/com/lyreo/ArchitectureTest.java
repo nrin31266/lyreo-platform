@@ -30,6 +30,17 @@ class ArchitectureTest {
     }
 
     @Test
+    void contentStorageNeverDependsOnLexiconInternals() {
+        var classes = new com.tngtech.archunit.core.importer.ClassFileImporter()
+            .withImportOption(com.tngtech.archunit.core.importer.ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.lyreo");
+        com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses()
+            .that().resideInAPackage("com.lyreo.platform.content..")
+            .should().dependOnClassesThat().resideInAPackage("com.lyreo.lexicon..")
+            .check(classes);
+    }
+
+    @Test
     void verifiesExactExposedAndInternalTypes() {
         ApplicationModules modules = ApplicationModules.of(LyreoApplication.class);
 

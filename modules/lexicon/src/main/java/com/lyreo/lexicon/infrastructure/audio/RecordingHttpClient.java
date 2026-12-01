@@ -88,6 +88,7 @@ public final class RecordingHttpClient implements AutoCloseable {
         request.setHeader("Accept",metadata ? "application/json" : "audio/mpeg");
         var timedOut=new java.util.concurrent.atomic.AtomicBoolean();
         var cancellation=deadlines.schedule(() -> {timedOut.set(true);request.cancel();},remaining,TimeUnit.NANOSECONDS);
+        boolean complete=false;
         try (var response=client.executeOpen(null,request,null)) {
             try {
             int status=response.getCode();
@@ -114,9 +115,10 @@ public final class RecordingHttpClient implements AutoCloseable {
                 }
                 if (timedOut.get() || System.nanoTime()>deadline) throw failure("AUDIO_SOURCE_TIMEOUT",503,30);
                 if (size==0) throw failure("AUDIO_SOURCE_INVALID",503,300);
+                complete=true;
                 return new Body(output.toByteArray(),mime);
             }
-            } finally { request.cancel(); } // Never drain an oversized/untrusted body while closing it.
+            } finally { if (!complete) request.cancel(); } // Abort unread/untrusted bodies; fully consumed responses return to the pool.
         } catch (PronunciationAudioException known) {throw known;}
           catch (java.io.IOException unavailable) {
               request.cancel();

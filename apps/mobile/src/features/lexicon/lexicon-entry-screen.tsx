@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
@@ -26,10 +27,11 @@ export function LexiconEntryScreen({ target, senseId, surface }: { target: Lexic
   const { t } = useTranslation('mobile');
   const router = useRouter();
   const result = useLexiconEntry(target);
+  const insets = useSafeAreaInsets();
   return (
-    <Screen scroll={false}>
+    <Screen scroll={false} edges={['top']} padded={false} className="px-4 pt-3">
       <View className="pb-1"><BackButton label={t('lexicon.back')} fallbackHref={APP_ROUTES.tabs.vocabulary} /></View>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: insets.bottom + 20 }} keyboardShouldPersistTaps="handled">
       <View className="gap-3">
       {!target ? <EmptyState title={t('lexicon.invalidLink')} message={t('lexicon.errors.notFound')} />
         : result.data ? <LexiconEntryContent key={`${result.data.id}-${senseId ?? ''}`} entry={result.data} senseId={senseId} />
@@ -89,7 +91,7 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
         {groups.length ? groups.map((group, index) => <LexiconSenseSection key={`${mode}-${group.item.id}`} entry={entry} item={group.item} senses={group.senses} mode={mode} defaultExpanded={index === 0} highlightedSenseId={senseId} savedSenseIds={knownSavedSenseIds} onSaved={onSaved} />) : <EmptyState title={t('lexicon.noMeanings')} message={t('lexicon.noMeaningsDescription')} />}
       </View>
       <LexiconFormsSection entry={entry} />
-      <LexiconAttribution licenseText={entry.licenseText} sourceMetadataJson={entry.sourceMetadataJson} />
+      <LexiconAttribution licenseText={entry.licenseText} sourceMetadataJson={entry.sourceMetadataJson} sources={entry.senses.map(sense => sense.sourceContext.source).filter((source): source is string => typeof source === 'string')} />
     </View>
   );
 }

@@ -2,25 +2,27 @@ import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
-import { getCachedAudioUri } from '@/media/audio-cache';
+import { AudioCacheError, getCachedAudioUri } from '@/media/audio-cache';
 import { usePronunciationPlayback } from '../use-pronunciation-playback';
 import type { LexiconRecording } from '../types';
 import { entryId } from './fixtures';
 
 const mockPlay = jest.fn();
 const mockPause = jest.fn();
+let mockPlayerFocused: boolean | undefined;
 const mockSession = { getValidAccessToken: jest.fn(), refreshSession: jest.fn(), invalidateSession: jest.fn() };
 let mockBlur: (() => void) | undefined;
+let mockRefocus: (() => void) | undefined;
 let onAppState: (state: AppStateStatus) => void;
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/auth/use-session', () => ({ useSession: () => mockSession }));
 jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://10.0.2.2:8080' }) }));
 jest.mock('@/media/audio-cache', () => ({ ...jest.requireActual('@/media/audio-cache'), getCachedAudioUri: jest.fn() }));
-jest.mock('@/media/use-audio-player', () => ({ useAudioPlayer: ({ sourceUri }: { sourceUri: string | null }) => ({
+jest.mock('@/media/use-audio-player', () => ({ useAudioPlayer: ({ sourceUri, isFocused }: { sourceUri: string | null; isFocused: boolean }) => { mockPlayerFocused = isFocused; return ({
   localUri: sourceUri, isLoading: false, isPlaying: false, error: null, play: mockPlay, pause: mockPause,
-}) }));
+}); } }));
 jest.mock('expo-router', () => ({ useFocusEffect: (effect: () => (() => void) | void) => {
-  jest.requireActual('react').useEffect(() => { const cleanup = effect(); mockBlur = cleanup || undefined; return cleanup; }, [effect]);
+  jest.requireActual('react').useEffect(() => { const cleanup = effect(); mockBlur = cleanup || undefined; mockRefocus = () => { effect(); }; return cleanup; }, [effect]);
 } }));
 
 function recording(id: string): LexiconRecording {
@@ -98,5 +100,32 @@ it('keeps a finite source failure without automatic preparation retries', async 
   await act(() => hook.result.current.toggle(recording('a')));
   expect(hook.result.current.isLoading).toBe(false); expect(hook.result.current.error).toBeInstanceOf(ApiError);
   expect(request).toHaveBeenCalledTimes(1); expect(getCachedAudioUri).not.toHaveBeenCalled();
+  await hook.unmount();
+});
+
+it('reactively updates player focus on blur and never autoplays a late descriptor after refocus', async () => {
+  const old = deferred<ReturnType<typeof descriptor>>();
+  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockReturnValue(old.promise) });
+  const hook = await renderHook(() => usePronunciationPlayback(entryId));
+  expect(mockPlayerFocused).toBe(true);
+  let pending: Promise<void>;
+  await act(async () => { pending = hook.result.current.toggle(recording('a')); });
+  await act(async () => { mockBlur?.(); });
+  expect(mockPlayerFocused).toBe(false);
+  await act(async () => { mockRefocus?.(); });
+  expect(mockPlayerFocused).toBe(true);
+  await act(async () => { old.resolve(descriptor('a')); await pending!; });
+  expect(getCachedAudioUri).not.toHaveBeenCalled();
+  expect(mockPlay).not.toHaveBeenCalled();
+  await hook.unmount();
+});
+
+it('preserves a file-download network failure as a network error', async () => {
+  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue(descriptor('a')) });
+  jest.mocked(getCachedAudioUri).mockRejectedValue(new AudioCacheError({ kind: 'network' }));
+  const hook = await renderHook(() => usePronunciationPlayback(entryId));
+  await act(() => hook.result.current.toggle(recording('a')));
+  expect(hook.result.current.error).toMatchObject({ kind: 'network' });
+  expect(mockPlay).not.toHaveBeenCalled();
   await hook.unmount();
 });

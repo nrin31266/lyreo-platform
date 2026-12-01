@@ -47,7 +47,7 @@ public class LexiconAudioController {
         problem.setProperty("code",failure.code());
         problem.setProperty("correlationId",CorrelationIdAccessor.get(request));
         var response=ResponseEntity.status(failure.status()).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PROBLEM_JSON);
-        if(failure.retryAfterSeconds()>0) response.header(HttpHeaders.RETRY_AFTER,Integer.toString(failure.retryAfterSeconds()));
+        if(failure.status()!=404 && failure.retryAfterSeconds()>0) response.header(HttpHeaders.RETRY_AFTER,Integer.toString(failure.retryAfterSeconds()));
         return response.body(problem);
     }
 }

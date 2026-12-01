@@ -4,7 +4,7 @@ import { ApiError } from '@/api/errors';
 export function useRetryCooldown(error: unknown): number {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
-    const delay = error instanceof ApiError ? error.retryAfterSeconds ?? 0 : 0;
+    const delay = error instanceof ApiError && error.status !== 404 ? error.retryAfterSeconds ?? 0 : 0;
     if (!Number.isFinite(delay) || delay <= 0) {
       setSeconds(0);
       return;

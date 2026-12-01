@@ -12,7 +12,7 @@ public interface PronunciationAudioCache {
         String errorCode, Instant retryAt) {}
     Optional<Entry> find(String key);
     boolean claim(String key, UUID owner, Instant now, Duration lease);
-    boolean ready(String key, UUID owner, UUID assetId, String version, AudioAttribution attribution);
-    void failed(String key, UUID owner, String code, Instant retryAt);
+    boolean ready(String key, UUID owner, UUID assetId, String version, AudioAttribution attribution, Instant now);
+    void failed(String key, UUID owner, String code, Instant now, Instant retryAt);
     void expireMissingAsset(String key, UUID assetId, Instant now);
 }

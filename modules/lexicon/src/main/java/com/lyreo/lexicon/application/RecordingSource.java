@@ -25,7 +25,7 @@ public record RecordingSource(URI audioUri, String fileTitle) {
                 title = parts[5];
             } else return Optional.empty();
             if (title.length() > 240 || title.codePoints().anyMatch(c -> Character.isISOControl(c) || "\\/?#".indexOf(c) >= 0)
-                || sound.audioFile() == null || !normalized(title).equals(normalized(sound.audioFile()))) return Optional.empty();
+                || sound.audioFile() == null || !matchesTitle(title, sound.audioFile())) return Optional.empty();
             return Optional.of(new RecordingSource(uri, title));
         } catch (IllegalArgumentException | NullPointerException invalid) {
             return Optional.empty();
@@ -34,6 +34,15 @@ public record RecordingSource(URI audioUri, String fileTitle) {
 
     private static String normalized(String value) {
         return Normalizer.normalize(value.replace(' ', '_'), Normalizer.Form.NFC);
+    }
+
+    private static boolean matchesTitle(String title, String file) {
+        String expected = normalized(file), actual = normalized(title);
+        if (actual.equals(expected)) return true;
+        if (expected.isEmpty()) return false;
+        int firstEnd = expected.offsetByCodePoints(0, 1);
+        // Commons File titles capitalize only the first character; the remainder stays case-sensitive.
+        return actual.equals(expected.substring(0, firstEnd).toUpperCase(java.util.Locale.ROOT) + expected.substring(firstEnd));
     }
 
     public String cacheKey(String namespace) { return hash("recording-v1|" + namespace + "|" + audioUri + "|" + fileTitle); }

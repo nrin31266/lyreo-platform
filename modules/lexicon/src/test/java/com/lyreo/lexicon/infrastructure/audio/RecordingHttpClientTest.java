@@ -25,8 +25,22 @@ class RecordingHttpClientTest {
         });
         try(var http=new RecordingHttpClient(transport)) {assertThat(http.get(url,10,false,deadline()).bytes()).containsExactly(1,2,3);}
     }
+    @Test void aFullyConsumedResponseIsNotCancelledAndCanReuseTheConnection() throws Exception {
+        var transport=mock(CloseableHttpClient.class);
+        var requests=new java.util.ArrayList<org.apache.hc.client5.http.classic.methods.HttpGet>();
+        when(transport.executeOpen(any(),any(),any())).thenAnswer(call->{
+            requests.add(call.getArgument(1));
+            var response=new BasicClassicHttpResponse(200);
+            response.setEntity(new ByteArrayEntity(new byte[]{1,2,3},ContentType.create("audio/mpeg")));
+            return response;
+        });
+        try(var http=new RecordingHttpClient(transport)) {
+            http.get(url,10,false,deadline());http.get(url,10,false,deadline());
+            assertThat(requests).allSatisfy(request->assertThat(request.isCancelled()).isFalse());
+        }
+    }
     @Test void refusesRedirectsMissingSourcesWrongMimeAndOversizedBodies() throws Exception {
-        for(int status:new int[]{302,404,429,200}) {
+        for(int status:new int[]{302,404,410,429,200}) {
             var transport=mock(CloseableHttpClient.class);
             var response=new BasicClassicHttpResponse(status);
             response.setHeader("Location","http://169.254.169.254/");response.setHeader("Retry-After","120");

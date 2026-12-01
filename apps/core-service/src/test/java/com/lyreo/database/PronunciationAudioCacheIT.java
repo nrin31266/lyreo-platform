@@ -55,11 +55,48 @@ class PronunciationAudioCacheIT {
         assertThat(cache.claim(key,replacement,Instant.now(),Duration.ofSeconds(60))).isTrue();
         var asset=assets().cacheRecording("lexicon-audio/lease",mp3,Duration.ofSeconds(10));
         var attribution=new AudioAttribution("file","author","credit","CC BY","https://creativecommons.org/licenses/by/3.0/","https://commons.wikimedia.org/wiki/File:Audio.ogg","revision",false);
-        assertThat(cache.ready(key,owner,asset.id(),"b".repeat(64),attribution)).isFalse();
-        cache.failed(key,owner,"AUDIO_SOURCE_NOT_FOUND",Instant.now().plusSeconds(60));
+        assertThat(cache.ready(key,owner,asset.id(),"b".repeat(64),attribution,Instant.now())).isFalse();
+        cache.failed(key,owner,"AUDIO_SOURCE_NOT_FOUND",Instant.now(),Instant.now().plusSeconds(60));
         assertThat(cache.find(key).orElseThrow().state()).isEqualTo(PronunciationAudioCache.State.FETCHING);
-        assertThat(cache.ready(key,replacement,asset.id(),"b".repeat(64),attribution)).isTrue();
+        assertThat(cache.ready(key,replacement,asset.id(),"b".repeat(64),attribution,Instant.now())).isTrue();
         assertThat(new JdbcPronunciationAudioCache(jdbc,new ObjectMapper()).find(key).orElseThrow().assetId()).isEqualTo(asset.id());
+    }
+    @Test void completionAndFailureUseTheSameFixedClockAsTheClaimNotDatabaseWallTime() {
+        var cache=new JdbcPronunciationAudioCache(jdbc,new ObjectMapper());
+        Clock fixed=Clock.fixed(Instant.parse("2000-01-01T00:00:00Z"),ZoneOffset.UTC);
+        Instant now=fixed.instant();String key="d".repeat(64);UUID owner=UUID.randomUUID();
+        var asset=assets().cacheRecording("lexicon-audio/fixed-clock",mp3,Duration.ofSeconds(10));
+        var rights=new AudioAttribution("file","author","credit","CC BY","https://creativecommons.org/licenses/by/3.0/","https://commons.wikimedia.org/wiki/File:Audio.ogg","revision",false);
+        assertThat(cache.claim(key,owner,now,Duration.ofSeconds(90))).isTrue();
+        assertThat(cache.ready(key,owner,asset.id(),"e".repeat(64),rights,now.plusSeconds(1))).isTrue();
+        String expired="f".repeat(64);UUID expiredOwner=UUID.randomUUID(),replacement=UUID.randomUUID();
+        assertThat(cache.claim(expired,expiredOwner,now,Duration.ofSeconds(2))).isTrue();
+        assertThat(cache.ready(expired,expiredOwner,asset.id(),"e".repeat(64),rights,now.plusSeconds(2))).isFalse();
+        cache.failed(expired,expiredOwner,"AUDIO_SOURCE_TIMEOUT",now.plusSeconds(2),now.plusSeconds(30));
+        assertThat(cache.find(expired).orElseThrow().state()).isEqualTo(PronunciationAudioCache.State.FETCHING);
+        assertThat(cache.claim(expired,replacement,now.plusSeconds(2),Duration.ofSeconds(90))).isTrue();
+        cache.failed(expired,expiredOwner,"AUDIO_SOURCE_TIMEOUT",now.plusSeconds(3),now.plusSeconds(30));
+        assertThat(cache.find(expired).orElseThrow().state()).isEqualTo(PronunciationAudioCache.State.FETCHING);
+        cache.failed(expired,replacement,"AUDIO_SOURCE_TIMEOUT",now.plusSeconds(3),now.plusSeconds(30));
+        assertThat(cache.find(expired).orElseThrow().state()).isEqualTo(PronunciationAudioCache.State.FAILED);
+    }
+    @Test void adminPaginationExcludesRuntimeAssetsAndReferencedDeletionNeverTouchesStorage() {
+        var storage=org.mockito.Mockito.spy(new LocalFileObjectStorageAdapter(directory));
+        var store=new AssetStore(jdbc,storage,new ObjectMapper());
+        var asset=store.cacheRecording("lexicon-audio/media-browser",mp3,Duration.ofSeconds(10));
+        var editorial=store.upload("visible-editorial.mp3",mp3,false,"admin:test");
+        var page=store.list(0,1,null,"audio");
+        assertThat(page.total()).isEqualTo(jdbc.queryForObject("SELECT count(*) FROM content_asset WHERE created_by <> 'system:recording-cache'",Map.of(),Long.class));
+        assertThat(store.list(0,100,null,"audio").items()).extracting(AssetStore.AssetSummary::createdBy).doesNotContain("system:recording-cache");
+        assertThat(store.list(0,100,asset.filename(),"audio").total()).isZero();
+        var cache=new JdbcPronunciationAudioCache(jdbc,new ObjectMapper());String key="1".repeat(64);UUID owner=UUID.randomUUID();Instant now=Instant.now();
+        cache.claim(key,owner,now,Duration.ofSeconds(90));
+        cache.ready(key,owner,asset.id(),"2".repeat(64),new AudioAttribution("file","author","credit","CC BY","https://creativecommons.org/licenses/by/3.0/","https://commons.wikimedia.org/wiki/File:Audio.ogg","revision",false),now);
+        org.mockito.Mockito.clearInvocations(storage);
+        assertThatThrownBy(()->store.delete(asset.id())).isInstanceOf(com.lyreo.contracts.errors.StateConflictException.class);
+        org.mockito.Mockito.verify(storage,org.mockito.Mockito.never()).delete(org.mockito.ArgumentMatchers.anyString());
+        assertThat(store.recordingAvailable(asset.id())).isTrue();
+        assertThat(store.get(editorial.id())).isNotNull();
     }
     @Test void atomicClaimsHaveExactlyOneWinnerAcrossRepositoryInstances() throws Exception {
         String key="c".repeat(64);

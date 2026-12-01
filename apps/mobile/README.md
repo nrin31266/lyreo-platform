@@ -215,11 +215,11 @@ Pronunciation buttons resolve a recording-specific Core playback descriptor on u
 reuse MOB-04's authenticated file cache and one `file://` player. Source `audioUrl` is never passed
 to the downloader. Preparing uses a 75-second JSON timeout, longer than Core's 60-second processing
 budget; pronunciation file downloads opt into a 30-second cancellable native deadline. Switching
-recording, collapsing pronunciation, leaving the screen or backgrounding stops playback and
+recording, leaving the screen or backgrounding stops playback and
 invalidates pending autoplay. Attribution is recording-specific; source failures remain visible.
 
-Core pronunciation bytes can use a separate local cache while existing media stays on R2; configure
-it as described in [Configuration](../../docs/CONFIGURATION.md#dictionary-recording-cache).
+Core pronunciation bytes use the shared AssetStore selected by `STORAGE_MODE` (R2 for team dev).
+Configure it as described in [Configuration](../../docs/CONFIGURATION.md#dictionary-recording-cache).
 No new native dependency is required. Do not rebuild the Dev Client for this change.
 
 Saved-state uses bounded `POST /vocabulary/saved-items/status` batches and the shared
@@ -228,3 +228,9 @@ lookup failures are unknown and saving remains idempotent. Lesson callers use th
 builders and their own media-focus lifecycle; no route/tab contract changes are required.
 TTS remains deferred under [OQ-009](../../docs/requirements/open-questions.md#oq-009--dictionary-tts-fallback-acceptance).
 Device playback and shared R2 verification must be reported separately from fixture tests.
+
+Pronunciation offers one-tap regional choices only for eligible protected recordings. Each IPA is
+shown with its own source variant; additional recordings/readings remain available in disclosure.
+Source/license links remain directly accessible after preparation. Raw file/revision metadata is
+secondary. The search header stays stable while typing and clearing remains available during loading.
+Search history is an owner-approved MOB-10 follow-up, outside PR #49. TTS is deferred for this milestone.

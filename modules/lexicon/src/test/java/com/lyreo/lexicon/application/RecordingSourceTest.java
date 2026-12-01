@@ -14,6 +14,17 @@ class RecordingSourceTest {
         assertThat(source.cacheKey("lexicon-audio/test")).hasSize(64);
         assertThat(source.cacheKey("lexicon-audio/other")).isNotEqualTo(source.cacheKey("lexicon-audio/test"));
     }
+    @Test void acceptsOnlyMediaWikiFirstCharacterCapitalizationAndNfcSpaceNormalization() {
+        String url="https://upload.wikimedia.org/wikipedia/commons/transcoded/8/87/En-us-incomplete.ogg/En-us-incomplete.ogg.mp3";
+        var original=sound(url);
+        var lower=new Pronunciation(original.id(),null,"US",null,"en-us-incomplete.ogg",url,null,null,"[]");
+        assertThat(RecordingSource.from(lower)).isPresent();
+        assertThat(RecordingSource.from(new Pronunciation(original.id(),null,null,null,"en-US-incomplete.ogg",url,null,null,"[]"))).isEmpty();
+        assertThat(RecordingSource.from(new Pronunciation(original.id(),null,null,null,"En-us-incomplete.ogg",url,null,null,"[]"))).isPresent();
+        String unicode="https://upload.wikimedia.org/wikipedia/commons/a/ab/É_test.mp3";
+        assertThat(RecordingSource.from(new Pronunciation(original.id(),null,null,null,"e\u0301 test.mp3",unicode,null,null,"[]"))).isPresent();
+        assertThat(RecordingSource.from(new Pronunciation(original.id(),null,null,null,"en-us-other.ogg",url,null,null,"[]"))).isEmpty();
+    }
     @ParameterizedTest @ValueSource(strings={
         "http://upload.wikimedia.org/wikipedia/commons/transcoded/4/48/En-uk-hello.ogg/En-uk-hello.ogg.mp3",
         "https://upload.wikimedia.org.evil.test/file.mp3", "https://upload.wikimedia.org@127.0.0.1/file.mp3",

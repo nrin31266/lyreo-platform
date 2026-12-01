@@ -37,20 +37,20 @@ public final class JdbcPronunciationAudioCache implements PronunciationAudioCach
             """, Map.of("key",key,"owner",owner,"lease",Timestamp.from(now.plus(lease)),"now",Timestamp.from(now))) == 1;
     }
 
-    @Override public boolean ready(String key, UUID owner, UUID assetId, String version, AudioAttribution attribution) {
+    @Override public boolean ready(String key, UUID owner, UUID assetId, String version, AudioAttribution attribution, Instant now) {
         return jdbc.update("""
             UPDATE lexicon_pronunciation_audio_cache SET state='READY',asset_id=:asset,audio_version=:version,
-                attribution=CAST(:attribution AS jsonb), owner_token=NULL,lease_until=NULL,updated_at=now()
-            WHERE cache_key=:key AND state='FETCHING' AND owner_token=:owner AND lease_until > now()
-            """, Map.of("key",key,"owner",owner,"asset",assetId,"version",version,"attribution",json.writeValueAsString(attribution))) == 1;
+                attribution=CAST(:attribution AS jsonb), owner_token=NULL,lease_until=NULL,updated_at=:now
+            WHERE cache_key=:key AND state='FETCHING' AND owner_token=:owner AND lease_until > :now
+            """, Map.of("key",key,"owner",owner,"asset",assetId,"version",version,"attribution",json.writeValueAsString(attribution),"now",Timestamp.from(now))) == 1;
     }
 
-    @Override public void failed(String key, UUID owner, String code, Instant retryAt) {
+    @Override public void failed(String key, UUID owner, String code, Instant now, Instant retryAt) {
         jdbc.update("""
             UPDATE lexicon_pronunciation_audio_cache SET state='FAILED',asset_id=NULL,audio_version=NULL,attribution=NULL,
-                error_code=:code,retry_at=:retry,owner_token=NULL,lease_until=NULL,updated_at=now()
-            WHERE cache_key=:key AND state='FETCHING' AND owner_token=:owner
-            """, Map.of("key",key,"owner",owner,"code",code,"retry",Timestamp.from(retryAt)));
+                error_code=:code,retry_at=:retry,owner_token=NULL,lease_until=NULL,updated_at=:now
+            WHERE cache_key=:key AND state='FETCHING' AND owner_token=:owner AND lease_until > :now
+            """, Map.of("key",key,"owner",owner,"code",code,"retry",Timestamp.from(retryAt),"now",Timestamp.from(now)));
     }
 
     @Override public void expireMissingAsset(String key, UUID assetId, Instant now) {

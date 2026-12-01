@@ -72,10 +72,10 @@ entitlements/default policies are deferred.
 
 ## OQ-009 — Dictionary TTS fallback acceptance
 
-**Status:** open. FR-LEX-003 includes on-demand device/server TTS fallback. MOB-10 phase 3 explicitly
+**Status:** deferred for MOB-10 by the owner in [PR #49](https://github.com/nrin31266/lyreo-platform/pull/49) (2026-12-01). FR-LEX-003 includes on-demand device/server TTS fallback. MOB-10 phase 3 explicitly
 prioritizes real source recordings and defers TTS, with no AI provider integration. Missing/broken
 recordings remain unavailable, never silently synthesized or substituted across regions/scopes.
-Product must decide whether recording-only behavior is sufficient for this milestone or whether
-TTS is required before full FR-LEX-003 acceptance; then specify supported locales/regions, explicit
+Recording-only behavior is accepted for this milestone. Full FR-LEX-003 TTS acceptance remains open;
+before implementing it, product must specify supported locales/regions, explicit
 reading scope, synthetic labeling, privacy and server cost/quota policy if applicable.
 See [pronunciation strategy](lexicon-vocabulary.md#fr-lex-003--pronunciation-audio-strategy).

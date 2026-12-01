@@ -64,13 +64,13 @@ public final class PronunciationAudioService {
             String version = key + ":" + asset;
             // Keep the public version opaque and bound to both source and stored bytes.
             version = RecordingSource.hash(version);
-            if (!cache.ready(key,owner,asset,version,recording.attribution())) throw failure("AUDIO_PREPARATION_BUSY",503,2);
+            if (!cache.ready(key,owner,asset,version,recording.attribution(),clock.instant())) throw failure("AUDIO_PREPARATION_BUSY",503,2);
             return new Playback(asset,version,recording.attribution());
         } catch (PronunciationAudioException failure) {
-            if (claimed) cache.failed(key,owner,failure.code(),clock.instant().plusSeconds(Math.max(2,failure.retryAfterSeconds())));
+            if (claimed) cache.failed(key,owner,failure.code(),clock.instant(),clock.instant().plusSeconds(Math.max(2,failure.retryAfterSeconds())));
             throw failure;
         } catch (RuntimeException unavailable) {
-            if (claimed) cache.failed(key,owner,"AUDIO_STORAGE_UNAVAILABLE",clock.instant().plusSeconds(30));
+            if (claimed) cache.failed(key,owner,"AUDIO_STORAGE_UNAVAILABLE",clock.instant(),clock.instant().plusSeconds(30));
             throw failure("AUDIO_STORAGE_UNAVAILABLE",503,30);
         } finally { preparations.release(); }
     }

@@ -83,6 +83,18 @@ class PronunciationAudioServiceTest {
         verifyNoInteractions(cache,provider,assets);
     }
 
+    @Test void aMissingObjectIsRepairedThroughTheConfiguredStorageBeforeReadyIsReturned() {
+        published(null);var cache=new MemoryCache();
+        when(provider.fetch(any(),anyLong())).thenReturn(new RecordingProvider.Recording(new byte[]{1},attribution));
+        when(assets.store(anyString(),any(),any())).thenReturn(asset);
+        var service=service(cache,"lexicon-audio/runtime-v1");
+        service.prepare(entryId,recordingId);
+        when(assets.available(asset)).thenReturn(false);
+        assertThat(service.prepare(entryId,recordingId).assetId()).isEqualTo(asset);
+        verify(provider,times(2)).fetch(any(),anyLong());
+        verify(assets,times(2)).store(eq("lexicon-audio/runtime-v1"),any(),any());
+    }
+
     private static final class MemoryCache implements PronunciationAudioCache {
         final AtomicReference<Entry> value=new AtomicReference<>();
         @Override public Optional<Entry> find(String key) {return Optional.ofNullable(value.get());}
@@ -90,8 +102,8 @@ class PronunciationAudioServiceTest {
             var old=value.get();return (old==null || old.state()==State.FAILED && !old.retryAt().isAfter(now))
                 && value.compareAndSet(old,new Entry(State.FETCHING,null,null,null,null,null));
         }
-        @Override public boolean ready(String key,UUID owner,UUID asset,String version,AudioAttribution attribution) {value.set(new Entry(State.READY,asset,version,attribution,null,null));return true;}
-        @Override public void failed(String key,UUID owner,String code,Instant retry) {value.set(new Entry(State.FAILED,null,null,null,code,retry));}
+        @Override public boolean ready(String key,UUID owner,UUID asset,String version,AudioAttribution attribution,Instant now) {value.set(new Entry(State.READY,asset,version,attribution,null,null));return true;}
+        @Override public void failed(String key,UUID owner,String code,Instant now,Instant retry) {value.set(new Entry(State.FAILED,null,null,null,code,retry));}
         @Override public void expireMissingAsset(String key,UUID asset,Instant now) {value.set(new Entry(State.FAILED,null,null,null,"AUDIO_ASSET_MISSING",now));}
     }
 }

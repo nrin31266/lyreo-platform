@@ -26,12 +26,13 @@ export function usePronunciationPlayback(entryId: string) {
   const [preparingId, setPreparingId] = useState<string | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   const generation = useRef(0);
-  const focused = useRef(true);
+  const [isFocused, setIsFocused] = useState(false);
+  const focused = useRef(false);
   const request = useRef<AbortController | null>(null);
   const autoplay = useRef<number | null>(null);
-  const player = useAudioPlayer({ sourceUri: selected?.fileUri ?? null, isFocused: focused.current });
+  const player = useAudioPlayer({ sourceUri: selected?.fileUri ?? null, isFocused });
   const playerRef = useRef(player);
-  playerRef.current = player;
+  useEffect(() => { playerRef.current = player; }, [player]);
 
   const stop = useCallback(() => {
     generation.current += 1;
@@ -46,7 +47,8 @@ export function usePronunciationPlayback(entryId: string) {
 
   useFocusEffect(useCallback(() => {
     focused.current = true;
-    return () => { focused.current = false; stop(); };
+    setIsFocused(true);
+    return () => { focused.current = false; setIsFocused(false); stop(); };
   }, [stop]));
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => { if (state !== 'active') stop(); });
@@ -93,7 +95,7 @@ export function usePronunciationPlayback(entryId: string) {
     } catch (error) {
       if (current !== generation.current || controller.signal.aborted) return;
       const normalized = error instanceof AudioCacheError
-        ? new ApiError({ kind: error.kind === 'rateLimited' ? 'rateLimited' : 'server', status: error.status, retryAfterSeconds: error.retryAfterSeconds }) : error;
+        ? new ApiError({ kind: error.kind === 'network' ? 'network' : error.kind === 'rateLimited' ? 'rateLimited' : 'server', status: error.status, retryAfterSeconds: error.retryAfterSeconds }) : error;
       setFailure({ id: recording.id, error: normalized });
     } finally {
       if (current === generation.current) { setPreparingId(null); request.current = null; }

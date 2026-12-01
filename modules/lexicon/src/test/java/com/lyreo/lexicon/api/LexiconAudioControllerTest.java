@@ -33,4 +33,12 @@ class LexiconAudioControllerTest {
             .andExpect(status().isServiceUnavailable()).andExpect(header().string("Retry-After","120"))
             .andExpect(jsonPath("$.code").value("AUDIO_SOURCE_BUSY")).andExpect(jsonPath("$.correlationId").value("audio-test"));
     }
+    @Test void missingSourceKeepsNegativeCachingInternalWithoutClientCooldown() throws Exception {
+        UUID entry=UUID.randomUUID(),recording=UUID.randomUUID();var service=mock(PronunciationAudioService.class);
+        when(service.prepare(entry,recording)).thenThrow(new PronunciationAudioException("AUDIO_SOURCE_NOT_FOUND",404,3600));
+        var mvc=MockMvcBuilders.standaloneSetup(new LexiconAudioController(service,mock(AssetStore.class))).build();
+        mvc.perform(get("/api/v1/lexicon/"+entry+"/pronunciations/"+recording+"/playback"))
+            .andExpect(status().isNotFound()).andExpect(header().doesNotExist("Retry-After"));
+    }
+
 }

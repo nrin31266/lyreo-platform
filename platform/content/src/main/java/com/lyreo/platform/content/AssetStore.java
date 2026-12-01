@@ -32,13 +32,13 @@ public class AssetStore {
         };
         var params=Map.<String,Object>of("pattern",pattern,"mime",mimePrefix,"limit",clampedSize,"offset",(long)clampedPage*clampedSize);
         Long total=jdbc.queryForObject(
-            "SELECT count(*) FROM content_asset WHERE lower(filename) LIKE :pattern AND mime_type LIKE :mime",
+            "SELECT count(*) FROM content_asset WHERE created_by <> 'system:recording-cache' AND lower(filename) LIKE :pattern AND mime_type LIKE :mime",
             params,
             Long.class
         );
         List<AssetSummary> items=jdbc.query(
             "SELECT id,mime_type,size_bytes,filename,synthetic,created_by,created_at FROM content_asset "
-                +"WHERE lower(filename) LIKE :pattern AND mime_type LIKE :mime "
+                +"WHERE created_by <> 'system:recording-cache' AND lower(filename) LIKE :pattern AND mime_type LIKE :mime "
                 +"ORDER BY created_at DESC, id DESC LIMIT :limit OFFSET :offset",
             params,
             (rs,n)->new AssetSummary(
