@@ -125,6 +125,20 @@ public class JdbcVocabularyStudyRepository implements VocabularyStudyRepository 
     }
 
     @Override
+    public Optional<CatalogAttribution> findPackAttribution(UUID packId) {
+        return jdbc.query("""
+            SELECT r.manifest_json->'source'->>'url' AS source_url,
+                   r.manifest_json->'source'->>'license' AS license_url,
+                   r.manifest_json->'source'->>'attribution' AS attribution,
+                   r.manifest_json->'source'->>'changes' AS changes, r.license_text
+            FROM vocabulary_pack p JOIN dataset_release r ON r.id = p.release_id
+            WHERE p.id = :packId AND NOT p.hidden
+            """, Map.of("packId", packId), (rs, n) -> new CatalogAttribution(
+                rs.getString("source_url"), rs.getString("license_url"), rs.getString("attribution"),
+                rs.getString("changes"), rs.getString("license_text"))).stream().findFirst();
+    }
+
+    @Override
     public Optional<UnitWithPackRow> findVisibleUnit(UUID unitId) {
         return jdbc.query("""
             SELECT u.id, u.pack_id, u.position, u.level, u.title, u.revision,

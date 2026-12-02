@@ -234,3 +234,74 @@ shown with its own source variant; additional recordings/readings remain availab
 Source/license links remain directly accessible after preparation. Raw file/revision metadata is
 secondary. The search header stays stable while typing and clearing remains available during loading.
 Search history is an owner-approved MOB-10 follow-up, outside PR #49. TTS is deferred for this milestone.
+
+## Curated Vocabulary (MOB-11)
+
+Vocabulary keeps the Dictionary entry point and browses real Packs → Units → Entry detail through
+`src/features/vocabulary`. Pack detail uses one catalog response with units and pack-wide mode
+availability; Unit detail supplies entry content and five protected media URLs. No row-by-row detail
+fetch or client eligibility calculation is needed. Pack progress comes from the server. Missing or
+forbidden covers use the shared authenticated image fallback.
+
+Routes/builders live in `src/navigation/routes.ts`: `buildVocabularyPackRoute`,
+`buildVocabularyUnitRoute`, `buildVocabularyEntryRoute`. Each route validates UUID parameters.
+Entries are selected within their fetched Unit; a curated entry ID is never used as a Lexicon ID.
+The Dictionary action opens `buildLexiconSearchRoute(term)`. Sense saves use `ENTRY_SENSE` batch
+status and `SaveWordButton`; existing saved-items cache invalidation remains shared with MOB-10/14.
+
+Entry playback uses MOB-04's file cache and a single player. The cache identity includes entry ID,
+revision and asset ID. Only matching Core endpoints receive auth. Selection, entry/revision changes,
+navigation blur and app background invalidate pending autoplay. FEATURE content is hidden when
+entitlements are no longer granted or a protected refetch fails; cached bytes cannot bypass that gate.
+
+The eight practice modes display server question counts and honest unavailable states; their gameplay
+belongs to MOB-12/13. Pack availability checks eligibility without building exercise payloads, using
+the full Pack distractor pool. `MIXED` is the union of the six standard modes, excluding Guess Word.
+
+Pack and Unit details open `buildVocabularyFlashcardRoute({ packId | unitId, scope, limit })`.
+`vocabulary-flashcards` owns setup → a fixed queue snapshot → confirmed-review summary. Setup reads
+`GET /vocabulary/flashcards`; `DUE_AND_NEW`/`ALL`, counts, order and interval previews come from Core.
+The limit is 1..200; no pagination, `entryIds` filtering or whole-Pack-in-one-session promise is added.
+Editing the limit keeps the last confirmed summary while the input is empty/invalid. A valid limit
+is applied after 350 ms or on blur/submit; starting waits for the matching limit/scope query.
+The front reveals no meaning before flipping. Back content reuses Entry detail and its single MOB-04
+player. Leaving warns about the unreviewed queue. Only the pending review can be recovered after a
+restart; a session queue is intentionally memory-only. `AGAIN` does not insert an extra queue item.
+
+`flashcard-review-coordinator.ts` synchronously locks the rating handler and durably writes an intent
+before POST. `flashcard-pending-store.ts` scopes one intent by normalized Core URL and learner UUID
+in existing AsyncStorage. It stores identity, rating, expectedReviewCount, key and optional receipt;
+no token, credentials or card content. The composition root registers its logout purge even when the
+Flashcard route has never mounted. Serialized writes and a generation guard prevent late responses
+from resurrecting purged state. Disk failure blocks submission. A success receipt is kept until UI
+consumption, so receipt recovery needs no further POST. Recovery is explicit, never auto-replayed.
+An already confirmed receipt or terminal rejection can be acknowledged from setup even if its old
+Unit is hidden or access has changed. This clears only that known outcome, never an uncertain
+request, and does not add it to the new session's review count. Large fonts and review-error states
+use a single scrolling study surface so content, recovery controls and ratings cannot overlap.
+A definitive 400/404/422 rejection during study also offers an explicit safe session end, even if
+the old Entry/Unit/Pack can no longer be loaded. It acknowledges only the known rejection and keeps
+confirmed counts unchanged. Storage acknowledgement failure leaves recovery blocked; an uncertain
+timeout/network response never enables this action. Failed pending-store restoration has an explicit
+retry action and blocks new ratings until restoration succeeds.
+Rating controls use two columns normally and one column with wrapping labels at font scale 150%+.
+Pack/Unit/Entry accessibility labels include available metadata and progress. Flipping preserves the
+interactive target and announces the side; new-card announcements include position and word only.
+Missing Entry images reserve no placeholder space; loading/failure of a valid protected image still
+uses the shared media fallback. This behavior is shared by Flashcard backs.
+An uncertain pending request can be explicitly confirmed from setup using its durable tuple without
+first fetching the old card. Core still checks authentication/authorization; a rejected request can
+then be cleared, while an uncertain result or access denial remains pending. Recovery never rebuilds
+the old queue or counts a previous review as part of a new session.
+
+Core retains idempotency receipts for 24 hours. Retry preserves the exact tuple/key, including after
+that window; `expectedReviewCount` still protects a previously committed review. A `STALE_REVISION`
+does not prove the old review succeeded: Mobile requires an explicit fresh read before allowing a
+new rating and does not count it as confirmed. `IDEMPOTENCY_CONFLICT` also requires explicit reload;
+429's Retry-After deadline survives remount. Uncertain network/server failures keep ratings locked.
+401 refresh stays in the shared ApiClient. Logout intentionally purges pending state.
+
+Confirmed reviews invalidate only affected Pack/Unit/deck and existing Gamification/Analytics keys.
+They neither compute rewards nor report Unit/Curriculum completion. Curated SRS never uses personal
+`vocabulary_card` review endpoints. Slice filtering, practice gameplay and cross-device session
+continuation remain follow-ups. No native dependencies/configuration or Dev Client rebuild required.

@@ -401,6 +401,14 @@ class LearnerPlatformIntegrationIT {
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("FEATURE_ENTITLEMENT_REQUIRED"))
             .andExpect(jsonPath("$.featureKey").value("vocabulary.plus-packs"));
+        UUID plusUnitId = jdbc.queryForObject(
+            "SELECT id FROM vocabulary_unit WHERE pack_id = ? ORDER BY position LIMIT 1", UUID.class, UUID.fromString(plusPackId));
+        mvc.perform(get("/api/v1/vocabulary/units/" + plusUnitId).with(FREE_LEARNER))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("FEATURE_ENTITLEMENT_REQUIRED"))
+            .andExpect(jsonPath("$.featureKey").value("vocabulary.plus-packs"))
+            .andExpect(jsonPath("$.entries").doesNotExist())
+            .andExpect(jsonPath("$.modeAvailability").doesNotExist());
 
         // Plus learner streams gated entry audio
         mvc.perform(get("/api/v1/vocabulary/entries/50000000-0000-0000-0000-000000000239/media/50000000-0000-0000-0000-000000000101")
@@ -428,6 +436,14 @@ class LearnerPlatformIntegrationIT {
 
         mvc.perform(get("/api/v1/vocabulary/packs/" + plusPackId + "/units").with(FREE_LEARNER))
             .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/vocabulary/units/" + plusUnitId).with(FREE_LEARNER))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(plusUnitId.toString()))
+            .andExpect(jsonPath("$.accessMode").value("FEATURE"))
+            .andExpect(jsonPath("$.requiredFeatureKey").value("vocabulary.plus-packs"))
+            .andExpect(jsonPath("$.level").isNotEmpty())
+            .andExpect(jsonPath("$.entries").isNotEmpty())
+            .andExpect(jsonPath("$.modeAvailability.LISTEN_WRITE").isNumber());
 
         mvc.perform(put(planUrl).with(ADMIN)
                 .contentType(MediaType.APPLICATION_JSON).content("""

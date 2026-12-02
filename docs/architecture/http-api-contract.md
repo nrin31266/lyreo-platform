@@ -473,6 +473,54 @@ All paginated collection endpoints standardize on `{items, total, page, size, ha
   Runtime cache rows never update imported pronunciation snapshots. No bulk fetch/backfill or
   automatic shared-bucket deletion is part of this flow.
 
+### Curated Vocabulary catalog (MOB-11)
+
+`GET /api/v1/vocabulary/packs` remains a lightweight list of PackSummary resources; it does not
+calculate practice availability. `GET /api/v1/vocabulary/packs/{packId}` is an additive detail read:
+`{pack: PackSummary, units: UnitSummary[], modeAvailability, attribution}`. Units retain server order.
+The summary includes server-owned `completedEntries`/`entryCount`, access metadata and protected
+`coverUrl`. Hidden/missing packs return `404`; an inaccessible FEATURE pack returns `403` before
+loading its entries, units or source attribution. Cover authorization remains independent and may
+return `403`; clients use a locked placeholder without failing the pack list.
+
+Pack availability is computed from the complete visible pack pool with the same eligibility rules
+as session generation, not a sum of unit counts. All eight PracticeMode keys are present; `MIXED`
+counts entries eligible for at least one standard mode. Zero means no eligible questions. A positive
+count describes content eligibility, not whether a client's gameplay screen has shipped.
+
+`GET /api/v1/vocabulary/units/{unitId}` adds nullable `imageUrl`, `ukAudioUrl`, `usAudioUrl`,
+`exampleAudioUrl`, `secondExampleAudioUrl` on each entry, plus unit-level `accessMode`,
+`requiredFeatureKey` and `attribution`. URLs use the existing protected
+`/api/v1/vocabulary/entries/{entryId}/media/{assetId}` endpoint. Each absent asset reference yields
+null; a referenced object that becomes unavailable is reported by that media endpoint. Catalog
+reads do not HEAD/download every media object. Example audio 1/2 corresponds to the original
+examples index 0/1; no reordering or regional substitution is inferred.
+
+Attribution, when available, contains only `sourceUrl`, `licenseUrl`, `attribution`, `changes`,
+`licenseText` from the pack's imported release. Internal manifests, storage keys and release file
+inventories are not exposed. Curated entry IDs are not Lexicon headword/sense IDs. Saving a selected
+sense uses `sourceEntryId` and its zero-based `senseIndex`; Dictionary lookup uses text search unless
+a separate verified Lexicon identity exists.
+
+Mobile ships browsing, media, saving and Unit/Pack Flashcard setup/study/summary. Practice gameplay
+belongs to MOB-12/13. Flashcard `entryIds` filtering is deferred: Unit/Pack
+study already has a scope, and Curriculum VOCABULARY_REVIEW completion uses Unit Practice/Guess,
+not Flashcard SRS. A later slice filter must define membership validation and counts before limit.
+The existing Flashcard limit remains 1..200, with no new cursor or scheduler changes.
+
+Flashcard study takes a fixed snapshot of the returned `items`; background refetch must not replace
+its queue. The front hides meanings until flipped. All four rating intervals use `intervalPreviews`.
+Review POSTs freeze `(entryId, rating, expectedReviewCount, Idempotency-Key)` before submission.
+Clients persist a learner/backend-scoped pending intent before sending, count only confirmed review
+responses and retry uncertain results with the same tuple/key. Core's operation idempotency TTL is
+24 hours; after expiry a stale expected count must trigger explicit state reload, never an inferred
+success or automatic new rating. 409 `IDEMPOTENCY_CONFLICT` likewise requires explicit recovery;
+429 obeys Retry-After. No automatic cross-learner replay or client SRS/reward calculation is allowed.
+`AGAIN` schedules the next review server-side, without mandating an extra item in the current queue.
+An early `ALL` review updates curated-entry SRS but emits no review/reward event. It does not touch
+personal cards or generate Unit/Curriculum completion. Device recovery and logout purge details
+are documented in the [Mobile guide](../../apps/mobile/README.md#curated-vocabulary-mob-11).
+
 ### Batch saved-vocabulary state
 
 `POST /api/v1/vocabulary/saved-items/status` is an authenticated learner read, without a required

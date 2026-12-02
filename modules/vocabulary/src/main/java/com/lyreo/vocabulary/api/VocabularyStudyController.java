@@ -64,6 +64,11 @@ public class VocabularyStudyController {
         return study.listPacks(learnerId(jwt));
     }
 
+    @GetMapping("/packs/{packId}")
+    public VocabularyStudyService.PackDetail packDetail(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID packId) {
+        return study.getPackDetail(learnerId(jwt), packId);
+    }
+
     @GetMapping("/packs/{packId}/cover")
     public ResponseEntity<byte[]> packCover(
         @AuthenticationPrincipal Jwt jwt,

@@ -113,6 +113,18 @@ class VocabularyStudyControllerTest {
     }
 
     @Test
+    void packDetailIsAnAdditiveReadWithoutEntryOrStorageLeakage() throws Exception {
+        UUID packId = UUID.randomUUID();
+        var summary = new VocabularyStudyService.PackSummary(packId,"Words","Từ",1,2,1,"PUBLIC",null,false,null,null);
+        when(studyService.getPackDetail(learnerId,packId)).thenReturn(new VocabularyStudyService.PackDetail(summary,List.of(),Map.of(PracticeMode.MIXED,2),null));
+        mvc.perform(get("/api/v1/vocabulary/packs/{packId}",packId))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.pack.id").value(packId.toString()))
+            .andExpect(jsonPath("$.pack.completedEntries").value(1))
+            .andExpect(jsonPath("$.modeAvailability.MIXED").value(2))
+            .andExpect(jsonPath("$.entries").doesNotExist()).andExpect(jsonPath("$.storageKey").doesNotExist());
+    }
+
+    @Test
     void supportsFlashcardsGuessHintCheckAndPackSessionEndpoints() throws Exception {
         UUID packId = UUID.randomUUID();
         UUID unitId = UUID.randomUUID();

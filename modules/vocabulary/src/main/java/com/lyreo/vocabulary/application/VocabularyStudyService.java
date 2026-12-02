@@ -112,6 +112,26 @@ public class VocabularyStudyService {
         return result;
     }
 
+    public PackDetail getPackDetail(UUID learnerId, UUID packId) {
+        PackRow pack = repository.findVisiblePack(packId)
+            .orElseThrow(() -> new ResourceNotFoundException("Vocabulary pack not found"));
+        requirePackEntitlement(learnerId, pack.accessMode(), pack.requiredFeatureKey());
+        // A fixed number of reads; never calculate availability for every pack on the list.
+        List<UnitSummary> units = repository.findVisibleUnits(packId, learnerId).stream()
+            .map(VocabularyStudyService::toUnitSummary).toList();
+        List<EntryWithProgressRow> entries = repository.findVisibleEntriesByPack(packId, learnerId);
+        var summary = new PackSummary(pack.id(), pack.titleEn(), pack.titleVi(), units.size(), entries.size(),
+            entries.stream().filter(row -> "COMPLETED".equals(row.progressStatus())).count(),
+            pack.accessMode(), pack.requiredFeatureKey(), false, null, pack.coverImageId());
+        return new PackDetail(summary, units,
+            generator.modeAvailability(entries.stream().map(VocabularyStudyService::toSource).toList()),
+            repository.findPackAttribution(packId).orElse(null));
+    }
+
+    private static UnitSummary toUnitSummary(UnitRow row) {
+        return new UnitSummary(row.id(), row.position(), row.level(), row.title(), row.entryCount(), row.completedEntries(), row.revision());
+    }
+
     public List<UnitSummary> listUnits(UUID learnerId, UUID packId) {
         PackRow pack = repository.findVisiblePack(packId)
             .orElseThrow(() -> new ResourceNotFoundException("Vocabulary pack not found"));
@@ -168,7 +188,9 @@ public class VocabularyStudyService {
             entries.size(),
             completedEntries,
             modeAvailability,
-            entries
+            entries,
+            repository.findPackAttribution(unit.packId()).orElse(null),
+            unit.packAccessMode(), unit.packRequiredFeatureKey()
         );
     }
 
@@ -1231,6 +1253,9 @@ public class VocabularyStudyService {
         }
     }
 
+    public record PackDetail(PackSummary pack, List<UnitSummary> units,
+                             Map<PracticeMode, Integer> modeAvailability, CatalogAttribution attribution) {}
+
     public record SessionPage(
         List<SessionSummary> items,
         long total,
@@ -1261,7 +1286,18 @@ public class VocabularyStudyService {
         UUID exampleAudioId,
         UUID secondExampleAudioId,
         String progressStatus
-    ) {}
+    ) {
+        @com.fasterxml.jackson.annotation.JsonProperty("imageUrl")
+        public String imageUrl() { return entryMediaUrl(id, imageId); }
+        @com.fasterxml.jackson.annotation.JsonProperty("ukAudioUrl")
+        public String ukAudioUrl() { return entryMediaUrl(id, ukAudioId); }
+        @com.fasterxml.jackson.annotation.JsonProperty("usAudioUrl")
+        public String usAudioUrl() { return entryMediaUrl(id, usAudioId); }
+        @com.fasterxml.jackson.annotation.JsonProperty("exampleAudioUrl")
+        public String exampleAudioUrl() { return entryMediaUrl(id, exampleAudioId); }
+        @com.fasterxml.jackson.annotation.JsonProperty("secondExampleAudioUrl")
+        public String secondExampleAudioUrl() { return entryMediaUrl(id, secondExampleAudioId); }
+    }
 
     public record UnitDetail(
         UUID id,
@@ -1273,6 +1309,15 @@ public class VocabularyStudyService {
         long entryCount,
         long completedEntries,
         Map<PracticeMode, Integer> modeAvailability,
-        List<UnitEntryDetail> entries
-    ) {}
+        List<UnitEntryDetail> entries,
+        CatalogAttribution attribution,
+        String accessMode,
+        String requiredFeatureKey
+    ) {
+        public UnitDetail(UUID id, UUID packId, int position, String level, String title, long revision,
+                          long entryCount, long completedEntries, Map<PracticeMode, Integer> modeAvailability,
+                          List<UnitEntryDetail> entries) {
+            this(id, packId, position, level, title, revision, entryCount, completedEntries, modeAvailability, entries, null, "PUBLIC", null);
+        }
+    }
 }
