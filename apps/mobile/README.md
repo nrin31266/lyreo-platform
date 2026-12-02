@@ -67,6 +67,11 @@ make android
 make mobile
 ```
 
+`make android` builds/installs without starting Metro. Expo does not allow `--port` together
+with `--no-bundler`; select the development server separately using `make mobile`, then press
+`a` in that terminal to open the Dev Client on port **8082**. If Expo's install step opened a
+default server URL on 8081, reconnect through Metro; 8081 belongs to Keycloak in Lyreo.
+
 ### Daily Android Workflow
 
 1. **Terminal 1** (Start emulator):
