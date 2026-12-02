@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from 'react';
+import * as Native from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -12,6 +13,8 @@ import { FlashcardReviewCoordinator, type PendingReview } from '../flashcard-rev
 import { entry, entryId, pack, packId, unit, unitId, availability } from './study-fixtures';
 
 const mockPush = jest.fn(), mockBack = jest.fn(), mockStop = jest.fn(), mockToggle = jest.fn(), mockDispatch = jest.fn(), mockDismissTo = jest.fn();
+const mockPlay = jest.fn(), mockPause = jest.fn(), mockPrepareAudio = jest.fn(), mockImage = jest.fn();
+let mockRealAudio = false, mockLocalizedRatings = false;
 let mockGranted = true, mockGuard: { prevent: boolean; callback: (event: unknown) => void };
 let mockPending: PendingReview | null = null;
 let mockCoordinator: FlashcardReviewCoordinator;
@@ -21,15 +24,27 @@ jest.mock('react-native-reanimated', () => ({ ...jest.requireActual('react-nativ
 jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://10.0.2.2:8080' }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack, replace: mockPush, dismissTo: mockDismissTo }), useNavigation: () => ({ dispatch: mockDispatch }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
 jest.mock('expo-router/react-navigation', () => ({ usePreventRemove: (prevent: boolean, callback: (event: unknown) => void) => { mockGuard = { prevent, callback }; } }));
-jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, args?: Record<string, unknown>) => args?.days ? `${key}:${args.days}` : key, i18n: mockLocale }) }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, args?: Record<string, unknown>) => {
+ if (mockLocalizedRatings && (key.startsWith('vocabularyFlashcards.ratings.') || key === 'vocabularyFlashcards.interval')) {
+  const resources = require('@lyreo/i18n').mobileI18nResources;
+  const text = key.split('.').reduce((node: any, part: string) => node?.[part], resources[mockLocale.language].mobile);
+  return text.replace(/{{(\w+)}}/g, (_: string, name: string) => String(args?.[name] ?? ''));
+ }
+ if (key === 'vocabularyFlashcards.a11y.newCard') return `${key}:${args?.position}/${args?.total}:${args?.term}`;
+ return args?.seconds ? `${key}:${args.seconds}` : args?.days ? `${key}:${args.days}` : key;
+}, i18n: mockLocale }) }));
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('@/providers/AppThemeProvider', () => ({ useAppTheme: () => ({ colors: {} }), useOptionalAppTheme: () => ({ colors: {} }) }));
 jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: () => ({ status: 'ready', me: { id: 'learner' } }) }));
 jest.mock('@/features/entitlement/use-entitlements', () => ({ useEntitlements: () => ({ isLoading: false, isError: false, getFeature: () => ({ granted: mockGranted }) }) }));
 jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptSheet: () => null }));
-jest.mock('@/media/auth-image', () => ({ AuthImage: () => null }));
+jest.mock('@/media/auth-image', () => ({ AuthImage: (props: unknown) => { mockImage(props); return null; } }));
 jest.mock('../flashcard-pending-store', () => ({ getFlashcardCoordinator: () => mockCoordinator }));
-jest.mock('../use-vocabulary-audio', () => ({ useVocabularyAudio: () => ({ toggle: mockToggle, stop: mockStop, isLoading: false, isPlaying: false, error: null }) }));
+jest.mock('../use-vocabulary-audio', () => ({ useVocabularyAudio: (...args: unknown[]) => mockRealAudio ? jest.requireActual('../use-vocabulary-audio').useVocabularyAudio(...args) : ({ toggle: mockToggle, stop: mockStop, isLoading: false, isPlaying: false, error: null }) }));
+jest.mock('@/auth/use-session', () => ({ useSession: () => ({ getValidAccessToken: mockToggle, refreshSession: mockToggle, invalidateSession: mockToggle }) }));
+jest.mock('@/features/preferences/use-learner-preferences', () => ({ useLearnerPreferences: () => ({ preferences: { defaultPlaybackSpeed: 1 } }) }));
+jest.mock('@/media/audio-cache', () => ({ ...jest.requireActual('@/media/audio-cache'), getCachedAudioUri: (...args: unknown[]) => mockPrepareAudio(...args) }));
+jest.mock('@/media/use-audio-player', () => ({ useAudioPlayer: ({ sourceUri }: { sourceUri: string | null }) => ({ localUri: sourceUri, isLoading: false, isPlaying: false, error: null, play: mockPlay, pause: mockPause }) }));
 jest.mock('../save-word-button', () => ({ SaveWordButton: () => null }));
 jest.mock('../use-saved-vocabulary-status', () => ({ useSavedVocabularyStatus: () => ({ savedEntrySenseKeys: new Set(), isError: false }) }));
 
@@ -51,10 +66,10 @@ function harness() {
  return { Wrapper, client };
 }
 beforeEach(() => {
- jest.clearAllMocks(); mockPending = null; mockGranted = true;
- mockCoordinator = new FlashcardReviewCoordinator('learner', 'local', { read: async () => mockPending, write: async value => { mockPending = value; }, remove: async () => { mockPending = null; } }, () => 'stable-key');
+ jest.clearAllMocks(); mockPending = null; mockGranted = true; mockRealAudio = false; mockLocalizedRatings = false; mockLocale.language = 'vi';
+ mockCoordinator = new FlashcardReviewCoordinator('learner', 'local', { read: async () => mockPending, write: async value => { mockPending = value; }, remove: async () => { mockPending = null; } }, () => 'stable-key', () => Date.now());
 });
-afterEach(() => clients.splice(0).forEach(client => client.clear()));
+afterEach(() => { clients.splice(0).forEach(client => client.clear()); jest.restoreAllMocks(); });
 async function open(request = requestHandler(), packOnly = false) {
  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
  const { Wrapper, client } = harness();
@@ -207,4 +222,222 @@ it('empty deck has no start action and server denial never exposes cached protec
  const locked = await render(<h.Wrapper><VocabularyFlashcardsScreen unitId={unitId} packId={null} /></h.Wrapper>);
  await waitFor(() => expect(locked.getByText('vocabularyStudy.errors.access')).toBeTruthy());
  expect(locked.queryByText('apple')).toBeNull(); expect(denied.mock.calls.some(([path]) => path.includes('/flashcards?'))).toBe(false); await locked.unmount();
+});
+
+async function startAndRate(view: Awaited<ReturnType<typeof open>>['view']) {
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' }));
+}
+it.each([400, 404, 422])('can end a mid-session %s rejection even if reloading the deck fails', async status => {
+ let removed = false;
+ const base = requestHandler(() => { removed = true; throw new ApiError({ kind: 'notFound', status }); });
+ const request = jest.fn(async (path: string, init?: RequestInit) => {
+  if (removed && path.includes('/flashcards?')) throw new ApiError({ kind: 'notFound', status: 404 });
+  return base(path, init);
+ });
+ const { view } = await open(request); await startAndRate(view);
+ await waitFor(() => expect(mockPending?.blocked).toBe('REJECTED'));
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.reload' }));
+ await waitFor(() => expect(request.mock.calls.filter(([path]) => path.includes('/flashcards?'))).toHaveLength(2));
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.endRejectedSession' }));
+ await waitFor(() => expect(view.getByText('vocabularyFlashcards.summaryTitle')).toBeTruthy());
+ expect(mockPending).toBeNull();
+ expect(view.getAllByText('0')).toHaveLength(4);
+ expect(base.mock.calls.filter(([path]) => path.includes('/flashcard-review'))).toHaveLength(1);
+ await view.unmount();
+});
+it('resolves a rejected review when reload succeeds but the old entry is absent', async () => {
+ let removed = false; const base = requestHandler(() => { removed = true; throw new ApiError({ kind: 'notFound', status: 404 }); });
+ const request = jest.fn(async (path: string, init?: RequestInit) => removed && path.includes('/flashcards?') ? deck([]) : base(path, init));
+ const { view } = await open(request); await startAndRate(view);
+ await waitFor(() => expect(mockPending?.blocked).toBe('REJECTED'));
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.reload' }));
+ await waitFor(() => expect(view.getByRole('button', { name: 'vocabularyFlashcards.endRejectedSession' })).toBeEnabled());
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.endRejectedSession' }));
+ await waitFor(() => expect(mockPending).toBeNull());
+ expect(view.getAllByText('0')).toHaveLength(4); await view.unmount();
+});
+it('does not discard a known rejection or advance the session if storage acknowledgement fails', async () => {
+ const request = requestHandler(() => { throw new ApiError({ kind: 'notFound', status: 404 }); });
+ const { view } = await open(request); await startAndRate(view);
+ await waitFor(() => expect(mockPending?.blocked).toBe('REJECTED'));
+ const acknowledge = jest.spyOn(mockCoordinator, 'acknowledge').mockRejectedValue(new Error('disk unavailable'));
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.endRejectedSession' }));
+ await waitFor(() => expect(acknowledge).toHaveBeenCalled());
+ expect(mockPending?.blocked).toBe('REJECTED'); expect(view.queryByText('vocabularyFlashcards.summaryTitle')).toBeNull();
+ await view.unmount();
+});
+it('uncertain network failures cannot use the terminal rejection exit', async () => {
+ const { view } = await open(requestHandler(() => { throw new ApiError({ kind: 'network' }); })); await startAndRate(view);
+ await waitFor(() => expect(view.getByText('vocabularyFlashcards.errors.uncertain')).toBeTruthy());
+ expect(mockPending?.blocked).toBeUndefined(); expect(mockPending?.key).toBe('stable-key');
+ expect(view.queryByRole('button', { name: 'vocabularyFlashcards.endRejectedSession' })).toBeNull();
+ await view.unmount();
+});
+it('fails closed on storage restore failure and allows explicitly retrying restore', async () => {
+ const restore = jest.spyOn(mockCoordinator, 'restore').mockRejectedValueOnce(new Error('disk unavailable'));
+ const request = requestHandler(); const { view } = await open(request);
+ expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeDisabled();
+ expect(view.getByText('vocabularyFlashcards.errors.storage')).toBeTruthy();
+ expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.restorePending' }));
+ await waitFor(() => expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeEnabled());
+ expect(restore).toHaveBeenCalledTimes(2); expect(mockPending).toBeNull(); await view.unmount();
+});
+it('never overwrites an existing unknown intent while storage restoration is failing', async () => {
+ mockPending = { version: 1, learnerId: 'learner', backend: 'local', key: 'older-key', entryId, unitId, packId, rating: 'HARD', expectedReviewCount: 0, createdAt: 1 };
+ const original = { ...mockPending };
+ jest.spyOn(mockCoordinator, 'restore').mockRejectedValueOnce(new Error('storage read failed'));
+ const request = requestHandler(); const { view } = await open(request);
+ expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeDisabled();
+ expect(mockPending).toEqual(original);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.restorePending' }));
+ await waitFor(() => expect(view.getByRole('button', { name: 'vocabularyFlashcards.recover' })).toBeTruthy());
+ expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeDisabled();
+ expect(mockPending).toEqual(original); expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
+ await view.unmount();
+});
+it('honors 429 Retry-After at screen level and retries the frozen review only after cooldown', async () => {
+ let attempts = 0; const request = requestHandler(() => { if (++attempts === 1) throw new ApiError({ kind: 'rateLimited', status: 429, retryAfterSeconds: 3 }); return { ...card(), packId, reviewCount: 1 }; });
+ const { view } = await open(request);
+ jest.useFakeTimers();
+ try {
+  await startAndRate(view);
+  await waitFor(() => expect(mockPending?.retryAt).toBe(mockPending!.createdAt + 3000));
+  const retry = view.getByRole('button', { name: 'lexicon.retryIn:3' }); expect(retry).toBeDisabled();
+  await fireEvent.press(retry); expect(attempts).toBe(1);
+  await act(async () => { jest.advanceTimersByTime(2000); });
+  expect(view.getByRole('button', { name: 'lexicon.retryIn:1' })).toBeDisabled();
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.retrySame' }));
+  await waitFor(() => expect(view.getByText('vocabularyFlashcards.summaryTitle')).toBeTruthy());
+  const calls = request.mock.calls.filter(([path]) => path.includes('/flashcard-review'));
+  expect(calls).toHaveLength(2); expect(calls[1][1]).toMatchObject({ idempotencyKey: 'stable-key', body: calls[0][1]?.body });
+  expect(mockPending).toBeNull();
+ } finally { await view.unmount(); jest.useRealTimers(); }
+});
+it('revoking Plus mid-session unmounts the protected card/player and preserves an uncertain pending review', async () => {
+ const base = requestHandler(() => { throw new ApiError({ kind: 'timeout' }); });
+ const request = jest.fn(async (path: string, init?: RequestInit) => path === `/api/v1/vocabulary/units/${unitId}` ? { ...unit(), accessMode: 'FEATURE', requiredFeatureKey: 'vocabulary.plus-packs' } : base(path, init));
+ const { view, Wrapper } = await open(request); await startAndRate(view);
+ await waitFor(() => expect(mockPending?.key).toBe('stable-key'));
+ mockStop.mockClear(); mockGranted = false;
+ await view.rerender(<Wrapper><VocabularyFlashcardsScreen unitId={unitId} packId={null} /></Wrapper>);
+ expect(view.getByText('vocabularyStudy.errors.access')).toBeTruthy();
+ expect(view.queryByText('apple')).toBeNull(); expect(view.queryByText('quả táo')).toBeNull();
+ expect(view.queryByRole('button', { name: /vocabularyFlashcards.ratings/ })).toBeNull();
+ expect(view.queryByRole('button', { name: /vocabularyStudy.listen/ })).toBeNull(); expect(mockStop).toHaveBeenCalled();
+ expect(mockPending?.key).toBe('stable-key'); expect(mockPending?.blocked).toBeUndefined();
+ expect(base.mock.calls.filter(([path]) => path.includes('/flashcard-review'))).toHaveLength(1); await view.unmount();
+});
+it('revoking Plus prevents an old in-flight audio download from playing at the actual screen boundary', async () => {
+ mockRealAudio = true;
+ let resolve!: (uri: string) => void;
+ mockPrepareAudio.mockReturnValue(new Promise<string>(done => { resolve = done; }));
+ const base = requestHandler();
+ const request = jest.fn(async (path: string, init?: RequestInit) => path === `/api/v1/vocabulary/units/${unitId}` ? { ...unit(), accessMode: 'FEATURE', requiredFeatureKey: 'vocabulary.plus-packs' } : base(path, init));
+ const { view, Wrapper } = await open(request);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyStudy.listen' })[0]);
+ expect(mockPrepareAudio).toHaveBeenCalledTimes(1);
+ mockGranted = false;
+ await view.rerender(<Wrapper><VocabularyFlashcardsScreen unitId={unitId} packId={null} /></Wrapper>);
+ expect(mockPause).toHaveBeenCalled(); expect(view.queryByText('apple')).toBeNull();
+ await act(async () => { resolve('file:///cache/old.mp3'); });
+ expect(mockPlay).not.toHaveBeenCalled();
+ expect(view.queryByRole('button', { name: /vocabularyFlashcards.ratings/ })).toBeNull();
+ expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false); await view.unmount();
+});
+it.each([false, true])('can settle a definitive rejection after the active %s scope is hidden', async packOnly => {
+ let hidden = false;
+ const base = requestHandler(() => { hidden = true; throw new ApiError({ kind: 'notFound', status: 404 }); });
+ const request = jest.fn(async (path: string, init?: RequestInit) => {
+  if (hidden && !path.includes('/flashcard-review')) throw new ApiError({ kind: 'notFound', status: 404 });
+  return base(path, init);
+ });
+ const { view, client } = await open(request, packOnly); await startAndRate(view);
+ await waitFor(() => expect(mockPending?.blocked).toBe('REJECTED'));
+ await act(async () => { await client.invalidateQueries({ queryKey: ['vocabulary', packOnly ? 'pack' : 'unit', packOnly ? packId : unitId] }); });
+ await waitFor(() => expect(view.getByText('vocabularyStudy.errors.notFound')).toBeTruthy());
+ expect(view.queryByText('apple')).toBeNull();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.endRejectedSession' }));
+ await waitFor(() => expect(mockPending).toBeNull());
+ expect(base.mock.calls.filter(([path]) => path.includes('/flashcard-review'))).toHaveLength(1); await view.unmount();
+});
+it('keeps the flip target mounted and announces only flips/new cards without leaking the answer', async () => {
+ const announce = jest.spyOn(Native.AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined);
+ const items = [card(), { ...card('second'), term: 'banana' }];
+ const request = requestHandler(() => ({ ...card(), packId, reviewCount: 1 }), items);
+ const { view, Wrapper } = await open(request);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ const target = view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' });
+ expect(view.queryByText('quả táo')).toBeNull(); expect(JSON.stringify(announce.mock.calls)).not.toContain('quả táo');
+ expect(announce).toHaveBeenCalledTimes(1);
+ expect(announce).toHaveBeenLastCalledWith('vocabularyFlashcards.a11y.newCard:1/2:apple');
+ await view.rerender(<Wrapper><VocabularyFlashcardsScreen unitId={unitId} packId={null} /></Wrapper>);
+ expect(announce).toHaveBeenCalledTimes(1);
+ await fireEvent.press(target);
+ expect(view.getByRole('button', { name: 'apple. vocabularyFlashcards.showFront' })).toBe(target);
+ expect(announce).toHaveBeenCalledTimes(2);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' }));
+ await waitFor(() => expect(view.getByText('banana')).toBeTruthy());
+ expect(announce).toHaveBeenCalledTimes(3);
+ expect(announce).toHaveBeenLastCalledWith('vocabularyFlashcards.a11y.newCard:2/2:banana');
+ await view.unmount(); announce.mockRestore();
+});
+it.each([['en', 1], ['en', 1.5], ['en', 2], ['vi', 1], ['vi', 1.5], ['vi', 2]] as const)('uses accessible %s rating labels at font scale %s', async (language, fontScale) => {
+ mockLocale.language = language; mockLocalizedRatings = true;
+ const dimensions = jest.spyOn(Native.Dimensions, 'get').mockReturnValue({ width: 360, height: 640, scale: 2, fontScale });
+ const { view } = await open();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
+ const labels = language === 'vi' ? ['Học lại', 'Khó', 'Nhớ được', 'Dễ'] : ['Again', 'Hard', 'Good', 'Easy'];
+ for (const label of labels) expect(view.getByRole('button', { name: new RegExp(`^${label},`) })).toHaveStyle({ width: fontScale >= 1.5 ? '100%' : '48%' });
+ await view.unmount(); dimensions.mockRestore();
+});
+it('does not fetch on every limit keystroke, keeps counts while empty and starts only the confirmed deck', async () => {
+ const request = requestHandler(); const { view } = await open(request);
+ const input = view.getByLabelText('vocabularyFlashcards.limitLabel');
+ const countDeckRequests = () => request.mock.calls.filter(([path]) => path.includes('/flashcards?')).length;
+ const initial = countDeckRequests();
+ await fireEvent.changeText(input, '');
+ expect(view.getByText('vocabularyFlashcards.counts')).toBeTruthy();
+ expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeDisabled();
+ await fireEvent.changeText(input, '1'); await fireEvent.changeText(input, '12'); await fireEvent.changeText(input, '123');
+ expect(countDeckRequests()).toBe(initial);
+ await fireEvent(input, 'blur');
+ await waitFor(() => expect(request.mock.calls.some(([path]) => path.includes('limit=123'))).toBe(true));
+ expect(request.mock.calls.some(([path]) => /limit=(1|12)&/.test(path))).toBe(false);
+ await fireEvent.changeText(input, '201'); await fireEvent(input, 'blur');
+ expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeDisabled();
+ expect(request.mock.calls.some(([path]) => path.includes('limit=201'))).toBe(false); await view.unmount();
+});
+it('cancels the old limit/scope request and never starts that stale deck', async () => {
+ let oldSignal: AbortSignal | null | undefined, resolveOld!: (value: FlashcardDeck) => void;
+ const old = new Promise<FlashcardDeck>(done => { resolveOld = done; });
+ const base = requestHandler();
+ const request = jest.fn(async (path: string, init?: RequestInit) => {
+  if (path.includes('/flashcards?') && path.includes('limit=1&')) {
+   if (path.includes('scope=DUE_AND_NEW')) { oldSignal = init?.signal; return old; }
+   return { ...deck([{ ...card('second'), term: 'banana' }]), scope: 'ALL' };
+  }
+  return base(path, init);
+ });
+ const { view } = await open(request); const input = view.getByLabelText('vocabularyFlashcards.limitLabel');
+ await fireEvent.changeText(input, '1'); await fireEvent(input, 'blur');
+ await waitFor(() => expect(oldSignal).toBeTruthy());
+ expect(view.queryByRole('button', { name: 'vocabularyFlashcards.start' })).toBeNull();
+ await fireEvent.press(view.getByRole('tab', { name: 'vocabularyFlashcards.all' }));
+ await waitFor(() => expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeEnabled());
+ expect(oldSignal?.aborted).toBe(true);
+ await act(async () => { resolveOld(deck()); });
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ expect(view.getByText('banana')).toBeTruthy(); expect(view.queryByText('apple')).toBeNull(); await view.unmount();
+});
+it('does not reserve a missing image block on the back of a Flashcard', async () => {
+ const { view } = await open(requestHandler(undefined, [{ ...card(), imageUrl: null }]));
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
+ expect(view.getByText('quả táo')).toBeTruthy(); expect(mockImage).not.toHaveBeenCalled(); await view.unmount();
 });

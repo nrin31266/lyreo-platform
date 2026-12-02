@@ -37,7 +37,7 @@ export class FlashcardReviewCoordinator {
       return this.send(intent, send, epoch);
     });
   }
-  /** Acknowledge only after consuming a receipt, or explicitly reloading after a terminal rejection. */
+  /** Acknowledge a receipt or a known rejection; an uncertain result is never discardable. */
   acknowledge(key: string) {
     return this.exclusive(async epoch => {
       const current = await this.storage.read();

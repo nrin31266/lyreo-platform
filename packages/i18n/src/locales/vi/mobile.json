@@ -605,6 +605,20 @@
       "LISTEN_WRITE": "Nghe và viết",
       "CONTEXT_CLOZE": "Điền theo ngữ cảnh",
       "MIXED": "Luyện tập kết hợp"
+    },
+    "a11y": {
+      "pack": "{{title}}. {{access}}. {{state}}. {{units}} Unit, {{entries}} từ. Đã hoàn thành {{completed}} từ.",
+      "unit": "{{title}}. {{level}}. {{entries}} từ, đã hoàn thành {{completed}} từ.",
+      "entry": "{{description}}",
+      "level": "CEFR {{level}}",
+      "locked": "Đã khóa",
+      "available": "Có thể truy cập",
+      "inProgress": "Đang học",
+      "notStarted": "Chưa bắt đầu",
+      "upgradeHint": "Mở lựa chọn nâng cấp và quyền truy cập bộ từ này.",
+      "packHint": "Mở danh sách Unit trong bộ từ.",
+      "unitHint": "Mở danh sách từ trong Unit.",
+      "entryHint": "Mở nghĩa, ví dụ và phát âm."
     }
   },
   "vocabularyFlashcards": {
@@ -657,7 +671,7 @@
     "errors": {
       "stale": "Trạng thái thẻ đã thay đổi từ khi bắt đầu phiên. Hãy tải lại trước khi chọn đánh giá khác.",
       "conflict": "Máy chủ chưa đối chiếu được yêu cầu đánh giá này. Hãy tải lại trạng thái thẻ; ứng dụng không tự gửi đánh giá mới.",
-      "rejected": "Lượt đánh giá này chưa được chấp nhận. Hãy tải lại thẻ trước khi tiếp tục.",
+      "rejected": "Máy chủ đã từ chối lượt đánh giá này. Tải lại thẻ hoặc kết thúc phiên an toàn. Lượt này không được tính.",
       "auth": "Phiên đăng nhập cần làm mới. Hãy đăng nhập lại; ứng dụng chưa tính thêm lượt ôn.",
       "access": "Bạn chưa có quyền truy cập nội dung này. Khôi phục quyền trước khi xác nhận đánh giá cũ.",
       "uncertain": "Chưa xác nhận được kết quả lượt ôn. Hãy xác nhận đánh giá trước bằng cùng yêu cầu; không chọn mức đánh giá khác.",
@@ -670,6 +684,16 @@
     "available_one": "Có {{count}} thẻ phù hợp",
     "available_other": "Có {{count}} thẻ phù hợp",
     "interval_one": "{{days}} ngày",
-    "interval_other": "{{days}} ngày"
+    "interval_other": "{{days}} ngày",
+    "endRejectedSession": "Kết thúc phiên an toàn",
+    "rejectedSessionEnded": "Phiên đã kết thúc vì một lượt đánh giá bị từ chối. Chỉ tính lượt ôn đã xác nhận. Bắt đầu phiên mới để tải các thẻ còn khả dụng.",
+    "restorePending": "Thử khôi phục đánh giá đang chờ",
+    "a11y": {
+      "newCard": "Thẻ {{position}} trên {{total}}. {{term}}. Mặt từ.",
+      "front": "{{term}}. Mặt từ.",
+      "back": "{{term}}. Đã mở mặt nghĩa.",
+      "frontHint": "Trở về mặt từ và ẩn nghĩa.",
+      "backHint": "Mở nghĩa và các mức đánh giá ôn tập."
+    }
   }
 }

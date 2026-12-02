@@ -50,6 +50,7 @@ export function VocabularyEntryDetails({ entry, unitId, level, audio, hideHeader
   const [saveError, setSaveError] = useState<unknown>(null);
   const targets = useMemo<SavedVocabularyTarget[]>(() => entry.content.senses.map((_, senseIndex) => ({ type: 'ENTRY_SENSE', sourceEntryId: entry.id, senseIndex })), [entry.content.senses, entry.id]);
   const saved = useSavedVocabularyStatus(targets), content = entry.content;
+  const image = protectedEntryMedia(entry, 'image');
   const audioButton = (slot: EntryAudioSlot, label: string) => {
     const current = audio.currentSlot === slot;
     return protectedEntryMedia(entry, slot) ? <Button variant="outline" size="sm" className="min-h-12" loading={current && audio.isLoading} disabled={cooldown > 0}
@@ -80,7 +81,7 @@ export function VocabularyEntryDetails({ entry, unitId, level, audio, hideHeader
         {secondary && secondary !== primaryMeaning(sense, i18n.language) ? <Text selectable className="text-muted-foreground">{secondary}</Text> : null}
       </View>;
     })}</View>
-    <AuthImage uri={coreMediaUrl(protectedEntryMedia(entry, 'image'))} cacheKey={`vocabulary-entry:${entry.id}:${entry.revision}:${entry.imageId}`} fallbackVariant="cover" contentFit="contain" accessibilityLabel={entry.term} style={{ width: '100%', height: 180 }} />
+    {image ? <AuthImage uri={coreMediaUrl(image)} cacheKey={`vocabulary-entry:${entry.id}:${entry.revision}:${entry.imageId}`} fallbackVariant="cover" contentFit="contain" accessibilityLabel={entry.term} style={{ width: '100%', height: 180 }} /> : null}
     <View className="gap-3"><Text variant="h2" accessibilityRole="header">{t('vocabularyStudy.examples')}</Text>
       {content.examples.map((example, index) => <View key={index} className="gap-2 border-t border-border py-3">
         <Text selectable className="text-base leading-6">{example}</Text>{content.examplesVi?.[index] ? <Text selectable className="text-muted-foreground">{content.examplesVi[index]}</Text> : null}

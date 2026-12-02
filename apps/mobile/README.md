@@ -262,6 +262,8 @@ Pack and Unit details open `buildVocabularyFlashcardRoute({ packId | unitId, sco
 `vocabulary-flashcards` owns setup → a fixed queue snapshot → confirmed-review summary. Setup reads
 `GET /vocabulary/flashcards`; `DUE_AND_NEW`/`ALL`, counts, order and interval previews come from Core.
 The limit is 1..200; no pagination, `entryIds` filtering or whole-Pack-in-one-session promise is added.
+Editing the limit keeps the last confirmed summary while the input is empty/invalid. A valid limit
+is applied after 350 ms or on blur/submit; starting waits for the matching limit/scope query.
 The front reveals no meaning before flipping. Back content reuses Entry detail and its single MOB-04
 player. Leaving warns about the unreviewed queue. Only the pending review can be recovered after a
 restart; a session queue is intentionally memory-only. `AGAIN` does not insert an extra queue item.
@@ -277,6 +279,16 @@ An already confirmed receipt or terminal rejection can be acknowledged from setu
 Unit is hidden or access has changed. This clears only that known outcome, never an uncertain
 request, and does not add it to the new session's review count. Large fonts and review-error states
 use a single scrolling study surface so content, recovery controls and ratings cannot overlap.
+A definitive 400/404/422 rejection during study also offers an explicit safe session end, even if
+the old Entry/Unit/Pack can no longer be loaded. It acknowledges only the known rejection and keeps
+confirmed counts unchanged. Storage acknowledgement failure leaves recovery blocked; an uncertain
+timeout/network response never enables this action. Failed pending-store restoration has an explicit
+retry action and blocks new ratings until restoration succeeds.
+Rating controls use two columns normally and one column with wrapping labels at font scale 150%+.
+Pack/Unit/Entry accessibility labels include available metadata and progress. Flipping preserves the
+interactive target and announces the side; new-card announcements include position and word only.
+Missing Entry images reserve no placeholder space; loading/failure of a valid protected image still
+uses the shared media fallback. This behavior is shared by Flashcard backs.
 An uncertain pending request can be explicitly confirmed from setup using its durable tuple without
 first fetching the old card. Core still checks authentication/authorization; a rejected request can
 then be cleared, while an uncertain result or access denial remains pending. Recovery never rebuilds

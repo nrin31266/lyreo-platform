@@ -605,6 +605,20 @@
       "LISTEN_WRITE": "Listen & write",
       "CONTEXT_CLOZE": "Complete the sentence",
       "MIXED": "Mixed practice"
+    },
+    "a11y": {
+      "pack": "{{title}}. {{access}}. {{state}}. {{units}} units, {{entries}} words. {{completed}} completed.",
+      "unit": "{{title}}. {{level}}. {{entries}} words, {{completed}} completed.",
+      "entry": "{{description}}",
+      "level": "CEFR {{level}}",
+      "locked": "Locked",
+      "available": "Available",
+      "inProgress": "In progress",
+      "notStarted": "Not started",
+      "upgradeHint": "Opens upgrade and access options for this pack.",
+      "packHint": "Opens the units in this pack.",
+      "unitHint": "Opens the words in this unit.",
+      "entryHint": "Opens meanings, examples and pronunciation."
     }
   },
   "vocabularyFlashcards": {
@@ -657,7 +671,7 @@
     "errors": {
       "stale": "This card changed since the session started. Reload it before choosing another rating.",
       "conflict": "The server could not match this review request. Reload the card state; the rating will not be sent again automatically.",
-      "rejected": "This review could not be accepted. Reload the card before continuing.",
+      "rejected": "The server rejected this review. Reload the card or end this session safely. This review is not counted.",
       "auth": "Your session needs to be renewed. Sign in again; no review has been counted here.",
       "access": "Access to this content is unavailable. Restore your access before confirming the previous rating.",
       "uncertain": "The review result is not confirmed yet. Confirm the previous rating with the same request; do not choose a different rating.",
@@ -670,6 +684,16 @@
     "available_one": "{{count}} card available",
     "available_other": "{{count}} cards available",
     "interval_one": "{{days}} day",
-    "interval_other": "{{days}} days"
+    "interval_other": "{{days}} days",
+    "endRejectedSession": "End this session safely",
+    "rejectedSessionEnded": "This session ended because a review was rejected. Only confirmed reviews are counted. Start a new session to load available cards.",
+    "restorePending": "Retry pending review recovery",
+    "a11y": {
+      "newCard": "Card {{position}} of {{total}}. {{term}}. Word side.",
+      "front": "{{term}}. Word side.",
+      "back": "{{term}}. Meaning side revealed.",
+      "frontHint": "Returns to the word side and hides the meaning.",
+      "backHint": "Reveals the meaning and the review ratings."
+    }
   }
 }

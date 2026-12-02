@@ -12,6 +12,7 @@ import { buildVocabularyEntryRoute, buildVocabularyFlashcardRoute, buildVocabula
 import { useVocabularyUnit } from './study-queries';
 import { useStudyAccess } from './use-study-access';
 import { primaryMeaning, protectedEntryMedia } from './study-presentation';
+import type { StudyEntry } from './study-types';
 import { coreMediaUrl, PracticeAvailability, StudyAccessBlocked, StudyAttribution, StudyFailure, StudyFrame, StudyLoading, StudyProgress } from './components/study-shared';
 
 export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
@@ -22,12 +23,18 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
   if (access.blocked) return <StudyFrame fallbackHref={fallback}><StudyAccessBlocked access={access} /></StudyFrame>;
   if (!query.data) return <StudyFrame><StudyLoading /></StudyFrame>;
   const unit = query.data;
+  const entryLabel = (entry: StudyEntry) => {
+    const progress = entry.progressStatus === 'COMPLETED' ? t('vocabularyStudy.completed')
+      : entry.progressStatus === 'IN_PROGRESS' ? t('vocabularyStudy.a11y.inProgress')
+        : entry.progressStatus === 'NOT_STARTED' ? t('vocabularyStudy.a11y.notStarted') : '';
+    return t('vocabularyStudy.a11y.entry', { description: [entry.term, primaryMeaning(entry.content.senses[0], i18n.language), entry.content.senses[0]?.pos, progress].filter(Boolean).join('. ') });
+  };
   return <StudyFrame fallbackHref={fallback}><FlatList data={unit.entries} keyExtractor={entry => entry.id} refreshing={query.isRefetching} onRefresh={() => void query.refetch()}
     contentContainerStyle={{ paddingBottom: insets.bottom + 20, gap: 8 }}
     ListHeaderComponent={<View className="gap-3 pb-3"><View className="flex-row items-center gap-2"><Text variant="h1" accessibilityRole="header" className="flex-1">{unit.title}</Text><Badge label={unit.level} tone="primary" /></View>
       <StudyProgress completed={unit.completedEntries} total={unit.entryCount} /><Button onPress={() => router.push(buildVocabularyFlashcardRoute({ unitId: unit.id, scope: 'DUE_AND_NEW', limit: 30 }))}>{t('vocabularyFlashcards.title')}</Button><Text variant="h2">{t('vocabularyStudy.entries')}</Text></View>}
     ListEmptyComponent={<EmptyState title={t('vocabularyStudy.emptyEntries')} message={t('vocabularyStudy.emptyPacksMessage')} />}
-    renderItem={({ item }) => <Card padding="sm" onPress={() => router.push(buildVocabularyEntryRoute(unit.id, item.id))} accessibilityLabel={item.term}>
+    renderItem={({ item }) => <Card padding="sm" onPress={() => router.push(buildVocabularyEntryRoute(unit.id, item.id))} accessibilityLabel={entryLabel(item)} accessibilityHint={t('vocabularyStudy.a11y.entryHint')}>
       <View className="flex-row items-center gap-3"><AuthImage uri={coreMediaUrl(protectedEntryMedia(item, 'image'))} cacheKey={`vocabulary-entry:${item.id}:${item.revision}:${item.imageId}`} fallbackVariant="cover" compactFallback contentFit="contain" style={{ width: 56, height: 56 }} />
         <View className="min-w-0 flex-1 gap-1"><Text variant="h3">{item.term}</Text><Text numberOfLines={2}>{primaryMeaning(item.content.senses[0], i18n.language)}</Text>
           {item.progressStatus === 'COMPLETED' ? <Text variant="caption" className="text-success">{t('vocabularyStudy.completed')}</Text> : null}

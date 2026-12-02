@@ -227,6 +227,9 @@ class VocabularyStudyIT {
             .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> studyService.listUnits(learnerA, plusPack))
             .isInstanceOf(FeatureEntitlementRequiredException.class);
+        assertThatThrownBy(() -> studyService.getUnitDetail(learnerA, unitPlus))
+            .isInstanceOfSatisfying(FeatureEntitlementRequiredException.class,
+                failure -> assertThat(failure.featureKey().value()).isEqualTo("vocabulary.plus-packs"));
         assertThatThrownBy(() -> studyService.authorizedMedia(learnerA, entryHidden, audioHidden))
             .isInstanceOf(ResourceNotFoundException.class);
         assertThatThrownBy(() -> studyService.authorizedMedia(learnerA, entryPlus, audioPlus))
@@ -242,6 +245,17 @@ class VocabularyStudyIT {
         assertThat(studyService.listPacks(learnerA).get(1).locked()).isFalse();
         assertThat(studyService.getPackDetail(learnerA, plusPack).pack().locked()).isFalse();
         assertThat(studyService.authorizedMedia(learnerA, entryPlus, audioPlus).id()).isEqualTo(audioPlus);
+        var plusDetail = studyService.getUnitDetail(learnerA, unitPlus);
+        assertThat(plusDetail.packId()).isEqualTo(plusPack);
+        assertThat(plusDetail.level()).isEqualTo("B2");
+        assertThat(plusDetail.title()).isEqualTo("Negotiation");
+        assertThat(plusDetail.accessMode()).isEqualTo("FEATURE");
+        assertThat(plusDetail.requiredFeatureKey()).isEqualTo("vocabulary.plus-packs");
+        assertThat(plusDetail.entries()).extracting(VocabularyStudyService.UnitEntryDetail::id).containsExactly(entryPlus);
+        assertThat(plusDetail.entries().getFirst().usAudioUrl())
+            .isEqualTo("/api/v1/vocabulary/entries/" + entryPlus + "/media/" + audioPlus);
+        assertThat(plusDetail.modeAvailability().get(PracticeMode.LISTEN_WRITE)).isEqualTo(1);
+        assertThat(plusDetail.attribution().licenseText()).isEqualTo("Full license");
 
         // 3. Unit detail excludes hidden entry and computes modeAvailability
         var detail = studyService.getUnitDetail(learnerA, unitVisible);

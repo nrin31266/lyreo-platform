@@ -28,7 +28,9 @@ export function VocabularyPackScreen({ packId }: { packId: string | null }) {
       <Button onPress={() => router.push(buildVocabularyFlashcardRoute({ packId: pack.id, scope: 'DUE_AND_NEW', limit: 30 }))}>{t('vocabularyFlashcards.title')}</Button>
       <Text variant="h2" accessibilityRole="header">{t('vocabularyStudy.units')}</Text></View>}
     ListEmptyComponent={<EmptyState title={t('vocabularyStudy.emptyUnits')} message={t('vocabularyStudy.emptyPacksMessage')} />}
-    renderItem={({ item }) => <Card padding="sm" onPress={() => router.push(buildVocabularyUnitRoute(item.id))} accessibilityLabel={item.title}>
+    renderItem={({ item }) => <Card padding="sm" onPress={() => router.push(buildVocabularyUnitRoute(item.id))} accessibilityLabel={t('vocabularyStudy.a11y.unit', {
+      title: item.title, level: item.level ? t('vocabularyStudy.a11y.level', { level: item.level }) : '', entries: item.entryCount, completed: item.completedEntries,
+    })} accessibilityHint={t('vocabularyStudy.a11y.unitHint')}>
       <View className="flex-row items-center justify-between gap-2"><Text variant="h3" className="flex-1">{item.title}</Text><Badge label={item.level} tone="primary" /></View>
       <View className="pt-2"><StudyProgress completed={item.completedEntries} total={item.entryCount} /></View>
     </Card>}
