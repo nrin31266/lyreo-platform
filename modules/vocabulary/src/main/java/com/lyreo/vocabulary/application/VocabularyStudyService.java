@@ -475,7 +475,7 @@ public class VocabularyStudyService {
 
         String fingerprint = "UNIT|" + unitId + "|" + selection.fingerprint() + "|" + limit
             + entryIdsFingerprintSuffix(normalizedEntryIds);
-        return executeIdempotent(
+        SessionView created = executeIdempotent(
             learnerId,
             "vocabulary.study.start",
             idempotencyKey,
@@ -528,6 +528,8 @@ public class VocabularyStudyService {
                     .orElseThrow();
             }
         );
+        // Re-read rather than returning a stale serialized create receipt (including pre-guard snapshots).
+        return getSession(learnerId, created.id());
     }
 
     @Transactional
@@ -560,7 +562,7 @@ public class VocabularyStudyService {
 
         String fingerprint = "PACK|" + packId + "|" + selection.fingerprint() + "|" + limit
             + entryIdsFingerprintSuffix(normalizedEntryIds);
-        return executeIdempotent(
+        SessionView created = executeIdempotent(
             learnerId,
             "vocabulary.study.start",
             idempotencyKey,
@@ -633,6 +635,8 @@ public class VocabularyStudyService {
                     .orElseThrow();
             }
         );
+        // Re-read rather than returning a stale serialized create receipt (including pre-guard snapshots).
+        return getSession(learnerId, created.id());
     }
 
     private static List<UUID> normalizeRequestedEntryIds(List<UUID> entryIds) {
@@ -732,6 +736,17 @@ public class VocabularyStudyService {
 
     @Transactional
     public HintResponse requestHint(UUID learnerId, UUID sessionId, UUID questionId) {
+        return requestHint(learnerId, sessionId, questionId, null);
+    }
+
+    @Transactional
+    public HintResponse requestHint(UUID learnerId, UUID sessionId, UUID questionId, String idempotencyKey) {
+        return executeIdempotent(learnerId, "vocabulary.study.hint", idempotencyKey,
+            sessionId + "|" + questionId, HintResponse.class,
+            () -> revealHint(learnerId, sessionId, questionId));
+    }
+
+    private HintResponse revealHint(UUID learnerId, UUID sessionId, UUID questionId) {
         SessionRow row = repository.findSession(sessionId, learnerId, true)
             .orElseThrow(() -> new ResourceNotFoundException("Vocabulary study session not found"));
         requireOpen(row);
@@ -819,7 +834,8 @@ public class VocabularyStudyService {
                 q.correctAnswer(),
                 correct,
                 hintsUsed,
-                currentState.gaveUp()
+                currentState.gaveUp(),
+                q.unitId() != null ? q.unitId() : row.unitId()
             );
         }
 
@@ -861,7 +877,8 @@ public class VocabularyStudyService {
             q.correctAnswer(),
             correct,
             hintsUsed,
-            giveUp
+            giveUp,
+            q.unitId() != null ? q.unitId() : row.unitId()
         );
     }
 
@@ -949,7 +966,8 @@ public class VocabularyStudyService {
                         q.correctAnswer(),
                         correct,
                         hintsUsed,
-                        gaveUp
+                        gaveUp,
+                        q.unitId() != null ? q.unitId() : row.unitId()
                     ));
                     UUID entryUnitId = q.unitId() != null ? q.unitId() : row.unitId();
                     if (entryUnitId != null) {
@@ -1155,8 +1173,19 @@ public class VocabularyStudyService {
         SessionSnapshot snapshot = readSnapshot(row);
         Map<UUID, QuestionState> states = readQuestionStates(row);
         List<QuestionView> questionViews = snapshot.questions().stream()
-            .map(q -> QuestionView.from(q, states.get(q.id())))
+            .map(q -> QuestionView.from(q, states.get(q.id()), row.unitId()))
             .toList();
+        Map<UUID, String> answers = readAnswers(row);
+        List<QuestionFeedback> checkedFeedback = snapshot.questions().stream()
+            .filter(q -> states.getOrDefault(q.id(), QuestionState.EMPTY).checked())
+            .map(q -> {
+                QuestionState state = states.get(q.id());
+                String answer = state.gaveUp() ? null : answers.get(q.id());
+                return new QuestionFeedback(q.id(), q.entryId(), q.prompt(), q.baseTerm(), answer,
+                    q.correctAnswer(), !state.gaveUp() && grader.isCorrect(q, answer),
+                    state.revealedPositions() == null ? 0 : state.revealedPositions().size(), state.gaveUp(),
+                    q.unitId() != null ? q.unitId() : row.unitId());
+            }).toList();
         return new SessionView(
             row.id(),
             row.packId(),
@@ -1169,8 +1198,9 @@ public class VocabularyStudyService {
             row.expiresAt(),
             row.submittedAt(),
             questionViews,
-            readAnswers(row),
-            readResult(row)
+            answers,
+            readResult(row),
+            checkedFeedback
         );
     }
 

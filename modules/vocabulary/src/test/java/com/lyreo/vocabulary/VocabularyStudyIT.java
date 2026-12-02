@@ -447,7 +447,23 @@ class VocabularyStudyIT {
         assertThat(pepperQ.maskedTerm()).isEqualTo("******");
         assertThat(pepperQ.maxHints()).isEqualTo(5);
 
-        HintResponse h1 = studyService.requestHint(learnerA, guessSession.id(), pepperQ.id());
+        assertThat(guessSession.checkedFeedback()).isEmpty();
+        assertThat(pepperQ.unitId()).isEqualTo(unitVisible);
+        assertThatThrownBy(() -> studyService.getSession(learnerB, guessSession.id()))
+            .isInstanceOf(ResourceNotFoundException.class);
+        var concurrentHints = java.util.stream.IntStream.range(0, 4)
+            .mapToObj(i -> java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> studyService.requestHint(learnerA, guessSession.id(), pepperQ.id(), "hint-same-intent")))
+            .toList();
+        HintResponse h1 = concurrentHints.getFirst().join();
+        for (var hint : concurrentHints) assertThat(hint.join()).isEqualTo(h1);
+        assertThat(studyService.getSession(learnerA, guessSession.id()).revision()).isEqualTo(guessSession.revision());
+        assertThat(studyService.getSession(learnerA, guessSession.id()).questions().stream()
+            .filter(q -> q.id().equals(pepperQ.id())).findFirst().orElseThrow().hintsUsed()).isEqualTo(1);
+        assertThatThrownBy(() -> studyService.requestHint(learnerA, guessSession.id(), UUID.randomUUID(), "hint-same-intent"))
+            .isInstanceOf(IdempotencyConflictException.class);
+        assertThatThrownBy(() -> studyService.requestHint(learnerB, guessSession.id(), pepperQ.id(), "hint-same-intent"))
+            .isInstanceOf(ResourceNotFoundException.class);
         assertThat(h1.maskedTerm()).isEqualTo("p*****");
         assertThat(h1.hintsUsed()).isEqualTo(1);
         assertThat(h1.hintsRemaining()).isEqualTo(4);
@@ -457,6 +473,18 @@ class VocabularyStudyIT {
         );
         assertThat(pepperChecked.correct()).isTrue();
         assertThat(pepperChecked.hintsUsed()).isEqualTo(1);
+        assertThat(pepperChecked.unitId()).isEqualTo(unitVisible);
+        var replayedCreate = studyService.startSession(learnerA, unitVisible, PracticeMode.GUESS_WORD, 4, "guess-start");
+        assertThat(replayedCreate.revision()).isEqualTo(pepperChecked.revision());
+        assertThat(replayedCreate.checkedFeedback()).hasSize(1);
+        var recovered = studyService.getSession(learnerA, guessSession.id());
+        assertThat(recovered.result()).isNull();
+        assertThat(recovered.checkedFeedback()).hasSize(1);
+        assertThat(recovered.checkedFeedback().getFirst().questionId()).isEqualTo(pepperQ.id());
+        assertThat(recovered.checkedFeedback().getFirst().correctAnswer()).isEqualTo("pepper");
+        assertThat(recovered.checkedFeedback().getFirst().unitId()).isEqualTo(unitVisible);
+        // A keyed retry returns the original hint, even after check, without consuming more.
+        assertThat(studyService.requestHint(learnerA, guessSession.id(), pepperQ.id(), "hint-same-intent")).isEqualTo(h1);
 
         // Checked question cannot accept more hints or be overwritten via saveAnswers
         assertThatThrownBy(() -> studyService.requestHint(learnerA, guessSession.id(), pepperQ.id()))
@@ -476,6 +504,9 @@ class VocabularyStudyIT {
         assertThat(appleGaveUp.correct()).isFalse();
         assertThat(appleGaveUp.gaveUp()).isTrue();
         assertThat(appleGaveUp.correctAnswer()).isEqualTo("apple");
+        var restoredGiveUp = studyService.getSession(learnerA, guessSession.id()).checkedFeedback();
+        assertThat(restoredGiveUp).hasSize(2);
+        assertThat(restoredGiveUp.stream().filter(f -> f.questionId().equals(appleQ.id())).findFirst().orElseThrow().gaveUp()).isTrue();
 
         // Hint exhausted check on remaining question ("run" has maxHints=2)
         QuestionView runQ = guessSession.questions().stream()
@@ -511,6 +542,7 @@ class VocabularyStudyIT {
         );
         assertThat(packSession.unitId()).isNull();
         assertThat(packSession.mode()).isEqualTo(PracticeMode.MIXED);
+        assertThat(packSession.questions()).allSatisfy(q -> assertThat(q.unitId()).isNotNull());
         assertThat(packSession.questions()).hasSize(4);
 
         SessionView packSubmitted = studyService.submitSession(learnerA, packSession.id(), packSession.revision(), "pack-submit-1");

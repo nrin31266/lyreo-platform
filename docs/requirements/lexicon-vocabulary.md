@@ -124,6 +124,13 @@ với câu cũ. Khi biên tập có thể cập nhật bản dịch đi cùng c�
    nguồn tham chiếu. ID Lexicon là thông tin bổ sung khi xác minh được. Chuyển đổi
    sổ SRS cũ có giữ lịch sử, sau đó chốt hợp đồng Learner trước bàn giao frontend.
 
+GUESS_WORD mở gợi ý từ server và chỉ công bố đáp án sau Check/Give Up hoặc nộp phiên.
+Các chỗ xuất hiện trực tiếp của từ và dạng biến đổi trong prompt/ví dụ phải được che ở
+projection câu hỏi, kể cả snapshot đã tạo trước đó; không sửa học liệu gốc. Lặp lại một ý định
+hint đã được ghi nhận không tiêu thêm hint. Tải lại phiên giữ trạng thái đã check/bỏ cuộc và
+feedback tương ứng, không chấm lại hay tạo thêm tiến độ. Hợp đồng cụ thể nằm tại
+[Guess Word session recovery](../architecture/http-api-contract.md#guess-word-session-recovery-mob-12).
+
 ### FR-VOC-001 — Save and review card
 
 Learner tạo, đổi tên và quản lý bộ từ cá nhân. Khi lưu từ Lesson, Lexicon hoặc bộ học, learner chọn bộ đích và giữ nghĩa, ngữ cảnh, tham chiếu nguồn. Màn hình bộ cá nhân phục vụ xem, tìm và sắp xếp từ đã lưu. Thao tác lưu hoặc gỡ từ chỉ thay đổi thư viện cá nhân. Phiên học và lịch SRS thuộc luồng Học.

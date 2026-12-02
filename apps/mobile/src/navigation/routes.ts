@@ -46,6 +46,7 @@ export const APP_ROUTES = {
     unit: '/(app)/vocabulary-unit',
     entry: '/(app)/vocabulary-entry',
     flashcards: '/(app)/vocabulary-flashcards',
+    guess: '/(app)/vocabulary-guess',
   },
   notifications: '/(app)/notifications',
   progress: '/(app)/progress',

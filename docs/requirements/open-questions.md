@@ -79,3 +79,14 @@ Recording-only behavior is accepted for this milestone. Full FR-LEX-003 TTS acce
 before implementing it, product must specify supported locales/regions, explicit
 reading scope, synthetic labeling, privacy and server cost/quota policy if applicable.
 See [pronunciation strategy](lexicon-vocabulary.md#fr-lex-003--pronunciation-audio-strategy).
+
+## OQ-010 — Vocabulary session entitlement revocation
+
+**Status:** open, Owner confirmation required. MOB-12 phases 0–2 retain the existing learner-owned
+session snapshot behavior: creation checks Pack entitlement; session reads/hint/check/submit do not
+re-evaluate catalog visibility or membership. Protected media and saved-word operations continue
+to enforce their own current access checks. The mobile handoff describes snapshot continuation,
+but does not explicitly settle mid-session membership revocation versus catalog hiding. Confirm
+whether an already-created text practice session may finish after Plus expires, or whether a
+new server-side session gate is required. Do not silently substitute the MOB-11 catalog gate for
+that decision. See the [session contract](../architecture/http-api-contract.md#guess-word-session-recovery-mob-12).

@@ -79,18 +79,19 @@ export function StudyAttribution({ value }: { value: CatalogAttribution | null }
     {value.licenseText ? <Text selectable variant="caption">{value.licenseText}</Text> : null}
   </StudyDisclosure>;
 }
-export function PracticeAvailability({ availability }: { availability: ModeAvailability }) {
+export function PracticeAvailability({ availability, onGuess }: { availability: ModeAvailability; onGuess?: () => void }) {
   const { t } = useTranslation('mobile');
   return <View className="gap-2 py-3">
     <Text variant="h2" accessibilityRole="header">{t('vocabularyStudy.practice')}</Text>
-    <Text variant="caption">{t('vocabularyStudy.practicePending')}</Text>
+    <Text variant="caption">{t('guessWord.otherModesPending')}</Text>
     <View className="flex-row flex-wrap gap-2">{PRACTICE_MODES.map(mode => {
       const count = availability[mode] ?? 0;
-      return <View key={mode} className="min-h-20 flex-grow gap-1 rounded-lg border border-border bg-surface p-3" style={{ width: '46%' }}>
+      const playable = mode === 'GUESS_WORD' && count > 0 && Boolean(onGuess);
+      return <Pressable key={mode} accessible={playable} accessibilityRole={playable ? 'button' : undefined} disabled={!playable} onPress={onGuess} className="min-h-20 flex-grow gap-1 rounded-lg border border-border bg-surface p-3" style={{ width: '46%' }}>
         <View className="flex-row items-center gap-2"><Icon icon={count > 0 ? Clock3 : Lock} size={16} tone="muted" /><Text className="flex-1 font-medium">{t(`vocabularyStudy.modes.${mode}`)}</Text></View>
         <Text variant="caption">{t('vocabularyStudy.questionCount', { count })}</Text>
-        <Text variant="micro">{t(count > 0 ? 'vocabularyStudy.comingSoon' : 'vocabularyStudy.noEligibleQuestions')}</Text>
-      </View>;
+        <Text variant="micro">{t(count <= 0 ? 'vocabularyStudy.noEligibleQuestions' : mode === 'GUESS_WORD' && onGuess ? 'guessWord.ready' : 'vocabularyStudy.comingSoon')}</Text>
+      </Pressable>;
     })}</View>
   </View>;
 }

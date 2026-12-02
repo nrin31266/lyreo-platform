@@ -211,9 +211,10 @@ public class VocabularyStudyController {
     public HintResponse requestHint(
         @AuthenticationPrincipal Jwt jwt,
         @PathVariable UUID id,
-        @PathVariable UUID questionId
+        @PathVariable UUID questionId,
+        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
     ) {
-        return study.requestHint(learnerId(jwt), id, questionId);
+        return study.requestHint(learnerId(jwt), id, questionId, idempotencyKey);
     }
 
     @PostMapping("/sessions/{id}/questions/{questionId}/check")

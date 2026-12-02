@@ -150,18 +150,23 @@ public final class VocabularyStudyModels {
         Integer hintsRemaining,
         List<Integer> revealedPositions,
         Boolean checked,
-        Boolean gaveUp
+        Boolean gaveUp,
+        UUID unitId
     ) {
         public static QuestionView from(SnapshotQuestion q) {
             return from(q, null);
         }
 
         public static QuestionView from(SnapshotQuestion q, QuestionState state) {
+            return from(q, state, null);
+        }
+
+        public static QuestionView from(SnapshotQuestion q, QuestionState state, UUID sessionUnitId) {
             boolean isGuess = q.mode() == PracticeMode.GUESS_WORD;
             List<Integer> revealed = state != null && state.revealedPositions() != null
                 ? List.copyOf(state.revealedPositions())
                 : List.of();
-            String effectiveMasked = isGuess && !revealed.isEmpty()
+            String effectiveMasked = isGuess
                 ? VocabularyExerciseGenerator.maskWithRevealed(q.baseTerm(), revealed)
                 : q.maskedTerm();
             Integer maxHints = q.maxHints();
@@ -178,30 +183,31 @@ public final class VocabularyStudyModels {
                 q.id(),
                 q.entryId(),
                 q.mode(),
-                q.prompt(),
-                q.secondaryPrompt(),
-                q.pos(),
-                q.ipaUk(),
-                q.ipaUs(),
-                q.audioId(),
-                q.ukAudioId(),
-                q.usAudioId(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.prompt(), q.baseTerm()) : q.prompt(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.secondaryPrompt(), q.baseTerm()) : q.secondaryPrompt(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.pos(), q.baseTerm()) : q.pos(),
+                isGuess ? null : q.ipaUk(),
+                isGuess ? null : q.ipaUs(),
+                isGuess ? null : q.audioId(),
+                isGuess ? null : q.ukAudioId(),
+                isGuess ? null : q.usAudioId(),
                 q.imageId(),
-                q.options(),
-                q.scrambledLetters(),
+                isGuess ? null : q.options(),
+                isGuess ? null : q.scrambledLetters(),
                 q.wordLengths(),
                 effectiveMasked,
                 q.blankPositions(),
-                q.clozeSentence(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.clozeSentence(), q.baseTerm()) : q.clozeSentence(),
                 q.spanStart(),
                 q.spanEnd(),
-                q.exampleVi(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.exampleVi(), q.baseTerm()) : q.exampleVi(),
                 maxHints,
                 hintsUsed,
                 hintsRemaining,
                 exposedRevealed,
                 checkedFlag,
-                gaveUpFlag
+                gaveUpFlag,
+                q.unitId() != null ? q.unitId() : sessionUnitId
             );
         }
     }
@@ -224,8 +230,14 @@ public final class VocabularyStudyModels {
         String correctAnswer,
         boolean correct,
         int hintsUsed,
-        boolean gaveUp
-    ) {}
+        boolean gaveUp,
+        UUID unitId
+    ) {
+        public CheckQuestionResponse(long revision, UUID questionId, UUID entryId, String prompt, String baseTerm,
+            String learnerAnswer, String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp) {
+            this(revision, questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp, null);
+        }
+    }
 
     public record QuestionFeedback(
         UUID questionId,
@@ -236,8 +248,13 @@ public final class VocabularyStudyModels {
         String correctAnswer,
         boolean correct,
         int hintsUsed,
-        boolean gaveUp
+        boolean gaveUp,
+        UUID unitId
     ) {
+        public QuestionFeedback(UUID questionId, UUID entryId, String prompt, String baseTerm, String learnerAnswer,
+            String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp) {
+            this(questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp, null);
+        }
         public QuestionFeedback(
             UUID questionId,
             UUID entryId,
@@ -271,8 +288,19 @@ public final class VocabularyStudyModels {
         Instant submittedAt,
         List<QuestionView> questions,
         Map<UUID, String> answers,
-        SessionResult result
-    ) {}
+        SessionResult result,
+        List<QuestionFeedback> checkedFeedback
+    ) {
+        public SessionView {
+            checkedFeedback = checkedFeedback == null ? List.of() : List.copyOf(checkedFeedback);
+        }
+        public SessionView(UUID id, UUID packId, UUID unitId, String unitTitle, PracticeMode mode, String status,
+            long revision, Instant createdAt, Instant expiresAt, Instant submittedAt, List<QuestionView> questions,
+            Map<UUID, String> answers, SessionResult result) {
+            this(id, packId, unitId, unitTitle, mode, status, revision, createdAt, expiresAt, submittedAt,
+                questions, answers, result, List.of());
+        }
+    }
 
     public record SessionSummary(
         UUID id,

@@ -305,3 +305,59 @@ Confirmed reviews invalidate only affected Pack/Unit/deck and existing Gamificat
 They neither compute rewards nor report Unit/Curriculum completion. Curated SRS never uses personal
 `vocabulary_card` review endpoints. Slice filtering, practice gameplay and cross-device session
 continuation remain follow-ups. No native dependencies/configuration or Dev Client rebuild required.
+
+## Guess Word (MOB-12)
+
+`practice-types.ts`, `practice-api.ts`, `practice-session-coordinator.ts` and
+`practice-session-store.ts` own the GUESS_WORD session engine. Pack/Unit detail open
+`vocabulary-guess` for setup, one text-input question at a time, server feedback and submit summary.
+Existing Dictionary and Flashcard rails remain available. No native dependency or Dev Client rebuild
+is needed.
+
+The coordinator owns a synchronous command lock for create/hint/check/give-up/submit. It writes a
+learner/backend-scoped pending intent before POST, freezes the answer/revision/key and resolves it
+through fresh GET session state before allowing another command. Only create, hint and submit send
+idempotency keys. Hint retries preserve the exact key and do not infer success from hint count.
+Check recovery consumes server `checkedFeedback`; no local answer comparison or reward is used.
+Conflicting revisions require explicit refresh/acknowledgement, never automatic rebasing of a rating.
+429 Retry-After is persisted across remount. A POST followed by a failing GET is still uncertain,
+not a rejected mutation. Storage failures fail closed.
+
+The existing AsyncStorage holds a session pointer and at most one command (including the learner's
+typed answer when needed for check retry), not question content or answer keys. It is learner-private
+device data, cleared on logout/401 through the existing purge registry; it is not encrypted secret
+storage. Serialized writes and generation guards prevent late network/disk work from resurrecting
+purged state. Call `suspend()` on blur/background and `restore()` on focus; a cancelled request
+remains pending until reconciled. A create intent older than the 24-hour idempotency window cannot
+be replayed: an explicit `abandonExpiredCreate()` can clear that expired pointer without claiming
+success or reconstructing the old session. This is not a history browser or whole-session draft queue.
+
+`vocabulary-guess-route.ts` reserves a validated create/resume contract, including Unit-only
+`VOCABULARY_REVIEW` context on the implemented `/(app)/vocabulary-guess` route. Empty,
+oversized or truncated slices are rejected. The coordinator verifies actual returned coverage;
+an incomplete slice never becomes a playable Curriculum session. It does not mark any item complete.
+`practice-queries.ts` supplies read-only session query options and invalidation after confirmed
+submit for Vocabulary, Curriculum, Gamification and Analytics; projections may still be pending.
+
+The API boundary rejects malformed Guess payloads, pre-check pronunciation/answer fields and
+feedback for unchecked questions. `unitId` identifies the curated source Unit, not a Lexicon ID;
+later saving must use an actual selected sense and the existing batch saved-state/SaveWordButton.
+The [HTTP session contract](../../docs/architecture/http-api-contract.md#guess-word-session-recovery-mob-12)
+owns exact DTO/revision semantics. Plus-revocation policy remains in
+[OQ-010](../../docs/requirements/open-questions.md#oq-010--vocabulary-session-entitlement-revocation).
+
+The screen suspends commands on blur/background and restores the server state on focus. Input
+identity is stable across hints, revisions and refetches; unsent drafts stay in the mounted screen,
+not a cross-restart draft queue. Navigation confirms leaving an open session, preserves uncertain
+operations and never submits implicitly. Confirmations also guard Give Up and submitting unchecked
+questions. The summary classifies actual server feedback into correct, wrong, gave-up and unanswered;
+it neither estimates rewards nor updates SRS. A submitted Curriculum session reads its matching path
+item up to three times per focus; only an explicit server COMPLETED status is displayed as complete.
+
+Only a post-reveal action mounts the source-meaning picker. A shared Unit query deduplicates sources,
+current entitlement gates protected content, and each actual sense supplies its own ENTRY_SENSE
+identity/revision to SaveWordButton and batch saved-state. Current source content is labeled as such,
+not asserted to equal the pinned question. Pronunciation is optional and uses the existing Media
+Engine after reveal; source changes, navigation, background and loss of access stop playback.
+Question images use only the question's protected entry/asset IDs with a generic clue label and a
+current Pack/entitlement gate. No Unit or Lexicon answer data is read into an unrevealed question.

@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/states/empty-state';
 import { AuthImage } from '@/media/auth-image';
 import { buildVocabularyEntryRoute, buildVocabularyFlashcardRoute, buildVocabularyPackRoute } from '@/navigation/routes';
 import { useVocabularyUnit } from './study-queries';
+import { buildVocabularyGuessRoute } from '@/navigation/vocabulary-guess-route';
 import { useStudyAccess } from './use-study-access';
 import { primaryMeaning, protectedEntryMedia } from './study-presentation';
 import type { StudyEntry } from './study-types';
@@ -32,7 +33,9 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
   return <StudyFrame fallbackHref={fallback}><FlatList data={unit.entries} keyExtractor={entry => entry.id} refreshing={query.isRefetching} onRefresh={() => void query.refetch()}
     contentContainerStyle={{ paddingBottom: insets.bottom + 20, gap: 8 }}
     ListHeaderComponent={<View className="gap-3 pb-3"><View className="flex-row items-center gap-2"><Text variant="h1" accessibilityRole="header" className="flex-1">{unit.title}</Text><Badge label={unit.level} tone="primary" /></View>
-      <StudyProgress completed={unit.completedEntries} total={unit.entryCount} /><Button onPress={() => router.push(buildVocabularyFlashcardRoute({ unitId: unit.id, scope: 'DUE_AND_NEW', limit: 30 }))}>{t('vocabularyFlashcards.title')}</Button><Text variant="h2">{t('vocabularyStudy.entries')}</Text></View>}
+      <StudyProgress completed={unit.completedEntries} total={unit.entryCount} /><Button onPress={() => router.push(buildVocabularyFlashcardRoute({ unitId: unit.id, scope: 'DUE_AND_NEW', limit: 30 }))}>{t('vocabularyFlashcards.title')}</Button>
+      <Button className="min-h-12" disabled={unit.modeAvailability.GUESS_WORD <= 0} onPress={() => router.push(buildVocabularyGuessRoute({ kind: 'CREATE', input: { scope: { type: 'UNIT', id: unit.id }, limit: Math.min(30, unit.modeAvailability.GUESS_WORD) } }))}>{t('guessWord.title')}</Button>
+      <Text variant="h2">{t('vocabularyStudy.entries')}</Text></View>}
     ListEmptyComponent={<EmptyState title={t('vocabularyStudy.emptyEntries')} message={t('vocabularyStudy.emptyPacksMessage')} />}
     renderItem={({ item }) => <Card padding="sm" onPress={() => router.push(buildVocabularyEntryRoute(unit.id, item.id))} accessibilityLabel={entryLabel(item)} accessibilityHint={t('vocabularyStudy.a11y.entryHint')}>
       <View className="flex-row items-center gap-3"><AuthImage uri={coreMediaUrl(protectedEntryMedia(item, 'image'))} cacheKey={`vocabulary-entry:${item.id}:${item.revision}:${item.imageId}`} fallbackVariant="cover" compactFallback contentFit="contain" style={{ width: 56, height: 56 }} />
@@ -41,6 +44,6 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
         </View>
       </View>
     </Card>}
-    ListFooterComponent={<View className="pt-3"><PracticeAvailability availability={unit.modeAvailability} /><StudyAttribution value={unit.attribution} /></View>} />
+    ListFooterComponent={<View className="pt-3"><PracticeAvailability availability={unit.modeAvailability} onGuess={() => router.push(buildVocabularyGuessRoute({ kind: 'CREATE', input: { scope: { type: 'UNIT', id: unit.id }, limit: Math.min(30, unit.modeAvailability.GUESS_WORD) } }))} /><StudyAttribution value={unit.attribution} /></View>} />
   </StudyFrame>;
 }

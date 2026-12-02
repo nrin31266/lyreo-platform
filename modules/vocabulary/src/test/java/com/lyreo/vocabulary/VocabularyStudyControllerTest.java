@@ -193,12 +193,19 @@ class VocabularyStudyControllerTest {
             .andExpect(header().string("Location", "/api/v1/vocabulary/sessions/" + sessionId));
 
         HintResponse hint = new HintResponse(questionId, "j****", List.of(0), 1, 4);
-        when(studyService.requestHint(learnerId, sessionId, questionId)).thenReturn(hint);
+        when(studyService.requestHint(learnerId, sessionId, questionId, null)).thenReturn(hint);
 
         mvc.perform(post("/api/v1/vocabulary/sessions/{id}/questions/{qid}/hint", sessionId, questionId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.maskedTerm").value("j****"))
             .andExpect(jsonPath("$.hintsUsed").value(1));
+
+        when(studyService.requestHint(learnerId, sessionId, questionId, "hint-intent"))
+            .thenReturn(hint);
+        mvc.perform(post("/api/v1/vocabulary/sessions/{id}/questions/{qid}/hint", sessionId, questionId)
+                .header("Idempotency-Key", "hint-intent"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.hintsUsed").value(1));
+        org.mockito.Mockito.verify(studyService).requestHint(learnerId, sessionId, questionId, "hint-intent");
 
         CheckQuestionResponse check = new CheckQuestionResponse(
             2L, questionId, entryId, "chung", "joint", "joint", "joint", true, 1, false
