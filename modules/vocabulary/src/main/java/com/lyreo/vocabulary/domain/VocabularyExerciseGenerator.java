@@ -19,31 +19,54 @@ public final class VocabularyExerciseGenerator {
     /** Computes eligible question counts for each practice mode in a unit or pack. */
     public Map<PracticeMode, Integer> modeAvailability(List<StudyEntrySource> entries) {
         Map<PracticeMode, Integer> counts = new EnumMap<>(PracticeMode.class);
-        long seed = 1L;
-        for (PracticeMode mode : PracticeMode.values()) {
-            if (mode == PracticeMode.MIXED) {
-                counts.put(mode, countAnyStandardEligible(entries, seed));
-            } else {
-                counts.put(mode, generateQuestions(entries, mode, entries.size(), seed).size());
+        for (var mode : PracticeMode.values()) counts.put(mode, 0);
+        if (entries == null || entries.isEmpty()) return counts;
+        // Availability only needs one valid distractor. Never shuffle/copy the pool or
+        // construct question payloads, option lists and IDs merely to count them.
+        var pool = entries.stream().map(entry -> new EligibilitySource(entry,
+            entry.term() == null ? "" : grader.normalize(entry.term().strip()),
+            primaryMeaning(entry), allNormalizedMeanings(entry))).toList();
+        for (var source : pool) {
+            var entry = source.entry();
+            if (entry.term() == null || entry.term().isBlank()) continue;
+            String term = entry.term().strip().replaceAll("\\s+", " ");
+            var eligible = EnumSet.noneOf(PracticeMode.class);
+            if (source.meaning() != null) {
+                for (var other : pool) {
+                    if (other.entry().id().equals(entry.id())
+                        || !Collections.disjoint(source.meanings(), other.meanings())) continue;
+                    if (other.meaning() != null && !grader.normalize(other.meaning()).isEmpty())
+                        eligible.add(PracticeMode.CHOOSE_MEANING);
+                    if (other.entry().term() != null && !other.entry().term().isBlank()
+                        && !other.term().isEmpty() && !other.term().equals(source.term()))
+                        eligible.add(PracticeMode.CHOOSE_WORD);
+                    if (eligible.contains(PracticeMode.CHOOSE_MEANING) && eligible.contains(PracticeMode.CHOOSE_WORD)) break;
+                }
             }
+            if (canScramble(term)) eligible.add(PracticeMode.LETTER_SCRAMBLE);
+            if (letterIndicesOf(term).size() >= 2) {
+                eligible.add(PracticeMode.MISSING_LETTERS);
+                if (source.meaning() != null) eligible.add(PracticeMode.GUESS_WORD);
+            }
+            if (primaryAudio(entry) != null) eligible.add(PracticeMode.LISTEN_WRITE);
+            if (findExampleCloze(entry, term, false) != null) eligible.add(PracticeMode.CONTEXT_CLOZE);
+            if (PracticeMode.STANDARD_PRACTICE_MODES.stream().anyMatch(eligible::contains)) eligible.add(PracticeMode.MIXED);
+            for (var mode : eligible) counts.compute(mode, (key, count) -> count + 1);
         }
         return counts;
     }
 
-    private int countAnyStandardEligible(List<StudyEntrySource> entries, long seed) {
-        if (entries == null || entries.isEmpty()) {
-            return 0;
+    private record EligibilitySource(StudyEntrySource entry, String term, String meaning, Set<String> meanings) {}
+
+    private static boolean canScramble(String term) {
+        Character first = null;
+        for (int i = 0; i < term.length(); i++) {
+            char ch = Character.toLowerCase(term.charAt(i));
+            if (Character.isWhitespace(ch)) continue;
+            if (first == null) first = ch;
+            else if (first != ch) return true;
         }
-        int count = 0;
-        for (StudyEntrySource entry : entries) {
-            for (PracticeMode mode : PracticeMode.STANDARD_PRACTICE_MODES) {
-                if (buildQuestion(entry, entries, mode, seed).isPresent()) {
-                    count++;
-                    break;
-                }
-            }
-        }
-        return count;
+        return false;
     }
 
     /** Generates up to {@code limit} eligible questions for the requested mode. */

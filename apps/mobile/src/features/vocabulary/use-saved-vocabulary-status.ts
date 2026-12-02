@@ -23,5 +23,7 @@ export function useSavedVocabularyStatus(input: SavedVocabularyTarget[]) {
   }, [refetch, targets.length]));
   const savedLexiconSenseIds = useMemo(() => new Set(result.data?.statuses.flatMap(status =>
     status.saved && status.target.type === 'LEXICON_SENSE' ? [status.target.lexiconSenseId] : []) ?? []), [result.data]);
-  return { ...result, savedLexiconSenseIds, isLoading: targets.length > 0 && result.isPending };
+  const savedEntrySenseKeys = useMemo(() => new Set(result.data?.statuses.flatMap(status =>
+    status.saved && status.target.type === 'ENTRY_SENSE' ? [savedTargetKey(status.target)] : []) ?? []), [result.data]);
+  return { ...result, savedLexiconSenseIds, savedEntrySenseKeys, isLoading: targets.length > 0 && result.isPending };
 }

@@ -15,6 +15,10 @@ public interface VocabularyStudyRepository {
 
     Optional<PackRow> findVisiblePack(UUID packId);
 
+    default Optional<CatalogAttribution> findPackAttribution(UUID packId) { return Optional.empty(); }
+
+    record CatalogAttribution(String sourceUrl, String licenseUrl, String attribution, String changes, String licenseText) {}
+
     List<UnitRow> findVisibleUnits(UUID packId, UUID learnerId);
 
     Optional<UnitWithPackRow> findVisibleUnit(UUID unitId);

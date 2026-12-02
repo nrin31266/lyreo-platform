@@ -41,6 +41,12 @@ export const APP_ROUTES = {
     search: '/(app)/lexicon',
     entry: '/(app)/lexicon-entry',
   },
+  vocabulary: {
+    pack: '/(app)/vocabulary-pack',
+    unit: '/(app)/vocabulary-unit',
+    entry: '/(app)/vocabulary-entry',
+    flashcards: '/(app)/vocabulary-flashcards',
+  },
   notifications: '/(app)/notifications',
   progress: '/(app)/progress',
   settings: '/(app)/settings',
@@ -49,6 +55,17 @@ export const APP_ROUTES = {
     mediaLab: '/dev/media-lab',
   },
 } as const;
+
+export function parseVocabularyId(raw: string | string[] | undefined): string | null {
+  const value = Array.isArray(raw) ? (raw.length === 1 ? raw[0] : undefined) : raw;
+  return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null;
+}
+export const buildVocabularyPackRoute = (packId: string) => ({ pathname: APP_ROUTES.vocabulary.pack, params: { packId } } as const);
+export const buildVocabularyUnitRoute = (unitId: string) => ({ pathname: APP_ROUTES.vocabulary.unit, params: { unitId } } as const);
+export const buildVocabularyEntryRoute = (unitId: string, entryId: string) => ({ pathname: APP_ROUTES.vocabulary.entry, params: { unitId, entryId } } as const);
+export function buildVocabularyFlashcardRoute(input: import('@/features/vocabulary/study-types').VocabularyFlashcardLaunch) {
+  return { pathname: APP_ROUTES.vocabulary.flashcards, params: { ...input, limit: String(input.limit) } } as const;
+}
 
 /** Lexicon identities are distinct from curated Vocabulary entry IDs. */
 export type LexiconEntryTarget =

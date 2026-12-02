@@ -24,9 +24,14 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterEach;
@@ -54,6 +59,15 @@ class VocabularyStudyIT {
     private static PlatformTransactionManager txManager;
     private static ObjectMapper mapper;
     private static InMemoryStorage storage;
+    private static final AtomicInteger statements = new AtomicInteger();
+
+    private static Connection countStatements(Connection connection) {
+        return (Connection) Proxy.newProxyInstance(Connection.class.getClassLoader(), new Class<?>[] {Connection.class}, (proxy, method, args) -> {
+            if (method.getName().equals("prepareStatement")) statements.incrementAndGet();
+            try { return method.invoke(connection, args); }
+            catch (InvocationTargetException ex) { throw ex.getCause(); }
+        });
+    }
 
     private AnnotationConfigApplicationContext context;
     private List<VocabularyUnitCompletedEvent> unitEvents;
@@ -69,7 +83,10 @@ class VocabularyStudyIT {
         POSTGRES.start();
         dataSource = new DriverManagerDataSource(
             POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword()
-        );
+        ) {
+            @Override public Connection getConnection() throws SQLException { return countStatements(super.getConnection()); }
+            @Override public Connection getConnection(String username, String password) throws SQLException { return countStatements(super.getConnection(username, password)); }
+        };
         Path migrations = Path.of("../../apps/core-service/src/main/resources/db/migration")
             .toAbsolutePath().normalize();
         Flyway.configure().dataSource(dataSource).locations("filesystem:" + migrations).load().migrate();
@@ -132,9 +149,10 @@ class VocabularyStudyIT {
         UUID releaseId = UUID.randomUUID();
         String checksum = "a".repeat(64);
         jdbc.update("""
-            INSERT INTO dataset_release(id, domain, package_version, schema_version, checksum_sha256, manifest_json)
-            VALUES (?, 'vocabulary', ?, '1.0', ?, '{}'::jsonb)
-            """, releaseId, "1.0-" + releaseId.toString().substring(0, 8), checksum);
+            INSERT INTO dataset_release(id, domain, package_version, schema_version, checksum_sha256, manifest_json, license_text)
+            VALUES (?, 'vocabulary', ?, '1.0', ?, ?::jsonb, ?)
+            """, releaseId, "1.0-" + releaseId.toString().substring(0, 8), checksum,
+            "{\"source\":{\"url\":\"https://github.com/designfuchen/word-atlas\",\"license\":\"https://creativecommons.org/licenses/by/4.0/\",\"attribution\":\"Contributors\",\"changes\":\"Localized\",\"internal_key\":\"must-not-leak\"}}", "Full license");
         jdbc.update("""
             INSERT INTO dataset_import_run(id, release_id, run_type, status, completed_at)
             VALUES (?, ?, 'APPLY', 'SUCCEEDED', now())
@@ -197,6 +215,10 @@ class VocabularyStudyIT {
         var plusSummary = packs.get(1);
         assertThat(plusSummary.locked()).isTrue();
         assertThat(plusSummary.lockReason()).isEqualTo("FEATURE_GRANT_REQUIRED");
+        assertThatThrownBy(() -> studyService.getPackDetail(learnerA, plusPack))
+            .isInstanceOf(FeatureEntitlementRequiredException.class);
+        assertThatThrownBy(() -> studyService.getPackDetail(learnerA, hiddenPack))
+            .isInstanceOf(ResourceNotFoundException.class);
 
         // 2. Hidden pack/unit and ungranted FEATURE pack/media rejections
         assertThatThrownBy(() -> studyService.listUnits(learnerA, hiddenPack))
@@ -218,6 +240,7 @@ class VocabularyStudyIT {
             VALUES (?, now() - interval '1 minute', now() + interval '1 hour', 'admin')
             """, learnerA);
         assertThat(studyService.listPacks(learnerA).get(1).locked()).isFalse();
+        assertThat(studyService.getPackDetail(learnerA, plusPack).pack().locked()).isFalse();
         assertThat(studyService.authorizedMedia(learnerA, entryPlus, audioPlus).id()).isEqualTo(audioPlus);
 
         // 3. Unit detail excludes hidden entry and computes modeAvailability
@@ -227,6 +250,19 @@ class VocabularyStudyIT {
         assertThat(detail.modeAvailability().get(PracticeMode.LISTEN_WRITE)).isEqualTo(2);
         assertThat(detail.modeAvailability().get(PracticeMode.CONTEXT_CLOZE)).isEqualTo(4);
         assertThat(detail.modeAvailability().get(PracticeMode.CHOOSE_MEANING)).isEqualTo(4);
+        statements.set(0);
+        var packDetail = studyService.getPackDetail(learnerA, publicPack);
+        assertThat(statements.get()).as("public Pack detail SQL statements (no per-entry queries)").isEqualTo(4);
+        assertThat(packDetail.pack().entryCount()).isEqualTo(4);
+        assertThat(packDetail.pack().unitCount()).isEqualTo(1);
+        assertThat(packDetail.pack().completedEntries()).isZero();
+        assertThat(packDetail.units()).extracting(VocabularyStudyService.UnitSummary::id).containsExactly(unitVisible);
+        assertThat(packDetail.modeAvailability()).containsAllEntriesOf(detail.modeAvailability());
+        assertThat(packDetail.attribution().licenseText()).isEqualTo("Full license");
+        assertThat(mapper.writeValueAsString(packDetail)).doesNotContain("must-not-leak", "storage_key", "\"entries\"");
+        assertThat(detail.entries().stream().filter(e -> e.id().equals(entryAchieve)).findFirst().orElseThrow().usAudioUrl())
+            .isEqualTo("/api/v1/vocabulary/entries/" + entryAchieve + "/media/" + audioAchieve);
+        assertThat(detail.entries().stream().filter(e -> e.id().equals(entryPepper)).findFirst().orElseThrow().secondExampleAudioUrl()).isNull();
 
         // 4. Start all 6 modes and verify full lifecycle on CONTEXT_CLOZE
         for (PracticeMode mode : PracticeMode.values()) {
@@ -310,6 +346,7 @@ class VocabularyStudyIT {
         assertThat(mcqSubmitted.status()).isEqualTo("SUBMITTED");
 
         // 5. Flashcard mode (DUE_AND_NEW vs ALL, SRS review, idempotency, stale reviewCount, vocabulary_card untouched)
+        int unitEventsBeforeFlashcard = unitEvents.size();
         FlashcardDeckResponse learnerBBlocked = null;
         assertThatThrownBy(() -> studyService.getFlashcardDeck(learnerB, unitPlus, null, FlashcardScope.DUE_AND_NEW, 30))
             .isInstanceOf(FeatureEntitlementRequiredException.class);
@@ -340,6 +377,13 @@ class VocabularyStudyIT {
         );
         assertThat(flashRetry.reviewCount()).isEqualTo(1);
         assertThat(reviewEvents).hasSize(1);
+        assertThatThrownBy(() -> studyService.reviewFlashcard(
+            learnerA, entryAchieve, SpacedRepetitionScheduler.Rating.EASY, 0, "flash-rev-1"
+        )).isInstanceOf(IdempotencyConflictException.class);
+        assertThat(studyService.getFlashcardDeck(learnerB, unitVisible, null, FlashcardScope.ALL, 1)
+            .items().getFirst().reviewCount()).isZero();
+        assertThat(studyService.getFlashcardDeck(learnerA, null, publicPack, FlashcardScope.ALL, 1).items()).hasSize(1);
+        assertThat(studyService.getFlashcardDeck(learnerA, null, publicPack, FlashcardScope.ALL, 1).counts().allPack()).isEqualTo(4);
 
         // Stale expectedReviewCount rejected with 409
         assertThatThrownBy(() -> studyService.reviewFlashcard(
@@ -365,6 +409,7 @@ class VocabularyStudyIT {
         );
         assertThat(flashRepeat.reviewCount()).isEqualTo(2);
         assertThat(reviewEvents).hasSize(1);
+        assertThat(unitEvents).as("Flashcard does not complete Curriculum or a Unit").hasSize(unitEventsBeforeFlashcard);
 
         // Personal vocabulary_card table remains untouched!
         assertThat(jdbc.queryForObject("SELECT review_count FROM vocabulary_card WHERE id = ?", Integer.class, cardId))
