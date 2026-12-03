@@ -27,7 +27,7 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, ar
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('@/providers/AppThemeProvider', () => ({ useAppTheme: () => ({ colors: {} }), useOptionalAppTheme: () => ({ colors: {} }) }));
 jest.mock('@/features/entitlement/use-entitlements', () => ({ useEntitlements: () => ({ isLoading: false, isError: false, getFeature: () => ({ featureKey: 'vocabulary.plus-packs', granted: mockGranted, lockReason: mockGranted ? null : 'FEATURE_GRANT_REQUIRED' }), refetch: jest.fn() }) }));
-jest.mock('../use-vocabulary-audio', () => ({ useVocabularyAudio: () => ({ toggle: mockToggle, stop: mockStop, isLoading: false, isPlaying: false, error: null }) }));
+jest.mock('../use-vocabulary-audio', () => ({ useVocabularyAudio: () => ({ canPlay: true, toggle: mockToggle, stop: mockStop, isLoading: false, isPlaying: false, error: null }) }));
 jest.mock('@/media/auth-image', () => ({ AuthImage: (props: { uri?: string; locked?: boolean; accessibilityLabel?: string }) => { mockImage(props); const { locked, accessibilityLabel } = props; const NativeText = require('react-native').Text; return <NativeText>{locked ? 'locked-cover' : accessibilityLabel}</NativeText>; } }));
 const clients: QueryClient[] = [];
 function harness() {
@@ -53,7 +53,8 @@ it('renders server unit order and availability without fake gameplay or Flashcar
  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue({ pack, units: [unit()], modeAvailability: availability, attribution: null }) });
  const { Wrapper } = harness(); const view = await render(<Wrapper><VocabularyPackScreen packId={packId} /></Wrapper>);
  await waitFor(() => expect(view.getByRole('button', { name: /A1 · 01/ })).toBeTruthy());
- expect(view.getByText('vocabularyStudy.noEligibleQuestions')).toBeTruthy();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyStudy.practice' }));
+ expect(view.getByText(/vocabularyStudy.noEligibleQuestions/)).toBeTruthy();
  expect(view.queryByRole('button', { name: 'vocabularyStudy.flashcardPending' })).toBeNull();
  await fireEvent.press(view.getByRole('button', { name: /A1 · 01/ })); expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/vocabulary-unit', params: { unitId } });
  await view.unmount();

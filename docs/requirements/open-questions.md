@@ -90,3 +90,17 @@ but does not explicitly settle mid-session membership revocation versus catalog 
 whether an already-created text practice session may finish after Plus expires, or whether a
 new server-side session gate is required. Do not silently substitute the MOB-11 catalog gate for
 that decision. See the [session contract](../architecture/http-api-contract.md#guess-word-session-recovery-mob-12).
+
+## OQ-011 — Guess Word retry semantics
+
+**Status:** resolved by sonhv's explicit implementation approval, 2026-12-03. New opt-in GUESS_WORD
+v2 sessions allow unlimited wrong attempts under existing rate limits/expiry; only correct/Give Up
+locks and reveals a question. Legacy sessions retain their behavior and unknown attempt metrics.
+Check uses a durable idempotency receipt, revision per accepted intent and server-owned counters.
+
+Preserve eventual-correct `correctCount`/`accuracyPercent`, existing Submit/Curriculum coverage and
+reward/event consumers. Add separate first-attempt, assisted/unassisted, retried, Give Up and unfinished
+statistics; do not alter SRS or reward rules. Confirm unfinished Submit in Mobile. Exact projection,
+receipt recovery, counter definitions and compatibility are owned by the
+[HTTP contract](../architecture/http-api-contract.md#guess-word-session-recovery-mob-12).
+OQ-010 remains open; this decision does not extend Plus access.

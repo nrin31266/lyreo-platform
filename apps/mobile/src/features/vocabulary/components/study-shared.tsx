@@ -1,5 +1,5 @@
 import { useState, type PropsWithChildren } from 'react';
-import { ChevronDown, ChevronUp, Lock, Clock3 } from 'lucide-react-native';
+import { ChevronDown, ChevronUp } from 'lucide-react-native';
 import { Linking, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/errors';
@@ -81,17 +81,17 @@ export function StudyAttribution({ value }: { value: CatalogAttribution | null }
 }
 export function PracticeAvailability({ availability, onGuess }: { availability: ModeAvailability; onGuess?: () => void }) {
   const { t } = useTranslation('mobile');
-  return <View className="gap-2 py-3">
-    <Text variant="h2" accessibilityRole="header">{t('vocabularyStudy.practice')}</Text>
+  return <StudyDisclosure title={t('vocabularyStudy.practice')}>
     <Text variant="caption">{t('guessWord.otherModesPending')}</Text>
-    <View className="flex-row flex-wrap gap-2">{PRACTICE_MODES.map(mode => {
+    {PRACTICE_MODES.map(mode => {
       const count = availability[mode] ?? 0;
       const playable = mode === 'GUESS_WORD' && count > 0 && Boolean(onGuess);
-      return <Pressable key={mode} accessible={playable} accessibilityRole={playable ? 'button' : undefined} disabled={!playable} onPress={onGuess} className="min-h-20 flex-grow gap-1 rounded-lg border border-border bg-surface p-3" style={{ width: '46%' }}>
-        <View className="flex-row items-center gap-2"><Icon icon={count > 0 ? Clock3 : Lock} size={16} tone="muted" /><Text className="flex-1 font-medium">{t(`vocabularyStudy.modes.${mode}`)}</Text></View>
-        <Text variant="caption">{t('vocabularyStudy.questionCount', { count })}</Text>
-        <Text variant="micro">{t(count <= 0 ? 'vocabularyStudy.noEligibleQuestions' : mode === 'GUESS_WORD' && onGuess ? 'guessWord.ready' : 'vocabularyStudy.comingSoon')}</Text>
-      </Pressable>;
-    })}</View>
-  </View>;
+      return <View key={mode} className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border py-2">
+        <View className="min-w-0 flex-1 gap-1"><Text className="font-medium">{t(`vocabularyStudy.modes.${mode}`)}</Text>
+          <Text variant="caption">{t('vocabularyStudy.questionCount', { count })}{' · '}{t(count <= 0 ? 'vocabularyStudy.noEligibleQuestions' : playable ? 'guessWord.ready' : 'vocabularyStudy.comingSoon')}</Text>
+        </View>
+        {playable ? <Button variant="outline" className="min-h-12" onPress={onGuess}>{t('guessWord.title')}</Button> : null}
+      </View>;
+    })}
+  </StudyDisclosure>;
 }

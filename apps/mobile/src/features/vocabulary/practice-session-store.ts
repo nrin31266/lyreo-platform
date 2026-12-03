@@ -19,7 +19,7 @@ export function getPracticeCoordinator(learnerId: string, baseUrl: string, clien
   const backend = baseUrl.replace(/\/+$/, '');
   const scope = `${encodeURIComponent(backend)}:${encodeURIComponent(learnerId)}`;
   const existing = coordinators.get(scope);
-  if (existing) return existing;
+  if (existing) { existing.useApi(createPracticeApi(client)); return existing; }
   const storageKey = PREFIX + scope, epoch = generation;
   const active = () => { if (epoch !== generation) throw new PracticeRecoveryError('SESSION_ENDED'); };
   const coordinator = new PracticeSessionCoordinator(learnerId, backend, {

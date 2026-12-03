@@ -7,9 +7,12 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { buildLexiconSearchRoute } from '@/navigation/routes';
 
-export function LexiconEntryPoint() {
+export function LexiconEntryPoint({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation('mobile');
   const router = useRouter();
+  if (compact) return <Card padding="sm" className="min-h-12 flex-row items-center gap-3 border-primary/20 bg-primary-subtle" onPress={() => router.push(buildLexiconSearchRoute())} accessibilityLabel={t('lexicon.open')}>
+    <Icon icon={BookOpen} tone="primary" size={22} /><Text className="min-w-0 flex-1 font-semibold">{t('lexicon.title')}</Text><Icon icon={ArrowUpRight} tone="primary" size={20} />
+  </Card>;
   return (
     <Card padding="lg" className="gap-4 border-primary/20 bg-primary-subtle" onPress={() => router.push(buildLexiconSearchRoute())} accessibilityLabel={t('lexicon.open')}>
       <View className="flex-row items-center justify-between">

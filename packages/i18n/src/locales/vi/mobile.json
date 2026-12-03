@@ -548,6 +548,7 @@
     "otherReadings": "Các cách đọc khác"
   },
   "vocabularyStudy": {
+    "inProgressPacks": "Bộ đang học",
     "loading": "Đang tải từ vựng…",
     "packs": "Bộ từ vựng",
     "packIntro": "Mở rộng vốn từ qua từng bài học nhỏ.",
@@ -780,6 +781,24 @@
     "hintsLeft_one": "Còn {{count}} lượt gợi ý",
     "hintsLeft_other": "Còn {{count}} lượt gợi ý",
     "hintsUsed_one": "Đã dùng {{count}} lượt gợi ý",
-    "hintsUsed_other": "Đã dùng {{count}} lượt gợi ý"
+    "hintsUsed_other": "Đã dùng {{count}} lượt gợi ý",
+    "retryWrong": "Chưa chính xác. Sửa đáp án và thử lại nhé.",
+    "retryHelp": "Hãy thử trả lời. Bạn vẫn có thể gợi ý hoặc bỏ cuộc.",
+    "firstAccuracy": "Độ chính xác lần đầu: {{percent}}%",
+    "finalCorrect": "Đoán đúng cuối cùng: {{count}} / {{total}}",
+    "firstHintNote": "Độ chính xác lần đầu gồm cả câu có gợi ý. Câu đúng ngay không dùng gợi ý được thống kê riêng.",
+    "stats": {
+      "firstCorrect": "Đúng ngay lần đầu",
+      "afterRetry": "Đúng sau thử lại",
+      "givenUp": "Bỏ cuộc",
+      "unfinished": "Chưa hoàn thành",
+      "completed": "Đã kết thúc câu",
+      "notRemembered": "Chưa ghi nhớ",
+      "unassisted": "Đúng ngay, không gợi ý",
+      "attempts": "Lần thử trả lời",
+      "wrongAttempts": "Lần trả lời sai",
+      "totalHints": "Gợi ý đã dùng"
+    },
+    "sessionDetails": "Chi tiết phiên học"
   }
 }

@@ -4,9 +4,10 @@ import { PracticeBusyError, PracticeRecoveryError, PracticeSessionCoordinator, v
 import { clonePractice, type GuessSession, type PracticeApi } from '../practice-types';
 import { practiceIds as ids, practiceSession, practiceFeedback, practiceStart, practiceNow } from './practice-fixtures';
 
-function harness() {
-  let record: PracticeRecord | null = null, server = practiceSession(), now = practiceNow, serial = 0;
+function harness(retry = false) {
+  let record: PracticeRecord | null = null, server = practiceSession(retry), now = practiceNow, serial = 0;
   const calls: { kind: string; args: unknown[] }[] = [], hinted = new Map<string, Awaited<ReturnType<PracticeApi['hint']>>>();
+  const receipts = new Map<string, Awaited<ReturnType<PracticeApi['check']>>>();
   const api: PracticeApi = {
     create: async (...args) => { calls.push({ kind: 'create', args }); return clonePractice(server); },
     get: async (...args) => { calls.push({ kind: 'get', args }); return clonePractice(server); },
@@ -20,7 +21,25 @@ function harness() {
     },
     check: async (...args) => {
       calls.push({ kind: 'check', args }); const input = args[2];
+      if (retry && receipts.has(args[4]!)) return clonePractice(receipts.get(args[4]!)!);
       if (input.revision !== server.revision) throw { status: 409, code: 'STALE_REVISION' };
+      if (retry) {
+        const q = server.questions[0], correct = !input.giveUp && input.answer === 'apple', attemptId = args[4]!;
+        assert.ok(attemptId);
+        if (!input.giveUp) {
+          q.attemptCount!++; q.wrongAttemptCount! += correct ? 0 : 1;
+          if (q.attemptCount === 1) { q.firstAttemptCorrect = correct; q.firstAttemptHints = q.hintsUsed; }
+          server.answers[q.id] = input.answer!;
+        } else delete server.answers[q.id];
+        q.checked = correct || input.giveUp; q.gaveUp = input.giveUp; q.latestAttemptId = attemptId; server.revision++;
+        const result = { ...practiceFeedback(), learnerAnswer: input.giveUp ? null : input.answer!, correct, gaveUp: input.giveUp,
+          hintsUsed: q.hintsUsed, revision: server.revision, retryAllowed: !q.checked,
+          attemptCount: q.attemptCount, wrongAttemptCount: q.wrongAttemptCount, firstAttemptCorrect: q.firstAttemptCorrect,
+          firstAttemptHints: q.firstAttemptHints, attemptId };
+        if (q.checked) server.checkedFeedback = [result];
+        else { delete (result as Partial<typeof result>).baseTerm; delete (result as Partial<typeof result>).correctAnswer; }
+        receipts.set(attemptId, result); return result;
+      }
       const q = server.questions[0]; q.checked = true; q.gaveUp = input.giveUp; server.revision++;
       if (!input.giveUp) server.answers[q.id] = input.answer!;
       const result = { ...practiceFeedback(), hintsUsed: q.hintsUsed, gaveUp: input.giveUp, learnerAnswer: input.giveUp ? null : input.answer!, correct: !input.giveUp && input.answer === 'apple' };
@@ -47,7 +66,7 @@ const failsWith = (code: string) => (error: unknown) => error instanceof Practic
 test('start freezes its input, journals before POST and never changes revision locally', async () => {
   const h = harness(), c = h.create(), input = clonePractice(practiceStart);
   const original = h.api.create;
-  h.api.create = async (...args) => { assert.equal(h.record()?.pending?.kind, 'START'); assert.deepEqual(args[0], practiceStart); return original(...args); };
+  h.api.create = async (...args) => { assert.equal(h.record()?.pending?.kind, 'START'); assert.deepEqual(args[0], { ...practiceStart, interactionVersion: 2 }); return original(...args); };
   const operation = c.start(input); input.limit = 99;
   await operation; assert.equal(c.current()?.revision, 1); assert.equal(h.record()?.pending, null);
   const snapshot = c.current()!; snapshot.revision = 99; assert.equal(c.current()?.revision, 1);
@@ -227,4 +246,46 @@ test('failed recovery GET never resends an uncertain mutation', async () => {
   h.calls.length = 0; h.api.get = async () => { throw { status: 503 }; };
   await assert.rejects(h.create().recover()); assert.equal(h.calls.length, 0);
   assert.equal(h.record()?.pending?.kind, 'CHECK');
+});
+
+for (const committed of [false, true]) test(`retry wrong Check lost response committed=${committed} replays one key across restart`, async () => {
+  const h = harness(true), c = h.create(); await c.start(practiceStart); const base = h.api.check; let lost = true;
+  h.api.check = async (...args) => { if (lost) { lost = false; if (committed) await base(...args); throw new Error('timeout'); } return base(...args); };
+  await assert.rejects(c.check(ids.question, 'wrong'));
+  const frozen = clonePractice(h.record()!.pending)!;
+  const restored = await h.create().recover();
+  assert.equal(restored.questions[0].checked, false); assert.equal(restored.questions[0].attemptCount, 1);
+  assert.equal(restored.revision, 2); assert.equal(restored.checkedFeedback.length, 0);
+  const calls = h.calls.filter(c => c.kind === 'check');
+  for (const call of calls) assert.equal(call.args[4], frozen.kind === 'CHECK' ? frozen.key : undefined);
+  const current = h.create(); await current.load(ids.session); await current.hint(ids.question);
+  assert.equal(current.current()!.questions[0].attemptCount, 1);
+  await current.check(ids.question, 'apple');
+  assert.equal(current.current()!.questions[0].attemptCount, 2);
+  assert.equal(current.current()!.questions[0].firstAttemptCorrect, false);
+});
+test('retry recovery never rolls back GET when another device has advanced beyond the receipt', async () => {
+  const h = harness(true), c = h.create(); await c.start(practiceStart); const base = h.api.check;
+  h.api.check = async (...args) => { const result = await base(...args); throw new Error('lost'); };
+  await assert.rejects(c.check(ids.question, 'wrong')); h.api.check = base;
+  h.server().revision = 4; // another accepted operation, newer than our receipt
+  const result = await h.create().recover();
+  assert.equal(result.revision, 4); assert.equal(result.questions[0].attemptCount, 1);
+});
+test('retry recovery after receipt TTL never creates a new Check intent', async () => {
+  const h = harness(true), c = h.create(); await c.start(practiceStart);
+  h.api.check = async () => { throw new Error('offline'); };
+  await assert.rejects(c.check(ids.question, 'wrong')); h.advance(86400000);
+  await assert.rejects(h.create().recover(), failsWith('SESSION_EXPIRED'));
+  assert.equal(h.record()!.pending!.blocked, 'SESSION_EXPIRED');
+});
+
+test('a pre-upgrade pending START keeps its legacy version and original key on replay', async () => {
+  const h = harness();
+  h.setRecord({ version: 1, learnerId: ids.learner, backend: 'http://local', sessionId: null,
+    pending: { kind: 'START', input: practiceStart, key: ids.key, createdAt: practiceNow } });
+  await h.create().recover();
+  const call = h.calls.find(c => c.kind === 'create')!;
+  assert.equal((call.args[0] as { interactionVersion: number }).interactionVersion, 1);
+  assert.equal(call.args[1], ids.key);
 });

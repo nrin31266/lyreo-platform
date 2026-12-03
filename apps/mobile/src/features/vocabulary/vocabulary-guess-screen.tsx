@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Keyboard, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, Keyboard, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +34,14 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const { session, pending, record, busy, ready, error } = engine;
   const [index, setIndex] = useState(0), [confirm, setConfirm] = useState<'GIVE_UP' | 'SUBMIT' | 'LEAVE' | null>(null), [allowLeave, setAllowLeave] = useState(false);
   const [requestingHint, setRequestingHint] = useState(false);
+  // Ephemeral playback intent, never reconstructed from GET, a remount or recovery storage.
+  const pronunciationIntents = useRef(new Set<string>());
+  useFocusEffect(useCallback(() => {
+    const listener = AppState.addEventListener('change', state => { if (state !== 'active') pronunciationIntents.current.clear(); });
+    return () => { pronunciationIntents.current.clear(); listener.remove(); };
+  }, []));
+  const intendPronunciation = (id: string) => { if (session && mediaAuthorized) pronunciationIntents.current.add(`${session.id}:${id}`); };
+  const claimPronunciation = (id: string) => pronunciationIntents.current.delete(`${session?.id}:${id}`);
   const leaveAction = useRef<(() => void) | null>(null), scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const [now, setNow] = useState(Date.now()), cooldown = useRetryCooldown(error);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
@@ -45,11 +53,15 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
     return () => cancelAnimationFrame(frame);
   }, [session?.id, session?.status]);
   const q = session?.questions[index], feedback = session?.checkedFeedback.find(f => f.questionId === q?.id);
+  useEffect(() => {
+    if (q && !q.checked && q.latestAttemptId) pronunciationIntents.current.delete(`${session?.id}:${q.id}`);
+  }, [session?.id, q?.id, q?.latestAttemptId, q?.checked]);
   const expired = session?.status === 'EXPIRED' || Boolean(session && Date.parse(session.expiresAt) <= now && session.status !== 'SUBMITTED');
   const pack = useQuery({ queryKey: queryKeys.vocabulary.pack(session?.packId ?? ''), enabled: Boolean(session),
     queryFn: ({ signal }) => getVocabularyPack(client, session!.packId, signal), retry: false, staleTime: 0, refetchOnMount: 'always' });
   const access = useStudyAccess(pack.data?.pack);
   const mediaAuthorized = Boolean(pack.data && !pack.isError && !pack.data.pack.locked && !access.blocked);
+  useEffect(() => { if (!mediaAuthorized && !pack.isPending) pronunciationIntents.current.clear(); }, [mediaAuthorized, pack.isPending]);
   const mediaAllowed = mediaAuthorized && !confirm && !busy && !pending;
   const retrySeconds = Math.max(cooldown, Math.ceil(((pending?.retryAt ?? 0) - now) / 1000));
   const disabled = busy || !ready || Boolean(pending || error || expired);
@@ -61,10 +73,11 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   useEffect(() => { if (allowLeave) leaveAction.current?.(); }, [allowLeave]);
   const next = (value: number) => {
     if (disabled || !session || value < 0 || value >= session.questions.length) return;
-    Keyboard.dismiss(); setIndex(value); scroll.current?.scrollTo({ y: 0, animated: false });
+    pronunciationIntents.current.clear(); Keyboard.dismiss(); setIndex(value); scroll.current?.scrollTo({ y: 0, animated: false });
     AccessibilityInfo.announceForAccessibility(t('guessWord.questionProgress', { current: value + 1, total: session.questions.length }));
   };
   const newSession = () => {
+    pronunciationIntents.current.clear();
     if (launch.kind === 'CREATE') engine.newSession();
     else if (session) router.replace(buildVocabularyGuessRoute({ kind: 'CREATE', input: {
       scope: session.unitId ? { type: 'UNIT', id: session.unitId } : { type: 'PACK', id: session.packId },
@@ -78,7 +91,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   return <Screen scroll={false} edges={['top', 'bottom']} className="gap-2">
     <View className="min-h-12 flex-row items-center gap-2"><Button variant="ghost" size="sm" className="min-h-12" leftIcon={<Icon icon={ArrowLeft} size={18} />} onPress={back}>{t('lexicon.back')}</Button>
       {session ? <Text variant="caption" className="min-w-0 flex-1 text-right">{session.unitTitle}</Text> : null}</View>
-    <KeyboardAwareScrollView ref={scroll} bottomOffset={fontScale >= 1.5 ? 160 : 100} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 32 }}>
+    <KeyboardAwareScrollView ref={scroll} bottomOffset={fontScale >= 1.5 ? 200 : 124} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
       {error ? <AlertBanner tone="error" message={t(guessErrorKey(error))} /> : null}
       {pending ? <View className="gap-2"><AlertBanner message={t(pending.blocked ? 'guessWord.rejectedPending' : 'guessWord.pending')} />
         <Button className="min-h-12" labelClassName="shrink" loading={busy} disabled={!pending.blocked && !oldCreate && retrySeconds > 0}
@@ -92,9 +105,9 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
       </> : q && session ? <>
         <View className="gap-1"><Text variant="caption">{t('guessWord.questionProgress', { current: index + 1, total: session.questions.length })}</Text>
           <ProgressBar value={(index + 1) / session.questions.length * 100} accessibilityLabel={t('guessWord.questionProgress', { current: index + 1, total: session.questions.length })} /></View>
-        <GuessQuestion key={`${session.id}:${q.id}`} question={q} feedback={feedback} answer={session.answers[q.id]} disabled={disabled} audioAllowed={mediaAllowed} imageAllowed={mediaAuthorized}
-          inputEditable={ready && !expired && (!disabled || requestingHint || pending?.kind === 'HINT')}
-          onHint={() => { setRequestingHint(true); void engine.hint(q.id).finally(() => setRequestingHint(false)); }} onCheck={answer => void engine.check(q.id, answer)} onGiveUp={() => { Keyboard.dismiss(); setConfirm('GIVE_UP'); }} />
+        <GuessQuestion key={`${session.id}:${q.id}`} question={q} feedback={feedback} answer={session.answers[q.id]} disabled={disabled} audioAllowed={mediaAllowed} imageAllowed={mediaAuthorized} claimAutoplay={claimPronunciation}
+          inputEditable={ready && !expired && (!pending || requestingHint || pending.kind === 'HINT')}
+          onHint={() => { setRequestingHint(true); void engine.hint(q.id).finally(() => setRequestingHint(false)); }} onCheck={answer => { intendPronunciation(q.id); void engine.check(q.id, answer); }} onGiveUp={() => { Keyboard.dismiss(); setConfirm('GIVE_UP'); }} />
         <View className="gap-2">
           {index + 1 < session.questions.length ? <Button className="min-h-12" disabled={disabled || !q.checked} onPress={() => next(index + 1)}>{t('guessWord.next')}</Button> : null}
           {index > 0 ? <Button variant="outline" className="min-h-12" disabled={disabled} onPress={() => next(index - 1)}>{t('guessWord.previous')}</Button> : null}
@@ -110,7 +123,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
       footer={<View className="gap-2"><Button labelClassName="shrink" disabled={confirm !== 'LEAVE' && disabled} onPress={() => {
         const action = confirm; setConfirm(null);
         if (action === 'LEAVE') { engine.suspend(); setAllowLeave(true); }
-        else if (action === 'GIVE_UP' && q) void engine.giveUp(q.id);
+        else if (action === 'GIVE_UP' && q) { intendPronunciation(q.id); void engine.giveUp(q.id); }
         else if (action === 'SUBMIT') void engine.submit();
       }}>{t(confirm === 'LEAVE' ? 'guessWord.leave' : confirm === 'GIVE_UP' ? 'guessWord.giveUp' : 'guessWord.submit')}</Button>
         <Button variant="outline" onPress={() => setConfirm(null)}>{t('guessWord.cancel')}</Button></View>}>

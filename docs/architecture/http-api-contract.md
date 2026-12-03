@@ -549,12 +549,58 @@ Hints reveal letters/digits from left to right, persist `question_state` and nev
 After replay, GET the session to avoid regressing a mask that another device has already advanced.
 
 `POST .../questions/{questionId}/check` takes `{revision, answer?, giveUp?}` (answer at most 500
-characters); it does not implement `Idempotency-Key`. New checks atomically store the answer/state
+characters). Version 1 retains the original lock-after-any-Check behavior. Check also accepts
+`Idempotency-Key`; version 2 requires it. For legacy unkeyed calls, new checks atomically store the answer/state
 and advance revision. Give Up locks the question as incorrect with a null learner answer. A checked
 question cannot be edited. A repeat check must still pass the revision guard before returning its
 stored feedback, so a lost response must be reconciled with GET before any replay. PUT `/answers`
 accepts a full draft map: omitted unchecked answers are removed, while checked answers are preserved;
 changed checked answers or any answer for a gave-up question return `409 STATE_CONFLICT`.
+
+#### GUESS_WORD retry sessions (interactionVersion 2)
+
+Create opts in with `interactionVersion: 2`, only for the single `GUESS_WORD` mode. Missing/1 keeps
+legacy semantics, including existing JSON snapshots. GET exposes `interactionVersion` (effective 1/2).
+No migration or rewrite of historical results is required. Other modes and MIXED remain version 1.
+
+A new accepted Check advances revision once. Wrong answers leave `checked=false`, `gaveUp=false`,
+`retryAllowed=true`: response omits `baseTerm` and `correctAnswer`, and carries no IPA/audio.
+GET exposes no terminal feedback for these questions. Correct/Give Up set `checked=true`, reveal
+feedback, and reject new Check intents; replaying the original key still returns its receipt.
+Hints remain available after wrong answers, retain counters and never advance revision.
+PUT `/answers` is rejected for version 2: only Check can establish a graded answer/state.
+
+The learner-scoped `vocabulary.study.check` ledger fingerprints session, question, revision, exact
+answer and Give Up together. Its advisory key lock precedes the session row lock; mutation and receipt
+commit in one transaction. Reusing a key with different input returns `409 IDEMPOTENCY_CONFLICT`.
+Receipt replay precedes revision checking. Different keys at one revision yield at most one accepted
+Check; others receive `409 STALE_REVISION`. Rate limits and 24-hour session expiry still apply.
+
+Question/Check metadata: `attemptCount`, `wrongAttemptCount`, `firstAttemptCorrect`,
+`firstAttemptHints`, and `latestAttemptId` (GET) / `attemptId` (Check key). Give Up is not an answer
+attempt. First-attempt flags/hint count stay null until an answer is checked. Legacy counters stay
+null, never inferred. Only aggregates and the latest intent are stored in question JSON.
+
+Mobile persists the key and immutable payload before POST. On uncertain nonterminal Check it replays
+the same key even if GET is still OPEN or has a newer revision, then fetches fresh state; receipt
+revision must never overwrite a newer GET. After receipt TTL/session expiry it blocks the pending
+intent for explicit reconciliation, never generates a replacement key. Logout purges private journals.
+This recovers one pending command, not the entire study queue/draft after restart.
+
+Submit retains existing semantics: accepts unfinished questions (Mobile confirms), reveals summary,
+and emits the existing session coverage event once. Repeated wrong Checks emit no progress/reward
+or completion. An unfinished v2 question is never graded correct. Existing `correctCount` and
+`accuracyPercent` remain eventual correctness over all session questions, including unfinished ones
+in the denominator. Curriculum coverage still uses the submitted session's entry IDs, **not** the new
+`completedCount` learning metric; Pack sessions still cannot complete Unit-only review.
+
+New `result.retryStats` (null for legacy) contains `firstAttemptCorrectCount`,
+`firstAttemptAccuracyPercent` (rounded first-correct / total), `correctAfterRetryCount`, `gaveUpCount`,
+`unfinishedCount`, `completedCount` (correct + Give Up), `unassistedFirstCorrectCount` (first correct
+with zero hints before that Check), `attemptCount`, `wrongAttemptCount`, `hintsUsed`.
+First-attempt accuracy includes assisted first answers; the unassisted count explicitly distinguishes
+recall without help. Analytics/event consumers keep their existing eventual-correct fields; no SRS,
+XP, Diamonds or mission rule changes. Media and saved-word authorization remain independent (OQ-010).
 
 Additive response fields:
 

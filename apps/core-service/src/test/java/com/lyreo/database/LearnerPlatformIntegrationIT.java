@@ -226,6 +226,23 @@ class LearnerPlatformIntegrationIT {
         assertGuessPathState(pathUrl, learner, "UNLOCKED", "LOCKED");
 
         JsonNode complete = createGuessFixture("units", unitId, List.of(entry1, entry2), learner);
+        String checkUrl = "/api/v1/vocabulary/sessions/" + complete.path("id").asText()
+            + "/questions/" + complete.path("questions").get(0).path("id").asText() + "/check";
+        String wrongKey = UUID.randomUUID().toString();
+        String wrongBody = json.writeValueAsString(Map.of("revision", 1, "answer", "wrong"));
+        for (int replay = 0; replay < 2; replay++) {
+            mvc.perform(post(checkUrl).with(learner).header("Idempotency-Key", wrongKey)
+                    .contentType(MediaType.APPLICATION_JSON).content(wrongBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.retryAllowed").value(true))
+                .andExpect(jsonPath("$.attemptCount").value(1))
+                .andExpect(jsonPath("$.correctAnswer").doesNotExist()).andExpect(jsonPath("$.baseTerm").doesNotExist());
+        }
+        assertGuessPathState(pathUrl, learner, "UNLOCKED", "LOCKED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM consumer_event_receipt WHERE consumer='curriculum.completion' AND fact_id=?", Integer.class,
+            UUID.fromString(complete.path("id").asText()))).isZero();
+        complete = json.readTree(mvc.perform(get("/api/v1/vocabulary/sessions/" + complete.path("id").asText()).with(learner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.questions[0].checked").value(false))
+            .andExpect(jsonPath("$.checkedFeedback").isEmpty()).andReturn().getResponse().getContentAsString());
         String key = "complete-" + UUID.randomUUID();
         submitGuessFixture(complete, key, learner);
         awaitGuessCurriculumListener(complete.path("id").asText());
@@ -243,7 +260,7 @@ class LearnerPlatformIntegrationIT {
     private JsonNode createGuessFixture(String scope, String sourceId, List<String> entries, RequestPostProcessor learner) throws Exception {
         return json.readTree(mvc.perform(post("/api/v1/vocabulary/" + scope + "/" + sourceId + "/sessions").with(learner)
                 .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("mode", "GUESS_WORD", "limit", entries.size(), "entryIds", entries))))
+                .content(json.writeValueAsString(Map.of("mode", "GUESS_WORD", "interactionVersion", 2, "limit", entries.size(), "entryIds", entries))))
             .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
     }
 

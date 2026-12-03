@@ -124,7 +124,15 @@ với câu cũ. Khi biên tập có thể cập nhật bản dịch đi cùng c�
    nguồn tham chiếu. ID Lexicon là thông tin bổ sung khi xác minh được. Chuyển đổi
    sổ SRS cũ có giữ lịch sử, sau đó chốt hợp đồng Learner trước bàn giao frontend.
 
-GUESS_WORD mở gợi ý từ server và chỉ công bố đáp án sau Check/Give Up hoặc nộp phiên.
+GUESS_WORD v2 mở gợi ý từ server và chỉ công bố đáp án sau Check đúng/Give Up hoặc nộp phiên.
+Check sai cho phép thử lại không giới hạn trong thời hạn phiên và rate limit; giữ draft, không lộ
+đáp án/IPA/audio. Phiên v1 giữ nguyên hành vi và kết quả lịch sử.
+Mobile tự phát recording phát âm khi lật thẻ từ mặt trước sang mặt sau và sau khi Check đúng
+hoặc Give Up được server xác nhận. Ưu tiên `preferredAccent` (mặc định US), fallback sang
+recording UK/US còn lại nếu thiếu; không chọn audio ví dụ hoặc TTS. Mỗi ý định chỉ phát một lần,
+không phát lại do tải lại dữ liệu; dừng khi rời màn, đổi thẻ/câu, vào background hoặc mất quyền media.
+Thiếu/lỗi audio không cản trở học. Chính sách retry và thống kê đã được duyệt tại
+[OQ-011](open-questions.md#oq-011--guess-word-retry-semantics).
 Các chỗ xuất hiện trực tiếp của từ và dạng biến đổi trong prompt/ví dụ phải được che ở
 projection câu hỏi, kể cả snapshot đã tạo trước đó; không sửa học liệu gốc. Lặp lại một ý định
 hint đã được ghi nhận không tiêu thêm hint. Tải lại phiên giữ trạng thái đã check/bỏ cuộc và

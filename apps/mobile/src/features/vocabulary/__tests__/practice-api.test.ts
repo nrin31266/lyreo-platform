@@ -24,7 +24,7 @@ test('real API paths/body/header contracts keep GET, hint and check revision sem
   await api.check(ids.session, ids.question, { revision: 1, giveUp: true }, signal);
   await api.submit(ids.session, 2, ids.key, signal);
   assert.equal(calls[0].path, `/api/v1/vocabulary/units/${ids.unit}/sessions`);
-  assert.deepEqual(JSON.parse(calls[0].init!.body as string), { mode: 'GUESS_WORD', limit: 1, entryIds: [ids.entry] });
+  assert.deepEqual(JSON.parse(calls[0].init!.body as string), { mode: 'GUESS_WORD', interactionVersion: 2, limit: 1, entryIds: [ids.entry] });
   assert.equal(calls[1].path, `/api/v1/vocabulary/packs/${ids.pack}/sessions`);
   assert.equal(calls[3].init?.body, undefined); assert.equal(calls[3].init?.idempotencyKey, ids.key);
   assert.equal(calls[4].init?.idempotencyKey, undefined);
@@ -101,4 +101,37 @@ test('invalid command keys, revisions and answers fail before network; malformed
   await assert.rejects(api.hint(ids.session, ids.question, ids.key, signal), PracticeContractError);
   response = { ...practiceFeedback(), revision: 1 };
   await assert.rejects(api.check(ids.session, ids.question, { revision: 2, answer: 'apple', giveUp: false }, signal), PracticeContractError);
+});
+
+test('retry API accepts only a non-revealing OPEN receipt with the original Check key', async () => {
+  const value = { ...practiceFeedback(), revision: 2, retryAllowed: true, correct: false,
+    attemptId: ids.key, attemptCount: 1, wrongAttemptCount: 1, firstAttemptCorrect: false, firstAttemptHints: 0 };
+  delete (value as Partial<typeof value>).baseTerm; delete (value as Partial<typeof value>).correctAnswer;
+  const request = async (_path: string, init?: ApiRequestInit) => { assert.equal(init?.idempotencyKey, ids.key); return value; };
+  const api = createPracticeApi({ request } as ApiClient), signal = new AbortController().signal;
+  const input = { revision: 1, answer: 'wrong', giveUp: false };
+  assert.equal((await api.check(ids.session, ids.question, input, signal, ids.key)).retryAllowed, true);
+  Object.assign(value, { correctAnswer: 'apple' });
+  await assert.rejects(api.check(ids.session, ids.question, input, signal, ids.key), PracticeContractError);
+});
+test('retry GET accepts wrong counters without checked feedback, rejects forged terminal/first metrics', () => {
+  const s = practiceSession(true), q = s.questions[0];
+  q.attemptCount = 2; q.wrongAttemptCount = 2; q.firstAttemptCorrect = false; q.firstAttemptHints = 0; q.latestAttemptId = ids.key;
+  s.answers[q.id] = 'wrong'; s.revision = 3;
+  assert.equal(readGuessSession(s).questions[0].checked, false);
+  q.firstAttemptCorrect = true; assert.throws(() => readGuessSession(s));
+  q.firstAttemptCorrect = false; q.checked = true; assert.throws(() => readGuessSession(s));
+});
+
+test('retry summary rejects missing numeric metrics rather than showing invented/undefined values', () => {
+  const s = practiceSession(true), q = s.questions[0];
+  s.status = 'SUBMITTED'; s.submittedAt = new Date().toISOString();
+  s.result = { correctCount: 0, totalCount: 1, accuracyPercent: 0,
+    questions: [{ ...practiceFeedback(), learnerAnswer: null, correct: false }],
+    retryStats: { firstAttemptCorrectCount: 0, firstAttemptAccuracyPercent: 0, correctAfterRetryCount: 0,
+      gaveUpCount: 0, unfinishedCount: 1, completedCount: 0, unassistedFirstCorrectCount: 0,
+      attemptCount: 0, wrongAttemptCount: 0, hintsUsed: 0 } };
+  assert.equal(readGuessSession(s).result!.retryStats!.unfinishedCount, 1);
+  delete (s.result.retryStats as Partial<NonNullable<typeof s.result.retryStats>>).unassistedFirstCorrectCount;
+  assert.throws(() => readGuessSession(s), PracticeContractError);
 });

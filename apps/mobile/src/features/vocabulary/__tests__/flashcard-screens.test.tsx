@@ -12,7 +12,7 @@ import { FLASHCARD_RATINGS } from '../flashcard-types';
 import { FlashcardReviewCoordinator, type PendingReview } from '../flashcard-review-coordinator';
 import { entry, entryId, pack, packId, unit, unitId, availability } from './study-fixtures';
 
-const mockPush = jest.fn(), mockBack = jest.fn(), mockStop = jest.fn(), mockToggle = jest.fn(), mockDispatch = jest.fn(), mockDismissTo = jest.fn();
+const mockPush = jest.fn(), mockBack = jest.fn(), mockPronunciation = jest.fn(), mockStop = jest.fn(), mockToggle = jest.fn(), mockDispatch = jest.fn(), mockDismissTo = jest.fn();
 const mockPlay = jest.fn(), mockPause = jest.fn(), mockPrepareAudio = jest.fn(), mockImage = jest.fn();
 let mockRealAudio = false, mockLocalizedRatings = false;
 let mockGranted = true, mockGuard: { prevent: boolean; callback: (event: unknown) => void };
@@ -40,7 +40,7 @@ jest.mock('@/features/entitlement/use-entitlements', () => ({ useEntitlements: (
 jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptSheet: () => null }));
 jest.mock('@/media/auth-image', () => ({ AuthImage: (props: unknown) => { mockImage(props); return null; } }));
 jest.mock('../flashcard-pending-store', () => ({ getFlashcardCoordinator: () => mockCoordinator }));
-jest.mock('../use-vocabulary-audio', () => ({ useVocabularyAudio: (...args: unknown[]) => mockRealAudio ? jest.requireActual('../use-vocabulary-audio').useVocabularyAudio(...args) : ({ toggle: mockToggle, stop: mockStop, isLoading: false, isPlaying: false, error: null }) }));
+jest.mock('../use-vocabulary-audio', () => ({ useVocabularyAudio: (...args: unknown[]) => mockRealAudio ? jest.requireActual('../use-vocabulary-audio').useVocabularyAudio(...args) : ({ canPlay: true, playPronunciation: mockPronunciation, toggle: mockToggle, stop: mockStop, isLoading: false, isPlaying: false, error: null }) }));
 jest.mock('@/auth/use-session', () => ({ useSession: () => ({ getValidAccessToken: mockToggle, refreshSession: mockToggle, invalidateSession: mockToggle }) }));
 jest.mock('@/features/preferences/use-learner-preferences', () => ({ useLearnerPreferences: () => ({ preferences: { defaultPlaybackSpeed: 1 } }) }));
 jest.mock('@/media/audio-cache', () => ({ ...jest.requireActual('@/media/audio-cache'), getCachedAudioUri: (...args: unknown[]) => mockPrepareAudio(...args) }));
@@ -440,4 +440,14 @@ it('does not reserve a missing image block on the back of a Flashcard', async ()
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
  expect(view.getByText('quả táo')).toBeTruthy(); expect(mockImage).not.toHaveBeenCalled(); await view.unmount();
+});
+
+it('autoplays only a front-to-back flip intent, never a rerender or back-to-front flip', async () => {
+ const { view } = await open(requestHandler());
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ expect(mockPronunciation).not.toHaveBeenCalled();
+ await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]); expect(mockPronunciation).toHaveBeenCalledTimes(1);
+ await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.showFront' })[0]); expect(mockPronunciation).toHaveBeenCalledTimes(1);
+ await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]); expect(mockPronunciation).toHaveBeenCalledTimes(2);
+ expect(mockStop).toHaveBeenCalled(); await view.unmount();
 });

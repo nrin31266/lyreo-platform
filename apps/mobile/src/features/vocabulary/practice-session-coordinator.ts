@@ -2,9 +2,9 @@ import { clonePractice, isPracticeId, normalizeGuessStart, PracticeContractError
   type GuessSession, type GuessStartInput, type PracticeApi } from './practice-types';
 
 type Intent =
-  | { kind: 'START'; input: GuessStartInput; key: string }
+  | { kind: 'START'; interactionVersion?: 1 | 2; input: GuessStartInput; key: string }
   | { kind: 'HINT'; questionId: string; key: string }
-  | { kind: 'CHECK'; questionId: string; revision: number; giveUp: boolean; answer?: string }
+  | { kind: 'CHECK'; key?: string; questionId: string; revision: number; giveUp: boolean; answer?: string }
   | { kind: 'SUBMIT'; revision: number; key: string };
 export type PracticePending = Intent & {
   createdAt: number; retryAt?: number; blocked?: 'REJECTED' | 'STALE_REVISION' | 'STATE_CONFLICT' | 'SESSION_EXPIRED' | 'IDEMPOTENCY_CONFLICT';
@@ -30,12 +30,12 @@ export function validPracticeRecord(value: unknown, learnerId: string, backend: 
     if (p === null) return true;
     if (!p || !Number.isFinite(p.createdAt) || p.createdAt < 0 || (p.retryAt !== undefined && !Number.isFinite(p.retryAt))
       || (p.blocked !== undefined && !['REJECTED', ...conflicts].includes(p.blocked))) return false;
-    if (p.kind === 'START') { normalizeGuessStart(p.input); return isPracticeId(p.key); }
+    if (p.kind === 'START') { normalizeGuessStart(p.input); return isPracticeId(p.key) && (p.interactionVersion === undefined || [1, 2].includes(p.interactionVersion)); }
     if (!v.sessionId) return false;
     if (p.kind === 'HINT') return isPracticeId(p.questionId) && isPracticeId(p.key);
     if (!Number.isSafeInteger(p.revision) || p.revision < 1) return false;
     if (p.kind === 'SUBMIT') return isPracticeId(p.key);
-    return p.kind === 'CHECK' && isPracticeId(p.questionId) && typeof p.giveUp === 'boolean'
+    return p.kind === 'CHECK' && (p.key === undefined || isPracticeId(p.key)) && isPracticeId(p.questionId) && typeof p.giveUp === 'boolean'
       && (p.giveUp ? p.answer === undefined : typeof p.answer === 'string' && p.answer.length <= 500);
   } catch { return false; }
 }
@@ -49,6 +49,8 @@ export class PracticeSessionCoordinator {
   constructor(readonly learnerId: string, readonly backend: string, private storage: PracticeStorage,
     private api: PracticeApi, private key: () => string, private now = Date.now) {}
 
+  /** Rebind to the live provider after Activity/provider recreation without losing the durable intent. */
+  useApi(api: PracticeApi) { this.api = api; }
   current() { return this.session ? clonePractice(this.session) : null; }
   isBusy() { return this.busy; }
   /** Read the durable journal without a network request, including when GET recovery fails. */
@@ -86,7 +88,7 @@ export class PracticeSessionCoordinator {
       const normalized = normalizeGuessStart(input);
       if ((await this.read())?.pending) throw new PracticeRecoveryError('PENDING_OPERATION');
       const record: PracticeRecord = { version: 1, learnerId: this.learnerId, backend: this.backend, sessionId: null,
-        launch: normalized, pending: { kind: 'START', input: normalized, key: this.newKey(), createdAt: this.now() } };
+        launch: normalized, pending: { kind: 'START', interactionVersion: 2, input: normalized, key: this.newKey(), createdAt: this.now() } };
       await this.write(record);
       this.session = null;
       return this.send(record, signal);
@@ -98,9 +100,9 @@ export class PracticeSessionCoordinator {
   }); }
   check(questionId: string, answer: string) {
     if (typeof answer !== 'string' || answer.length > 500) return Promise.reject(new PracticeContractError());
-    return this.begin(questionId, () => ({ kind: 'CHECK', questionId, answer, giveUp: false, revision: this.session!.revision, createdAt: this.now() }));
+    return this.begin(questionId, () => ({ kind: 'CHECK', ...(this.session!.interactionVersion === 2 ? { key: this.newKey() } : {}), questionId, answer, giveUp: false, revision: this.session!.revision, createdAt: this.now() }));
   }
-  giveUp(questionId: string) { return this.begin(questionId, () => ({ kind: 'CHECK', questionId, giveUp: true, revision: this.session!.revision, createdAt: this.now() })); }
+  giveUp(questionId: string) { return this.begin(questionId, () => ({ kind: 'CHECK', ...(this.session!.interactionVersion === 2 ? { key: this.newKey() } : {}), questionId, giveUp: true, revision: this.session!.revision, createdAt: this.now() })); }
   submit() {
     return this.exclusive(async signal => {
       const record = await this.openRecord();
@@ -121,6 +123,16 @@ export class PracticeSessionCoordinator {
       const session = await this.fetch(record.sessionId!, signal);
       this.assertCoverage(session, record.launch);
       this.session = session;
+      if (p.kind === 'CHECK' && session.interactionVersion === 2) {
+        if (!p.key) throw new PracticeRecoveryError('INVALID_PENDING_STORE');
+        // Even OPEN/wrong may have committed. Replay the immutable receipt before any revision decision.
+        // GET remains authoritative after replay, including when another device advanced further.
+        if (this.now() - p.createdAt >= DAY_MS || session.status === 'EXPIRED') {
+          await this.write({ ...record, pending: { ...p, blocked: 'SESSION_EXPIRED' } });
+          throw new PracticeRecoveryError('SESSION_EXPIRED');
+        }
+        return this.send(record, signal);
+      }
       if (session.status !== 'OPEN') return this.finish(record, session);
       if (p.kind === 'START') return this.finish(record, session);
       const q = 'questionId' in p ? session.questions.find(q => q.id === p.questionId) : undefined;
@@ -186,13 +198,13 @@ export class PracticeSessionCoordinator {
     try {
       let response: GuessSession | undefined;
       if (p.kind === 'START') {
-        response = await this.api.create(p.input, p.key, signal);
+        response = await this.api.create({ ...p.input, interactionVersion: p.interactionVersion ?? 1 }, p.key, signal);
         this.assertActive(signal);
         record = { ...record, sessionId: response.id };
         await this.write(record); // Retain the new identity even if the following read fails.
       } else if (p.kind === 'HINT') await this.api.hint(record.sessionId!, p.questionId, p.key, signal);
       else if (p.kind === 'CHECK') await this.api.check(record.sessionId!, p.questionId,
-        { revision: p.revision, giveUp: p.giveUp, ...(p.giveUp ? {} : { answer: p.answer }) }, signal);
+        { revision: p.revision, giveUp: p.giveUp, ...(p.giveUp ? {} : { answer: p.answer }) }, signal, p.key);
       else response = await this.api.submit(record.sessionId!, p.revision, p.key, signal);
       mutationConfirmed = true;
       this.assertActive(signal);

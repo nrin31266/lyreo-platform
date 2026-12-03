@@ -5,6 +5,11 @@ import { PracticeContractError, clonePractice, isPracticeId, normalizeGuessStart
 const integer = (v: unknown) => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
 const date = (v: unknown) => typeof v === 'string' && Number.isFinite(Date.parse(v));
 const nullableText = (v: unknown) => v === null || typeof v === 'string';
+function validAttempts(q: { attemptCount?: number | null; wrongAttemptCount?: number | null; firstAttemptCorrect?: boolean | null; firstAttemptHints?: number | null }, terminal: boolean, gaveUp: boolean) {
+  const { attemptCount: n, wrongAttemptCount: w, firstAttemptCorrect: first, firstAttemptHints: hints } = q;
+  return integer(n) && integer(w) && n! >= w! && n! - w! === (terminal && !gaveUp ? 1 : 0)
+    && (n === 0 ? first === null && hints === null : typeof first === 'boolean' && integer(hints) && first === (w === 0));
+}
 function feedback(f: PracticeFeedback) {
   return f && isPracticeId(f.questionId) && isPracticeId(f.entryId) && (f.unitId === null || isPracticeId(f.unitId))
     && typeof f.prompt === 'string' && typeof f.baseTerm === 'string' && typeof f.correctAnswer === 'string'
@@ -15,6 +20,7 @@ function feedback(f: PracticeFeedback) {
 export function readGuessSession(value: unknown): GuessSession {
   const s = value as GuessSession;
   if (!s || !isPracticeId(s.id) || !isPracticeId(s.packId) || !(s.unitId === null || isPracticeId(s.unitId))
+    || (s.interactionVersion !== undefined && ![1, 2].includes(s.interactionVersion))
     || s.mode !== 'GUESS_WORD' || !['OPEN', 'SUBMITTED', 'EXPIRED'].includes(s.status) || !integer(s.revision) || s.revision < 1
     || !date(s.createdAt) || !date(s.expiresAt) || Date.parse(s.expiresAt) <= Date.parse(s.createdAt)
     || !(s.submittedAt === null || date(s.submittedAt)) || typeof s.unitTitle !== 'string'
@@ -32,6 +38,9 @@ export function readGuessSession(value: unknown): GuessSession {
       || typeof q.checked !== 'boolean' || typeof q.gaveUp !== 'boolean' || (q.gaveUp && !q.checked)
       || [q.ipaUk, q.ipaUs, q.audioId, q.ukAudioId, q.usAudioId, q.options, q.scrambledLetters].some(v => v !== null)
       || 'correctAnswer' in q || 'baseTerm' in q || 'term' in q) throw new PracticeContractError();
+    if (s.interactionVersion === 2 && (!validAttempts(q, q.checked, q.gaveUp)
+      || (q.latestAttemptId !== null && (typeof q.latestAttemptId !== 'string' || !q.latestAttemptId || q.latestAttemptId.length > 128))
+      || ((q.attemptCount! > 0 || q.gaveUp) !== (q.latestAttemptId !== null)))) throw new PracticeContractError();
     ids.add(q.id);
   }
   if (Object.entries(s.answers).some(([id, answer]) => !ids.has(id) || typeof answer !== 'string' || answer.length > 500)) throw new PracticeContractError();
@@ -51,6 +60,18 @@ export function readGuessSession(value: unknown): GuessSession {
       || r.questions.some(f => !feedback(f) || !s.questions.some(q => q.id === f.questionId && q.entryId === f.entryId))
       || r.questions.filter(f => f.correct).length !== r.correctCount) throw new PracticeContractError();
   } else if (s.result !== null || s.submittedAt !== null) throw new PracticeContractError();
+  if (s.interactionVersion === 2 && s.status === 'SUBMITTED') {
+    const r = s.result!, m = r.retryStats;
+    const metricKeys = ['firstAttemptCorrectCount', 'firstAttemptAccuracyPercent', 'correctAfterRetryCount', 'gaveUpCount',
+      'unfinishedCount', 'completedCount', 'unassistedFirstCorrectCount', 'attemptCount', 'wrongAttemptCount', 'hintsUsed'] as const;
+    if (!m || metricKeys.some(k => !integer(m[k])) || m.firstAttemptAccuracyPercent > 100
+      || m.completedCount + m.unfinishedCount !== r.totalCount
+      || m.firstAttemptCorrectCount + m.correctAfterRetryCount !== r.correctCount
+      || m.completedCount !== r.correctCount + m.gaveUpCount
+      || m.unassistedFirstCorrectCount > m.firstAttemptCorrectCount
+      || m.wrongAttemptCount > m.attemptCount
+      || m.firstAttemptAccuracyPercent !== Math.round(m.firstAttemptCorrectCount * 100 / r.totalCount)) throw new PracticeContractError();
+  }
   return clonePractice(s);
 }
 
@@ -65,7 +86,7 @@ export function createPracticeApi(client: ApiClient): PracticeApi {
       const input = normalizeGuessStart(raw);
       const response = await client.request(`${root}/${input.scope.type === 'UNIT' ? 'units' : 'packs'}/${input.scope.id}/sessions`, {
         method: 'POST', idempotencyKey: validateKey(key), signal,
-        body: JSON.stringify({ mode: 'GUESS_WORD', limit: input.limit, ...(input.entryIds ? { entryIds: input.entryIds } : {}) }),
+        body: JSON.stringify({ mode: 'GUESS_WORD', ...((input.interactionVersion ?? 2) === 2 ? { interactionVersion: 2 } : {}), limit: input.limit, ...(input.entryIds ? { entryIds: input.entryIds } : {}) }),
       });
       return readGuessSession(response);
     },
@@ -78,13 +99,23 @@ export function createPracticeApi(client: ApiClient): PracticeApi {
         || response.revealedPositions.some((n, i, list) => !integer(n) || n >= response.maskedTerm.length || (i > 0 && list[i - 1] >= n))) throw new PracticeContractError();
       return response;
     },
-    async check(id, qid, input, signal) {
+    async check(id, qid, input, signal, key) {
       revision(input.revision);
       if (typeof input.giveUp !== 'boolean' || (!input.giveUp && (typeof input.answer !== 'string' || input.answer.length > 500))) throw new PracticeContractError();
       const response = await client.request<Awaited<ReturnType<PracticeApi['check']>>>(`${question(id, qid)}/check`, {
-        method: 'POST', signal, body: JSON.stringify({ revision: input.revision, giveUp: input.giveUp, ...(input.giveUp ? {} : { answer: input.answer }) }),
+        method: 'POST', signal, ...(key ? { idempotencyKey: validateKey(key) } : {}), body: JSON.stringify({ revision: input.revision, giveUp: input.giveUp, ...(input.giveUp ? {} : { answer: input.answer }) }),
       });
-      if (!feedback(response) || response.questionId !== qid || !integer(response.revision) || response.revision < input.revision) throw new PracticeContractError();
+      const retry = response?.retryAllowed;
+      if (typeof retry === 'boolean') {
+        if (!key || response.attemptId !== key || !validAttempts(response, !retry, response.gaveUp)
+          || response.questionId !== qid || !isPracticeId(response.entryId) || !(response.unitId === null || isPracticeId(response.unitId))
+          || typeof response.prompt !== 'string' || !nullableText(response.learnerAnswer) || !integer(response.hintsUsed)
+          || typeof response.correct !== 'boolean' || typeof response.gaveUp !== 'boolean'
+          || (retry ? response.correct || response.gaveUp || 'correctAnswer' in response || 'baseTerm' in response : !feedback(response as PracticeFeedback))
+          || ['ipaUk', 'ipaUs', 'audioId', 'ukAudioId', 'usAudioId', 'audioEndpoint'].some(k => k in response)) throw new PracticeContractError();
+      } else if (!feedback(response as PracticeFeedback)) throw new PracticeContractError();
+      if (response.questionId !== qid || !integer(response.revision) || response.revision < input.revision
+        || (typeof retry === 'boolean' && response.revision !== input.revision + 1)) throw new PracticeContractError();
       return response;
     },
     async submit(id, expectedRevision, key, signal) {

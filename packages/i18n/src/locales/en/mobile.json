@@ -548,6 +548,7 @@
     "otherReadings": "Other readings"
   },
   "vocabularyStudy": {
+    "inProgressPacks": "In progress",
     "loading": "Loading vocabulary…",
     "packs": "Vocabulary packs",
     "packIntro": "Build your vocabulary, one unit at a time.",
@@ -780,6 +781,24 @@
       "load": "Could not load the session. Retry recovery or return safely."
     },
     "hintsLeft": "{{count}} hints left",
-    "hintsUsed": "{{count}} hints used"
+    "hintsUsed": "{{count}} hints used",
+    "retryWrong": "Not quite. Edit your answer and try again.",
+    "retryHelp": "Try an answer. Hints and Give up stay available.",
+    "firstAccuracy": "First-attempt accuracy: {{percent}}%",
+    "finalCorrect": "Eventually correct: {{count}} / {{total}}",
+    "firstHintNote": "First-attempt accuracy includes answers helped by hints. Unassisted first answers are counted separately.",
+    "stats": {
+      "firstCorrect": "Correct first try",
+      "afterRetry": "Correct after retry",
+      "givenUp": "Given up",
+      "unfinished": "Unfinished",
+      "completed": "Finished",
+      "notRemembered": "Not recalled",
+      "unassisted": "First try, no hints",
+      "attempts": "Answer attempts",
+      "wrongAttempts": "Wrong attempts",
+      "totalHints": "Hints used"
+    },
+    "sessionDetails": "Session details"
   }
 }

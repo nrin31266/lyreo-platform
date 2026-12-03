@@ -59,8 +59,8 @@ export function VocabularyEntryDetails({ entry, unitId, level, audio, hideHeader
       {current && audio.isPlaying ? t('vocabularyStudy.pause') : label}
     </Button> : null;
   };
-  return <View className="gap-4">
-    {!hideHeader ? <View className="gap-2"><View className="flex-row items-start justify-between gap-2"><Text variant="display" selectable accessibilityRole="header" className="flex-1">{entry.term}</Text><Badge label={level} tone="primary" /></View>
+  return <View className="gap-3">
+    {!hideHeader ? <View className="gap-2"><View className="flex-row items-start justify-between gap-2"><Text variant="h1" selectable accessibilityRole="header" className="flex-1">{entry.term}</Text><Badge label={level} tone="primary" /></View>
       <View className="flex-row flex-wrap gap-x-5 gap-y-3">
         <View className="gap-1">{content.ipaUk ? <Text selectable>UK {content.ipaUk}</Text> : null}{audioButton('ukAudio', 'UK')}</View>
         <View className="gap-1">{content.ipaUs ? <Text selectable>US {content.ipaUs}</Text> : null}{audioButton('usAudio', 'US')}</View>
@@ -74,14 +74,14 @@ export function VocabularyEntryDetails({ entry, unitId, level, audio, hideHeader
       const isSaved = saved.savedEntrySenseKeys.has(savedTargetKey(targets[senseIndex]));
       const secondary = i18n.language.startsWith('vi') ? sense.definitionEn : sense.meaningVi;
       return <View key={senseIndex} className="gap-2 border-t border-border py-3">
-        <View className="flex-row items-center justify-between gap-2"><Text variant="caption" className="font-semibold">{sense.pos}</Text>
-          <SaveWordButton key={`${senseIndex}:${isSaved}`} item={entrySaveInput(entry, unitId, senseIndex)} saved={isSaved} disabled={isSaved} className="min-h-12" onSaved={() => setSaveError(null)} onError={setSaveError} />
+        <View className="flex-row flex-wrap items-center justify-between gap-2"><Text variant="caption" className="font-semibold">{sense.pos}</Text>
+          <SaveWordButton key={`${senseIndex}:${isSaved}`} item={entrySaveInput(entry, unitId, senseIndex)} saved={isSaved} disabled={isSaved || saved.isLoading || saved.isError} className="min-h-12" onSaved={() => setSaveError(null)} onError={setSaveError} />
         </View>
         <Text selectable className="text-base leading-6">{primaryMeaning(sense, i18n.language)}</Text>
         {secondary && secondary !== primaryMeaning(sense, i18n.language) ? <Text selectable className="text-muted-foreground">{secondary}</Text> : null}
       </View>;
     })}</View>
-    {image ? <AuthImage uri={coreMediaUrl(image)} cacheKey={`vocabulary-entry:${entry.id}:${entry.revision}:${entry.imageId}`} fallbackVariant="cover" contentFit="contain" accessibilityLabel={entry.term} style={{ width: '100%', height: 180 }} /> : null}
+    {image ? <AuthImage uri={coreMediaUrl(image)} cacheKey={`vocabulary-entry:${entry.id}:${entry.revision}:${entry.imageId}`} fallbackVariant="cover" contentFit="contain" accessibilityLabel={entry.term} style={{ width: '100%', height: hideHeader ? 96 : 128 }} /> : null}
     <View className="gap-3"><Text variant="h2" accessibilityRole="header">{t('vocabularyStudy.examples')}</Text>
       {content.examples.map((example, index) => <View key={index} className="gap-2 border-t border-border py-3">
         <Text selectable className="text-base leading-6">{example}</Text>{content.examplesVi?.[index] ? <Text selectable className="text-muted-foreground">{content.examplesVi[index]}</Text> : null}

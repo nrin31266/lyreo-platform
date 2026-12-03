@@ -35,10 +35,10 @@ export function GuessSetup({ input, disabled, onStart }: { input: GuessStartInpu
   if (access.blocked || (input.scope.type === 'PACK' && pack.data?.pack.locked)) return <StudyAccessBlocked access={access} />;
   if (!value) return <StudyLoading />;
   const title = input.scope.type === 'UNIT' ? unit.data!.title : packTitle(pack.data!.pack, i18n.language);
-  return <View className="gap-5">
-    <View className="flex-row items-center gap-3"><Text variant="h1" accessibilityRole="header" className="flex-1">{t('guessWord.title')}</Text><Mascot mood="thinking" size="md" /></View>
+  return <View className="gap-3">
+    <View className="flex-row items-center gap-3"><Text variant="h2" accessibilityRole="header" className="flex-1">{t('guessWord.title')}</Text><Mascot mood="thinking" size="sm" /></View>
     <View className="gap-1"><Text variant="h2">{title}</Text><Text variant="caption">{t('guessWord.available', { count: available })}</Text></View>
-    <Text>{t('guessWord.howTo')}</Text>
+    <Text variant="caption">{t('guessWord.howTo')}</Text>
     {input.entryIds ? <Text variant="caption">{t('guessWord.targetSlice', { count: input.entryIds.length })}</Text> : null}
     {missing || (input.entryIds && maximum < input.entryIds.length) ? <Text accessibilityRole="alert">{t('guessWord.errors.incomplete')}</Text> : available === 0 ? <Text>{t('vocabularyStudy.noEligibleQuestions')}</Text> : <>
       <Input label={t('guessWord.limit')} keyboardType="number-pad" returnKeyType="done" maxLength={3} value={text}

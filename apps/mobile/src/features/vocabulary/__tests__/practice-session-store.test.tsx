@@ -87,3 +87,14 @@ it('loads checked feedback from GET after a runtime is recreated without persist
   expect(restored?.session?.checkedFeedback[0].correctAnswer).toBe('apple');
   expect(JSON.stringify([...mockValues.values()])).not.toMatch(/correctAnswer/);
 });
+
+it('rebinds the cached coordinator to the live auth client after provider recreation', async () => {
+  const oldRequest = jest.fn().mockResolvedValue(session());
+  const c = getPracticeCoordinator(ids.learner, 'http://local', { request: oldRequest } as ApiClient);
+  await c.start(practiceStart);
+  const liveRequest = jest.fn().mockResolvedValue(session());
+  expect(getPracticeCoordinator(ids.learner, 'http://local', { request: liveRequest } as ApiClient)).toBe(c);
+  oldRequest.mockRejectedValue(new Error('old auth provider ended'));
+  c.suspend(); await expect(c.restore()).resolves.toBeTruthy();
+  expect(liveRequest).toHaveBeenCalledTimes(1);
+});
