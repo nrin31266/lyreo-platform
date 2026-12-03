@@ -16,7 +16,8 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean) {
   const [isFocused, setIsFocused] = useState(false), [selected, setSelected] = useState<{ slot: EntryAudioSlot; uri: string; generation: number } | null>(null);
   const [preparing, setPreparing] = useState<EntryAudioSlot | null>(null), [failure, setFailure] = useState<unknown>(null);
   const generation = useRef(0), active = useRef(false), autoplay = useRef<number | null>(null), permitted = useRef(allowed);
-  useEffect(() => { permitted.current = allowed; }, [allowed]);
+  const foreground = useRef(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
+  permitted.current = allowed;
   const player = useAudioPlayer({ sourceUri: allowed ? selected?.uri ?? null : null, isFocused: isFocused && allowed, defaultPlaybackSpeed: preferences.defaultPlaybackSpeed });
   const playerRef = useRef(player);
   useEffect(() => { playerRef.current = player; }, [player]);
@@ -31,20 +32,20 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean) {
   }, [stop]));
   useEffect(() => {
     stop();
-    const subscription = AppState.addEventListener('change', state => { if (state !== 'active') stop(); });
+    const subscription = AppState.addEventListener('change', state => { foreground.current = state === 'active'; if (!foreground.current) stop(); });
     return () => { generation.current += 1; subscription.remove(); };
   }, [entry.id, entry.revision, stop]);
   useEffect(() => { if (!allowed) stop(); }, [allowed, stop]);
   useEffect(() => {
-    if (!selected || preparing || !allowed || !isFocused || !active.current || generation.current !== selected.generation
+    if (!selected || preparing || !allowed || !isFocused || !active.current || !foreground.current || generation.current !== selected.generation
       || autoplay.current !== selected.generation || player.localUri !== selected.uri || player.isLoading || player.error) return;
     autoplay.current = null;
     void Promise.resolve(playerRef.current.play()).catch(error => { if (generation.current === selected.generation) setFailure(error); });
   }, [allowed, isFocused, player.error, player.isLoading, player.localUri, preparing, selected]);
-  const toggle = useCallback(async (slot: EntryAudioSlot) => {
+  const toggle = useCallback(async (slot: EntryAudioSlot, replay = false) => {
     const endpoint = protectedEntryMedia(entry, slot);
-    if (!endpoint || !active.current || !permitted.current) return;
-    if (selected?.slot === slot && !failure && !playerRef.current.error) {
+    if (!endpoint || !active.current || !foreground.current || !permitted.current) return;
+    if (!replay && selected?.slot === slot && !failure && !playerRef.current.error) {
       try { if (playerRef.current.isPlaying) playerRef.current.pause(); else await playerRef.current.play(); }
       catch (error) { setFailure(error); }
       return;
@@ -54,12 +55,19 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean) {
       const uri = await getCachedAudioUri(`${getMobileEnv().coreApiUrl}${endpoint}`, auth, {
         cacheKey: `vocabulary:${entry.id}:${entry.revision}:${entry[`${slot}Id`]}`, downloadTimeoutMs: 30_000,
       });
-      if (current !== generation.current || !active.current || !permitted.current) return;
+      if (current !== generation.current || !active.current || !foreground.current || !permitted.current) return;
       autoplay.current = current; setSelected({ slot, uri, generation: current });
     } catch (error) {
       if (current !== generation.current) return;
       setFailure(error instanceof AudioCacheError ? new ApiError({ kind: error.kind === 'network' ? 'network' : error.kind === 'rateLimited' ? 'rateLimited' : 'server', status: error.status, retryAfterSeconds: error.retryAfterSeconds }) : error);
     } finally { if (current === generation.current) setPreparing(null); }
   }, [auth, entry, failure, selected, stop]);
-  return { toggle, stop, currentSlot: preparing ?? selected?.slot, isLoading: preparing !== null || player.isLoading, isPlaying: player.isPlaying, error: failure ?? player.error };
+  // A pronunciation intent never selects example audio and never toggles an existing clip off.
+  const playPronunciation = useCallback(() => {
+    const slots = preferences.preferredAccent?.toUpperCase() === 'UK' ? ['ukAudio', 'usAudio'] as const : ['usAudio', 'ukAudio'] as const;
+    const slot = slots.find(value => protectedEntryMedia(entry, value));
+    return slot ? toggle(slot, true) : Promise.resolve();
+  }, [entry, preferences.preferredAccent, toggle]);
+  return { toggle, playPronunciation, stop, canPlay: allowed && isFocused && active.current && foreground.current,
+    currentSlot: preparing ?? selected?.slot, isLoading: preparing !== null || player.isLoading, isPlaying: player.isPlaying, error: failure ?? player.error };
 }

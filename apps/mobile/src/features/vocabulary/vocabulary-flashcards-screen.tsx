@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AccessibilityInfo, AppState, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -181,7 +181,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     {!(unitId || packId) || contextError ? <ScrollView contentContainerStyle={{ gap: 12 }}>{recoveryPanel}{rejectedExit}<StudyFailure invalid={!(unitId || packId)} error={contextError} onRetry={() => void (unitId ? unit.refetch() : pack.refetch())} /></ScrollView>
       : access.blocked ? <ScrollView contentContainerStyle={{ gap: 12 }}>{recoveryPanel}{rejectedExit}<StudyAccessBlocked access={access} /></ScrollView> : !(unitId ? unit.data : pack.data) ? <StudyLoading />
         : done ? <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 16 }}>
-          <View className="flex-row items-center gap-3"><Mascot mood="celebrate" size="md" /><Text variant="h1" className="flex-1" accessibilityRole="header">{t('vocabularyFlashcards.summaryTitle')}</Text></View><Text>{t('vocabularyFlashcards.summaryCount', { count: Object.values(ratings).reduce((a, b) => a + b, 0) })}</Text>
+          <View className="flex-row items-center gap-3"><Mascot mood="celebrate" size="sm" /><Text variant="h2" className="flex-1" accessibilityRole="header">{t('vocabularyFlashcards.summaryTitle')}</Text></View><Text>{t('vocabularyFlashcards.summaryCount', { count: Object.values(ratings).reduce((a, b) => a + b, 0) })}</Text>
           {recoveryNotice === 'rejectionCleared' ? <Text accessibilityLiveRegion="polite">{t('vocabularyFlashcards.rejectedSessionEnded')}</Text> : null}
           {FLASHCARD_RATINGS.map(rating => <View key={rating} className="flex-row justify-between border-b border-border py-2"><Text>{t(`vocabularyFlashcards.ratings.${rating}`)}</Text><Text>{ratings[rating]}</Text></View>)}
           <Text variant="caption">{t('vocabularyFlashcards.summaryNote')}</Text><Button onPress={startNew}>{t('vocabularyFlashcards.newSession')}</Button><Button variant="outline" onPress={() => router.dismissTo(fallback)}>{t('vocabularyFlashcards.backToContent')}</Button>
@@ -194,7 +194,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
             {`${t(`vocabularyFlashcards.ratings.${rating}`)} · ${t('vocabularyFlashcards.interval', { days: current.intervalPreviews[rating].intervalDays, count: current.intervalPreviews[rating].intervalDays })}`}
           </Button>)}</View> : <Text className="text-center" variant="caption">{t('vocabularyFlashcards.recallFirst')}</Text>}
         </StudyLayout> : <KeyboardAwareScrollView bottomOffset={20} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 20 }}>
-          <View className="flex-row items-center gap-3"><Text variant="h1" className="flex-1" accessibilityRole="header">{t('vocabularyFlashcards.title')}</Text><Mascot mood="flashcards" size="md" /></View><Text variant="h3">{title}</Text>
+          <View className="flex-row items-center gap-3"><Text variant="h2" className="flex-1" accessibilityRole="header">{t('vocabularyFlashcards.title')}</Text><Mascot mood="flashcards" size="sm" /></View>
           {recoveryPanel}
           {recoveryNotice ? <Text accessibilityLiveRegion="polite">{t(`vocabularyFlashcards.${recoveryNotice}`)}</Text> : null}
           <SegmentedControl value={scope} onValueChange={setScope} accessibilityLabel={t('vocabularyFlashcards.scopeLabel')} options={([{ value: 'DUE_AND_NEW', label: t('vocabularyFlashcards.dueNew') }, { value: 'ALL', label: t('vocabularyFlashcards.all') }] as const)} />
@@ -227,6 +227,21 @@ function FlashcardFace({ item, position, total, flipped, onFlip, allowed, disabl
 }) {
   const { t } = useTranslation('mobile'), entry = useMemo(() => asStudyEntry(item), [item]), audio = useVocabularyAudio(entry, allowed), reducedMotion = useReducedMotion();
   const cooldown = useRetryCooldown(audio.error);
+  const flipLock = useRef(false);
+  const flipAutoplay = useRef(false);
+  useEffect(() => { flipLock.current = false; }, [flipped]);
+  useEffect(() => {
+    if (flipped && !disabled && audio.canPlay && flipAutoplay.current) {
+      flipAutoplay.current = false;
+      void audio.playPronunciation();
+    }
+  }, [flipped, disabled, audio.canPlay, audio.playPronunciation]);
+  useFocusEffect(useCallback(() => () => { flipAutoplay.current = false; }, []));
+  useEffect(() => {
+    if (!allowed || stopSignal) flipAutoplay.current = false;
+    const listener = AppState.addEventListener('change', state => { if (state !== 'active') flipAutoplay.current = false; });
+    return () => listener.remove();
+  }, [allowed, stopSignal]);
   const announced = useRef<string | null>(null);
   useEffect(() => {
     const identity = `${item.entryId}:${position}`;
@@ -237,7 +252,10 @@ function FlashcardFace({ item, position, total, flipped, onFlip, allowed, disabl
   useEffect(() => { audio.stop(); }, [audio.stop, stopSignal]);
   useEffect(() => () => audio.stop(), [audio.stop]);
   const flip = () => {
-    if (disabled) return;
+    if (disabled || !allowed || flipLock.current) return;
+    flipLock.current = true;
+    flipAutoplay.current = !flipped;
+    audio.stop();
     void Haptics.selectionAsync().catch(() => undefined);
     onFlip();
     AccessibilityInfo.announceForAccessibility(t(flipped ? 'vocabularyFlashcards.a11y.front' : 'vocabularyFlashcards.a11y.back', { term: entry.term }));
@@ -246,11 +264,11 @@ function FlashcardFace({ item, position, total, flipped, onFlip, allowed, disabl
   return <View className={flowing ? 'gap-2' : 'min-h-0 flex-1 gap-2'}>
     <View className="flex-row flex-wrap gap-x-4 gap-y-2">{(['ukAudio', 'usAudio'] as const).map(slot => {
       const label = slot === 'ukAudio' ? 'UK' : 'US', ipa = slot === 'ukAudio' ? entry.content.ipaUk : entry.content.ipaUs, selected = audio.currentSlot === slot;
-      return <View key={slot} className="gap-1">{ipa ? <Text selectable variant="caption">{label} {ipa}</Text> : null}{protectedEntryMedia(entry, slot) ? <Button variant="outline" size="sm" className="min-h-12" disabled={cooldown > 0} loading={selected && audio.isLoading} leftIcon={<Icon icon={selected && audio.isPlaying ? Pause : Volume2} size={16} />} onPress={() => void audio.toggle(slot)} accessibilityLabel={t(selected && audio.isPlaying ? 'vocabularyStudy.pause' : 'vocabularyStudy.listen', { label })}>{selected && audio.isPlaying ? t('vocabularyStudy.pause') : label}</Button> : null}</View>;
+      return <View key={slot} className="flex-row flex-wrap items-center gap-2">{protectedEntryMedia(entry, slot) ? <Button variant="outline" size="sm" className="min-h-12" disabled={cooldown > 0} loading={selected && audio.isLoading} leftIcon={<Icon icon={selected && audio.isPlaying ? Pause : Volume2} size={16} />} onPress={() => void audio.toggle(slot)} accessibilityLabel={t(selected && audio.isPlaying ? 'vocabularyStudy.pause' : 'vocabularyStudy.listen', { label })}>{selected && audio.isPlaying ? t('vocabularyStudy.pause') : label}</Button> : <Text variant="caption">{label}</Text>}{ipa ? <Text selectable variant="caption">{ipa}</Text> : null}</View>;
     })}</View>
     {audio.error ? <AlertBanner message={`${t('vocabularyStudy.audioError')}${cooldown ? ` ${t('lexicon.retryIn', { seconds: cooldown })}` : ''}`} /> : null}
     <Content style={flowing ? undefined : { flex: 1 }} {...(!flowing ? { contentContainerStyle: { flexGrow: 1 } } : {})} key={entry.id}>
-      <View className="flex-1 gap-3 rounded-xl border border-border bg-surface p-4">
+      <View className="flex-1 gap-3 py-2">
         <Pressable accessibilityRole="button" accessibilityLabel={`${entry.term}. ${t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}`} accessibilityHint={t(flipped ? 'vocabularyFlashcards.a11y.frontHint' : 'vocabularyFlashcards.a11y.backHint')} disabled={disabled} onPress={flip} className={flipped ? 'min-h-12 justify-center' : 'min-h-52 flex-1 items-center justify-center gap-4'}>
           <Animated.View key={flipped ? 'back' : 'front'} entering={reducedMotion ? undefined : FlipInYRight.duration(220).reduceMotion(ReduceMotion.System)} className="gap-4">
             <Text selectable variant={flipped ? 'h2' : 'display'} className="text-center">{entry.term}</Text><Text variant="caption" className="text-center">{t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}</Text>
