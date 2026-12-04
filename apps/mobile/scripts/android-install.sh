@@ -20,4 +20,4 @@ if [[ "${current_java:-0}" -ge 24 ]]; then
   done
 fi
 cd "$repo_root/apps/mobile"
-exec pnpm exec expo run:android --no-bundler --port 8082
+exec pnpm exec expo run:android --no-bundler

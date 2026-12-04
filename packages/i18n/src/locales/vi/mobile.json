@@ -83,6 +83,131 @@
     "grammarNote": "Ghi chú ngữ pháp",
     "contextRule": "Các ghi chú này chỉ hỗ trợ ngữ cảnh. Chúng không phải Vocabulary Practice hay Grammar Practice trừ khi Lesson đã bật các activity đó."
   },
+  "lessons": {
+    "libraryTitle": "Thư viện bài học",
+    "librarySubtitle": "Tìm một bài học rồi chọn cách bạn muốn luyện tập.",
+    "searchPlaceholder": "Tìm bài học",
+    "clearSearch": "Xóa tìm kiếm bài học",
+    "loading": "Đang tải bài học…",
+    "loadingMore": "Đang tải thêm bài học…",
+    "loadFailed": "Không thể tải bài học. Hãy kiểm tra kết nối và thử lại.",
+    "emptyTitle": "Không có bài học phù hợp",
+    "emptyMessage": "Hãy bỏ bớt bộ lọc hoặc thử từ khóa khác.",
+    "progress": "Tiến độ",
+    "activityCount": "{{completed}}/{{total}} hoạt động",
+    "itemCount": "{{completed}}/{{total}} mục",
+    "loadingLesson": "Đang tải bài học…",
+    "lessonLoadFailed": "Không thể tải bài học này.",
+    "loadingActivity": "Đang chuẩn bị hoạt động…",
+    "activityLoadFailed": "Không thể tải hoạt động này.",
+    "backToLibrary": "Thư viện bài học",
+    "backToOverview": "Tổng quan bài học",
+    "lockedTitle": "Bài học đang bị khóa",
+    "lockedMessage": "Quyền truy cập hiện tại của bạn chưa bao gồm bài học này.",
+    "overviewEyebrow": "TỔNG QUAN BÀI HỌC",
+    "sentenceCount": "{{count}} câu",
+    "overallProgress": "Tiến độ bài học",
+    "chooseActivity": "Chọn hoạt động",
+    "plus": "Plus",
+    "status": {
+      "IN_PROGRESS": "Đang học",
+      "COMPLETED": "Đã hoàn thành"
+    },
+    "categoryCount": "{{label}} ({{count}})",
+    "categoriesFailed": "Không thể tải danh mục.",
+    "sentenceList": "Danh sách câu",
+    "sentenceNumber": "Câu {{number}}",
+    "seekSentence": "Chuyển đến câu {{number}}",
+    "shadowingUnavailable": "Tính năng luyện Shadowing chưa mở.",
+    "lookup": {
+      "word": "Tra từ {{word}}",
+      "loading": "Đang tra từ…",
+      "failed": "Không thể tải mục từ.",
+      "empty": "Không tìm thấy mục từ."
+    },
+    "filters": {
+      "all": "Tất cả",
+      "category": "Danh mục",
+      "level": "Trình độ",
+      "source": "Nguồn",
+      "activity": "Hoạt động"
+    },
+    "sources": {
+      "TEXT": "Văn bản",
+      "AUDIO": "Âm thanh",
+      "YOUTUBE": "YouTube"
+    },
+    "activities": {
+      "WATCH": "Xem & nghe",
+      "DICTATION": "Chép chính tả",
+      "SHADOWING": "Shadowing"
+    },
+    "activityDescriptions": {
+      "WATCH": "Theo dõi lời thoại và khám phá ngữ cảnh bài học.",
+      "DICTATION": "Nghe, gõ lại và so sánh từng từ.",
+      "SHADOWING": "Lặp lại theo người nói và bắt nhịp điệu."
+    },
+    "context": {
+      "translation": "Bản dịch",
+      "ipa": "IPA cả câu",
+      "vocabulary": "Ghi chú từ vựng",
+      "grammar": "Ghi chú ngữ pháp",
+      "reveal": "Hiện {{layer}}"
+    },
+    "display": {
+      "title": "Hiển thị khi học",
+      "sessionNote": "Thay đổi áp dụng cho hoạt động này. Hãy lưu để dùng làm mặc định trên mọi thiết bị.",
+      "thoughtGroups": "Vạch chia cụm ý",
+      "karaoke": "Tô sáng karaoke",
+      "translation": "Bản dịch",
+      "ipa": "IPA cả câu",
+      "vocabulary": "Ghi chú từ vựng",
+      "grammar": "Ghi chú ngữ pháp",
+      "saveDefault": "Lưu làm mặc định",
+      "saveFailed": "Không lưu được cài đặt mặc định. Hãy thử lại.",
+      "timings": {
+        "OFF": "Tắt",
+        "TAP_TO_SHOW": "Khi chạm",
+        "AFTER_ATTEMPT": "Sau khi thử",
+        "ALWAYS": "Luôn hiện"
+      }
+    },
+    "watch": {
+      "markComplete": "Đánh dấu hoàn thành",
+      "retryComplete": "Thử hoàn thành lại",
+      "completed": "Đã hoàn thành hoạt động"
+    },
+    "dictation": {
+      "quickSettings": "Cài đặt nhanh",
+      "hintLevel": "Mức gợi ý",
+      "hints": {
+        "NONE": "Không",
+        "EASY": "Dễ",
+        "MEDIUM": "Vừa"
+      },
+      "properNounToggle": "Hiện gợi ý danh từ riêng",
+      "wordPoolToggle": "Hiện kho từ",
+      "properNouns": "Danh từ riêng",
+      "sentenceProgress": "Câu {{current}}/{{total}}",
+      "bestScore": "Cao nhất {{score}}%",
+      "answerLabel": "Bạn nghe thấy gì?",
+      "answerPlaceholder": "Gõ lại câu",
+      "wordPool": "Chạm một từ để thêm",
+      "check": "Kiểm tra đáp án",
+      "retry": "Thử gửi lại",
+      "submitFailed": "Chưa gửi được đáp án. Lần thử lại dùng cùng mã lượt làm.",
+      "result": "Kết quả",
+      "score": "{{score}}%",
+      "expected": "Đáp án: {{text}}",
+      "next": "Câu tiếp theo",
+      "previous": "Câu trước",
+      "tryAgain": "Làm lại câu này",
+      "repeatSentence": "Nghe lặp lại câu này",
+      "stopRepeat": "Dừng lặp lại",
+      "activityComplete": "Đã hoàn thành hoạt động chép chính tả",
+      "noSentences": "Hoạt động này chưa có câu chép chính tả."
+    }
+  },
   "progress": {
     "back": "← Trang chủ",
     "title": "Tiến độ của bạn",

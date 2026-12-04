@@ -7,6 +7,7 @@ import requireContext from 'expo-router/build/testing-library/require-context-po
 import { resolveRootRoute } from '@/navigation/root-route';
 import {
   APP_ROUTES,
+  buildLessonActivityRoute,
   buildLessonRoute,
   buildLexiconEntryRoute,
   buildLexiconSearchRoute,
@@ -46,7 +47,9 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/(tabs)/practice.tsx',
     './(app)/(tabs)/profile.tsx',
     './(app)/onboarding.tsx',
-    './(app)/lesson.tsx',
+    './(app)/lessons/index.tsx',
+    './(app)/lessons/[lessonId]/index.tsx',
+    './(app)/lessons/[lessonId]/activities/[activityId].tsx',
     './(app)/lexicon.tsx',
     './(app)/lexicon-entry.tsx',
     './(app)/vocabulary-pack.tsx',
@@ -93,6 +96,7 @@ test('APP_ROUTES and CurriculumContext helpers preserve route contracts', () => 
   assert.equal(APP_ROUTES.tabs.vocabulary, '/(app)/(tabs)/vocabulary');
   assert.equal(APP_ROUTES.tabs.practice, '/(app)/(tabs)/practice');
   assert.equal(APP_ROUTES.tabs.profile, '/(app)/(tabs)/profile');
+  assert.equal(APP_ROUTES.lessons, '/(app)/lessons');
 
   const context: CurriculumContext = {
     pathId: 'path-1',
@@ -108,7 +112,16 @@ test('APP_ROUTES and CurriculumContext helpers preserve route contracts', () => 
   assert.equal(parseCurriculumContext(undefined), null);
 
   const route = buildLessonRoute({ lessonId: 'lesson-7', curriculumContext: context });
-  assert.equal(route.pathname, APP_ROUTES.lesson);
+  assert.equal(route.pathname, '/(app)/lessons/[lessonId]');
   assert.equal(route.params.lessonId, 'lesson-7');
   assert.deepEqual(parseCurriculumContext(route.params.curriculumContext), context);
+
+  const activityRoute = buildLessonActivityRoute({
+    lessonId: 'lesson-7',
+    activityId: 'activity-3',
+    curriculumContext: context,
+  });
+  assert.equal(activityRoute.pathname, '/(app)/lessons/[lessonId]/activities/[activityId]');
+  assert.equal(activityRoute.params.activityId, 'activity-3');
+  assert.deepEqual(parseCurriculumContext(activityRoute.params.curriculumContext), context);
 });

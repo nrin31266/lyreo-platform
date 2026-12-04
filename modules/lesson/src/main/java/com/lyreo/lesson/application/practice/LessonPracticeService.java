@@ -166,7 +166,8 @@ public class LessonPracticeService {
         String detailJson = json(Map.of(
             "policy", "RELAXED_TOKEN_DISTANCE_V1",
             "expectedTokenCount", score.expectedTokenCount(),
-            "answerTokenCount", score.answerTokenCount()
+            "answerTokenCount", score.answerTokenCount(),
+            "operations", score.operations()
         ));
 
         UUID attemptId = repository.appendDictationAttempt(
@@ -230,6 +231,7 @@ public class LessonPracticeService {
             attemptId,
             score.percent(),
             target.expectedText(),
+            score.operations(),
             progress.completedItems(),
             progress.totalItems(),
             activityCompleted,
@@ -319,6 +321,7 @@ public class LessonPracticeService {
         UUID attemptId,
         int serverScore,
         String expectedText,
+        List<DictationScoringPolicy.TokenOperation> diff,
         int completedItems,
         int totalItems,
         boolean activityCompleted,

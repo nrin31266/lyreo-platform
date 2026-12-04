@@ -36,7 +36,7 @@ export const APP_ROUTES = {
     practice: '/(app)/(tabs)/practice',
     profile: '/(app)/(tabs)/profile',
   },
-  lesson: '/(app)/lesson',
+  lessons: '/(app)/lessons',
   lexicon: {
     search: '/(app)/lexicon',
     entry: '/(app)/lexicon-entry',
@@ -108,15 +108,32 @@ export function parseCurriculumContext(raw: string | string[] | undefined): Curr
   }
 }
 
-export function buildLessonRoute(params?: {
-  lessonId?: string;
+export function buildLessonRoute(params: {
+  lessonId: string;
   curriculumContext?: CurriculumContext;
 }) {
   return {
-    pathname: APP_ROUTES.lesson,
+    pathname: '/(app)/lessons/[lessonId]',
     params: {
-      ...(params?.lessonId ? { lessonId: params.lessonId } : {}),
-      ...(params?.curriculumContext
+      lessonId: params.lessonId,
+      ...(params.curriculumContext
+        ? { curriculumContext: encodeCurriculumContext(params.curriculumContext) }
+        : {}),
+    },
+  } as const;
+}
+
+export function buildLessonActivityRoute(params: {
+  lessonId: string;
+  activityId: string;
+  curriculumContext?: CurriculumContext;
+}) {
+  return {
+    pathname: '/(app)/lessons/[lessonId]/activities/[activityId]',
+    params: {
+      lessonId: params.lessonId,
+      activityId: params.activityId,
+      ...(params.curriculumContext
         ? { curriculumContext: encodeCurriculumContext(params.curriculumContext) }
         : {}),
     },
