@@ -34,6 +34,8 @@ import com.lyreo.learner.domain.LearnerProfile;
 import com.lyreo.lesson.api.AdminLessonController;
 import com.lyreo.lesson.api.LessonPracticeController;
 import com.lyreo.lesson.application.build.CreateLessonBuildService;
+import com.lyreo.lesson.application.practice.DictationScoringPolicy;
+import com.lyreo.lesson.application.practice.LearnerLessonService;
 import com.lyreo.lesson.application.practice.LessonPracticeService;
 import com.lyreo.lesson.application.port.LessonPreviewQuery;
 import com.lyreo.lesson.application.preview.LessonPreviewService;
@@ -79,6 +81,7 @@ class HttpWireContractTest {
     private BackgroundJobService backgroundJobService;
     private LessonPreviewService lessonPreviewService;
     private LessonPracticeService lessonPracticeService;
+    private LearnerLessonService learnerLessonService;
     private PublishedGrammarCatalogs grammarCatalogs;
     private PublishedToeicTests toeicTests;
     private VocabularyCommandService vocabularyCommandService;
@@ -140,7 +143,12 @@ class HttpWireContractTest {
 
         // Lesson practice (dictation)
         lessonPracticeService = mock(LessonPracticeService.class);
-        practiceMvc = MockMvcBuilders.standaloneSetup(new LessonPracticeController(lessonPracticeService, provisioningService))
+        learnerLessonService = mock(LearnerLessonService.class);
+        practiceMvc = MockMvcBuilders.standaloneSetup(new LessonPracticeController(
+                lessonPracticeService,
+                learnerLessonService,
+                provisioningService
+            ))
             .setCustomArgumentResolvers(jwtResolver)
             .setControllerAdvice(new ApiExceptionHandler())
             .addFilters(new CorrelationIdFilter())
@@ -322,12 +330,62 @@ class HttpWireContractTest {
         UUID attemptId = UUID.randomUUID();
         when(lessonPracticeService.submitDictation(any(), any(), any(), any(), eq("sample answer")))
             .thenReturn(new LessonPracticeService.DictationAttemptResult(
-                attemptId, 85, "sample expected text", 3, 5, false, false
+                attemptId,
+                85,
+                "sample expected text",
+                List.of(new DictationScoringPolicy.TokenOperation("MATCH", "sample", "sample")),
+                3,
+                5,
+                false,
+                false
             ));
 
         UUID lessonId = UUID.randomUUID();
         UUID activityId = UUID.randomUUID();
         UUID sentenceId = UUID.randomUUID();
+        var sentence = new LearnerLessonService.SentenceView(
+            sentenceId,
+            1,
+            0L,
+            1_000L,
+            "sample expected text",
+            "sample expected text",
+            true,
+            List.of(),
+            List.of(),
+            "bản dịch mẫu",
+            "ˈsæmpəl",
+            "US",
+            "v1",
+            List.of(),
+            List.of(),
+            List.of(),
+            List.of(),
+            85,
+            85,
+            null,
+            List.of()
+        );
+        when(learnerLessonService.getActivity(
+            any(),
+            eq(lessonId),
+            eq(activityId),
+            eq("NONE"),
+            org.mockito.ArgumentMatchers.isNull(),
+            eq(List.of(sentenceId)),
+            eq(false)
+        )).thenReturn(new LearnerLessonService.ActivityView(
+            lessonId,
+            1L,
+            null,
+            null,
+            null,
+            true,
+            null,
+            "NONE",
+            false,
+            List.of(sentence)
+        ));
 
         String body = """
             {
@@ -344,6 +402,9 @@ class HttpWireContractTest {
             .andExpect(jsonPath("$.attemptId").value(attemptId.toString()))
             .andExpect(jsonPath("$.serverScore").value(85))
             .andExpect(jsonPath("$.expectedText").value("sample expected text"))
+            .andExpect(jsonPath("$.diff[0].operation").value("MATCH"))
+            .andExpect(jsonPath("$.sentence.id").value(sentenceId.toString()))
+            .andExpect(jsonPath("$.sentence.translation").value("bản dịch mẫu"))
             .andExpect(jsonPath("$.completedItems").value(3))
             .andExpect(jsonPath("$.totalItems").value(5))
             .andExpect(jsonPath("$.activityCompleted").value(false))

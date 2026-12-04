@@ -140,7 +140,7 @@ export function HomeScreen() {
         ) : null}
       </View>
 
-      <Link href={APP_ROUTES.lesson} asChild>
+      <Link href={APP_ROUTES.tabs.learn} asChild>
         <AnimatedPressable
           accessibilityRole="link"
           accessibilityLabel={t('home.continueAction')}

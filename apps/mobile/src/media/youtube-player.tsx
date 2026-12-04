@@ -182,13 +182,17 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
 
     useEffect(() => {
       if (!isReady || !isPlaying || offline || iframeError) return;
+      let active = true;
+      let polling = false;
       const timer = setInterval(() => {
-        if (!iframeRef.current) return;
+        if (!iframeRef.current || polling) return;
+        polling = true;
         void Promise.all([
           iframeRef.current.getCurrentTime(),
-          iframeRef.current.getDuration(),
+          durationMs > 0 ? Promise.resolve(0) : iframeRef.current.getDuration(),
         ])
           .then(([currentSec, durationSec]) => {
+            if (!active) return;
             const currentMs = Math.max(0, Math.round(currentSec * 1000));
             const totalMs = Math.max(0, Math.round(durationSec * 1000));
             setPositionMs(currentMs);
@@ -215,11 +219,16 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
               }
             }
           })
-          .catch(() => undefined);
+          .catch(() => undefined)
+          .finally(() => { polling = false; });
       }, POLL_INTERVAL_MS);
 
-      return () => clearInterval(timer);
+      return () => {
+        active = false;
+        clearInterval(timer);
+      };
     }, [
+      durationMs,
       iframeError,
       isPlaying,
       isReady,
