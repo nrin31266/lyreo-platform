@@ -521,6 +521,120 @@ An early `ALL` review updates curated-entry SRS but emits no review/reward event
 personal cards or generate Unit/Curriculum completion. Device recovery and logout purge details
 are documented in the [Mobile guide](../../apps/mobile/README.md#curated-vocabulary-mob-11).
 
+### Guess Word session recovery (MOB-12)
+
+Practice creation uses `POST /api/v1/vocabulary/units/{unitId}/sessions` or
+`/packs/{packId}/sessions` with `{mode:"GUESS_WORD", limit, entryIds?}`. The explicit limit is
+1..100, distinct from Flashcard's 1..200. HTTP `entryIds` allows at most 100 non-null UUIDs;
+the service deduplicates and rejects IDs outside the visible scope. An absent or empty list means
+the entire scope. Mobile slice callers must reject an empty slice rather than accidentally widening
+it, and must verify that the resulting questions cover every required Curriculum entry. Eligibility
+can yield fewer questions than the requested limit. Unit creation without a limit uses the target
+count; Pack creation defaults to at most 30. Mobile sends an explicit limit.
+
+Create supports `Idempotency-Key` with an immutable scope/mode/limit/slice fingerprint. A repeated
+create returns the same session identity, freshly read from its durable state rather than an old
+serialized creation view. Sessions start at revision 1, last 24 hours and remain learner-private.
+`GET /sessions/{id}` reports `OPEN`, `SUBMITTED` or `EXPIRED`. It is the recovery authority; a
+client abort or timeout does not establish whether a mutation committed.
+
+`POST /sessions/{id}/questions/{questionId}/hint` accepts an optional `Idempotency-Key`, no body and
+no revision. Mobile supplies one UUID per user hint intent and preserves it across retries. The
+fingerprint includes session ID and question ID, under the learner-scoped `vocabulary.study.hint`
+operation ledger. Replaying a successful key returns the original `HintResponse` without consuming
+another hint, including after the question was checked. Reusing that key for another question/session
+returns `409 IDEMPOTENCY_CONFLICT`. Unkeyed calls retain their original behavior. A fresh hint on a
+checked question returns `409 STATE_CONFLICT`; exhaustion returns `400 REQUEST_VALIDATION_FAILED`.
+Hints reveal letters/digits from left to right, persist `question_state` and never bump revision.
+After replay, GET the session to avoid regressing a mask that another device has already advanced.
+
+`POST .../questions/{questionId}/check` takes `{revision, answer?, giveUp?}` (answer at most 500
+characters). Version 1 retains the original lock-after-any-Check behavior. Check also accepts
+`Idempotency-Key`; version 2 requires it. For legacy unkeyed calls, new checks atomically store the answer/state
+and advance revision. Give Up locks the question as incorrect with a null learner answer. A checked
+question cannot be edited. A repeat check must still pass the revision guard before returning its
+stored feedback, so a lost response must be reconciled with GET before any replay. PUT `/answers`
+accepts a full draft map: omitted unchecked answers are removed, while checked answers are preserved;
+changed checked answers or any answer for a gave-up question return `409 STATE_CONFLICT`.
+
+#### GUESS_WORD retry sessions (interactionVersion 2)
+
+Create opts in with `interactionVersion: 2`, only for the single `GUESS_WORD` mode. Missing/1 keeps
+legacy semantics, including existing JSON snapshots. GET exposes `interactionVersion` (effective 1/2).
+No migration or rewrite of historical results is required. Other modes and MIXED remain version 1.
+
+A new accepted Check advances revision once. Wrong answers leave `checked=false`, `gaveUp=false`,
+`retryAllowed=true`: response omits `baseTerm` and `correctAnswer`, and carries no IPA/audio.
+GET exposes no terminal feedback for these questions. Correct/Give Up set `checked=true`, reveal
+feedback, and reject new Check intents; replaying the original key still returns its receipt.
+Hints remain available after wrong answers, retain counters and never advance revision.
+PUT `/answers` is rejected for version 2: only Check can establish a graded answer/state.
+
+The learner-scoped `vocabulary.study.check` ledger fingerprints session, question, revision, exact
+answer and Give Up together. Its advisory key lock precedes the session row lock; mutation and receipt
+commit in one transaction. Reusing a key with different input returns `409 IDEMPOTENCY_CONFLICT`.
+Receipt replay precedes revision checking. Different keys at one revision yield at most one accepted
+Check; others receive `409 STALE_REVISION`. Rate limits and 24-hour session expiry still apply.
+
+Question/Check metadata: `attemptCount`, `wrongAttemptCount`, `firstAttemptCorrect`,
+`firstAttemptHints`, and `latestAttemptId` (GET) / `attemptId` (Check key). Give Up is not an answer
+attempt. First-attempt flags/hint count stay null until an answer is checked. Legacy counters stay
+null, never inferred. Only aggregates and the latest intent are stored in question JSON.
+
+Mobile persists the key and immutable payload before POST. On uncertain nonterminal Check it replays
+the same key even if GET is still OPEN or has a newer revision, then fetches fresh state; receipt
+revision must never overwrite a newer GET. After receipt TTL/session expiry it blocks the pending
+intent for explicit reconciliation, never generates a replacement key. Logout purges private journals.
+This recovers one pending command, not the entire study queue/draft after restart.
+
+Submit retains existing semantics: accepts unfinished questions (Mobile confirms), reveals summary,
+and emits the existing session coverage event once. Repeated wrong Checks emit no progress/reward
+or completion. An unfinished v2 question is never graded correct. Existing `correctCount` and
+`accuracyPercent` remain eventual correctness over all session questions, including unfinished ones
+in the denominator. Curriculum coverage still uses the submitted session's entry IDs, **not** the new
+`completedCount` learning metric; Pack sessions still cannot complete Unit-only review.
+
+New `result.retryStats` (null for legacy) contains `firstAttemptCorrectCount`,
+`firstAttemptAccuracyPercent` (rounded first-correct / total), `correctAfterRetryCount`, `gaveUpCount`,
+`unfinishedCount`, `completedCount` (correct + Give Up), `unassistedFirstCorrectCount` (first correct
+with zero hints before that Check), `attemptCount`, `wrongAttemptCount`, `hintsUsed`.
+First-attempt accuracy includes assisted first answers; the unassisted count explicitly distinguishes
+recall without help. Analytics/event consumers keep their existing eventual-correct fields; no SRS,
+XP, Diamonds or mission rule changes. Media and saved-word authorization remain independent (OQ-010).
+
+Additive response fields:
+
+- `QuestionView.unitId` identifies the source Unit, including Pack sessions; historical snapshots
+  without a source Unit may report null. It is never a Lexicon identity.
+- `CheckQuestionResponse.unitId` and `QuestionFeedback.unitId` carry that same source identity.
+- `SessionView.checkedFeedback` contains feedback only for checked questions, while the session's
+  `result` stays null until submission. GET reconstructs feedback from the pinned snapshot, stored
+  answers and question state, with no new check, progress or reward mutation.
+
+GUESS_WORD views keep IPA, pronunciation audio IDs, answer options and scrambled letters null.
+Prompt, secondary prompt, POS, cloze and translated example are projected with direct answer/form
+occurrences masked, including repeated occurrences, NFKC-compatible forms, smart apostrophes and
+common Unicode hyphens. Existing snapshots
+receive the same projection on read; imported teaching content is unchanged. This does not claim
+semantic redaction of synonyms, clues embedded in images, or anti-cheat access control over the
+separately authorized catalog. Raw answer keys remain server-side until checked feedback or submit.
+
+Submit takes `{revision}` and optional `Idempotency-Key`. It accepts unanswered questions, grades
+server-side and returns `{correctCount,totalCount,accuracyPercent,questions}` inside `result`.
+Repeated submit returns the stored result without duplicate entry progress or completion events.
+Clients serialize commands, freeze pending intent and reconcile unknown outcomes before another
+mutation. They never infer correct/incorrect from local catalog data or update SRS/rewards.
+
+Existing snapshot-session behavior is retained: creation checks current Pack entitlement; reads and
+practice mutations address the learner-owned snapshot. Catalog media and saved-word access enforce
+their current authorization separately. The broader product policy for mid-session revocation remains
+[OQ-010](../requirements/open-questions.md#oq-010--vocabulary-session-entitlement-revocation).
+
+Unit submit emits `VocabularyUnitCompletedEvent`; only an actionable Curriculum item referencing
+that Unit and covered by the event's entry IDs can complete. Pack submit (`unitId=null`) and
+Flashcard SRS do not complete `VOCABULARY_REVIEW`. Completion remains server-owned and projected
+asynchronously; cache invalidation is not evidence that an item has completed.
+
 ### Batch saved-vocabulary state
 
 `POST /api/v1/vocabulary/saved-items/status` is an authenticated learner read, without a required

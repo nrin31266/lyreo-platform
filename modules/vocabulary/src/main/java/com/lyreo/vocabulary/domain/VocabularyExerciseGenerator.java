@@ -2,6 +2,7 @@ package com.lyreo.vocabulary.domain;
 
 import com.lyreo.vocabulary.domain.VocabularyStudyModels.*;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -625,9 +626,9 @@ public final class VocabularyExerciseGenerator {
             questionId(1L, target.id(), PracticeMode.GUESS_WORD),
             target.id(),
             PracticeMode.GUESS_WORD,
-            meaning,
-            secondaryDefinition(target, meaning),
-            primaryPos(target),
+            redactGuessText(meaning, term),
+            redactGuessText(secondaryDefinition(target, meaning), term),
+            redactGuessText(primaryPos(target), term),
             null,
             null,
             null,
@@ -639,15 +640,40 @@ public final class VocabularyExerciseGenerator {
             wordLengths,
             maskWithRevealed(term, List.of()),
             null,
-            exampleMatch != null ? exampleMatch.cloze() : null,
+            exampleMatch != null ? redactGuessText(exampleMatch.cloze(), term) : null,
             exampleMatch != null ? exampleMatch.start() : null,
             exampleMatch != null ? exampleMatch.end() : null,
-            exampleMatch != null ? exampleMatch.exampleVi() : null,
+            exampleMatch != null ? redactGuessText(exampleMatch.exampleVi(), term) : null,
             term,
             term,
             target.unitId(),
             maxHints
         ));
+    }
+
+    /** Safe learner projection, also used when reading snapshots created before this guard. */
+    public static String redactGuessText(String text, String term) {
+        if (text == null || term == null || term.isBlank()) return text;
+        String normalized = Normalizer.normalize(text, Normalizer.Form.NFKC);
+        String base = comparablePunctuation(Normalizer.normalize(term, Normalizer.Form.NFKC)).strip().replaceAll("\\s+", " ");
+        Pattern pattern = buildInflectionPattern(base);
+        // These punctuation folds are one UTF-16 code unit each: search offsets still address
+        // the original NFKC text, whose punctuation is retained in the learner projection.
+        Matcher matcher = pattern.matcher(comparablePunctuation(normalized));
+        StringBuilder result = new StringBuilder();
+        int offset = 0;
+        while (matcher.find()) {
+            result.append(normalized, offset, matcher.start());
+            result.append(maskWithRevealed(normalized.substring(matcher.start(), matcher.end()), List.of()));
+            offset = matcher.end();
+        }
+        return result.append(normalized, offset, normalized.length()).toString();
+    }
+
+    private static String comparablePunctuation(String text) {
+        return text.replace('\u2018', '\'').replace('\u2019', '\'')
+            .replace('\u2010', '-').replace('\u2011', '-').replace('\u2012', '-')
+            .replace('\u2013', '-').replace('\u2212', '-');
     }
 
     private record ClozeMatch(String cloze, int start, int end, String matched, String exampleVi) {}
@@ -694,7 +720,7 @@ public final class VocabularyExerciseGenerator {
         return letterIndices;
     }
 
-    private Pattern buildInflectionPattern(String baseTerm) {
+    private static Pattern buildInflectionPattern(String baseTerm) {
         String lower = baseTerm.toLowerCase(Locale.ROOT);
         LinkedHashSet<String> candidates = new LinkedHashSet<>();
         candidates.add(lower);

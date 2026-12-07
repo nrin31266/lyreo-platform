@@ -1,5 +1,6 @@
 import '@/media/audio-cache';
 import '@/features/vocabulary/flashcard-pending-store';
+import '@/features/vocabulary/practice-session-store';
 import { PortalHost } from '@rn-primitives/portal';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';

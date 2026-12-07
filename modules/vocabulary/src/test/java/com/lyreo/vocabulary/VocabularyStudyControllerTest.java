@@ -169,7 +169,7 @@ class VocabularyStudyControllerTest {
         );
         when(studyService.startPackSession(
                 eq(learnerId), eq(packId), eq(PracticeMode.MIXED),
-                eq(List.of(PracticeMode.CHOOSE_MEANING, PracticeMode.GUESS_WORD)), eq(15), eq(null), eq("pack-1")))
+                eq(List.of(PracticeMode.CHOOSE_MEANING, PracticeMode.GUESS_WORD)), eq(15), eq(null), eq("pack-1"), eq(null)))
             .thenReturn(packSession);
 
         mvc.perform(post("/api/v1/vocabulary/packs/{packId}/sessions", packId)
@@ -182,7 +182,7 @@ class VocabularyStudyControllerTest {
 
         when(studyService.startSession(
                 eq(learnerId), eq(unitId), eq(PracticeMode.CHOOSE_MEANING),
-                eq(null), eq(null), eq(List.of(entryId)), eq("unit-slice-1")))
+                eq(null), eq(null), eq(List.of(entryId)), eq("unit-slice-1"), eq(null)))
             .thenReturn(packSession);
 
         mvc.perform(post("/api/v1/vocabulary/units/{unitId}/sessions", unitId)
@@ -193,17 +193,24 @@ class VocabularyStudyControllerTest {
             .andExpect(header().string("Location", "/api/v1/vocabulary/sessions/" + sessionId));
 
         HintResponse hint = new HintResponse(questionId, "j****", List.of(0), 1, 4);
-        when(studyService.requestHint(learnerId, sessionId, questionId)).thenReturn(hint);
+        when(studyService.requestHint(learnerId, sessionId, questionId, null)).thenReturn(hint);
 
         mvc.perform(post("/api/v1/vocabulary/sessions/{id}/questions/{qid}/hint", sessionId, questionId))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.maskedTerm").value("j****"))
             .andExpect(jsonPath("$.hintsUsed").value(1));
 
+        when(studyService.requestHint(learnerId, sessionId, questionId, "hint-intent"))
+            .thenReturn(hint);
+        mvc.perform(post("/api/v1/vocabulary/sessions/{id}/questions/{qid}/hint", sessionId, questionId)
+                .header("Idempotency-Key", "hint-intent"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.hintsUsed").value(1));
+        org.mockito.Mockito.verify(studyService).requestHint(learnerId, sessionId, questionId, "hint-intent");
+
         CheckQuestionResponse check = new CheckQuestionResponse(
             2L, questionId, entryId, "chung", "joint", "joint", "joint", true, 1, false
         );
-        when(studyService.checkQuestion(learnerId, sessionId, questionId, 1L, "joint", false))
+        when(studyService.checkQuestion(learnerId, sessionId, questionId, 1L, "joint", false, null))
             .thenReturn(check);
 
         mvc.perform(post("/api/v1/vocabulary/sessions/{id}/questions/{qid}/check", sessionId, questionId)
@@ -213,4 +220,19 @@ class VocabularyStudyControllerTest {
             .andExpect(jsonPath("$.correct").value(true))
             .andExpect(jsonPath("$.revision").value(2));
     }
+    @Test
+    void wrongRetryProjectionOmitsAnswerAndForwardsTheCheckIntentKey() throws Exception {
+        UUID session = UUID.randomUUID(), question = UUID.randomUUID(), entry = UUID.randomUUID();
+        var wrong = new CheckQuestionResponse(2, question, entry, "a fruit", null, "wrong", null,
+            false, 0, false, null, true, 1, 1, false, 0, "attempt-1");
+        when(studyService.checkQuestion(learnerId, session, question, 1, "wrong", false, "attempt-1")).thenReturn(wrong);
+        mvc.perform(post("/api/v1/vocabulary/sessions/{id}/questions/{qid}/check", session, question)
+                .header("Idempotency-Key", "attempt-1").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"revision\":1,\"answer\":\"wrong\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.retryAllowed").value(true))
+            .andExpect(jsonPath("$.attemptCount").value(1)).andExpect(jsonPath("$.attemptId").value("attempt-1"))
+            .andExpect(jsonPath("$.baseTerm").doesNotExist()).andExpect(jsonPath("$.correctAnswer").doesNotExist())
+            .andExpect(jsonPath("$.audioId").doesNotExist()).andExpect(jsonPath("$.ipaUk").doesNotExist());
+    }
+
 }
