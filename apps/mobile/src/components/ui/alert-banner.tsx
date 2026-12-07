@@ -28,7 +28,7 @@ export function AlertBanner({ tone = 'info', title, message, className }: AlertB
       accessibilityLiveRegion={tone === 'error' ? 'assertive' : 'polite'}
       className={cn('flex-row items-start gap-2 rounded-md px-3 py-2.5', tokens.background, className)}
     >
-      <Icon icon={tokens.icon} tone={tokens.iconTone} size={18} />
+      <Icon icon={tokens.icon} tone={tokens.iconTone} />
       <View className="min-w-0 flex-1 gap-0.5">
         {title ? <Text className={cn('font-semibold', tokens.text)}>{title}</Text> : null}
         <Text variant="caption" className={tokens.text}>{message}</Text>

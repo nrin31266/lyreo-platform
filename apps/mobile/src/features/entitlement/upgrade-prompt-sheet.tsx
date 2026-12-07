@@ -52,7 +52,7 @@ export function UpgradePromptSheet({
           <Badge
             tone={copy.badgeTone}
             label={t(copy.badgeKey)}
-            icon={<Icon icon={copy.icon} size={14} tone={copy.iconTone} />}
+            icon={<Icon icon={copy.icon} size="inline" tone={copy.iconTone} />}
           />
           {featureLabel ? <Badge tone="outline" label={featureLabel} /> : null}
         </View>

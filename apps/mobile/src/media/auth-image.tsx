@@ -21,6 +21,7 @@ export type AuthImageProps = {
   accessibilityLabel?: string;
   auth?: MediaAuthAdapter;
   contentFit?: ImageProps['contentFit'];
+  cachePolicy?: ImageProps['cachePolicy'];
   className?: string;
   style?: ImageProps['style'];
 };
@@ -43,6 +44,7 @@ export function AuthImage({
   accessibilityLabel,
   auth: authOverride,
   contentFit = 'cover',
+  cachePolicy = 'disk',
   className,
   style,
 }: AuthImageProps) {
@@ -138,7 +140,7 @@ export function AuthImage({
         )}
         style={style}
       >
-        <Icon icon={Lock} size={22} tone="muted" />
+        <Icon icon={Lock} tone="muted" />
         {compactFallback ? null : (
           <Text variant="caption" className="text-center">
             {t('media.lockedCover')}
@@ -172,7 +174,6 @@ export function AuthImage({
         ) : (
           <Icon
             icon={fallbackVariant === 'avatar' ? User : ImageOff}
-            size={22}
             tone="muted"
           />
         )}
@@ -215,7 +216,7 @@ export function AuthImage({
       }}
       accessibilityLabel={accessibilityLabel}
       contentFit={contentFit}
-      cachePolicy="disk"
+      cachePolicy={cachePolicy}
       onError={handleError}
       style={style}
       className={cn('overflow-hidden rounded-lg bg-muted', className)}

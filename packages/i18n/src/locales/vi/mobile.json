@@ -55,9 +55,7 @@
     "gateError": "Không thể xác minh hồ sơ học viên. Hãy kiểm tra kết nối và thử lại."
   },
   "home": {
-    "continueTitle": "Lên kế hoạch một cách tự nhiên",
-    "continueMeta": "Shadowing · Dictation · cụm từ hữu ích",
-    "continueAction": "Tiếp tục học",
+    "sampleAction": "Mở bài học mẫu",
     "devTools": "Công cụ lập trình",
     "mediaLab": "Media Lab",
     "greeting": "Chào {{name}}",
@@ -66,22 +64,18 @@
     "dailyGoal": "Mục tiêu hôm nay · {{minutes}} phút",
     "metricStreak": "Chuỗi ngày: {{value}}",
     "metricDiamonds": "Kim cương: {{value}}",
-    "metricXp": "XP: {{value}}"
+    "metricLevel": "Cấp độ: {{value}}",
+    "streakLabel": "Chuỗi ngày",
+    "diamondsLabel": "Kim cương",
+    "levelLabel": "Cấp độ"
   },
   "lesson": {
     "back": "← Trang chủ",
-    "eyebrow": "SHADOWING · CÂU 3/12",
-    "audioMeta": "0.85× · lặp lại câu",
-    "ipaTitle": "Phát âm cả câu",
-    "ipaCopy": "IPA là annotation tùy chọn theo accent. Trong production, dữ liệu được lấy từ cache hoặc sinh theo nhu cầu dựa trên policy của admin và preference của người học.",
-    "showIpa": "Hiện IPA",
-    "hideIpa": "Ẩn IPA",
-    "hold": "Giữ để shadowing",
-    "recorded": "Đã ghi âm",
-    "scoreMeta": "Nhịp điệu & độ chính xác từ",
-    "expressions": "Cụm từ hữu ích",
-    "grammarNote": "Ghi chú ngữ pháp",
-    "contextRule": "Các ghi chú này chỉ hỗ trợ ngữ cảnh. Chúng không phải Vocabulary Practice hay Grammar Practice trừ khi Lesson đã bật các activity đó."
+    "previewTitle": "Bài mẫu Shadowing",
+    "previewDescription": "Đọc câu mẫu và xem cách phát âm. Bản xem trước chưa hỗ trợ phát tiếng hoặc ghi âm.",
+    "sampleSentence": "Câu mẫu",
+    "sampleMeaning": "Bạn có muốn đi uống cà phê sau giờ làm không?",
+    "ipaTitle": "Phiên âm IPA"
   },
   "progress": {
     "back": "← Trang chủ",
@@ -144,11 +138,36 @@
     "saveFailed": "Không thể lưu tùy chọn này. Hãy thử thay đổi lại."
   },
   "ui": {
+    "galleryCategory": {
+      "study": "Học tập",
+      "navigation": "Điều hướng",
+      "foundation": "Giao diện & chữ",
+      "controls": "Điều khiển",
+      "feedback": "Phản hồi",
+      "mascot": "Linh vật"
+    },
+    "studyPatterns": {
+      "title": "Mẫu học tập",
+      "description": "Ví dụ tương tác với lời thoại dạng văn bản.",
+      "prompt": "Hoàn thành câu",
+      "questions": "Chuyển đến câu hỏi",
+      "wordBank": "Kho từ",
+      "transcript": "Lời thoại",
+      "labels": "Nhãn học tập và gói",
+      "flashcard": "Thẻ ghi mẫu",
+      "flashcardMeaning": "Đúng giờ",
+      "question": "Câu {{number}}",
+      "answered": "Câu {{number}}, đã trả lời",
+      "flagged": "Câu {{number}}, đã đánh dấu"
+    },
     "galleryTitle": "Thư viện UI Kit",
-    "gallerySubtitle": "Token ngữ nghĩa, kiểu chữ và các thành phần giao diện tương tác của Lyreo Mobile.",
+    "homeBarPreview": "Đầu Trang chủ",
+    "progressSummaryPreview": "Mẫu tóm tắt tiến độ",
+    "activeStreakPreview": "Đang có chuỗi",
+    "tabBarPreview": "Thanh tab",
+    "unreadPreview": "Mô phỏng thông báo chưa đọc",
     "controlsTitle": "Giao diện & Ngôn ngữ",
     "themeModeLabel": "Chế độ giao diện",
-    "lightSurfaceLabel": "Kiểu nền sáng",
     "lightSurfaceWhite": "Nền trắng tinh",
     "lightSurfaceSoftCanvas": "Nền dịu mắt",
     "lightSurfaceComparisonTitle": "So sánh hai kiểu nền sáng",
@@ -178,9 +197,9 @@
     "buttonDestructive": "Nguy hiểm",
     "buttonDisabled": "Vô hiệu hóa",
     "buttonToggleLoading": "Bật/tắt tải",
-    "buttonSmall": "Nhỏ (36)",
-    "buttonMedium": "Mặc định (42)",
-    "buttonLarge": "Lớn (46)",
+    "buttonSmall": "Nhỏ (40)",
+    "buttonMedium": "Mặc định (48)",
+    "buttonLarge": "Lớn (56)",
     "iconButtonsTitle": "Nút biểu tượng & Biểu tượng",
     "cardsTitle": "Thẻ nội dung (Card)",
     "cardDefault": "Thẻ bề mặt mặc định",
@@ -254,7 +273,7 @@
     "practice": "Luyện thi",
     "profile": "Cá nhân",
     "learnTitle": "Bài học có lộ trình",
-    "learnSubtitle": "Theo sát lộ trình với nghe hiểu, dictation và shadowing có hướng dẫn.",
+    "learnSubtitle": "Đọc câu mẫu, xem phiên âm và theo dõi tiến độ học của bạn.",
     "learnLessonCta": "Mở bài học mẫu",
     "learnProgressCta": "Xem tiến độ học tập",
     "vocabularyTitle": "Kho từ vựng",
@@ -507,6 +526,9 @@
       "conjunction": "Liên từ",
       "det": "Từ hạn định",
       "phrase": "Cụm từ",
+      "phrasalVerb": "Cụm động từ",
+      "auxiliary": "Trợ động từ",
+      "modal": "Động từ khuyết thiếu",
       "num": "Số từ",
       "article": "Mạo từ"
     },
@@ -557,6 +579,7 @@
     "free": "Miễn phí",
     "plus": "Plus",
     "progress": "Đã hoàn thành {{completed}} / {{total}} từ",
+    "progressShort": "{{completed}}/{{total}}",
     "packCounts": "{{units}} bài · {{entries}} từ",
     "completed": "Đã hoàn thành",
     "emptyPacks": "Chưa có bộ từ khả dụng",
@@ -570,6 +593,12 @@
     "noEligibleQuestions": "Chưa có câu phù hợp",
     "flashcardPending": "Học thẻ sẽ được bổ sung ở giai đoạn tiếp theo.",
     "attribution": "Nguồn & giấy phép",
+    "sourceChanges": "Lyreo chuẩn hóa nội dung, nhóm theo CEFR và bổ sung nghĩa, ví dụ, cụm từ và từ liên quan bằng tiếng Việt.",
+    "sourceNotes": {
+      "lexicon": "Nguồn và giấy phép của từng nghĩa hoặc bản ghi được ghi tại mục từ trong Từ điển.",
+      "avatars": "Ảnh đại diện đã được cắt hoặc đổi kích thước. Xem ghi công và giấy phép theo từng bộ ảnh.",
+      "fonts": "Phông chữ theo SIL Open Font License 1.1. Biểu tượng Lucide theo giấy phép của dự án Lucide."
+    },
     "source": "Xem nguồn",
     "license": "Giấy phép",
     "accessDetails": "Xem quyền truy cập",
@@ -639,7 +668,11 @@
     "start": "Học {{count}} thẻ",
     "flip": "Chạm để xem nghĩa",
     "showFront": "Xem mặt từ",
-    "recallFirst": "Nhớ lại nghĩa rồi lật thẻ để chọn mức đánh giá.",
+    "previousCard": "Thẻ trước",
+    "nextCard": "Thẻ sau",
+    "previewHint": "Chạm để lật · Vuốt ngang để đổi thẻ",
+    "openEntry": "Xem đầy đủ mục từ",
+    "recallFirst": "Chạm để lật · Vuốt ngang để đổi thẻ",
     "sessionProgress": "Đã ôn {{completed}} / {{total}} thẻ",
     "interval": "{{days}} ngày",
     "ratings": {
@@ -692,7 +725,7 @@
     "a11y": {
       "newCard": "Thẻ {{position}} trên {{total}}. {{term}}. Mặt từ.",
       "front": "{{term}}. Mặt từ.",
-      "back": "{{term}}. Đã mở mặt nghĩa.",
+      "back": "{{term}}. Mặt nghĩa. {{meaning}}",
       "frontHint": "Trở về mặt từ và ẩn nghĩa.",
       "backHint": "Mở nghĩa và các mức đánh giá ôn tập."
     }

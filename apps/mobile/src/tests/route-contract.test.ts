@@ -44,7 +44,8 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/(tabs)/learn.tsx',
     './(app)/(tabs)/vocabulary.tsx',
     './(app)/(tabs)/practice.tsx',
-    './(app)/(tabs)/profile.tsx',
+    './(app)/(tabs)/notifications.tsx',
+    './(app)/profile.tsx',
     './(app)/onboarding.tsx',
     './(app)/lesson.tsx',
     './(app)/lexicon.tsx',
@@ -53,9 +54,9 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/vocabulary-unit.tsx',
     './(app)/vocabulary-entry.tsx',
     './(app)/vocabulary-flashcards.tsx',
-    './(app)/notifications.tsx',
     './(app)/progress.tsx',
     './(app)/settings.tsx',
+    './(app)/sources.tsx',
     './sign-in.tsx',
     './register.tsx',
     './auth/callback.tsx',
@@ -92,7 +93,8 @@ test('APP_ROUTES and CurriculumContext helpers preserve route contracts', () => 
   assert.equal(APP_ROUTES.tabs.learn, '/(app)/(tabs)/learn');
   assert.equal(APP_ROUTES.tabs.vocabulary, '/(app)/(tabs)/vocabulary');
   assert.equal(APP_ROUTES.tabs.practice, '/(app)/(tabs)/practice');
-  assert.equal(APP_ROUTES.tabs.profile, '/(app)/(tabs)/profile');
+  assert.equal(APP_ROUTES.tabs.notifications, '/(app)/(tabs)/notifications');
+  assert.equal(APP_ROUTES.profile, '/(app)/profile');
 
   const context: CurriculumContext = {
     pathId: 'path-1',

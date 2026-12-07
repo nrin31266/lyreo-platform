@@ -14,6 +14,9 @@ module.exports = {
         display: [foundation.typography.fontFamily.display],
         comparison: [foundation.typography.fontFamily.comparison],
       },
+      fontSize: Object.fromEntries(
+        Object.entries(foundation.typography.fontSize).map(([name, [size, lineHeight]]) => [name, [`${size}px`, `${lineHeight}px`]]),
+      ),
       colors: {
         background: channelColor('background'),
         foreground: channelColor('foreground'),

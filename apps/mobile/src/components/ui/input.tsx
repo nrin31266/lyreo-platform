@@ -41,7 +41,7 @@ export function Input({
       {label ? <Text className="font-semibold">{label}</Text> : null}
       <View
         className={cn(
-          'min-h-[42px] flex-row items-center gap-2 rounded-xl border bg-muted/40 pl-3 pr-2',
+          'min-h-12 flex-row items-center gap-2 rounded-xl border bg-muted/40 pl-3 pr-2',
           error ? 'border-destructive' : focused ? 'border-ring' : 'border-input',
         )}
       >
@@ -51,7 +51,7 @@ export function Input({
           accessibilityHint={error ?? helperText}
           placeholderTextColor={colors.mutedForeground}
           selectionColor={colors.primary}
-          className={cn('min-h-10 min-w-0 flex-1 py-2 font-sans text-sm text-foreground', className)}
+          className={cn('min-h-12 min-w-0 flex-1 py-2 font-sans text-base text-foreground', className)}
           style={[{ includeFontPadding: false }, style]}
           onFocus={(e) => {
             setFocused(true);
@@ -63,7 +63,7 @@ export function Input({
           }}
           {...props}
         />
-        {trailing ? <View className="h-10 justify-center">{trailing}</View> : null}
+        {trailing ? <View className="min-h-12 justify-center">{trailing}</View> : null}
       </View>
       {error ? (
         <Text accessibilityRole="alert" className="text-xs font-medium text-destructive">

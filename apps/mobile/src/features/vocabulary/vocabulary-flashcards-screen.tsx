@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, ScrollView, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { FlipInYRight, ReduceMotion, useReducedMotion } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import { ArrowLeft, Pause, RotateCcw, Volume2 } from 'lucide-react-native';
+import { RotateCcw } from 'lucide-react-native';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
@@ -20,30 +19,32 @@ import { Screen } from '@/components/ui/screen';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Dialog } from '@/components/ui/dialog';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import { ProgressBar } from '@/components/ui/progress-bar';
+import { StudyProgress } from '@/components/study/study-progress';
+import { FlipCard } from '@/components/study/flip-card';
+import { StudySessionHeader } from '@/components/study/study-session-header';
 import { Mascot } from '@/components/ui/mascot';
 import { EmptyState } from '@/components/states/empty-state';
 import { getMobileEnv } from '@/config/env';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { useRetryCooldown } from '@/features/lexicon/use-retry-cooldown';
-import { APP_ROUTES, buildVocabularyPackRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
+import { APP_ROUTES, buildVocabularyEntryRoute, buildVocabularyPackRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
 import { getFlashcards, postFlashcardReview } from './flashcard-api';
 import { invalidateFlashcardProgress } from './flashcard-invalidation';
 import { getFlashcardCoordinator } from './flashcard-pending-store';
 import { ReviewBusyError, type PendingReview } from './flashcard-review-coordinator';
 import { asStudyEntry, deckAvailableCount, FLASHCARD_RATINGS, type FlashcardDeck, type FlashcardItem, type FlashcardRating, type FlashcardScope } from './flashcard-types';
-import { packTitle, protectedEntryMedia, studyErrorKey } from './study-presentation';
+import { packTitle, primaryMeaning, studyErrorKey } from './study-presentation';
 import { useVocabularyPack, useVocabularyUnit } from './study-queries';
 import { useStudyAccess } from './use-study-access';
 import { useVocabularyAudio } from './use-vocabulary-audio';
-import { VocabularyEntryDetails } from './vocabulary-entry-screen';
-import { StudyAccessBlocked, StudyAttribution, StudyFailure, StudyLoading } from './components/study-shared';
+import { FlashcardAnswer, FlashcardWord } from './components/flashcard-content';
+import { StudyAccessBlocked, StudyFailure, StudyLoading } from './components/study-shared';
 
 export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE_AND_NEW', initialLimit = 30 }: {
   packId: string | null; unitId: string | null; initialScope?: FlashcardScope; initialLimit?: number;
 }) {
   const { t, i18n } = useTranslation('mobile'), client = useApiClient(), cache = useQueryClient(), router = useRouter(), navigation = useNavigation(), insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height } = useWindowDimensions();
   const gate = useOptionalLearnerGate(), learnerId = gate?.status === 'ready' ? gate.me.id : null;
   const coordinator = useMemo(() => learnerId ? getFlashcardCoordinator(learnerId, getMobileEnv().coreApiUrl) : null, [learnerId]);
   const unit = useVocabularyUnit(unitId), pack = useVocabularyPack(packId ?? unit.data?.packId ?? null);
@@ -59,6 +60,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
   }, [draftLimit, limit, validLimit]);
   const confirmLimit = () => { if (validLimit) setLimit(draftLimit); };
   const [snapshot, setSnapshot] = useState<FlashcardDeck | null>(null), [index, setIndex] = useState(0), [flipped, setFlipped] = useState(false);
+  const [offset, setOffset] = useState(0);
   const [ratings, setRatings] = useState<Record<FlashcardRating, number>>({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 });
   const [pending, setPending] = useState<PendingReview | null>(null), [restored, setRestored] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<unknown>(null), [notice, setNotice] = useState(false);
   const [showLeave, setShowLeave] = useState(false), [allowLeave, setAllowLeave] = useState(false), [now, setNow] = useState(Date.now());
@@ -70,7 +72,13 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
   const input = { ...(unitId ? { unitId } : { packId: packId! }), scope, limit };
   const deck = useQuery({ queryKey: queryKeys.vocabulary.flashcardDeck(input), enabled: Boolean(unitId || packId) && limit >= 1 && limit <= 200 && Boolean(unitId ? unit.data : pack.data) && !access.blocked && !snapshot,
     queryFn: ({ signal }) => getFlashcards(client, input, signal), retry: false });
-  const current = snapshot?.items[index], done = Boolean(snapshot && index >= snapshot.items.length), unfinished = Boolean(snapshot && !done);
+  const remaining = (snapshot?.items.length ?? 0) - index;
+  const current = snapshot?.items[index + offset], done = Boolean(snapshot && index >= snapshot.items.length), unfinished = Boolean(snapshot && !done);
+  const browse = useCallback((direction: -1 | 1) => {
+    if (pending || busyRef.current || remaining < 2 || access.blocked) return;
+    setOffset(previous => (previous + direction + remaining) % remaining);
+    setFlipped(false);
+  }, [access.blocked, pending, remaining]);
   const fallback = unitId ? buildVocabularyUnitRoute(unitId) : packId ? buildVocabularyPackRoute(packId) : APP_ROUTES.tabs.vocabulary;
   usePreventRemove(unfinished && !allowLeave, ({ data }) => { setStopSignal(value => value + 1); leaveAction.current = () => navigation.dispatch(data.action); setShowLeave(true); });
   useEffect(() => { if (allowLeave) leaveAction.current?.(); }, [allowLeave]);
@@ -103,7 +111,16 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     if (!mounted.current || consumed.current.has(value.key)) return;
     consumed.current.add(value.key); setPending(null);
     setRatings(previous => ({ ...previous, [value.rating]: previous[value.rating] + 1 }));
-    setIndex(previous => previous + 1); setFlipped(false);
+    setSnapshot(previous => {
+      if (!previous) return previous;
+      const reviewed = previous.items.findIndex((item, position) => position >= index && item.entryId === value.entryId);
+      if (reviewed <= index) return previous;
+      const items = [...previous.items];
+      const [item] = items.splice(reviewed, 1);
+      items.splice(index, 0, item);
+      return { ...previous, items };
+    });
+    setIndex(previous => previous + 1); setOffset(0); setFlipped(false);
   }
   const rate = (rating: FlashcardRating) => {
     if (!current || !flipped || pending || !coordinator || !restored || access.blocked) return;
@@ -138,7 +155,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
       const card = fresh.items.find(item => item.entryId === pending.entryId);
       if (!card) throw new ApiError({ kind: 'notFound', status: 404 });
       await coordinator.acknowledge(pending.key);
-      setSnapshot(previous => previous ? { ...previous, items: previous.items.map((item, position) => position === index ? card : item) } : { ...fresh, items: [card] });
+      setSnapshot(previous => previous ? { ...previous, items: previous.items.map(item => item.entryId === card.entryId ? card : item) } : { ...fresh, items: [card] });
       setPending(null); setFlipped(false); setNotice(true);
       void invalidateFlashcardProgress(cache, pending.packId, pending.unitId).catch(() => undefined);
     });
@@ -163,20 +180,22 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
       setPending(value); setRestored(true); setRestoreFailed(false);
     });
   };
-  function startNew() { setSnapshot(null); setIndex(0); setFlipped(false); setRatings({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 }); setError(null); setNotice(false); setRecoveryNotice(null); void deck.refetch(); }
+  function startNew() { setSnapshot(null); setIndex(0); setOffset(0); setFlipped(false); setRatings({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 }); setError(null); setNotice(false); setRecoveryNotice(null); void deck.refetch(); }
   const back = () => { if (router.canGoBack()) router.back(); else router.replace(fallback); };
   const title = unitId ? unit.data?.title : pack.data ? packTitle(pack.data.pack, i18n.language) : '';
   const contextError = unitId ? unit.error : pack.error;
-  const attribution = unitId ? unit.data?.attribution : pack.data?.attribution;
   const errorKey = pending?.blocked === 'STALE_REVISION' ? 'vocabularyFlashcards.errors.stale' : pending?.blocked === 'IDEMPOTENCY_CONFLICT' ? 'vocabularyFlashcards.errors.conflict'
     : pending?.blocked ? 'vocabularyFlashcards.errors.rejected' : error instanceof ApiError && error.status === 401 ? 'vocabularyFlashcards.errors.auth'
       : error instanceof ApiError && error.status === 403 ? 'vocabularyFlashcards.errors.access' : pending ? 'vocabularyFlashcards.errors.uncertain' : error instanceof ApiError ? studyErrorKey(error) : 'vocabularyFlashcards.errors.storage';
   const recoveryPanel = pending && !(snapshot && pending.blocked === 'REJECTED') ? <View className="gap-3"><AlertBanner message={t(pending.receipt ? 'vocabularyFlashcards.receiptFound' : pending.blocked ? 'vocabularyFlashcards.rejectionFound' : 'vocabularyFlashcards.pendingFound')} />
     <Button loading={busy} disabled={!pending.receipt && !pending.blocked && remainingCooldown > 0} onPress={pending.receipt || pending.blocked ? settleKnownReview : recover}>{t(pending.receipt ? 'vocabularyFlashcards.acceptReceipt' : pending.blocked ? 'vocabularyFlashcards.dismissRejected' : remainingCooldown > 0 ? 'lexicon.retryIn' : 'vocabularyFlashcards.recover', { seconds: remainingCooldown })}</Button></View> : null;
-  const flowingStudy = fontScale >= 1.5 || Boolean(error || pending);
+  const flowingStudy = fontScale >= 1.5 || height < 620 || Boolean(error || pending);
+  const toggleFlipped = useCallback(() => {
+    if (!busy && !pending) setFlipped(value => !value);
+  }, [busy, pending]);
   const rejectedExit = pending?.blocked === 'REJECTED' && snapshot ? <Button variant="outline" labelClassName="shrink" loading={busy} onPress={endRejectedSession}>{t('vocabularyFlashcards.endRejectedSession')}</Button> : null;
-  return <Screen scroll={false} edges={['top', 'bottom']} className="gap-2">
-    <View className="min-h-12 flex-row items-center gap-2"><Button variant="ghost" size="sm" leftIcon={<Icon icon={ArrowLeft} size={18} />} onPress={back}>{t('lexicon.back')}</Button><Text numberOfLines={1} variant="caption" className="flex-1 text-right">{title}</Text></View>
+  return <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
+    <StudySessionHeader backLabel={t('lexicon.back')} title={title} onBack={back} />
     {restoreFailed ? <View className="gap-2"><AlertBanner message={t('vocabularyFlashcards.errors.storage')} /><Button variant="outline" labelClassName="shrink" loading={busy} onPress={restorePending}>{t('vocabularyFlashcards.restorePending')}</Button></View> : null}
     {!(unitId || packId) || contextError ? <ScrollView contentContainerStyle={{ gap: 12 }}>{recoveryPanel}{rejectedExit}<StudyFailure invalid={!(unitId || packId)} error={contextError} onRetry={() => void (unitId ? unit.refetch() : pack.refetch())} /></ScrollView>
       : access.blocked ? <ScrollView contentContainerStyle={{ gap: 12 }}>{recoveryPanel}{rejectedExit}<StudyAccessBlocked access={access} /></ScrollView> : !(unitId ? unit.data : pack.data) ? <StudyLoading />
@@ -186,13 +205,16 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
           {FLASHCARD_RATINGS.map(rating => <View key={rating} className="flex-row justify-between border-b border-border py-2"><Text>{t(`vocabularyFlashcards.ratings.${rating}`)}</Text><Text>{ratings[rating]}</Text></View>)}
           <Text variant="caption">{t('vocabularyFlashcards.summaryNote')}</Text><Button onPress={startNew}>{t('vocabularyFlashcards.newSession')}</Button><Button variant="outline" onPress={() => router.dismissTo(fallback)}>{t('vocabularyFlashcards.backToContent')}</Button>
         </ScrollView> : current ? <StudyLayout flowing={flowingStudy} resetKey={`${current.entryId}:${Boolean(error || pending)}`}>
-          <View className="gap-1"><Text variant="caption">{t('vocabularyFlashcards.sessionProgress', { completed: index, total: snapshot!.items.length })}</Text><ProgressBar value={index / snapshot!.items.length * 100} accessibilityLabel={t('vocabularyFlashcards.sessionProgress', { completed: index, total: snapshot!.items.length })} /></View>
+          <StudyProgress current={index} total={snapshot!.items.length}
+            label={t('vocabularyFlashcards.sessionProgress', { completed: index, total: snapshot!.items.length })} />
           {notice ? <Text variant="caption" accessibilityLiveRegion="polite">{t('vocabularyFlashcards.reloaded')}</Text> : null}
           {error || pending ? <View className="gap-2"><AlertBanner message={t(errorKey)} />{pending ? <Button variant="outline" size="sm" labelClassName="shrink" loading={busy} disabled={remainingCooldown > 0} onPress={pending.blocked ? reloadRejected : retry}>{pending.blocked ? t('vocabularyFlashcards.reload') : remainingCooldown > 0 ? t('lexicon.retryIn', { seconds: remainingCooldown }) : t('vocabularyFlashcards.retrySame')}</Button> : null}{rejectedExit}</View> : null}
-          <FlashcardFace key={`${current.entryId}:${current.reviewCount}`} item={current} position={index + 1} total={snapshot!.items.length} flipped={flipped} onFlip={() => { if (!busy && !pending) setFlipped(value => !value); }} allowed={!access.blocked} disabled={busy || Boolean(pending)} attribution={attribution ?? null} stopSignal={stopSignal} flowing={flowingStudy} />
+          <FlashcardFace key={`${current.entryId}:${current.reviewCount}`} item={current} position={index + offset + 1} total={snapshot!.items.length} flipped={flipped} onFlip={toggleFlipped} onSwipe={browse} allowed={!access.blocked} disabled={busy || Boolean(pending)} stopSignal={stopSignal} flowing={flowingStudy} />
+          <View className={flowingStudy ? undefined : 'min-h-[124px] justify-center'}>
           {flipped ? <View className="flex-row flex-wrap gap-2 pt-1">{FLASHCARD_RATINGS.map(rating => <Button key={rating} variant={rating === 'GOOD' ? 'default' : 'outline'} className="min-h-14" labelClassName="shrink" style={{ width: flowingStudy ? '100%' : '48%', flexGrow: 1 }} disabled={busy || Boolean(pending) || !restored} onPress={() => rate(rating)} accessibilityLabel={`${t(`vocabularyFlashcards.ratings.${rating}`)}, ${t('vocabularyFlashcards.interval', { days: current.intervalPreviews[rating].intervalDays, count: current.intervalPreviews[rating].intervalDays })}`}>
             {`${t(`vocabularyFlashcards.ratings.${rating}`)} · ${t('vocabularyFlashcards.interval', { days: current.intervalPreviews[rating].intervalDays, count: current.intervalPreviews[rating].intervalDays })}`}
           </Button>)}</View> : <Text className="text-center" variant="caption">{t('vocabularyFlashcards.recallFirst')}</Text>}
+          </View>
         </StudyLayout> : <KeyboardAwareScrollView bottomOffset={20} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 20 }}>
           <View className="flex-row items-center gap-3"><Text variant="h2" className="flex-1" accessibilityRole="header">{t('vocabularyFlashcards.title')}</Text><Mascot mood="flashcards" size="sm" /></View>
           {recoveryPanel}
@@ -205,7 +227,6 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
             {!deck.data.items.length ? <EmptyState title={t('vocabularyFlashcards.empty')} message={t('vocabularyFlashcards.emptyHelp')} /> : <Button disabled={!limitConfirmed || !restored || Boolean(pending) || busy || deck.isFetching} onPress={() => { if (!deck.data || !limitConfirmed || deck.isFetching || busyRef.current || pending || !restored) return; setSnapshot({ ...deck.data, items: [...deck.data.items] }); setIndex(0); setFlipped(false); }}>{t('vocabularyFlashcards.start', { count: deck.data.items.length })}</Button>}
           </View> : null}
           {error && !restoreFailed ? <AlertBanner message={t(errorKey)} /> : null}
-          <StudyAttribution value={attribution ?? null} />
         </KeyboardAwareScrollView>}
     <Dialog open={showLeave} onClose={() => setShowLeave(false)} title={t('vocabularyFlashcards.leaveTitle')} footer={<View className="gap-2"><Button onPress={() => setShowLeave(false)}>{t('vocabularyFlashcards.keepStudying')}</Button><Button variant="outline" onPress={() => { setShowLeave(false); setAllowLeave(true); }}>{t('vocabularyFlashcards.leave')}</Button></View>}>
       <Text>{t(pending || busy ? 'vocabularyFlashcards.leavePending' : 'vocabularyFlashcards.leaveHelp')}</Text>
@@ -222,11 +243,16 @@ function StudyLayout({ flowing, resetKey, children }: import('react').PropsWithC
   return flowing ? <ScrollView ref={scroll} contentContainerStyle={{ gap: 8, paddingBottom: 16 }}>{children}</ScrollView> : <>{children}</>;
 }
 
-function FlashcardFace({ item, position, total, flipped, onFlip, allowed, disabled, attribution, stopSignal, flowing }: {
-  item: FlashcardItem; position: number; total: number; flipped: boolean; onFlip: () => void; allowed: boolean; disabled: boolean; attribution: import('./study-types').CatalogAttribution | null; stopSignal: number; flowing: boolean;
+function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowed, disabled, stopSignal, flowing }: {
+  item: FlashcardItem; position: number; total: number; flipped: boolean; onFlip: () => void; onSwipe: (direction: -1 | 1) => void; allowed: boolean; disabled: boolean; stopSignal: number; flowing: boolean;
 }) {
-  const { t } = useTranslation('mobile'), entry = useMemo(() => asStudyEntry(item), [item]), audio = useVocabularyAudio(entry, allowed), reducedMotion = useReducedMotion();
+  const { t, i18n } = useTranslation('mobile'), entry = useMemo(() => asStudyEntry(item), [item]), audio = useVocabularyAudio(entry, allowed);
+  const router = useRouter();
+  const senseIndex = entry.content.senses.findIndex(value => primaryMeaning(value, i18n.language));
+  const sense = entry.content.senses[senseIndex];
+  const meaning = primaryMeaning(sense, i18n.language);
   const cooldown = useRetryCooldown(audio.error);
+  const [revealed, setRevealed] = useState(flipped);
   const flipLock = useRef(false);
   const flipAutoplay = useRef(false);
   useEffect(() => { flipLock.current = false; }, [flipped]);
@@ -251,32 +277,49 @@ function FlashcardFace({ item, position, total, flipped, onFlip, allowed, disabl
   }, [allowed, item.entryId, item.term, position, t, total]);
   useEffect(() => { audio.stop(); }, [audio.stop, stopSignal]);
   useEffect(() => () => audio.stop(), [audio.stop]);
-  const flip = () => {
+  useEffect(() => {
+    if (audio.error) AccessibilityInfo.announceForAccessibility(t('vocabularyStudy.audioError'));
+  }, [audio.error, t]);
+  const flip = useCallback(() => {
     if (disabled || !allowed || flipLock.current) return;
     flipLock.current = true;
     flipAutoplay.current = !flipped;
+    if (!flipped) setRevealed(true);
     audio.stop();
     void Haptics.selectionAsync().catch(() => undefined);
     onFlip();
-    AccessibilityInfo.announceForAccessibility(t(flipped ? 'vocabularyFlashcards.a11y.front' : 'vocabularyFlashcards.a11y.back', { term: entry.term }));
-  };
-  const Content = flowing ? View : ScrollView;
+    const announcement = flipped
+      ? t('vocabularyFlashcards.a11y.front', { term: entry.term })
+      : t('vocabularyFlashcards.a11y.back', { term: entry.term, meaning });
+    AccessibilityInfo.announceForAccessibility(announcement);
+  }, [allowed, audio.stop, disabled, entry.term, flipped, meaning, onFlip, t]);
+  const locked = disabled || !allowed;
+  const wordProps = { entry, pos: sense?.pos, audio, audioDisabled: locked || cooldown > 0, disabled: locked, onFlip: flip };
   return <View className={flowing ? 'gap-2' : 'min-h-0 flex-1 gap-2'}>
-    <View className="flex-row flex-wrap gap-x-4 gap-y-2">{(['ukAudio', 'usAudio'] as const).map(slot => {
-      const label = slot === 'ukAudio' ? 'UK' : 'US', ipa = slot === 'ukAudio' ? entry.content.ipaUk : entry.content.ipaUs, selected = audio.currentSlot === slot;
-      return <View key={slot} className="flex-row flex-wrap items-center gap-2">{protectedEntryMedia(entry, slot) ? <Button variant="outline" size="sm" className="min-h-12" disabled={cooldown > 0} loading={selected && audio.isLoading} leftIcon={<Icon icon={selected && audio.isPlaying ? Pause : Volume2} size={16} />} onPress={() => void audio.toggle(slot)} accessibilityLabel={t(selected && audio.isPlaying ? 'vocabularyStudy.pause' : 'vocabularyStudy.listen', { label })}>{selected && audio.isPlaying ? t('vocabularyStudy.pause') : label}</Button> : <Text variant="caption">{label}</Text>}{ipa ? <Text selectable variant="caption">{ipa}</Text> : null}</View>;
-    })}</View>
-    {audio.error ? <AlertBanner message={`${t('vocabularyStudy.audioError')}${cooldown ? ` ${t('lexicon.retryIn', { seconds: cooldown })}` : ''}`} /> : null}
-    <Content style={flowing ? undefined : { flex: 1 }} {...(!flowing ? { contentContainerStyle: { flexGrow: 1 } } : {})} key={entry.id}>
-      <View className="flex-1 gap-3 py-2">
-        <Pressable accessibilityRole="button" accessibilityLabel={`${entry.term}. ${t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}`} accessibilityHint={t(flipped ? 'vocabularyFlashcards.a11y.frontHint' : 'vocabularyFlashcards.a11y.backHint')} disabled={disabled} onPress={flip} className={flipped ? 'min-h-12 justify-center' : 'min-h-52 flex-1 items-center justify-center gap-4'}>
-          <Animated.View key={flipped ? 'back' : 'front'} entering={reducedMotion ? undefined : FlipInYRight.duration(220).reduceMotion(ReduceMotion.System)} className="gap-4">
-            <Text selectable variant={flipped ? 'h2' : 'display'} className="text-center">{entry.term}</Text><Text variant="caption" className="text-center">{t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}</Text>
-          </Animated.View>
-        </Pressable>
-        {flipped ? <><VocabularyEntryDetails entry={entry} unitId={item.unitId} level={item.unitLevel} audio={audio} hideHeader /><StudyAttribution value={attribution} /></> : null}
+      <View className={flowing ? 'py-1' : 'min-h-0 flex-1 justify-center py-1'}>
+        <FlipCard
+          className={flowing ? 'h-96' : 'h-auto min-h-0 flex-1 max-h-[480px]'}
+          flipped={flipped}
+          disabled={locked}
+          onFlip={flip}
+          onSwipe={onSwipe}
+          front={(
+            <ScrollView style={{ flex: 1 }} nestedScrollEnabled contentContainerClassName="grow justify-center px-4 py-3">
+              <FlashcardWord {...wordProps} flipped={false} />
+            </ScrollView>
+          )}
+          back={revealed ? (
+            <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled"
+              contentContainerClassName="grow justify-center gap-2 p-4">
+              <FlashcardWord {...wordProps} flipped />
+              <FlashcardAnswer entry={entry} unitId={item.unitId} senseIndex={senseIndex} audio={audio}
+                audioDisabled={wordProps.audioDisabled} disabled={locked} onFlip={flip}
+                onOpenEntry={() => { audio.stop(); router.push(buildVocabularyEntryRoute(item.unitId, entry.id)); }} />
+            </ScrollView>
+          ) : null}
+        />
       </View>
-    </Content>
-    <Button variant="ghost" size="sm" disabled={disabled} leftIcon={<Icon icon={RotateCcw} size={16} />} onPress={flip}>{t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}</Button>
+    <Button variant="ghost" size="sm" className="min-h-12 self-center" disabled={locked}
+      leftIcon={<Icon icon={RotateCcw} size="inline" />} onPress={flip}>{t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}</Button>
   </View>;
 }

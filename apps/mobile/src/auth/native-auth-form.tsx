@@ -71,8 +71,8 @@ export function NativeAuthForm({ mode }: { mode: 'login' | 'register' }) {
   const submitLabel = isRegistration ? t('auth.register') : t('auth.signIn');
 
   return (
-    <Screen keyboardAware contentClassName="pt-12">
-      <View className="w-full max-w-[408px] self-center gap-4">
+    <Screen keyboardAware contentWidth="form" contentClassName="pt-8">
+      <View className="gap-4">
         <View className="flex-row items-center gap-3">
           <Image
             source={mascotBrandSources.head}
@@ -99,7 +99,7 @@ export function NativeAuthForm({ mode }: { mode: 'login' | 'register' }) {
               autoComplete="name"
               editable={!busy}
               error={submitted ? nameError : undefined}
-              leftIcon={<Icon icon={UserRound} tone="muted" size={16} />}
+              leftIcon={<Icon icon={UserRound} tone="muted" size="inline" />}
             />
           ) : null}
           <Input
@@ -116,7 +116,7 @@ export function NativeAuthForm({ mode }: { mode: 'login' | 'register' }) {
             keyboardType="email-address"
             editable={!busy}
             error={submitted ? emailError : undefined}
-            leftIcon={<Icon icon={Mail} tone="muted" size={16} />}
+            leftIcon={<Icon icon={Mail} tone="muted" size="inline" />}
           />
           <Input
             ref={passwordInput}
@@ -132,14 +132,13 @@ export function NativeAuthForm({ mode }: { mode: 'login' | 'register' }) {
             editable={!busy}
             helperText={isRegistration ? t('auth.passwordLength') : undefined}
             error={submitted ? passwordError : undefined}
-            leftIcon={<Icon icon={LockKeyhole} tone="muted" size={16} />}
+            leftIcon={<Icon icon={LockKeyhole} tone="muted" size="inline" />}
             rightAction={(
               <IconButton
                 accessibilityLabel={revealed ? t('auth.hidePassword') : t('auth.showPassword')}
                 accessibilityState={{ selected: revealed }}
-                size="xs"
                 disabled={busy}
-                icon={<Icon icon={revealed ? EyeOff : Eye} tone="muted" size={17} />}
+                icon={<Icon icon={revealed ? EyeOff : Eye} tone="muted" size="inline" />}
                 onPress={() => setRevealed(value => !value)}
               />
             )}

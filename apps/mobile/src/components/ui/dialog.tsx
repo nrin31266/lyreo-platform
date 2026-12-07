@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { layout, spacing } from '@/theme';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { useModalOverlay } from './modal-overlay';
@@ -23,7 +24,7 @@ type DialogProps = {
 export function Dialog({ open, onClose, title, children, mascot, footer }: DialogProps) {
   const id = useId();
   const { t } = useTranslation('common');
-  const { top, bottom } = useSafeAreaInsets();
+  const { top, bottom, left, right } = useSafeAreaInsets();
   const { visible, interactive, headingRef, progress, close } = useModalOverlay(open, onClose);
   const scrim = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const panel = useAnimatedStyle(() => ({
@@ -56,12 +57,12 @@ export function Dialog({ open, onClose, title, children, mascot, footer }: Dialo
           behavior="padding"
           automaticOffset
           pointerEvents="box-none"
-          className="flex-1 justify-center px-5"
-          style={{ paddingTop: top + 16, paddingBottom: bottom + 16 }}
+          className="flex-1 justify-center"
+          style={{ paddingTop: top + spacing.md, paddingBottom: bottom + spacing.md, paddingLeft: left + spacing.gutter, paddingRight: right + spacing.gutter }}
         >
           <Animated.View
-            className="max-h-full w-full max-w-md self-center gap-3 rounded-2xl border border-border bg-surface-elevated p-4 dark:border-foreground/10"
-            style={panel}
+            className="max-h-full w-full self-center gap-3 rounded-2xl border border-border bg-surface-elevated p-4"
+            style={[{ maxWidth: layout.formWidth }, panel]}
           >
             <View className="flex-row items-center gap-2">
               <View ref={headingRef} className="min-w-0 flex-1" accessible accessibilityRole="header" accessibilityLabel={title}>
@@ -69,8 +70,7 @@ export function Dialog({ open, onClose, title, children, mascot, footer }: Dialo
               </View>
               <IconButton
                 accessibilityLabel={t('actions.close')}
-                icon={<Icon icon={X} size={18} tone="muted" />}
-                size="sm"
+                icon={<Icon icon={X} tone="muted" />}
                 onPress={close}
               />
             </View>

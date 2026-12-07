@@ -19,7 +19,7 @@ it('keeps the active tab selected and honors prevented presses and long-press ev
     { key: 'learn-key', name: 'learn' },
     { key: 'vocabulary-key', name: 'vocabulary' },
     { key: 'practice-key', name: 'practice' },
-    { key: 'profile-key', name: 'profile' },
+    { key: 'notifications-key', name: 'notifications' },
   ];
   const emit = jest.fn().mockReturnValue({ defaultPrevented: false });
   const dispatch = jest.fn();
@@ -27,6 +27,7 @@ it('keeps the active tab selected and honors prevented presses and long-press ev
     <LinkingContext.Provider value={{}}>
       <ModernTabBar
         blurTarget={null}
+        hasUnread
         state={{
           stale: false,
           type: 'tab',
@@ -39,7 +40,10 @@ it('keeps the active tab selected and honors prevented presses and long-press ev
         }}
         descriptors={Object.fromEntries(routes.map((route, index) => [
           route.key,
-          { options: { title: ['Home', 'Learn', 'Vocabulary', 'Practice', 'Profile'][index] } },
+          { options: {
+            title: ['Home', 'Learn', 'Vocabulary', 'Practice', 'Notifications'][index],
+            tabBarAccessibilityLabel: route.name === 'notifications' ? 'Notifications, 2 unread' : undefined,
+          } },
         ])) as BottomTabBarProps['descriptors']}
         navigation={{ emit, dispatch } as unknown as BottomTabBarProps['navigation']}
         insets={{ top: 24, bottom: 24, right: 0, left: 0 }}
@@ -65,6 +69,14 @@ it('keeps the active tab selected and honors prevented presses and long-press ev
   }));
   await fireEvent(learn, 'longPress');
   expect(emit).toHaveBeenLastCalledWith({ type: 'tabLongPress', target: 'learn-key' });
+
+  const notifications = view.getAllByRole('tab')[4];
+  expect(notifications).toBe(view.getByRole('tab', { name: 'Notifications, 2 unread' }));
+  await fireEvent.press(notifications);
+  expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+    target: 'tab-navigator',
+    payload: expect.objectContaining({ name: 'notifications' }),
+  }));
 });
 
 it('reserves space for scaled labels and the bottom system inset', () => {
@@ -75,5 +87,5 @@ it('reserves space for scaled labels and the bottom system inset', () => {
   expect(base.labelLines).toBe(1);
   expect(scaled.labelLines).toBe(2);
   expect(scaled.height).toBeGreaterThan(base.height);
-  expect(withSystemBar.height - scaled.height).toBe(24);
+  expect(withSystemBar.height - scaled.height).toBe(30);
 });

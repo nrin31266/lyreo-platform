@@ -1,5 +1,6 @@
 import type { LucideIcon, LucideProps } from 'lucide-react-native';
 import type { ThemeColors } from '../../theme';
+import { iconSize } from '../../theme';
 import { useSafeThemeColors } from './use-safe-theme';
 
 export type IconTone =
@@ -13,23 +14,25 @@ export type IconTone =
   | 'destructive'
   | 'info';
 
-export type IconProps = Omit<LucideProps, 'color'> & {
+export type IconProps = Omit<LucideProps, 'color' | 'size'> & {
   icon: LucideIcon;
   tone?: IconTone;
   color?: string;
+  size?: keyof typeof iconSize | number;
 };
 
 export function Icon({
   icon: IconComponent,
   tone = 'foreground',
   color,
-  size = 20,
+  size = 'control',
   strokeWidth = 2,
   ...props
 }: IconProps) {
   const colors = useSafeThemeColors();
   const resolvedColor = color ?? toneMap(colors, tone);
-  return <IconComponent size={size} strokeWidth={strokeWidth} color={resolvedColor} {...props} />;
+  const resolvedSize = typeof size === 'number' ? size : iconSize[size];
+  return <IconComponent size={resolvedSize} strokeWidth={strokeWidth} color={resolvedColor} accessible={false} importantForAccessibility="no" {...props} />;
 }
 
 function toneMap(colors: ThemeColors, tone: IconTone): string {

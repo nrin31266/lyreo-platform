@@ -1,17 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { BackButton } from '@/components/navigation/back-button';
 import { Screen } from '@/components/ui/screen';
-import { Text } from '@/components/ui/text';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { LearnerProgress } from '@/features/progress/learner-progress';
 
 export default function ProgressScreen() {
   const { t } = useTranslation('mobile');
   return (
-    <Screen>
+    <Screen contentWidth="reading">
       <BackButton label={t('progress.back')} />
-      <Text accessibilityRole="header" className="text-3xl font-semibold tracking-tight text-foreground">
-        {t('progress.title')}
-      </Text>
+      <ScreenHeader title={t('progress.title')} />
       <LearnerProgress />
     </Screen>
   );

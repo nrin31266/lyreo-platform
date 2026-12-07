@@ -1,6 +1,8 @@
 import type { PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { State } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from '@rn-primitives/portal';
 import { useApiClient } from '@/api/api-provider';
@@ -15,10 +17,11 @@ const mockPush = jest.fn(), mockStop = jest.fn(), mockToggle = jest.fn(), mockIm
 const mockLocale = { language: 'vi', resolvedLanguage: 'vi' };
 let mockGranted = true;
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
+jest.mock('react-native-reanimated', () => ({ ...jest.requireActual('react-native-reanimated/mock'), useReducedMotion: () => true }));
 jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://10.0.2.2:8080' }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn() }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, args?: Record<string, unknown>) => {
- const translated = key.startsWith('vocabularyStudy.a11y.') || ['vocabularyStudy.free', 'vocabularyStudy.plus', 'vocabularyStudy.progress', 'vocabularyStudy.completed'].includes(key);
+ const translated = key.startsWith('vocabularyStudy.a11y.') || key.startsWith('lexicon.pos.') || ['tabs.planFree', 'entitlement.badges.plus', 'vocabularyStudy.progress', 'vocabularyStudy.progressShort', 'vocabularyStudy.completed'].includes(key);
  if (!translated) return key;
  const resources = require('@lyreo/i18n').mobileI18nResources;
  const value = key.split('.').reduce((node: any, part: string) => node?.[part], resources[mockLocale.language].mobile) ?? key;
@@ -49,6 +52,16 @@ it('keeps Dictionary and locked cover placeholders while opening only accessible
  expect(request.mock.calls.every(([path]) => path === '/api/v1/vocabulary/packs')).toBe(true);
  await view.unmount();
 });
+it('shows progress for the active pack and compact completion for the finished pack', async () => {
+ const active = { ...pack, id: 'active', titleVi: 'Giáo dục', entryCount: 4, completedEntries: 1 };
+ const finished = { ...pack, id: 'finished', titleVi: 'Du lịch', entryCount: 2, completedEntries: 2 };
+ jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue([pack, active, finished]) });
+ const { Wrapper } = harness();
+ const view = await render(<Wrapper><VocabularyPacksScreen /></Wrapper>);
+ await waitFor(() => expect(view.getByText('1/4')).toBeTruthy());
+ expect(view.getByText('Đã hoàn thành')).toBeTruthy();
+ expect(view.queryByText('0/2')).toBeNull();
+});
 it('renders server unit order and availability without fake gameplay or Flashcard buttons', async () => {
  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue({ pack, units: [unit()], modeAvailability: availability, attribution: null }) });
  const { Wrapper } = harness(); const view = await render(<Wrapper><VocabularyPackScreen packId={packId} /></Wrapper>);
@@ -73,11 +86,33 @@ it('locks a cached Plus cover and stops navigation as soon as entitlement is rev
 it('uses unit content for entry routes and never requests one detail per row', async () => {
  const request = jest.fn().mockResolvedValue(unit()); jest.mocked(useApiClient).mockReturnValue({ request });
  const { Wrapper } = harness(); const view = await render(<Wrapper><VocabularyUnitScreen unitId={unitId} /></Wrapper>);
- await waitFor(() => expect(view.getByRole('button', { name: /apple/ })).toBeTruthy());
- await fireEvent.press(view.getByRole('button', { name: /apple/ }));
+ await waitFor(() => expect(view.getByRole('button', { name: /apple(?!\. vocabularyFlashcards)/ })).toBeTruthy());
+ await fireEvent.press(view.getByRole('button', { name: /apple(?!\. vocabularyFlashcards)/ }));
  expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/vocabulary-entry', params: { unitId, entryId } });
  expect(request.mock.calls.every(([path]) => path === `/api/v1/vocabulary/units/${unitId}`)).toBe(true);
  await view.unmount();
+});
+it('opens an inline card on the unit, flips both ways and swipes without rating', async () => {
+ const value = unit();
+ value.entries[0].content.senses[0].pos = 'giới';
+ value.entries.push(entry({ id: 'second', term: 'banana', imageUrl: null }));
+ const request = jest.fn(async (path: string) => path.endsWith('/status') ? { statuses: [] } : value);
+ jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+ const { Wrapper } = harness();
+ const view = await render(<Wrapper><VocabularyUnitScreen unitId={unitId} /></Wrapper>);
+ const front = await view.findByRole('button', { name: 'apple. vocabularyFlashcards.flip' });
+ expect(view.getAllByText('Giới từ').length).toBeGreaterThan(0);
+ await fireEvent.press(front);
+ const back = view.getByRole('button', { name: 'apple. vocabularyFlashcards.showFront' });
+ await fireEvent.press(back);
+ await act(() => fireGestureHandler(getByGestureTestId('study-flashcard-swipe'), [
+   { state: State.BEGAN, translationX: 0 }, { state: State.ACTIVE, translationX: -80 },
+   { state: State.END, translationX: -80 },
+ ]));
+ expect(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' })).toBeTruthy();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.previousCard' }));
+ expect(view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' })).toBeTruthy();
+ expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
 });
 it('saves ENTRY_SENSE, restores saved state on reopen, invalidates shared state and searches Dictionary by term', async () => {
  let saved = false; const value = unit();
@@ -139,11 +174,14 @@ it.each(['en', 'vi'])('exposes truthful Pack/Unit/Entry metadata in %s accessibi
  const unitLabel = detail.getByRole('button', { name: /A1 · 01/ }).props.accessibilityLabel;
  expect(unitLabel).toContain('A1'); expect(unitLabel).toContain('0'); expect(unitLabel).toContain('1'); await detail.unmount();
  const value = unit(); value.entries[0].progressStatus = 'COMPLETED';
+ value.entries[0].content.senses.push({ pos: 'int', definitionEn: 'an exclamation', meaningVi: 'lời cảm thán' });
  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue(value) });
  const entries = harness(); const words = await render(<entries.Wrapper><VocabularyUnitScreen unitId={unitId} /></entries.Wrapper>);
- await waitFor(() => expect(words.getByRole('button', { name: /apple/ })).toBeTruthy());
- const label = words.getByRole('button', { name: /apple/ }).props.accessibilityLabel;
- expect(label).toContain(language === 'vi' ? 'quả táo' : 'a fruit'); expect(label).toContain('n');
+ await waitFor(() => expect(words.getByRole('button', { name: /apple(?!\. vocabularyFlashcards)/ })).toBeTruthy());
+ const label = words.getByRole('button', { name: /apple(?!\. vocabularyFlashcards)/ }).props.accessibilityLabel;
+ expect(label).toContain(language === 'vi' ? 'quả táo' : 'a fruit');
+ expect(label).toContain(language === 'vi' ? 'Danh từ' : 'Noun');
+ expect(label).toContain(language === 'vi' ? 'Thán từ' : 'Interjection');
  expect(label).toContain(language === 'vi' ? 'Đã hoàn thành' : 'Completed'); await words.unmount();
 });
 it.each([null, 'https://untrusted.test/image'])('does not reserve an Entry image block for an absent/untrusted image URL: %s', async imageUrl => {

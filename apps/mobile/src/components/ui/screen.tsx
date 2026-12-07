@@ -1,11 +1,21 @@
 import { BottomTabBarHeightContext } from 'expo-router/tabs';
 import { type ReactNode, useContext } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cn } from '../../lib/utils';
+import { layout, spacing } from '@/theme';
+import { screenGutter } from '@/theme/layout';
 
 export type ScreenEdge = 'top' | 'bottom';
+type ScreenContentWidth = 'form' | 'reading' | 'standard' | 'catalog' | 'full';
+const maxWidths: Record<ScreenContentWidth, number | undefined> = {
+  form: layout.formWidth,
+  reading: layout.readingWidth,
+  standard: layout.standardWidth,
+  catalog: layout.catalogWidth,
+  full: undefined,
+};
 
 export type ScreenProps = {
   children: ReactNode;
@@ -15,6 +25,7 @@ export type ScreenProps = {
   contentClassName?: string;
   padded?: boolean;
   keyboardAware?: boolean;
+  contentWidth?: ScreenContentWidth;
 };
 
 export function Screen({
@@ -25,22 +36,27 @@ export function Screen({
   contentClassName,
   padded = true,
   keyboardAware = false,
+  contentWidth = 'standard',
 }: ScreenProps) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
   const tabBarHeight = useContext(BottomTabBarHeightContext) ?? 0;
   const topPadding = edges.includes('top') ? insets.top : 0;
   const bottomPadding = tabBarHeight === 0 && edges.includes('bottom') ? insets.bottom : 0;
+  const gutter = padded ? screenGutter(width) : 0;
+  const maxWidth = maxWidths[contentWidth];
+  const contentPadding = { paddingLeft: gutter + insets.left, paddingRight: gutter + insets.right };
 
   if (!scroll) {
     return (
-      <View
-        className={cn('flex-1 bg-background', padded && 'px-4', className)}
-        style={{
-          paddingTop: topPadding + (padded ? 12 : 0),
-          paddingBottom: bottomPadding + tabBarHeight + (padded ? 20 : 0),
-        }}
-      >
-        {children}
+      <View className="flex-1 bg-background" style={{
+        ...contentPadding,
+        paddingTop: topPadding + (padded ? spacing.control : 0),
+        paddingBottom: bottomPadding + tabBarHeight,
+      }}>
+        <View className={cn('w-full flex-1 self-center', className, contentClassName)} style={{ maxWidth }}>
+          {children}
+        </View>
       </View>
     );
   }
@@ -52,14 +68,14 @@ export function Screen({
         className={cn('flex-1 bg-background', className)}
         contentContainerStyle={{
           flexGrow: 1,
-          paddingTop: padded ? 12 : 0,
-          paddingBottom: tabBarHeight + (padded ? 20 : 0),
-          paddingHorizontal: padded ? 16 : 0,
+          ...contentPadding,
+          paddingTop: padded ? spacing.control : 0,
+          paddingBottom: tabBarHeight + (padded ? spacing.gutter : 0),
         }}
         {...(keyboardAware ? { bottomOffset: 20 } : {})}
         keyboardShouldPersistTaps="handled"
       >
-        <View className={cn('gap-3', contentClassName)}>{children}</View>
+        <View className={cn('w-full gap-4 self-center', contentClassName)} style={{ maxWidth }}>{children}</View>
       </Scroll>
     </View>
   );

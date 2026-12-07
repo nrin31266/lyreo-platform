@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Text } from '@/components/ui/text';
+import { PartOfSpeechBadge } from '@/components/study/study-badges';
 import { useRetryCooldown } from '@/features/lexicon/use-retry-cooldown';
 import { getVocabularyUnit } from '../study-api';
 import { entrySaveInput, primaryMeaning, protectedEntryMedia, studyErrorKey } from '../study-presentation';
@@ -19,7 +20,7 @@ import { useSavedVocabularyStatus } from '../use-saved-vocabulary-status';
 import { savedTargetKey, type SavedVocabularyTarget } from '../saved-vocabulary-api';
 import { SaveWordButton } from '../save-word-button';
 import { useVocabularyAudio } from '../use-vocabulary-audio';
-import { StudyAccessBlocked, StudyAttribution, StudyFailure, StudyLoading } from './study-shared';
+import { StudyAccessBlocked, StudyFailure, StudyLoading } from './study-shared';
 
 /** Only mounted after server reveal. One player remains mounted when the sense list is toggled. */
 export function GuessReveal({ feedback, allowed = true, showDetails = true, claimAutoplay }: { feedback: PracticeFeedback; allowed?: boolean; showDetails?: boolean; claimAutoplay?: () => boolean }) {
@@ -37,7 +38,6 @@ export function GuessReveal({ feedback, allowed = true, showDetails = true, clai
   return <View className="gap-3">{showDetails ? <Text variant="caption">{t('guessWord.currentSource')}</Text> : null}
     <RevealedEntry key={`${entry.id}:${entry.revision}`} entry={entry} unitId={feedback.unitId} allowed={allowed} showDetails={showDetails}
       claimAutoplay={() => Boolean(claimAutoplay?.()) && entry.term.normalize('NFKC') === feedback.baseTerm.normalize('NFKC')} />
-    {showDetails ? <StudyAttribution value={source.data.attribution} /> : null}
   </View>;
 }
 function RevealedEntry({ entry, unitId, allowed, showDetails, claimAutoplay }: { entry: StudyEntry; unitId: string; allowed: boolean; showDetails: boolean; claimAutoplay?: () => boolean }) {
@@ -56,7 +56,7 @@ function RevealedEntry({ entry, unitId, allowed, showDetails, claimAutoplay }: {
       const label = slot === 'ukAudio' ? 'UK' : 'US', ipa = slot === 'ukAudio' ? entry.content.ipaUk : entry.content.ipaUs;
       return <View key={slot} className="gap-1">{ipa ? <Text selectable>{label} {ipa}</Text> : null}
         {protectedEntryMedia(entry, slot) ? <Button variant="outline" className="min-h-12" loading={audio.currentSlot === slot && audio.isLoading}
-          disabled={cooldown > 0} leftIcon={<Icon icon={audio.currentSlot === slot && audio.isPlaying ? Pause : Volume2} size={18} />}
+          disabled={cooldown > 0} leftIcon={<Icon icon={audio.currentSlot === slot && audio.isPlaying ? Pause : Volume2} />}
           accessibilityLabel={t(audio.currentSlot === slot && audio.isPlaying ? 'vocabularyStudy.pause' : 'vocabularyStudy.listen', { label })}
           onPress={() => void audio.toggle(slot)}>{label}</Button> : null}</View>;
     })}</View>
@@ -65,7 +65,11 @@ function RevealedEntry({ entry, unitId, allowed, showDetails, claimAutoplay }: {
     {failure ? <AlertBanner message={t(studyErrorKey(failure))} /> : null}
     {showDetails ? entry.content.senses.map((sense, index) => {
       const isSaved = saved.savedEntrySenseKeys.has(savedTargetKey(targets[index]));
-      return <View key={index} className="gap-2 border-t border-border py-3"><Text variant="caption">{t('guessWord.senseNumber', { number: index + 1 })}{sense.pos ? ` · ${sense.pos}` : ''}</Text>
+      return <View key={index} className="gap-2 border-t border-border py-3">
+        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+          <Text variant="caption">{t('guessWord.senseNumber', { number: index + 1 })}</Text>
+          <PartOfSpeechBadge pos={sense.pos} />
+        </View>
         <Text selectable>{primaryMeaning(sense, i18n.language)}</Text>
         <SaveWordButton key={`${entry.id}:${entry.revision}:${index}:${isSaved}`} item={entrySaveInput(entry, unitId, index)} saved={isSaved} disabled={saved.isLoading || saved.isError || isSaved} className="min-h-12" onError={setFailure} onSaved={() => setFailure(null)} />
       </View>;
