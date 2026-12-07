@@ -1,8 +1,92 @@
 # Lyreo
 
-Lyreo is an English-learning platform for Lessons, listening and speaking practice, vocabulary, grammar, TOEIC, and structured learning paths. **Project phase: foundation/scaffold.** Starter behavior and tests establish development rails; they do not certify product features.
+Lyreo is an end-to-end AI-assisted English learning platform covering real-world listening & speaking lessons (Dictation, Shadowing, karaoke word alignment, contextual notes), a 1.4M+ headword Lexicon dictionary, CEFR-organized Vocabulary with SRS flashcards & Guess Word practice, Grammar & TOEIC L&R question banks, curriculum learning paths, and server-authoritative gamification.
 
-Mobile is the primary learner client, Admin Web serves content managers/operators, and Learner Web is planned for later. Core is a Java/Spring Boot modular monolith with PostgreSQL/Flyway; FastAPI executes AI capabilities. Keycloak supplies OIDC identity, and object storage holds large artifacts.
+## Platform Status
+
+| Component | Stack | Current Status |
+|---|---|---|
+| **Core Service** (`apps/core-service`, `modules/*`, `platform/*`) | Java 25, Spring Boot Modular Monolith, PostgreSQL, Flyway (`V001`–`V022`) | **Operational** — 17 business modules & 7 platform modules enforcing durable jobs, OIDC/RBAC, server-side scoring, and AI orchestration |
+| **AI Service** (`apps/ai-service`) | Python 3.12, FastAPI, WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech, LLM routing | **Operational** — Multi-provider routing (`LOCAL_WHISPERX`, `LOCAL_KOKORO`, `LOCAL_NLP`, `AZURE_SPEECH`, `DEEPSEEK`, `GROQ`, `GEMINI`) |
+| **Admin Web** (`apps/admin-web`) | React, Vite, TypeScript, TanStack Query, shadcn/ui, SSE realtime | **Operational** — 18 operational workspaces including AI Lesson Authoring, Learner Preview, Pronunciation Assessment Pilot, Library & Jobs |
+| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Nearing completion** — OIDC PKCE sign-in, 3-step onboarding, 5-tab shell, Lexicon dictionary & audio, Vocabulary SRS flashcards, and Guess Word live |
+
+## Architecture Overview
+
+```mermaid
+flowchart TB
+  classDef client fill:#dbeafe,stroke:#2563eb,stroke-width:2px,color:#0f172a
+  classDef auth fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#0f172a
+  classDef core fill:#e0e7ff,stroke:#4f46e5,stroke-width:2px,color:#0f172a
+  classDef ai fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#0f172a
+  classDef data fill:#ffe4e6,stroke:#e11d48,stroke-width:2px,color:#0f172a
+
+  subgraph EDGE["1. Clients & Identity Edge"]
+    Mobile["Mobile App\nExpo · React Native"]:::client
+    Admin["Admin Workspace\nReact · Vite · SSE"]:::client
+    KC["Keycloak Identity\nOIDC · PKCE · JWKS · RBAC"]:::auth
+  end
+
+  subgraph CORE["2. Core Service — Spring Boot Modular Monolith (apps/core-service)"]
+    CoreAPI["Core API & Realtime Gateway\nREST (RFC 9457) · SSE Job Stream"]:::core
+    BizMods["17 Business Modules\nIdentity · Lesson · Speech · Lexicon · Vocab\nGrammar · TOEIC · Curriculum · Gamification · AI"]:::core
+    Kernel["Platform Kernel & Contracts (platform/* · libs/contracts)\nSecurity · Durable Jobs · Storage · Cache · Modulith Events"]:::core
+    CoreAPI --> BizMods --> Kernel
+  end
+
+  subgraph BACKING["3. AI Execution Cluster & Durable Data Plane"]
+    AI["AI Service (FastAPI)\nWhisperX · Kokoro · eSpeak\nAzure Speech · LLM Routing"]:::ai
+    PG["PostgreSQL 18 + Flyway (V001-V022)\nState · Job Queue · Audit Ledger\n1.4M+ Lexicon · 7.9K Vocab · 75 TOEIC"]:::data
+    R2["Cloudflare R2 / Local Blob\nLesson Audio · Recordings"]:::data
+  end
+
+  Mobile -->|"PKCE"| KC
+  Admin -->|"PKCE"| KC
+  Mobile -->|"REST (JWT)"| CoreAPI
+  Admin -->|"REST + SSE"| CoreAPI
+  CoreAPI -->|"JWKS"| KC
+  Kernel -->|"Normalized AI Calls"| AI
+  Kernel -->|"ACID & Lease Fencing"| PG
+  Kernel -->|"Presigned Blobs"| R2
+```
+
+Core owns business intent, prompts, routing policies, and durable PostgreSQL state; FastAPI executes stateless technical AI inference and returns normalized outputs audited by Core.
+
+## Demo Videos & Screenshots
+
+### Short Walkthrough Demos
+
+| AI Lesson Authoring, Learner Preview & Live Pronunciation Scoring | Platform Overview, Language Library & Learner Management |
+|---|---|
+| ![AI Lesson Authoring and Pronunciation Pilot Demo](docs/assets/demos/demo-ai-authoring-pronunciation.gif) | ![Platform Walkthrough Demo](docs/assets/demos/demo-platform-walkthrough.gif) |
+| [Watch MP4 (1.2 MB)](docs/assets/demos/demo-ai-authoring-pronunciation.mp4) | [Watch MP4 (1.1 MB)](docs/assets/demos/demo-platform-walkthrough.mp4) |
+
+### Admin Workspace Screenshots
+
+| Screen | Preview |
+|---|---|
+| **Platform Operations Overview** — Live learner metrics, study volume, content inventory, cohort weaknesses | ![Platform Overview](docs/assets/screenshots/01-overview.png) |
+| **Real-World Lessons Catalog** — Published YouTube/Text/Audio lessons with CEFR & activity filters | ![Lessons Catalog](docs/assets/screenshots/02-lessons.png) |
+| **AI Lesson Builder** — Multi-source lesson creation with translation, IPA, notes & activity presets | ![AI Lesson Builder](docs/assets/screenshots/03a-lesson-builder.png) |
+| **Lesson Authoring Editor** — Interactive word/sentence timing, Reference IPA, Vietnamese translation & notes | ![Lesson Editor](docs/assets/screenshots/03b-lesson-editor.png) |
+| **Learner Preview Drawer** — End-user View/Dictation/Shadowing preview with karaoke playback & annotations | ![Learner Preview](docs/assets/screenshots/04a-learner-preview.png) |
+| **Live Pronunciation Assessment Scoring** — Kokoro audio scored via Azure Speech (`Overall 98`, `Accuracy 97`, `Fluency 100`, `Completeness 100`) with phoneme-level IPA breakdown | ![Pronunciation Scored](docs/assets/screenshots/04b-pronunciation-scored.png) |
+| **Lexicon Dictionary** — 1.4M+ headwords with POS tags, sense curation & visibility controls | ![Lexicon Dictionary](docs/assets/screenshots/05-lexicon.png) |
+| **Vocabulary Catalog** — 20 collections, 305 CEFR units & 7,917 curated entries | ![Vocabulary Catalog](docs/assets/screenshots/06-vocabulary.png) |
+| **Grammar Question Bank** — 14 structured topics & 752 curated grammar questions | ![Grammar Bank](docs/assets/screenshots/07-grammar.png) |
+| **TOEIC L&R Bank** — 75 full-length 200-question Listening & Reading practice tests | ![TOEIC Bank](docs/assets/screenshots/08-toeic.png) |
+| **AI Providers & Routing** — Priority-ordered multi-provider model routing with masked credentials | ![AI Settings](docs/assets/screenshots/09-ai-settings.png) |
+| **Background Processing Jobs** — Durable job history & SSE realtime status stream | ![Background Jobs](docs/assets/screenshots/10-jobs.png) |
+| **Learner Profiles** — Onboarding status, TOEIC targets, study streaks & account governance | ![Learner Profiles](docs/assets/screenshots/11-learners.png) |
+
+## Verification & Quality Gates
+
+Automated verification runs locally via `Makefile` and on CI via [ci.yml](.github/workflows/ci.yml) (`repository-policy`, `java`, `python`, `frontend`):
+
+- **Repository & Docs Guardrails (`make validate`, `make test-tooling`)**: Markdown link/ID integrity (`154` Markdown files), codebase invariants (`600` Java, `115` Python, `480` TS/TSX, `28` SQL), and `60` Python tooling tests.
+- **Java Modular Monolith (`make test-java`)**: `506` unit & Spring Modulith / ArchUnit architecture tests passing across `27` Maven reactor modules (`ArchitectureTest`, HTTP/OpenAPI contracts, domain policies).
+- **AI Service & Data Importers (`make test-ai`, `make test-data-import`)**: `92` AI capability/runtime tests (`2` live-credential tests skipped offline) and `141` dataset pipeline tests passing.
+- **Admin Web & Mobile (`make typecheck`, `make test-frontend`, `make build-web`)**: `328` Admin Web Vitest tests (`64` files), `165` Mobile Jest tests (`20` suites), full TypeScript typecheck, and Vite production bundle build passing.
 
 ## Repository map
 
@@ -91,4 +175,4 @@ The [development guide](docs/DEVELOPMENT.md) explains the local loop; [testing](
 
 ## Local guides
 
-[Core](apps/core-service/README.md) · [AI Service](apps/ai-service/README.md) · [Admin Web](apps/admin-web/README.md) · [Mobile](apps/mobile/README.md) · [Data Import](tools/data-import/README.md) · [Docker](infra/docker/README.md) · [Keycloak](infra/keycloak/README.md) · [Mobile UI](apps/mobile/README.md#ui-theme-ownership) · [i18n](packages/i18n/README.md)
+[Core](apps/core-service/README.md) · [AI Service](apps/ai-service/README.md) · [Admin Web](apps/admin-web/README.md) · [Mobile](apps/mobile/README.md) · [Data Import](tools/data-import/README.md) · [Docker](infra/docker/README.md) · [Keycloak](infra/keycloak/README.md) · [Mobile UI](apps/mobile/README.md#ui-theme-ownership) · [i18n](packages/i18n/README.md) · [Coursework Final Report](docs/coursework/final-report.md)
