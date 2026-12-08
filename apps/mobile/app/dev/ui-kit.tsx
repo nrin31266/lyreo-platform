@@ -350,6 +350,7 @@ export default function UiKitGallery() {
               >
                 {t('ui.buttonDefault')}
               </Button>
+              <Button variant="soft">{t('ui.buttonSecondary')}</Button>
               <Button variant="secondary">{t('ui.buttonSecondary')}</Button>
               <Button variant="outline">{t('ui.buttonOutline')}</Button>
               <Button variant="ghost">{t('ui.buttonGhost')}</Button>

@@ -10,24 +10,24 @@ const RATING_STYLES: Record<
   { container: string; label: string; interval: string }
 > = {
   AGAIN: {
-    container: 'border-border bg-surface',
-    label: 'text-destructive',
-    interval: 'text-muted-foreground',
+    container: 'border-destructive/25 bg-destructive-subtle/80',
+    label: 'text-destructive-subtle-foreground',
+    interval: 'text-destructive-subtle-foreground/75',
   },
   HARD: {
-    container: 'border-border bg-surface',
-    label: 'text-warning',
-    interval: 'text-muted-foreground',
+    container: 'border-warning/25 bg-warning-subtle/80',
+    label: 'text-warning-subtle-foreground',
+    interval: 'text-warning-subtle-foreground/75',
   },
   GOOD: {
-    container: 'border-primary bg-primary-subtle',
-    label: 'text-primary',
-    interval: 'text-primary/80',
+    container: 'border-primary/35 bg-primary-subtle',
+    label: 'text-primary-subtle-foreground',
+    interval: 'text-primary-subtle-foreground/80',
   },
   EASY: {
-    container: 'border-border bg-surface',
-    label: 'text-success',
-    interval: 'text-muted-foreground',
+    container: 'border-success/25 bg-success-subtle/80',
+    label: 'text-success-subtle-foreground',
+    interval: 'text-success-subtle-foreground/75',
   },
 };
 
@@ -68,7 +68,7 @@ export function SrsRatingBar({
             }}
             style={{ width: flowing ? '100%' : '48%', flexGrow: 1 }}
             className={cn(
-              'min-h-14 items-center justify-center rounded-xl border px-3 py-2 active:opacity-80 disabled:opacity-50',
+              'min-h-14 items-center justify-center rounded-2xl border px-3 py-2 active:opacity-80 disabled:opacity-50',
               tone.container,
             )}
           >

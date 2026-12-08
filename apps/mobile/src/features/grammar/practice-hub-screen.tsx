@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ArrowRight, History, Play } from 'lucide-react-native';
+import { ArrowRight, BarChart3, BookOpen, FileText, History, Play } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, ScrollView, View } from 'react-native';
@@ -122,9 +122,9 @@ export function PracticeHubScreen() {
 
   const grammarModeOptions = useMemo(
     () => [
-      { value: 'topic' as const, label: t('grammar.modes.topic') },
-      { value: 'difficulty' as const, label: t('grammar.modes.difficulty') },
-      { value: 'bank' as const, label: t('grammar.modes.bank') },
+      { value: 'topic' as const, label: t('grammar.modes.topic'), icon: BookOpen },
+      { value: 'difficulty' as const, label: t('grammar.modes.difficulty'), icon: BarChart3 },
+      { value: 'bank' as const, label: t('grammar.modes.bank'), icon: FileText },
     ],
     [t],
   );
@@ -286,14 +286,26 @@ export function PracticeHubScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerClassName="gap-2 pr-2"
         >
-          {grammarModeOptions.map((opt) => (
-            <Chip
-              key={opt.value}
-              label={opt.label}
-              selected={browseMode === opt.value}
-              onPress={() => setBrowseMode(opt.value)}
-            />
-          ))}
+          {grammarModeOptions.map((opt) => {
+            const selected = browseMode === opt.value;
+            return (
+              <Chip
+                key={opt.value}
+                label={opt.label}
+                selected={selected}
+                icon={
+                  <Icon
+                    icon={opt.icon}
+                    size="inline"
+                    tone={selected ? 'primaryForeground' : 'muted'}
+                    accessible={false}
+                    importantForAccessibility="no"
+                  />
+                }
+                onPress={() => setBrowseMode(opt.value)}
+              />
+            );
+          })}
         </ScrollView>
       </View>
     );
@@ -356,7 +368,9 @@ export function PracticeHubScreen() {
           <Text variant="h1" accessibilityRole="header">{t('tabs.practiceTitle')}</Text>
           <IconButton
             accessibilityLabel={t('grammar.historyAction')}
-            icon={<Icon icon={History} tone="primary" />}
+            variant="surface"
+            size="sm"
+            icon={<Icon icon={History} size="inline" tone="primary" />}
             onPress={() => router.push(buildGrammarHistoryRoute())}
           />
         </View>

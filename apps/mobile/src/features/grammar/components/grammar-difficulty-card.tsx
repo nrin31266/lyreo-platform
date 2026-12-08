@@ -81,7 +81,8 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
       {onQuickStart && item.questionCount > 0 ? (
         <Button
           size="sm"
-          variant="outline"
+          variant="soft"
+          shape="pill"
           className="shrink-0"
           leftIcon={<Icon icon={Play} size="inline" tone="primary" />}
           onPress={() => onQuickStart(item)}

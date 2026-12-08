@@ -89,7 +89,7 @@ export function PracticeModeStrip({
     <View className="gap-2">
       <View className={fontScale >= layout.largeTextScale ? 'gap-2' : 'flex-row gap-2'}>
         <Button
-          className="min-h-11 flex-1 rounded-2xl"
+          className="flex-1"
           labelClassName="shrink"
           leftIcon={<Icon icon={Layers} tone="primaryForeground" size="inline" />}
           onPress={startInstantFlashcards}
@@ -97,8 +97,8 @@ export function PracticeModeStrip({
           {t('vocabularyHub.instantFlashcards')}
         </Button>
         <Button
-          variant="outline"
-          className="min-h-11 flex-1 rounded-2xl"
+          variant="soft"
+          className="flex-1"
           labelClassName="shrink"
           disabled={mixedCount <= 0}
           leftIcon={<Icon icon={Shuffle} tone={mixedCount > 0 ? 'primary' : 'muted'} size="inline" />}
@@ -111,15 +111,17 @@ export function PracticeModeStrip({
       <View className="flex-row items-center gap-2">
         <Button
           size="sm"
-          variant="ghost"
-          className="min-h-10 rounded-full border border-border bg-surface px-3.5"
-          leftIcon={<Icon icon={SlidersHorizontal} size="inline" tone="muted" />}
+          variant="secondary"
+          shape="pill"
+          leftIcon={<Icon icon={SlidersHorizontal} size="inline" tone="foreground" />}
           onPress={() => setModeSheetOpen(true)}
         >
           {t('vocabularyHub.chooseMode')}
         </Button>
         <View className="flex-1" />
         <IconButton
+          variant="surface"
+          size="sm"
           accessibilityLabel={t('vocabularyHub.historyLink')}
           icon={<Icon icon={History} size="inline" tone="muted" />}
           onPress={() => router.push(buildVocabularyHistoryRoute(scopeParams))}

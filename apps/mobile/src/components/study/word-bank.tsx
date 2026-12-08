@@ -21,9 +21,9 @@ export function WordBank({ title, words, onWordPress }: WordBankProps) {
             label={word.label}
             selected={word.selected}
             disabled={word.disabled}
-            icon={<View className="w-3.5">{word.selected ? <Icon icon={Check} size="inline" tone="primaryForeground" accessible={false} importantForAccessibility="no" /> : null}</View>}
+            icon={word.selected ? <Icon icon={Check} size="inline" tone="primaryForeground" accessible={false} importantForAccessibility="no" /> : undefined}
             onPress={() => onWordPress(word.id)}
-            className="min-h-12 max-w-full"
+            className="min-h-11 max-w-full"
           />
         ))}
       </View>
