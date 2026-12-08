@@ -434,6 +434,8 @@ export function VocabularyDueScreen({
 
           <View className={flowing ? 'h-80' : 'min-h-0 flex-1 justify-center'}>
             <FlipCard
+              key={current.id}
+              cardKey={current.id}
               className={flowing ? 'h-80' : 'h-auto min-h-0 flex-1 max-h-[440px]'}
               flipped={flipped}
               disabled={busy || Boolean(pending)}

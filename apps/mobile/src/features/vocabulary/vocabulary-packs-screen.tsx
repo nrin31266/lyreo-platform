@@ -1,6 +1,6 @@
-import { useState, useCallback } from 'react';
-import { FlatList, ScrollView, View, useWindowDimensions } from 'react-native';
-import { ArrowRight, ChevronRight, Layers } from 'lucide-react-native';
+import { useState, useCallback, useMemo } from 'react';
+import { FlatList, View, useWindowDimensions } from 'react-native';
+import { ChevronRight, Layers } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
+import { SectionHeader } from '@/components/ui/section-header';
 import { Text } from '@/components/ui/text';
 import { UnderlineTabs } from '@/components/ui/underline-tabs';
 import { EmptyState } from '@/components/states/empty-state';
@@ -21,6 +22,7 @@ import { buildVocabularyDueRoute, buildVocabularyPackRoute } from '@/navigation/
 import { cn } from '@/lib/utils';
 import { layout, spacing } from '@/theme';
 import { catalogColumns, screenGutter } from '@/theme/layout';
+import { ScrollView } from 'react-native';
 import { useVocabularyDueSummary } from './collections-queries';
 import { packTitle, protectedPackCover } from './study-presentation';
 import { useVocabularyPacks } from './study-queries';
@@ -30,6 +32,21 @@ import { PracticeResumeBanner } from './components/practice-resume-banner';
 import { StudyFailure, StudyLoading, VocabularyProgress, coreMediaUrl } from './components/study-shared';
 
 type VocabularyHubTab = 'catalog' | 'notebook';
+
+type PackListEntry =
+  | { kind: 'section'; key: string; title: string }
+  | { kind: 'item'; key: string; item: StudyPack; inProgress: boolean; isFirst: boolean; isLast: boolean };
+
+function toGroupedPacks(packs: StudyPack[], inProgress: boolean): PackListEntry[] {
+  return packs.map((item, idx) => ({
+    kind: 'item',
+    key: item.id,
+    item,
+    inProgress,
+    isFirst: idx === 0,
+    isLast: idx === packs.length - 1,
+  }));
+}
 
 export function VocabularyPacksScreen() {
   const { t, i18n } = useTranslation('mobile');
@@ -68,9 +85,30 @@ export function VocabularyPacksScreen() {
   }, [isPackLocked, router]);
 
   const rawPacks = Array.isArray(query.data) ? query.data : [];
-  const progressing = rawPacks.filter(pack => pack.completedEntries > 0 && pack.completedEntries < pack.entryCount);
-  const catalog = rawPacks.filter(pack => !progressing.includes(pack));
-  const progressingWidth = progressing.length === 1 ? contentWidth : Math.min(Math.max(tileWidth, 260), contentWidth);
+  const progressing = useMemo(
+    () => rawPacks.filter(pack => pack.completedEntries > 0 && pack.completedEntries < pack.entryCount),
+    [rawPacks],
+  );
+  const catalog = useMemo(
+    () => rawPacks.filter(pack => !(pack.completedEntries > 0 && pack.completedEntries < pack.entryCount)),
+    [rawPacks],
+  );
+
+  const sectionedEntries = useMemo<PackListEntry[]>(() => {
+    if (columns > 1) {
+      return toGroupedPacks(rawPacks, false);
+    }
+    const entries: PackListEntry[] = [];
+    if (progressing.length > 0) {
+      entries.push({ kind: 'section', key: 'sec-progressing', title: t('vocabularyStudy.inProgressPacks') });
+      entries.push(...toGroupedPacks(progressing, true));
+    }
+    if (catalog.length > 0) {
+      entries.push({ kind: 'section', key: 'sec-catalog', title: t('vocabularyStudy.packs') });
+      entries.push(...toGroupedPacks(catalog, false));
+    }
+    return entries;
+  }, [catalog, columns, progressing, rawPacks, t]);
 
   const renderPackContent = (item: StudyPack, horizontal: boolean, inProgress = false) => {
     const title = packTitle(item, i18n.language);
@@ -89,10 +127,10 @@ export function VocabularyPacksScreen() {
           contentFit="cover"
           accessibilityLabel={title}
           className="rounded-xl"
-          style={horizontal ? { width: inProgress ? 56 : 50, height: inProgress ? 56 : 50 } : { width: '100%', aspectRatio: 1.65 }}
+          style={horizontal ? { width: 52, height: 52 } : { width: '100%', aspectRatio: 1.65 }}
         />
         <View className="min-w-0 flex-1 gap-1">
-          <Text variant={inProgress ? 'h3' : 'body'} className="font-semibold">{title}</Text>
+          <Text variant="body" className="font-semibold text-foreground">{title}</Text>
           <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
             <Text variant="caption" className="text-muted-foreground">
               {t('vocabularyStudy.packCounts', { units: item.unitCount, entries: item.entryCount })}
@@ -102,7 +140,7 @@ export function VocabularyPacksScreen() {
           {inProgress ? <VocabularyProgress completed={item.completedEntries} total={item.entryCount} compact /> : null}
           {completed ? <Text variant="caption" className="font-semibold text-success">{t('vocabularyStudy.completed')}</Text> : null}
         </View>
-        {horizontal ? <Icon icon={inProgress ? ArrowRight : ChevronRight} tone={inProgress ? 'primary' : 'muted'} size="inline" /> : null}
+        {horizontal ? <Icon icon={ChevronRight} tone={inProgress ? 'primary' : 'muted'} size="inline" /> : null}
       </>
     );
   };
@@ -120,24 +158,6 @@ export function VocabularyPacksScreen() {
       accessibilityHint: t(locked ? 'vocabularyStudy.a11y.upgradeHint' : 'vocabularyStudy.a11y.packHint'),
     };
   };
-
-  const renderGridOrProgressPack = (item: StudyPack, cardWidth: number, horizontal: boolean, inProgress = false) => (
-    <Card
-      padding="sm"
-      className={cn(
-        'rounded-[20px] border',
-        horizontal ? 'flex-row items-center gap-3' : 'gap-2',
-        inProgress
-          ? 'border-primary/25 bg-primary-subtle'
-          : 'border-border/50 bg-surface',
-      )}
-      style={{ width: cardWidth }}
-      onPress={() => openPack(item)}
-      {...packA11yProps(item)}
-    >
-      {renderPackContent(item, horizontal, inProgress)}
-    </Card>
-  );
 
   return (
     <Screen scroll={false} edges={['top']} contentWidth="catalog">
@@ -172,14 +192,14 @@ export function VocabularyPacksScreen() {
         key={columns}
         style={{ display: tab === 'catalog' ? 'flex' : 'none', flex: 1 }}
         numColumns={columns}
-        data={catalog}
-        keyExtractor={item => item.id}
+        data={sectionedEntries}
+        keyExtractor={entry => entry.key}
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
         columnWrapperStyle={columns > 1 ? { gap: spacing.control } : undefined}
         contentContainerStyle={{ paddingBottom: spacing.lg, gap: columns > 1 ? spacing.control : 0, flexGrow: 1 }}
         ListHeaderComponent={
-          <View className="gap-2.5 pb-2">
+          <View className="gap-2.5 pb-1.5">
             <LexiconEntryPoint compact />
             {!query.isPending ? (
               <>
@@ -187,7 +207,7 @@ export function VocabularyPacksScreen() {
                 {totalDue > 0 ? (
                   <AnimatedPressable
                     accessibilityRole="button"
-                    className="flex-row items-center gap-2.5 rounded-[20px] bg-primary-subtle px-3.5 py-2.5"
+                    className="flex-row items-center gap-2.5 rounded-[20px] border border-primary/15 bg-primary-subtle px-3.5 py-2.5"
                     onPress={() => router.push(buildVocabularyDueRoute())}
                   >
                     <View className="h-9 w-9 items-center justify-center rounded-xl bg-surface">
@@ -211,50 +231,55 @@ export function VocabularyPacksScreen() {
                 ) : null}
               </>
             ) : null}
-            {progressing.length ? (
-              <View className="gap-2 pt-0.5">
-                <Text variant="h3" accessibilityRole="header">{t('vocabularyStudy.inProgressPacks')}</Text>
-                <ScrollView
-                  horizontal={progressing.length > 1}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={progressing.length > 1 ? { gap: spacing.control } : undefined}
-                >
-                  {progressing.map(item => (
-                    <View key={item.id}>{renderGridOrProgressPack(item, progressingWidth, true, true)}</View>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : null}
             {query.isError ? <StudyFailure error={query.error} onRetry={() => void query.refetch()} /> : null}
-            {catalog.length ? <Text variant="h3" accessibilityRole="header" className="pt-0.5">{t('vocabularyStudy.packs')}</Text> : null}
           </View>
         }
         ListEmptyComponent={
           query.isPending
             ? <StudyLoading variant="list" />
-            : query.isError || progressing.length
+            : query.isError
               ? null
               : <EmptyState title={t('vocabularyStudy.emptyPacks')} message={t('vocabularyStudy.emptyPacksMessage')} />
         }
-        renderItem={({ item, index }) => {
-          if (columns > 1) {
-            return renderGridOrProgressPack(item, tileWidth, false);
+        renderItem={({ item: entry }) => {
+          if (entry.kind === 'section') {
+            return (
+              <View className="pb-1.5 pt-2.5">
+                <SectionHeader title={entry.title} />
+              </View>
+            );
           }
-          const isFirst = index === 0;
-          const isLast = index === catalog.length - 1;
+          const pack = entry.item;
+          const isGridInProgress = pack.completedEntries > 0 && pack.completedEntries < pack.entryCount;
+          if (columns > 1) {
+            return (
+              <Card
+                padding="sm"
+                className={cn(
+                  'gap-2 rounded-[20px] border',
+                  isGridInProgress ? 'border-primary/20 bg-primary-subtle' : 'border-border/50 bg-surface',
+                )}
+                style={{ width: tileWidth }}
+                onPress={() => openPack(pack)}
+                {...packA11yProps(pack)}
+              >
+                {renderPackContent(pack, false, isGridInProgress)}
+              </Card>
+            );
+          }
           return (
             <AnimatedPressable
               accessibilityRole="button"
-              onPress={() => openPack(item)}
+              onPress={() => openPack(pack)}
               className={cn(
                 'min-h-[72px] flex-row items-center gap-3 border-x border-border/50 bg-surface px-3.5 py-3',
-                isFirst && 'rounded-t-[20px] border-t',
-                isLast && 'rounded-b-[20px] border-b',
-                !isLast && 'border-b border-border/40',
+                entry.isFirst && 'rounded-t-[20px] border-t',
+                entry.isLast && 'mb-2 rounded-b-[20px] border-b',
+                !entry.isLast && 'border-b border-border/40',
               )}
-              {...packA11yProps(item)}
+              {...packA11yProps(pack)}
             >
-              {renderPackContent(item, true)}
+              {renderPackContent(pack, true, entry.inProgress)}
             </AnimatedPressable>
           );
         }}

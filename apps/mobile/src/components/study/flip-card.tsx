@@ -19,6 +19,9 @@ type FlipCardProps = {
   flipped: boolean;
   disabled?: boolean;
   className?: string;
+  cardKey?: string | number;
+  canSwipePrev?: boolean;
+  canSwipeNext?: boolean;
   onFlip: () => void;
   onSwipe?: (direction: -1 | 1) => void;
 };
@@ -27,7 +30,18 @@ const face = 'overflow-hidden rounded-2xl border';
 const returnSpring = { stiffness: 320, damping: 24, mass: 0.8 };
 const flatFlip = Platform.OS === 'android';
 
-export function FlipCard({ front, back, flipped, disabled = false, className, onFlip, onSwipe }: FlipCardProps) {
+export function FlipCard({
+  front,
+  back,
+  flipped,
+  disabled = false,
+  className,
+  cardKey,
+  canSwipePrev = true,
+  canSwipeNext = true,
+  onFlip,
+  onSwipe,
+}: FlipCardProps) {
   const reducedMotion = useReducedMotion();
   const { width: screenWidth } = useWindowDimensions();
   const exitDistance = Math.max(screenWidth, 360) * 0.92;
@@ -40,13 +54,16 @@ export function FlipCard({ front, back, flipped, disabled = false, className, on
   const enter = useSharedValue(instantSwipe ? 1 : 0);
 
   useEffect(() => {
+    drag.set(0);
+    exiting.set(0);
+    exitOpacity.set(1);
     if (instantSwipe) {
       enter.set(1);
       return;
     }
     enter.set(0);
     enter.set(withTiming(1, { duration: 190, easing: Easing.out(Easing.cubic) }));
-  }, [enter, instantSwipe]);
+  }, [cardKey, drag, enter, exitOpacity, exiting, instantSwipe]);
 
   useEffect(() => {
     const angle = flipped ? 180 : 0;
@@ -75,24 +92,23 @@ export function FlipCard({ front, back, flipped, disabled = false, className, on
         scheduleOnRN(onFlip);
         return;
       }
+      if ((direction === -1 && !canSwipePrev) || (direction === 1 && !canSwipeNext)) {
+        return;
+      }
       if (instantSwipe) {
         exiting.set(0);
         drag.set(0);
         scheduleOnRN(onSwipe, direction);
         return;
       }
+      // Keep the exited card off-screen and invisible until React commits the next card instance/key.
       exiting.set(1);
       const targetX = event.translationX < 0 ? -exitDistance : exitDistance;
-      exitOpacity.set(withTiming(0, { duration: 150, easing: Easing.out(Easing.cubic) }));
+      exitOpacity.set(withTiming(0, { duration: 140, easing: Easing.out(Easing.cubic) }));
       drag.set(
-        withTiming(targetX, { duration: 170, easing: Easing.out(Easing.cubic) }, (finished) => {
+        withTiming(targetX, { duration: 160, easing: Easing.out(Easing.cubic) }, (finished) => {
           if (finished) {
             scheduleOnRN(onSwipe, direction);
-            drag.set(0);
-            exitOpacity.set(1);
-            exiting.set(0);
-            enter.set(0);
-            enter.set(withTiming(1, { duration: 190, easing: Easing.out(Easing.cubic) }));
           }
         }),
       );
@@ -102,7 +118,7 @@ export function FlipCard({ front, back, flipped, disabled = false, className, on
         drag.set(reducedMotion ? 0 : withSpring(0, returnSpring));
       }
     }),
-  [disabled, drag, enter, exitDistance, exitOpacity, exiting, instantSwipe, onFlip, onSwipe, reducedMotion]);
+  [canSwipeNext, canSwipePrev, disabled, drag, exitDistance, exitOpacity, exiting, instantSwipe, onFlip, onSwipe, reducedMotion]);
 
   const movement = useAnimatedStyle(() => {
     const dragX = drag.get();

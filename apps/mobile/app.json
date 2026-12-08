@@ -22,7 +22,7 @@
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/adaptive-icon.png",
-        "backgroundColor": "#4F46E5"
+        "backgroundColor": "#0F766E"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -39,10 +39,10 @@
           "image": "./assets/brand/splash-icon.png",
           "imageWidth": 200,
           "resizeMode": "contain",
-          "backgroundColor": "#F6F7FC",
+          "backgroundColor": "#F6F7F6",
           "dark": {
             "image": "./assets/brand/splash-icon.png",
-            "backgroundColor": "#111427"
+            "backgroundColor": "#0E1313"
           }
         }
       ],

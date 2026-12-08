@@ -6,7 +6,7 @@ export function ListSection({ title, children }: PropsWithChildren<{ title?: str
   return (
     <View className="gap-2">
       {title ? <SectionHeader title={title} /> : null}
-      <View className="rounded-lg bg-surface">{children}</View>
+      <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">{children}</View>
     </View>
   );
 }

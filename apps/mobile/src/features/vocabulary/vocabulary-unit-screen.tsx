@@ -18,7 +18,6 @@ import { primaryMeaning, protectedEntryMedia, unitLevelBadge } from './study-pre
 import type { StudyEntry } from './study-types';
 import { PracticeModeStrip } from './components/practice-mode-strip';
 import { PracticeResumeBanner } from './components/practice-resume-banner';
-import { VocabularyCardPreview } from './components/vocabulary-card-preview';
 import {
   coreMediaUrl,
   StudyAccessBlocked,
@@ -79,13 +78,6 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
             <PracticeModeStrip
               scope={{ type: 'UNIT', id: unit.id }}
               availability={unit.modeAvailability}
-            />
-
-            <VocabularyCardPreview
-              key={unit.id}
-              entries={entries}
-              unitId={unit.id}
-              onOpenEntry={id => router.push(buildVocabularyEntryRoute(unit.id, id))}
             />
 
             <Text variant="h3" accessibilityRole="header" className="pt-0.5">

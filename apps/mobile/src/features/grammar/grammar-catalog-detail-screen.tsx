@@ -346,7 +346,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
           ) : null}
           <View className="flex-row flex-wrap items-center gap-2 pt-0.5">
             {!isDifficulty && catalogData?.accessMode === 'FEATURE' ? <PlanBadge plan="PLUS" /> : null}
-            {isDifficulty ? <DifficultyLevelBadge level={difficultyData!.level} /> : null}
+            {isDifficulty ? <DifficultyLevelBadge level={difficultyData!.level} showBars={false} /> : null}
             {!isDifficulty && catalogData?.difficultyLevel ? (
               <DifficultyLevelBadge level={catalogData.difficultyLevel} />
             ) : null}

@@ -13,7 +13,7 @@ type SegmentedControlProps<T extends string> = {
   accessibilityLabel?: string;
 };
 
-const indicatorClasses = 'rounded-md border border-primary/75 bg-primary/10';
+const indicatorClasses = 'rounded-lg border border-border/50 bg-surface-elevated';
 
 export function SegmentedControl<T extends string>({
   value, options, onValueChange, accessibilityLabel,

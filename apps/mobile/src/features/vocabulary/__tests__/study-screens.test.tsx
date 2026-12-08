@@ -1,8 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import { State } from 'react-native-gesture-handler';
-import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from '@rn-primitives/portal';
 import { useApiClient } from '@/api/api-provider';
@@ -95,7 +93,7 @@ it('uses unit content for entry routes and never requests one detail per row', a
  expect(request.mock.calls.every(([path]) => path === `/api/v1/vocabulary/units/${unitId}` || path.startsWith('/api/v1/vocabulary/sessions'))).toBe(true);
  await view.unmount();
 });
-it('opens an inline card on the unit, flips both ways and swipes without rating', async () => {
+it('renders single-source PracticeModeStrip and POS tags on Unit screen without duplicate card preview', async () => {
  const value = unit();
  value.entries[0].content.senses[0].pos = 'giới';
  value.entries.push(entry({ id: 'second', term: 'banana', imageUrl: null }));
@@ -103,21 +101,11 @@ it('opens an inline card on the unit, flips both ways and swipes without rating'
  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
  const { Wrapper } = harness();
  const view = await render(<Wrapper><VocabularyUnitScreen unitId={unitId} /></Wrapper>);
- const front = await view.findByRole('button', { name: 'apple. vocabularyFlashcards.flip' });
+ await waitFor(() => expect(view.getByRole('button', { name: 'vocabularyHub.instantFlashcards' })).toBeTruthy());
+ expect(view.queryByTestId('preview-front-surface')).toBeNull();
  expect(view.getAllByText('Giới từ').length).toBeGreaterThan(0);
- await fireEvent.press(front);
- const back = view.getByRole('button', { name: 'apple. vocabularyFlashcards.showFront' });
- await fireEvent.press(back);
- await act(() => fireGestureHandler(getByGestureTestId('study-flashcard-swipe'), [
-   { state: State.BEGAN, translationX: 0 }, { state: State.ACTIVE, translationX: -80 },
-   { state: State.END, translationX: -80 },
- ]));
- expect(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' })).toBeTruthy();
- await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.previousCard' }));
- expect(view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' })).toBeTruthy();
- await fireEvent.press(view.getByTestId('preview-front-surface'));
- await fireEvent.press(view.getByTestId('preview-back-surface'));
- expect(view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' })).toBeTruthy();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyHub.instantFlashcards' }));
+ expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/(app)/vocabulary-flashcards' }));
  expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
 });
 it('saves ENTRY_SENSE, restores saved state on reopen, invalidates shared state and searches Dictionary by term', async () => {

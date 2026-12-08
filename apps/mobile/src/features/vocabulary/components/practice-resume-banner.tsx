@@ -102,7 +102,7 @@ export function PracticeResumeBanner({
   return (
     <Card
       padding="sm"
-      className="flex-row items-center gap-3 rounded-2xl border-primary/25 bg-primary-subtle"
+      className="flex-row items-center gap-3 rounded-[20px] border-primary/20 bg-primary-subtle"
       onPress={resume}
     >
       <View className="h-11 w-11 items-center justify-center rounded-xl bg-surface-elevated">

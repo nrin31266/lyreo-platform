@@ -486,6 +486,9 @@ function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowe
   return <View className={flowing ? 'gap-2' : 'min-h-0 flex-1 gap-2'}>
       <View className={flowing ? 'py-1' : 'min-h-0 flex-1 justify-center py-1'}>
         <FlipCard
+          cardKey={`${item.entryId}:${position}`}
+          canSwipePrev={position > 1}
+          canSwipeNext={position < total}
           className={flowing ? 'h-96' : 'h-auto min-h-0 flex-1 max-h-[480px]'}
           flipped={flipped}
           disabled={locked}

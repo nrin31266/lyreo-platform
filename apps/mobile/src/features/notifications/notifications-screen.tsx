@@ -6,13 +6,13 @@ import { useApiClient } from '@/api/api-provider';
 import { useCoreResource } from '@/api/use-core-resource';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
-import { LoadingState } from '@/components/states/loading-state';
 import { Button } from '@/components/ui/button';
-import { Divider } from '@/components/ui/divider';
 import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 import { iconSize, spacing } from '@/theme';
 
 type Announcement = {
@@ -52,6 +52,8 @@ export function NotificationsScreen() {
   const [loadMoreError, setLoadMoreError] = useState(false);
   const generationRef = useRef(0);
   const loadMoreControllerRef = useRef<AbortController | null>(null);
+
+  const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const cancelInFlightLoadMore = useCallback(() => {
     generationRef.current += 1;
@@ -98,6 +100,7 @@ export function NotificationsScreen() {
   const pageSize = firstPage.size > 0 ? firstPage.size : 20;
 
   const handleRefresh = useCallback(() => {
+    setManualRefreshing(true);
     cancelInFlightLoadMore();
     setExtraItems([]);
     setNextPage(1);
@@ -105,6 +108,12 @@ export function NotificationsScreen() {
     setLoadMoreError(false);
     reload();
   }, [cancelInFlightLoadMore, reload]);
+
+  useEffect(() => {
+    if (resource.status !== 'loading') {
+      setManualRefreshing(false);
+    }
+  }, [resource.status]);
 
   const loadMore = useCallback(async () => {
     if (resource.status !== 'ready' || !hasMore || loadingMore) {
@@ -146,20 +155,29 @@ export function NotificationsScreen() {
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' });
   return <Screen scroll={false} edges={['top']} contentWidth="reading">
     <FlatList
-      contentContainerStyle={{ paddingBottom: spacing.lg }}
+      contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
       data={items}
       keyExtractor={(item) => item.id}
-      refreshing={resource.status === 'loading'}
+      refreshing={manualRefreshing}
       onRefresh={handleRefresh}
       onEndReached={() => void loadMore()}
       onEndReachedThreshold={0.4}
       ListHeaderComponent={<View className="gap-3 pb-3">
         <ScreenHeader title={t('notifications.title')} />
       </View>}
-      ListEmptyComponent={resource.status === 'loading' ? <LoadingState />
-        : resource.status === 'error' ? <ErrorState onRetry={handleRefresh} />
-          : <EmptyState title={t('notifications.empty')} message={t('notifications.emptyHelp')} />}
-      ListFooterComponent={hasMore ? <View className="gap-2 pt-2">
+      ListEmptyComponent={resource.status === 'loading' ? (
+        <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface" accessibilityLabel={t('notifications.title')} accessibilityRole="progressbar">
+          {[0, 1, 2, 3].map((idx) => (
+            <View key={idx} className={cn('gap-2 px-4 py-3.5', idx < 3 && 'border-b border-border/40')}>
+              <Skeleton className="h-3 w-1/3 rounded-md" />
+              <Skeleton className="h-4 w-3/4 rounded-md" />
+              <Skeleton className="h-3 w-full rounded-md" />
+            </View>
+          ))}
+        </View>
+      ) : resource.status === 'error' ? <ErrorState onRetry={handleRefresh} />
+        : <EmptyState title={t('notifications.empty')} message={t('notifications.emptyHelp')} />}
+      ListFooterComponent={hasMore ? <View className="gap-2 pt-3">
         {loadMoreError ? (
           <Text className="text-center text-xs text-destructive">{t('notifications.loadMoreFailed')}</Text>
         ) : null}
@@ -171,18 +189,31 @@ export function NotificationsScreen() {
           {loadingMore ? t('notifications.loadingMore') : t('notifications.loadMore')}
         </Button>
       </View> : null}
-      ItemSeparatorComponent={Divider}
-      renderItem={({ item }) => <View className="gap-2 py-4">
-        <View className="flex-row flex-wrap justify-between gap-x-3 gap-y-1">
-          <View className="flex-row items-center gap-1.5">
-            <Icon icon={categoryIcons[item.category] ?? Bell} size={iconSize.inline} tone={item.category === 'REWARD' ? 'accent' : 'muted'} />
-            <Text variant="caption" className="font-medium">{t(`notifications.categories.${item.category}`)}</Text>
+      renderItem={({ item, index }) => {
+        const isFirst = index === 0;
+        const isLast = index === items.length - 1;
+        return (
+          <View
+            className={cn(
+              'gap-1.5 border-x border-border/50 bg-surface px-4 py-3.5',
+              isFirst && 'rounded-t-[20px] border-t',
+              isLast && 'rounded-b-[20px] border-b',
+              !isLast && 'border-b border-border/40',
+            )}
+          >
+            <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <View className="flex-row items-center gap-1.5">
+                {item.read === false ? <View className="h-2 w-2 rounded-full bg-primary" /> : null}
+                <Icon icon={categoryIcons[item.category] ?? Bell} size={iconSize.inline} tone={item.category === 'REWARD' ? 'accent' : 'muted'} />
+                <Text variant="caption" className="font-medium">{t(`notifications.categories.${item.category}`)}</Text>
+              </View>
+              {item.publishedAt && <Text className="text-xs text-muted-foreground">{date.format(new Date(item.publishedAt))}</Text>}
+            </View>
+            <Text accessibilityRole="header" variant="h3">{item.title}</Text>
+            <Text className="text-muted-foreground">{item.body}</Text>
           </View>
-          {item.publishedAt && <Text className="text-xs text-muted-foreground">{date.format(new Date(item.publishedAt))}</Text>}
-        </View>
-        <Text accessibilityRole="header" variant="h3">{item.title}</Text>
-        <Text className="text-muted-foreground">{item.body}</Text>
-      </View>}
+        );
+      }}
     />
   </Screen>;
 }

@@ -10,15 +10,15 @@ Nguồn giá trị chạy trong app là [semantic.ts](src/theme/semantic.ts) và
 
 | Vai trò | Sáng dịu | Tối | Dùng khi |
 | --- | --- | --- | --- |
-| `background` | `#F6F7FC` | `#111427` | Nền màn hình |
-| `surface` | `#FFFFFF` | `#191D33` | Nhóm cài đặt, danh mục, thanh điều khiển |
-| `surfaceElevated` | `#FFFFFF` | `#272B45` | Lớp nổi cần phân biệt với nền |
-| `foreground` | `#171C34` | `#F4F5FF` | Nội dung chính |
-| `mutedForeground` | `#54607A` | `#ADB5CE` | Gợi ý, ngày giờ, nguồn dẫn |
-| `primary` | `#4F46E5` | `#A5ADFF` | Hành động học chính, focus, lựa chọn |
-| `primarySubtle` | `#EEF2FF` | `#1E1B4B` | Vùng câu mẫu và bề mặt được chọn |
+| `background` | `#F6F7F6` | `#0E1313` | Nền màn hình |
+| `surface` | `#FFFFFF` | `#161D1D` | Nhóm cài đặt, danh mục, thanh điều khiển |
+| `surfaceElevated` | `#FFFFFF` | `#202A2A` | Lớp nổi cần phân biệt với nền |
+| `foreground` | `#141918` | `#F2F6F5` | Nội dung chính |
+| `mutedForeground` | `#525C5A` | `#9EAAA8` | Gợi ý, ngày giờ, nguồn dẫn |
+| `primary` | `#0F766E` | `#2DD4BF` | Hành động học chính, focus, lựa chọn |
+| `primarySubtle` | `#EBF7F5` | `#112D2B` | Vùng câu mẫu và bề mặt được chọn |
 | `accent` | `#B45309` | `#FBBF24` | Kim cương, phần thưởng và gói |
-| `input` | `#7D849D` | `#7D849D` | Đường viền trường nhập |
+| `input` | `#6C7775` | `#7B8785` | Đường viền trường nhập |
 
 Dùng `success` với phản hồi đúng hoặc đã hoàn thành, `warning` với tình trạng cần xem, `destructive` với lỗi hoặc thao tác có hậu quả, `info` với thông tin trung tính. Ghép màu với chữ, dấu chọn, cờ hoặc biểu tượng có tên. Dùng màu chữ tương ứng cho từng bề mặt. Ví dụ, `primarySubtleForeground` đi với `primarySubtle`. Ngưỡng kiểm tra là 4,5:1 cho chữ thường và 3:1 cho viền trường nhập hoặc dấu focus cần nhìn thấy.
 

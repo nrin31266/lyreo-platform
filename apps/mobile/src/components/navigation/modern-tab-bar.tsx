@@ -49,7 +49,8 @@ export function TabBarItem({
     accessibilityLabel,
     accessibilityState: { selected },
     testID,
-    style: [styles.tab, { minHeight }],
+    className: 'min-w-0 flex-1 items-center justify-center py-0.5 active:opacity-75',
+    style: { minHeight, gap: itemGap },
     onPress,
     onLongPress,
   };
@@ -57,13 +58,14 @@ export function TabBarItem({
     <>
       <View
         className={cn(
-          'h-7 w-12 items-center justify-center rounded-full',
+          'items-center justify-center',
           selected ? 'bg-primary-subtle' : '',
         )}
+        style={{ height: 30, width: 52, borderRadius: 15 }}
       >
         <Icon icon={icon} size={iconSize.control} tone={selected ? 'primary' : 'muted'} />
         {unread ? (
-          <View className="absolute right-2 top-0.5 h-2 w-2 rounded-full bg-primary" importantForAccessibility="no" />
+          <View className="absolute right-2.5 top-1 h-2 w-2 rounded-full bg-primary" importantForAccessibility="no" />
         ) : null}
       </View>
       <Text
@@ -184,14 +186,3 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  tab: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 2,
-    gap: itemGap,
-  },
-});

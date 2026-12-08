@@ -9,6 +9,7 @@ import { StudyPassage } from '@/components/study/study-passage';
 import { StudyProgress } from '@/components/study/study-progress';
 import { TranscriptCue } from '@/components/study/transcript-cue';
 import { WordBank } from '@/components/study/word-bank';
+import { DifficultyLevelBadge, DifficultyStrengthBars } from '@/features/assessment/components/difficulty-level-badge';
 import { Divider } from '@/components/ui/divider';
 import { Button } from '@/components/ui/button';
 import { Mascot } from '@/components/ui/mascot';
@@ -79,6 +80,8 @@ export function StudyPatternsPreview() {
         <View className="flex-row flex-wrap items-center gap-2">
           <PlanBadge plan="FREE" />
           <PlanBadge plan="PLUS" />
+          <DifficultyStrengthBars level={3} />
+          <DifficultyLevelBadge level={3} showBars={false} />
         </View>
       </View>
       <Divider />

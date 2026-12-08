@@ -16,7 +16,7 @@ import {
 } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View, useWindowDimensions } from 'react-native';
+import { ScrollView, View, useWindowDimensions } from 'react-native';
 import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
@@ -37,6 +37,7 @@ import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { ListItem } from '@/components/ui/list-item';
+import { ListSection } from '@/components/ui/list-section';
 import { MarkdownText } from '@/components/ui/markdown-text';
 import { Mascot, mascotMoods } from '@/components/ui/mascot';
 import { ProgressBar } from '@/components/ui/progress-bar';
@@ -52,6 +53,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { StatTile } from '@/components/ui/stat-tile';
 import { Switch } from '@/components/ui/switch';
 import { Text } from '@/components/ui/text';
+import { UnderlineTabs } from '@/components/ui/underline-tabs';
 import { useToast } from '@/components/ui/toast';
 import { NavigationPreview } from '@/dev/navigation-preview';
 import { StudyPatternsPreview } from '@/dev/study-patterns-preview';
@@ -94,6 +96,7 @@ export default function UiKitGallery() {
   const [progress, setProgress] = useState(65);
   const [selectedSkills, setSelectedSkills] = useState<string[]>(['listening']);
   const [retryCount, setRetryCount] = useState(0);
+  const [sampleTab, setSampleTab] = useState<'a' | 'b'>('a');
   const skillOptions = [
     { value: 'listening', label: t('ui.chipListening') },
     { value: 'shadowing', label: t('ui.chipShadowing') },
@@ -157,18 +160,16 @@ export default function UiKitGallery() {
       <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.profile} />
       <ScreenHeader title={t('ui.galleryTitle')} />
 
-      <View className="flex-row flex-wrap gap-2">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 pr-2">
         {galleryCategories.map((item) => (
           <Chip
             key={item}
             label={t(`ui.galleryCategory.${item}`)}
             selected={category === item}
             onPress={() => setCategory(item)}
-            icon={<View className="w-3.5">{category === item ? <Icon icon={Check} size="inline" tone="primaryForeground" /> : null}</View>}
-            className="min-h-12 max-w-full"
           />
         ))}
-      </View>
+      </ScrollView>
 
       {category === 'study' ? <StudyPatternsPreview /> : null}
       {category === 'navigation' ? <NavigationPreview /> : null}
@@ -546,21 +547,31 @@ export default function UiKitGallery() {
             </View>
           </Card>
 
-          <Card className="gap-2">
-            <Text variant="title">{t('ui.listTitle')}</Text>
+          <ListSection title={t('ui.listTitle')}>
             <ListItem
               title={t('ui.listAudioTitle')}
               subtitle={t('ui.listAudioSubtitle')}
               left={<Icon icon={Headphones} tone="primary" />}
               right={<Badge label="0.85×" tone="primary" />}
             />
-            <Divider />
+            <Divider className="mx-4" />
             <ListItem
               title={t('ui.listSheetTitle')}
               subtitle={t('ui.listSheetSubtitle')}
               left={<Icon icon={SlidersHorizontal} tone="primary" />}
               showChevron
               onPress={() => setSheetOpen(true)}
+            />
+          </ListSection>
+
+          <Card className="gap-3">
+            <UnderlineTabs
+              value={sampleTab}
+              onValueChange={setSampleTab}
+              options={[
+                { value: 'a', label: t('vocabularyHub.catalogTab') },
+                { value: 'b', label: t('vocabularyHub.notebookTab'), badge: 4 },
+              ]}
             />
             <Button onPress={() => setSheetOpen(true)}>{t('ui.sheetAction')}</Button>
           </Card>

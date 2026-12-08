@@ -6,10 +6,7 @@ import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import {
-  DifficultyLevelBadge,
-  DifficultyStrengthBars,
-} from '@/features/assessment/components/difficulty-level-badge';
+import { DifficultyStrengthBars } from '@/features/assessment/components/difficulty-level-badge';
 import { cn } from '@/lib/utils';
 import { difficultyLevelTitle } from '../grammar-presentation';
 import type { GrammarDifficultyLevel } from '../grammar-types';
@@ -66,11 +63,10 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
       </View>
 
       <View className="min-w-0 flex-1 gap-1">
-        <View className="flex-row flex-wrap items-center gap-2">
-          <DifficultyLevelBadge
-            level={item.level}
-            label={`${t('grammar.levelPrefix', { level: item.level })} · ${label}`}
-          />
+        <View className="flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <Text variant="body" className="font-semibold text-foreground">
+            {`${t('grammar.levelPrefix', { level: item.level })} · ${label}`}
+          </Text>
           <Text variant="caption" numeric className="font-medium text-muted-foreground">
             {t('grammar.questionCount', { count: item.questionCount })}
           </Text>
@@ -86,6 +82,7 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
         <Button
           size="sm"
           variant="outline"
+          className="shrink-0"
           leftIcon={<Icon icon={Play} size="inline" tone="primary" />}
           onPress={() => onQuickStart(item)}
         >
