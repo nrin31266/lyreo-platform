@@ -417,7 +417,6 @@ public class VocabularyStudyService {
     public AssetStore.Asset authorizedPackCover(UUID learnerId, UUID packId) {
         PackRow pack = repository.findVisiblePack(packId)
             .orElseThrow(() -> new ResourceNotFoundException("Vocabulary pack not found"));
-        requirePackEntitlement(learnerId, pack.accessMode(), pack.requiredFeatureKey());
         if (pack.coverImageId() == null) {
             throw new ResourceNotFoundException("Vocabulary pack cover not found");
         }

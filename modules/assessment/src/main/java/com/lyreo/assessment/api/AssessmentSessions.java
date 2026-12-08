@@ -60,7 +60,32 @@ public class AssessmentSessions {
     @NamedInterface(value="api",propagate=false)
     public record Snapshot(String title,UUID publicationId,List<Item> items,List<Group> groups) {}
     @NamedInterface(value="api",propagate=false)
-    public record QuestionView(UUID id,UUID itemId,int part,int number,UUID groupId,String text,List<QuestionContent.Option> options,List<QuestionContent.Media> media,Integer gapNumber) {}
+    public record QuestionView(
+        UUID id,
+        UUID itemId,
+        int part,
+        int number,
+        UUID groupId,
+        String text,
+        List<QuestionContent.Option> options,
+        List<QuestionContent.Media> media,
+        Integer gapNumber,
+        Integer difficultyLevel
+    ) {
+        public QuestionView(
+            UUID id,
+            UUID itemId,
+            int part,
+            int number,
+            UUID groupId,
+            String text,
+            List<QuestionContent.Option> options,
+            List<QuestionContent.Media> media,
+            Integer gapNumber
+        ) {
+            this(id, itemId, part, number, groupId, text, options, media, gapNumber, null);
+        }
+    }
     @NamedInterface(value="api",propagate=false)
     public record Feedback(UUID id,UUID itemId,int part,int number,String answer,String correctAnswer,boolean correct,String explanationVi,String translationVi,UUID groupId,QuestionContent content,Integer gapNumber) {}
     @NamedInterface(value="api",propagate=false)
@@ -85,9 +110,19 @@ public class AssessmentSessions {
         }
     }
     @NamedInterface(value="api",propagate=false)
-    public record View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result) {}
+    public record CheckResponse(long revision, Feedback feedback) {}
     @NamedInterface(value="api",propagate=false)
-    public record History(UUID id,UUID catalogId,String title,String mode,String status,Instant createdAt,Instant submittedAt,ScoreSummary result) {}
+    public record View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result,List<Feedback> checkedFeedback) {
+        public View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result) {
+            this(id,domain,catalogId,mode,revision,status,createdAt,expiresAt,title,questions,groups,answers,result,List.of());
+        }
+    }
+    @NamedInterface(value="api",propagate=false)
+    public record History(UUID id,UUID catalogId,String title,String mode,String status,Instant createdAt,Instant submittedAt,ScoreSummary result,Instant expiresAt) {
+        public History(UUID id,UUID catalogId,String title,String mode,String status,Instant createdAt,Instant submittedAt,ScoreSummary result) {
+            this(id,catalogId,title,mode,status,createdAt,submittedAt,result,null);
+        }
+    }
     @NamedInterface(value="api",propagate=false)
     public record HistoryPage(List<History> items,long total,int page,int size,boolean hasMore) {}
 
@@ -151,6 +186,33 @@ public class AssessmentSessions {
     }
 
     @Transactional
+    public CheckResponse checkQuestion(UUID learnerId, UUID id, UUID questionId, long revision, String answer) {
+        var row = owned(learnerId, id, true);
+        open(row, revision);
+        if (!"STUDY".equalsIgnoreCase(row.mode())) {
+            throw new RequestValidationException("Instant check is only available in STUDY mode");
+        }
+        var snapshot = snapshot(row);
+        var item = snapshot.items().stream()
+            .filter(candidate -> candidate.id().equals(questionId))
+            .findFirst()
+            .orElseThrow(() -> new RequestValidationException("Question does not belong to this session"));
+        if (answer == null || item.content().options().stream().noneMatch(option -> option.key().equals(answer))) {
+            throw new RequestValidationException("Answers must belong to this session and match a question option");
+        }
+        var currentAnswers = new LinkedHashMap<>(answers(row));
+        if (currentAnswers.containsKey(questionId)) {
+            if (Objects.equals(currentAnswers.get(questionId), answer)) {
+                return new CheckResponse(row.revision(), feedbackFor(item, answer));
+            }
+            throw new StateConflictException("Question has already been checked");
+        }
+        currentAnswers.put(questionId, answer);
+        repository.answers(id, revision, json.writeValueAsString(currentAnswers));
+        return new CheckResponse(revision + 1, feedbackFor(item, answer));
+    }
+
+    @Transactional
     public View submit(UUID learnerId,UUID id,long revision) {
         var row=owned(learnerId,id,true);
         if(row.submittedAt()!=null) return view(row);
@@ -158,11 +220,12 @@ public class AssessmentSessions {
         var snapshot=snapshot(row);Map<UUID,String> answers=answers(row);
         var feedback=new ArrayList<Feedback>();int listening=0,listeningTotal=0,reading=0,readingTotal=0,correctTotal=0;
         for(var item:snapshot.items()) {
-            String answer=answers.get(item.id());boolean correct=Objects.equals(item.content().correctOption(),answer);
-            if(correct) correctTotal++;
-            if(item.part()>0 && item.part()<=4) {listeningTotal++;if(correct) listening++;}
-            if(item.part()>=5) {readingTotal++;if(correct) reading++;}
-            feedback.add(new Feedback(item.id(),item.itemId(),item.part(),item.number(),answer,item.content().correctOption(),correct,item.content().explanationVi(),item.content().translationVi(),item.groupId(),item.content(),item.gapNumber()));
+            String answer=answers.get(item.id());
+            var itemFeedback=feedbackFor(item,answer);
+            if(itemFeedback.correct()) correctTotal++;
+            if(item.part()>0 && item.part()<=4) {listeningTotal++;if(itemFeedback.correct()) listening++;}
+            if(item.part()>=5) {readingTotal++;if(itemFeedback.correct()) reading++;}
+            feedback.add(itemFeedback);
         }
         Integer listeningScaled = null;
         Integer readingScaled = null;
@@ -227,7 +290,7 @@ public class AssessmentSessions {
     public List<History> history(UUID learnerId,String domain,String status,UUID catalogId,int page,int size) {
         String normalizedStatus = validateHistoryQuery(domain, status, page, size);
         return repository.history(learnerId,domain,normalizedStatus,catalogId,page,size).stream()
-            .map(row->new History(row.id(),row.catalogId(),snapshot(row).title(),row.mode(),status(row),row.createdAt(),row.submittedAt(),ScoreSummary.from(result(row))))
+            .map(row->new History(row.id(),row.catalogId(),snapshot(row).title(),row.mode(),status(row),row.createdAt(),row.submittedAt(),ScoreSummary.from(result(row)),row.expiresAt()))
             .toList();
     }
 
@@ -237,7 +300,7 @@ public class AssessmentSessions {
         List<History> items = total == 0
             ? List.of()
             : repository.history(learnerId,domain,normalizedStatus,catalogId,page,size).stream()
-                .map(row->new History(row.id(),row.catalogId(),snapshot(row).title(),row.mode(),status(row),row.createdAt(),row.submittedAt(),ScoreSummary.from(result(row))))
+                .map(row->new History(row.id(),row.catalogId(),snapshot(row).title(),row.mode(),status(row),row.createdAt(),row.submittedAt(),ScoreSummary.from(result(row)),row.expiresAt()))
                 .toList();
         return new HistoryPage(items, total, page, size, (long)(page + 1) * size < total);
     }
@@ -275,8 +338,27 @@ public class AssessmentSessions {
     private Map<UUID,String> answers(SessionRepository.Row row) {return json.readValue(row.answers(),new TypeReference<>(){});}
     private Result result(SessionRepository.Row row) {return row.result()==null?null:json.readValue(row.result(),Result.class);}
     private String status(SessionRepository.Row row) {return row.submittedAt()!=null?"SUBMITTED":row.expiresAt().isAfter(Instant.now())?"OPEN":"EXPIRED";}
+    private Feedback feedbackFor(Item item, String answer) {
+        boolean correct = Objects.equals(item.content().correctOption(), answer);
+        return new Feedback(
+            item.id(),
+            item.itemId(),
+            item.part(),
+            item.number(),
+            answer,
+            item.content().correctOption(),
+            correct,
+            item.content().explanationVi(),
+            item.content().translationVi(),
+            item.groupId(),
+            item.content(),
+            item.gapNumber()
+        );
+    }
+
     private View view(SessionRepository.Row row) {
         var snapshot=snapshot(row);
+        var currentAnswers=answers(row);
         var questions = snapshot.items().stream().map(item -> {
             var content = item.content();
             boolean audioOnly = item.part() == 1 || item.part() == 2;
@@ -284,8 +366,14 @@ public class AssessmentSessions {
                 ? content.options().stream().map(option -> new QuestionContent.Option(option.key(), "")).toList()
                 : content.options();
             return new QuestionView(item.id(), item.itemId(), item.part(), item.number(), item.groupId(),
-                audioOnly ? null : content.title(), options, content.media(), item.gapNumber());
+                audioOnly ? null : content.title(), options, content.media(), item.gapNumber(), content.difficultyLevel());
         }).toList();
-        return new View(row.id(),row.domain(),row.catalogId(),row.mode(),row.revision(),status(row),row.createdAt(),row.expiresAt(),snapshot.title(),questions,snapshot.groups().stream().map(group->new GroupView(group.id(),group.part(),group.documents(),group.media())).toList(),answers(row),result(row));
+        List<Feedback> checkedFeedback = (row.submittedAt() == null && "STUDY".equalsIgnoreCase(row.mode()))
+            ? snapshot.items().stream()
+                .filter(item -> currentAnswers.containsKey(item.id()))
+                .map(item -> feedbackFor(item, currentAnswers.get(item.id())))
+                .toList()
+            : List.of();
+        return new View(row.id(),row.domain(),row.catalogId(),row.mode(),row.revision(),status(row),row.createdAt(),row.expiresAt(),snapshot.title(),questions,snapshot.groups().stream().map(group->new GroupView(group.id(),group.part(),group.documents(),group.media())).toList(),currentAnswers,result(row),checkedFeedback);
     }
 }

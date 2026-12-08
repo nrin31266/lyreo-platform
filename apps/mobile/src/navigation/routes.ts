@@ -48,6 +48,11 @@ export const APP_ROUTES = {
     flashcards: '/(app)/vocabulary-flashcards',
     guess: '/(app)/vocabulary-guess',
   },
+  grammar: {
+    catalog: '/(app)/grammar-catalog',
+    session: '/(app)/grammar-session',
+    history: '/(app)/grammar-history',
+  },
   profile: '/(app)/profile',
   progress: '/(app)/progress',
   settings: '/(app)/settings',
