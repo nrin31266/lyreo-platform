@@ -25,13 +25,13 @@ const buttonVariants = cva(
         lg: 'min-h-14 px-5 py-3',
       },
       shape: {
-        rounded: 'rounded-2xl',
+        rounded: 'rounded-md',
         pill: 'rounded-full',
       },
     },
     compoundVariants: [
-      { size: 'xs', shape: 'rounded', className: 'rounded-xl' },
-      { size: 'sm', shape: 'rounded', className: 'rounded-xl' },
+      { size: 'xs', shape: 'rounded', className: 'rounded-sm' },
+      { size: 'sm', shape: 'rounded', className: 'rounded-sm' },
     ],
     defaultVariants: { variant: 'default', size: 'default', shape: 'rounded' },
   },

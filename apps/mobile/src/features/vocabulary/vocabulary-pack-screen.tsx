@@ -3,7 +3,6 @@ import { FlatList, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Icon } from '@/components/ui/icon';
 import { CefrBadge } from '@/components/study/study-badges';
@@ -27,7 +26,7 @@ import {
 } from './components/study-shared';
 
 export function VocabularyPackScreen({ packId }: { packId: string | null }) {
-  const { t, i18n } = useTranslation('mobile'), router = useRouter(), query = useVocabularyPack(packId), insets = useSafeAreaInsets();
+  const { t, i18n } = useTranslation('mobile'), router = useRouter(), query = useVocabularyPack(packId);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const handleManualRefresh = useCallback(async () => {
     setManualRefreshing(true);
@@ -49,12 +48,13 @@ export function VocabularyPackScreen({ packId }: { packId: string | null }) {
       <FlatList
         data={safeUnits}
         keyExtractor={unit => unit.id}
+        showsVerticalScrollIndicator={false}
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ paddingBottom: 24 }}
         ListHeaderComponent={
           <View className="gap-3 pb-2">
-            <View className="gap-2.5 rounded-2xl border border-border/70 bg-surface p-3.5">
+            <View className="gap-2.5 rounded-lg border border-border/70 bg-surface p-3.5">
               <View className="flex-row items-center gap-3">
                 <AuthImage
                   uri={coreMediaUrl(protectedPackCover(pack))}
@@ -63,7 +63,7 @@ export function VocabularyPackScreen({ packId }: { packId: string | null }) {
                   fallbackVariant="cover"
                   compactFallback
                   contentFit="cover"
-                  className="rounded-xl"
+                  className="rounded-md"
                   style={{ height: 54, width: 54 }}
                 />
                 <View className="min-w-0 flex-1 gap-0.5">
@@ -99,8 +99,8 @@ export function VocabularyPackScreen({ packId }: { packId: string | null }) {
               accessibilityRole="button"
               className={cn(
                 'min-h-14 flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
-                isFirst && 'rounded-t-2xl border-t',
-                isLast && 'rounded-b-2xl border-b',
+                isFirst && 'rounded-t-lg border-t',
+                isLast && 'rounded-b-lg border-b',
                 !isLast && 'border-b border-border/40',
               )}
               onPress={() => router.push(buildVocabularyUnitRoute(item.id))}
@@ -112,7 +112,7 @@ export function VocabularyPackScreen({ packId }: { packId: string | null }) {
               })}
               accessibilityHint={t('vocabularyStudy.a11y.unitHint')}
             >
-              <View className="h-9 w-9 items-center justify-center rounded-xl bg-surface-subtle">
+              <View className="h-9 w-9 items-center justify-center rounded-md bg-surface-subtle">
                 <Text variant="caption" numeric className="font-bold text-foreground">
                   {String(index + 1).padStart(2, '0')}
                 </Text>

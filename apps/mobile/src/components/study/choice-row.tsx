@@ -69,7 +69,7 @@ export function ChoiceRow({
       disabled={disabled}
       onPress={onPress}
       className={cn(
-        'min-h-12 flex-row items-center gap-3 rounded-2xl border px-3.5 py-3 active:opacity-80 disabled:opacity-50',
+        'min-h-12 flex-row items-center gap-3 rounded-md border px-3.5 py-3 active:opacity-80 disabled:opacity-50',
         borderBgClass,
       )}
     >

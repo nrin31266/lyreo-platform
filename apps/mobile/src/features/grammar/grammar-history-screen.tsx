@@ -86,6 +86,7 @@ export function GrammarHistoryScreen() {
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
         onEndReached={() => {

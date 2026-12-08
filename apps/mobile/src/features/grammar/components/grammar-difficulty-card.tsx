@@ -47,30 +47,28 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
       })}
       onPress={() => onPress(item)}
       className={cn(
-        'min-h-[60px] flex-row items-center gap-3 bg-surface px-3.5 py-2.5',
+        'min-h-[64px] flex-row items-center gap-3 bg-surface px-3.5 py-2.5',
         grouped
           ? cn(
               'border-x border-border/70',
-              isFirst && 'rounded-t-2xl border-t',
-              isLast && 'mb-2 rounded-b-2xl border-b',
+              isFirst && 'rounded-t-lg border-t',
+              isLast && 'mb-2 rounded-b-lg border-b',
               !isLast && 'border-b border-border/40',
             )
-          : 'mb-2 rounded-2xl border border-border/70',
+          : 'mb-2 rounded-lg border border-border/70',
       )}
     >
-      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-subtle">
+      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-subtle">
         <DifficultyStrengthBars level={item.level} />
       </View>
 
-      <View className="min-w-0 flex-1 gap-1">
-        <View className="flex-row flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <Text variant="body" className="font-semibold text-foreground">
-            {`${t('grammar.levelPrefix', { level: item.level })} · ${label}`}
-          </Text>
-          <Text variant="caption" numeric className="font-medium text-muted-foreground">
-            {t('grammar.questionCount', { count: item.questionCount })}
-          </Text>
-        </View>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text variant="body" className="font-semibold text-foreground" numberOfLines={1}>
+          {`${t('grammar.levelPrefix', { level: item.level })} · ${label}`}
+        </Text>
+        <Text variant="caption" numeric className="font-medium text-muted-foreground">
+          {t('grammar.questionCount', { count: item.questionCount })}
+        </Text>
         {description ? (
           <Text variant="caption" numberOfLines={2}>
             {description}
@@ -83,7 +81,7 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
           size="sm"
           variant="soft"
           shape="pill"
-          className="shrink-0"
+          className="shrink-0 px-3"
           leftIcon={<Icon icon={Play} size="inline" tone="primary" />}
           onPress={() => onQuickStart(item)}
         >

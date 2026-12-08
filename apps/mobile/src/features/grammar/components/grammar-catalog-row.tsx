@@ -1,9 +1,8 @@
-import { Calendar, ChevronRight } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
-import { Badge } from '@/components/ui/badge';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { DifficultyLevelBadge } from '@/features/assessment/components/difficulty-level-badge';
@@ -56,11 +55,11 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
         grouped
           ? cn(
               'border-x border-border/70',
-              isFirst && 'rounded-t-2xl border-t',
-              isLast && 'mb-2 rounded-b-2xl border-b',
+              isFirst && 'rounded-t-lg border-t',
+              isLast && 'mb-2 rounded-b-lg border-b',
               !isLast && 'border-b border-border/40',
             )
-          : 'mb-2 rounded-2xl border border-border/70',
+          : 'mb-2 rounded-lg border border-border/70',
         locked && 'opacity-85',
       )}
     >
@@ -101,21 +100,6 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
             <Text variant="caption" className="text-muted-foreground">
               {t('grammar.comingSoonCount')}
             </Text>
-          ) : null}
-          {item.kind === 'bank' && item.year ? (
-            <Badge
-              tone="primary"
-              label={String(item.year)}
-              icon={
-                <Icon
-                  icon={Calendar}
-                  size="inline"
-                  tone="primary"
-                  accessible={false}
-                  importantForAccessibility="no"
-                />
-              }
-            />
           ) : null}
           {item.kind === 'subtopic' && item.difficultyLevel ? (
             <DifficultyLevelBadge level={item.difficultyLevel} />

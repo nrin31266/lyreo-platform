@@ -250,7 +250,7 @@ export function PracticeQuestionCard({
     let slotCursor = 0;
     return (
       <View className="gap-3">
-        <View className="flex-row flex-wrap items-center justify-center gap-3 rounded-2xl border border-border bg-surface p-4">
+        <View className="flex-row flex-wrap items-center justify-center gap-3 rounded-lg border border-border bg-surface p-4">
           {lengths.map((len, groupIdx) => {
             const slots = Array.from({ length: len }, (_, offset) => {
               const globalSlot = slotCursor + offset;
@@ -273,7 +273,7 @@ export function PracticeQuestionCard({
                       updateScramble(next);
                     }}
                     className={cn(
-                      'h-11 min-w-[36px] items-center justify-center rounded-xl border px-2',
+                      'h-11 min-w-[36px] items-center justify-center rounded-md border px-2',
                       letter !== null
                         ? 'border-primary bg-primary-subtle'
                         : 'border-dashed border-input bg-background',
@@ -331,7 +331,7 @@ export function PracticeQuestionCard({
                   updateScramble([...pickedIndices, idx]);
                 }}
                 className={cn(
-                  'h-12 min-w-[44px] items-center justify-center rounded-xl border px-3',
+                  'h-12 min-w-[44px] items-center justify-center rounded-md border px-3',
                   used
                     ? 'border-border bg-muted opacity-25'
                     : 'border-border bg-surface-elevated active:opacity-75',
@@ -359,7 +359,7 @@ export function PracticeQuestionCard({
       <View className="gap-3">
         <Pressable
           onPress={() => missingInputRef.current?.focus()}
-          className="flex-row flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-border bg-surface p-4"
+          className="flex-row flex-wrap items-center justify-center gap-1.5 rounded-lg border border-border bg-surface p-4"
         >
           {chars.map((ch, idx) => {
             if (ch === ' ') {
@@ -374,7 +374,7 @@ export function PracticeQuestionCard({
               <View
                 key={idx}
                 className={cn(
-                  'h-12 min-w-[34px] items-center justify-center rounded-xl border px-2',
+                  'h-12 min-w-[34px] items-center justify-center rounded-md border px-2',
                   isBlank
                     ? isActiveSlot
                       ? 'border-primary bg-primary-subtle'
@@ -420,7 +420,7 @@ export function PracticeQuestionCard({
     <View className="gap-4">
       {/* Question Prompt Card */}
       {question.mode === 'LISTEN_WRITE' ? (
-        <View className="items-center gap-3 rounded-2xl border border-border bg-surface p-5">
+        <View className="items-center gap-3 rounded-lg border border-border bg-surface p-5">
           {question.pos ? <PartOfSpeechBadge pos={question.pos} /> : null}
           <Pressable
             accessibilityRole="button"
@@ -469,7 +469,7 @@ export function PracticeQuestionCard({
           ) : null}
         </View>
       ) : (
-        <View className="gap-3 rounded-2xl border border-border bg-surface p-4">
+        <View className="gap-3 rounded-lg border border-border bg-surface p-4">
           <View className="flex-row items-start gap-3">
             <View className="min-w-0 flex-1 gap-1.5">
               {question.pos ? <PartOfSpeechBadge pos={question.pos} /> : null}
@@ -509,7 +509,7 @@ export function PracticeQuestionCard({
                 fallbackVariant="cover"
                 compactFallback
                 contentFit="contain"
-                className="rounded-xl"
+                className="rounded-md"
                 style={{ width: 68, height: 68 }}
               />
             ) : null}
@@ -595,7 +595,7 @@ export function PracticeQuestionCard({
 
       {/* In-situ Checked Feedback */}
       {feedback ? (
-        <View className="gap-2.5 rounded-2xl border border-border bg-surface p-3.5" testID="practice-question-feedback">
+        <View className="gap-2.5 rounded-lg border border-border bg-surface p-3.5" testID="practice-question-feedback">
           <AlertBanner
             tone={feedback.correct ? 'success' : feedback.gaveUp ? 'warning' : 'error'}
             message={t(

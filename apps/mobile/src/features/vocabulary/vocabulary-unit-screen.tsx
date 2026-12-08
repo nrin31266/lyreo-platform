@@ -3,7 +3,6 @@ import { FlatList, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Icon } from '@/components/ui/icon';
 import { CefrBadge, PartOfSpeechBadge, partOfSpeechLabels } from '@/components/study/study-badges';
@@ -28,7 +27,7 @@ import {
 } from './components/study-shared';
 
 export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
-  const { t, i18n } = useTranslation('mobile'), router = useRouter(), query = useVocabularyUnit(unitId), insets = useSafeAreaInsets();
+  const { t, i18n } = useTranslation('mobile'), router = useRouter(), query = useVocabularyUnit(unitId);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const handleManualRefresh = useCallback(async () => {
     setManualRefreshing(true);
@@ -60,9 +59,10 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
       <FlatList
         data={entries}
         keyExtractor={entry => entry.id}
+        showsVerticalScrollIndicator={false}
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ paddingBottom: 24 }}
         ListHeaderComponent={
           <View className="gap-3 pb-2">
             <View className="gap-2">
@@ -97,8 +97,8 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
               accessibilityRole="button"
               className={cn(
                 'flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
-                isFirst && 'rounded-t-2xl border-t',
-                isLast && 'rounded-b-2xl border-b',
+                isFirst && 'rounded-t-lg border-t',
+                isLast && 'rounded-b-lg border-b',
                 !isLast && 'border-b border-border/40',
               )}
               onPress={() => router.push(buildVocabularyEntryRoute(unit.id, item.id))}
@@ -112,8 +112,8 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
                   fallbackVariant="cover"
                   compactFallback
                   contentFit="contain"
-                  className="rounded-xl"
-                  style={{ width: 42, height: 42 }}
+                  className="rounded-md"
+                  style={{ width: 44, height: 44 }}
                 />
               ) : null}
               <View className="min-w-0 flex-1 gap-0.5">

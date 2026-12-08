@@ -43,7 +43,7 @@ export function SegmentedControl<T extends string>({
   });
 
   return (
-    <View accessibilityRole="tablist" accessibilityLabel={accessibilityLabel} className="rounded-2xl bg-muted p-1">
+    <View accessibilityRole="tablist" accessibilityLabel={accessibilityLabel} className="rounded-md bg-muted p-1">
       <View
         className="flex-row"
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
@@ -51,7 +51,7 @@ export function SegmentedControl<T extends string>({
         {segmentWidth > 0 && index >= 0 ? (
           <Animated.View
             pointerEvents="none"
-            className="absolute bottom-0 left-0 top-0 rounded-xl bg-surface"
+            className="absolute bottom-0 left-0 top-0 rounded-sm bg-surface"
             style={[{ width: segmentWidth }, thumbShadow, indicatorStyle]}
           />
         ) : null}
@@ -66,7 +66,7 @@ export function SegmentedControl<T extends string>({
               onPress={() => onValueChange(option.value)}
               hitSlop={4}
               className={cn(
-                'min-h-10 min-w-0 flex-1 flex-row items-center justify-center gap-x-1.5 rounded-xl px-2 py-1.5 disabled:opacity-50',
+                'min-h-10 min-w-0 flex-1 flex-row items-center justify-center gap-x-1.5 rounded-sm px-2 py-1.5 disabled:opacity-50',
                 width === 0 && selected && 'bg-surface',
               )}
               style={width === 0 && selected ? thumbShadow : undefined}

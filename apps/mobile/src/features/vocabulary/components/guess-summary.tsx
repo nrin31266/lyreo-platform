@@ -21,7 +21,7 @@ export function GuessSummary({ session, onNew, onBack, audioAllowed }: { session
   const feedback = session.result!.questions.filter(f => !wrongOnly || !f.correct);
 
   return <View className="gap-3">
-    <Card padding="lg" className="items-center gap-3 rounded-2xl border-border bg-surface">
+    <Card padding="lg" className="items-center gap-3 rounded-lg border-border bg-surface">
       <Mascot mood={percent >= 70 ? 'celebrate' : 'thinking'} size="sm" />
       <ProgressRing
         value={percent}
@@ -58,7 +58,7 @@ export function GuessSummary({ session, onNew, onBack, audioAllowed }: { session
 
     <Button variant="outline" labelClassName="shrink" accessibilityState={{ selected: wrongOnly }} onPress={() => { setWrongOnly(value => !value); setSourceId(null); }}>{t(wrongOnly ? 'guessWord.showAll' : 'guessWord.reviewWrong')}</Button>
 
-    {feedback.map(f => <Card key={f.questionId} padding="sm" className="gap-2 rounded-2xl border-border bg-surface">
+    {feedback.map(f => <Card key={f.questionId} padding="sm" className="gap-2 rounded-lg border-border bg-surface">
       <Text variant="h2" selectable>{f.correctAnswer}</Text><Text selectable>{f.prompt}</Text>
       <AlertBanner tone={f.correct ? 'success' : f.gaveUp ? 'warning' : 'info'} message={t(stats ? `guessWord.stats.${!session.questions.find(q => q.id === f.questionId)?.checked ? 'unfinished' : f.gaveUp ? 'givenUp' : session.questions.find(q => q.id === f.questionId)?.firstAttemptCorrect ? 'firstCorrect' : 'afterRetry'}` : `guessWord.feedback.${feedbackKind(f)}`)} />
       {f.learnerAnswer !== null ? <Text selectable>{t('guessWord.yourAnswer', { answer: f.learnerAnswer })}</Text> : null}

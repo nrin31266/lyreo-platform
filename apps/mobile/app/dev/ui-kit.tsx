@@ -160,7 +160,7 @@ export default function UiKitGallery() {
       <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.profile} />
       <ScreenHeader title={t('ui.galleryTitle')} />
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 pr-2">
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 pr-4">
         {galleryCategories.map((item) => (
           <Chip
             key={item}

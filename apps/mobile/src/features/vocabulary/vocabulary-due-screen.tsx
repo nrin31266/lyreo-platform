@@ -366,7 +366,7 @@ export function VocabularyDueScreen({
         </View>
       ) : done ? (
         <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 24 }}>
-          <View className="items-center gap-3 rounded-2xl border border-border bg-surface p-5">
+          <View className="items-center gap-3 rounded-lg border border-border bg-surface p-5">
             <Mascot mood="celebrate" size="sm" />
             <ProgressRing
               value={Math.round((rememberedCount / Math.max(1, totalConfirmed)) * 100)}
@@ -382,7 +382,7 @@ export function VocabularyDueScreen({
             </Text>
           </View>
 
-          <View className="rounded-2xl border border-border bg-surface px-4 py-2">
+          <View className="rounded-lg border border-border bg-surface px-4 py-2">
             {FLASHCARD_RATINGS.map((rating) => (
               <View key={rating} className="flex-row justify-between border-b border-border py-2.5 last:border-b-0">
                 <Text className="font-medium">{t(`vocabularyFlashcards.ratings.${rating}`)}</Text>
@@ -458,7 +458,7 @@ export function VocabularyDueScreen({
                         fallbackVariant="cover"
                         compactFallback
                         contentFit="contain"
-                        className="rounded-xl"
+                        className="rounded-md"
                         style={{ width: 88, height: 88 }}
                       />
                     ) : null}

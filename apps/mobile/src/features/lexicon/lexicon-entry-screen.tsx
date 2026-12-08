@@ -30,7 +30,12 @@ export function LexiconEntryScreen({ target, senseId, surface }: { target: Lexic
   return (
     <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
       <BackButton label={t('lexicon.back')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={{ flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: spacing.lg }}
+        keyboardShouldPersistTaps="handled"
+      >
       <View className="gap-3">
       {!target ? <EmptyState title={t('lexicon.invalidLink')} message={t('lexicon.errors.notFound')} />
         : result.data ? <LexiconEntryContent key={`${result.data.id}-${senseId ?? ''}`} entry={result.data} senseId={senseId} />

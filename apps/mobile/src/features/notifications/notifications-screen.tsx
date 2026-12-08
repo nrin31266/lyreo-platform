@@ -155,6 +155,7 @@ export function NotificationsScreen() {
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' });
   return <Screen scroll={false} edges={['top']} contentWidth="reading">
     <FlatList
+      showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
       data={items}
       keyExtractor={(item) => item.id}
@@ -166,12 +167,12 @@ export function NotificationsScreen() {
         <ScreenHeader title={t('notifications.title')} />
       </View>}
       ListEmptyComponent={resource.status === 'loading' ? (
-        <View className="overflow-hidden rounded-2xl border border-border/60 bg-surface" accessibilityLabel={t('notifications.title')} accessibilityRole="progressbar">
+        <View className="overflow-hidden rounded-lg border border-border/60 bg-surface" accessibilityLabel={t('notifications.title')} accessibilityRole="progressbar">
           {[0, 1, 2, 3].map((idx) => (
             <View key={idx} className={cn('gap-2 px-3.5 py-3', idx < 3 && 'border-b border-border/40')}>
-              <Skeleton className="h-3 w-1/3 rounded-md" />
-              <Skeleton className="h-4 w-3/4 rounded-md" />
-              <Skeleton className="h-3 w-full rounded-md" />
+              <Skeleton className="h-3 w-1/3 rounded-sm" />
+              <Skeleton className="h-4 w-3/4 rounded-sm" />
+              <Skeleton className="h-3 w-full rounded-sm" />
             </View>
           ))}
         </View>
@@ -196,8 +197,8 @@ export function NotificationsScreen() {
           <View
             className={cn(
               'gap-1.5 border-x bg-surface px-3.5 py-3',
-              isFirst && 'rounded-t-2xl border-t',
-              isLast && 'rounded-b-2xl border-b',
+              isFirst && 'rounded-t-lg border-t',
+              isLast && 'rounded-b-lg border-b',
               !isLast && 'border-b border-border/40',
               item.read === false ? 'border-border' : 'border-border/60',
             )}

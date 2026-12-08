@@ -312,7 +312,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
           title={activeSession.title}
           onBack={() => router.back()}
         />
-        <View className="items-start gap-4 rounded-2xl border border-border bg-surface p-5">
+        <View className="items-start gap-4 rounded-lg border border-border bg-surface p-5">
           <Mascot mood="sleeping" size="md" />
           <View className="gap-1">
             <Text variant="h2" accessibilityRole="header">
@@ -370,7 +370,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
           onBack={() => router.back()}
         />
 
-        <View className="gap-4 rounded-2xl border border-border bg-surface p-5">
+        <View className="gap-4 rounded-lg border border-border bg-surface p-5">
           <View className="flex-row items-center gap-4">
             <ProgressRing
               value={result.accuracyPercent}
@@ -478,6 +478,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
           ref={reviewListRef}
           data={filteredFeedback}
           keyExtractor={(item) => item.id}
+          showsVerticalScrollIndicator={false}
           contentContainerStyle={{ paddingBottom: spacing.lg, gap: spacing.control, flexGrow: 1 }}
           ListHeaderComponent={reviewHeader}
           renderItem={({ item }) => (

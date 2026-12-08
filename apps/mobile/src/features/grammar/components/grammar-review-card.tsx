@@ -83,7 +83,7 @@ export const GrammarReviewCard = memo(function GrammarReviewCard({
   );
 
   return (
-    <View className="gap-4 rounded-2xl border border-border bg-surface p-4">
+    <View className="gap-4 rounded-lg border border-border bg-surface p-4">
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <View className="flex-row flex-wrap items-center gap-2">
           <Text variant="subtitle" numeric className="text-foreground">

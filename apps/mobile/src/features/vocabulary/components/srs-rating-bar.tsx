@@ -68,7 +68,7 @@ export function SrsRatingBar({
             }}
             style={{ width: flowing ? '100%' : '48%', flexGrow: 1 }}
             className={cn(
-              'min-h-14 items-center justify-center rounded-2xl border px-3 py-2 active:opacity-80 disabled:opacity-50',
+              'min-h-14 items-center justify-center rounded-md border px-3 py-2 active:opacity-80 disabled:opacity-50',
               tone.container,
             )}
           >

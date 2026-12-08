@@ -9,7 +9,7 @@ import { ErrorState } from '@/components/states/error-state';
 import { StudyProgress } from '@/components/study/study-progress';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { Screen } from '@/components/ui/screen';
+import { Screen, type ScreenEdge } from '@/components/ui/screen';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { getMobileEnv } from '@/config/env';
@@ -18,9 +18,13 @@ import { APP_ROUTES } from '@/navigation/routes';
 import { publicAttributionUrl, studyErrorKey } from '../study-presentation';
 import { PRACTICE_MODES, type CatalogAttribution, type ModeAvailability } from '../study-types';
 
-export function StudyFrame({ children, fallbackHref = APP_ROUTES.tabs.vocabulary }: PropsWithChildren<{ fallbackHref?: import('expo-router').Href }>) {
+export function StudyFrame({
+  children,
+  fallbackHref = APP_ROUTES.tabs.vocabulary,
+  edges = ['top', 'bottom'],
+}: PropsWithChildren<{ fallbackHref?: import('expo-router').Href; edges?: ScreenEdge[] }>) {
   const { t } = useTranslation('mobile');
-  return <Screen scroll={false} edges={['top']} contentWidth="reading">
+  return <Screen scroll={false} edges={edges} contentWidth="reading">
     <View className="min-h-10 justify-center"><BackButton label={t('lexicon.back')} fallbackHref={fallbackHref} /></View>
     {children}
   </Screen>;
@@ -41,10 +45,10 @@ export function StudyLoading({ variant = 'list' }: { variant?: StudyLoadingVaria
     return (
       <View className="gap-3 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
         <Skeleton className="h-2 rounded-full" />
-        <Skeleton className="h-64 rounded-3xl" />
+        <Skeleton className="h-56 rounded-lg" />
         <View className="flex-row gap-2">
-          <Skeleton className="h-12 flex-1 rounded-xl" />
-          <Skeleton className="h-12 flex-1 rounded-xl" />
+          <Skeleton className="h-12 flex-1 rounded-md" />
+          <Skeleton className="h-12 flex-1 rounded-md" />
         </View>
       </View>
     );
@@ -53,21 +57,21 @@ export function StudyLoading({ variant = 'list' }: { variant?: StudyLoadingVaria
   if (variant === 'pack' || variant === 'unit') {
     return (
       <View className="gap-3 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
-        <Skeleton className={variant === 'unit' ? 'h-44 rounded-2xl' : 'h-24 rounded-2xl'} />
+        <Skeleton className={variant === 'unit' ? 'h-40 rounded-lg' : 'h-24 rounded-lg'} />
         <View className="flex-row gap-2">
-          <Skeleton className="h-12 flex-1 rounded-xl" />
-          <Skeleton className="h-12 flex-1 rounded-xl" />
+          <Skeleton className="h-12 flex-1 rounded-md" />
+          <Skeleton className="h-12 flex-1 rounded-md" />
         </View>
-        <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
+        <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
           {[0, 1, 2].map(idx => (
             <View
               key={idx}
               className={`flex-row items-center gap-3 px-3.5 py-2.5 ${idx < 2 ? 'border-b border-border/40' : ''}`}
             >
-              <Skeleton className="h-10 w-10 rounded-xl" />
+              <Skeleton className="h-10 w-10 rounded-md" />
               <View className="flex-1 gap-1.5">
-                <Skeleton className="h-4 w-1/2 rounded-md" />
-                <Skeleton className="h-3 w-4/5 rounded-md" />
+                <Skeleton className="h-4 w-1/2 rounded-sm" />
+                <Skeleton className="h-3 w-4/5 rounded-sm" />
               </View>
             </View>
           ))}
@@ -79,25 +83,25 @@ export function StudyLoading({ variant = 'list' }: { variant?: StudyLoadingVaria
   if (variant === 'detail') {
     return (
       <View className="gap-3 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
-        <Skeleton className="h-28 rounded-2xl" />
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-24 rounded-2xl" />
+        <Skeleton className="h-28 rounded-lg" />
+        <Skeleton className="h-24 rounded-lg" />
+        <Skeleton className="h-24 rounded-lg" />
       </View>
     );
   }
 
   return (
     <View className="py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
-      <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
+      <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
         {[0, 1, 2, 3].map(idx => (
           <View
             key={idx}
             className={`flex-row items-center gap-3 px-3.5 py-2.5 ${idx < 3 ? 'border-b border-border/40' : ''}`}
           >
-            <Skeleton className="h-12 w-12 rounded-xl" />
+            <Skeleton className="h-12 w-12 rounded-md" />
             <View className="flex-1 gap-2">
-              <Skeleton className="h-4 w-3/5 rounded-md" />
-              <Skeleton className="h-3 w-4/5 rounded-md" />
+              <Skeleton className="h-4 w-3/5 rounded-sm" />
+              <Skeleton className="h-3 w-4/5 rounded-sm" />
             </View>
           </View>
         ))}

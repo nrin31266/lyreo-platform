@@ -40,7 +40,7 @@ export function QuestionGrid({ title, currentId, questions, onQuestionPress }: Q
               accessibilityState={{ selected }}
               onPress={() => onQuestionPress(question.id)}
               className={cn(
-                'min-h-12 min-w-12 items-center justify-center rounded-xl border px-2 py-1 active:opacity-75',
+                'min-h-12 min-w-12 items-center justify-center rounded-md border px-2 py-1 active:opacity-75',
                 selected
                   ? 'border-primary bg-primary'
                   : question.status === 'correct'

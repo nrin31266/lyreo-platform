@@ -74,7 +74,7 @@ export function PracticeSummary({
         <GuessCurriculumStatus context={curriculumContext} session={session} />
       ) : null}
 
-      <Card padding="lg" className="items-center gap-3 rounded-2xl border-border bg-surface">
+      <Card padding="lg" className="items-center gap-3 rounded-lg border-border bg-surface">
         <Mascot mood={band.mood} size="sm" />
         <ProgressRing
           value={result.accuracyPercent}
@@ -150,7 +150,7 @@ export function PracticeSummary({
         {visibleItems.map((item) => {
           const matchedQuestion = session.questions.find((q) => q.id === item.questionId);
           return (
-            <Card key={item.questionId} padding="sm" className="gap-2 rounded-2xl border-border bg-surface">
+            <Card key={item.questionId} padding="sm" className="gap-2 rounded-lg border-border bg-surface">
               <View className="flex-row items-start justify-between gap-2">
                 <View className="min-w-0 flex-1 gap-0.5">
                   <Text variant="h3" className="font-bold" selectable>

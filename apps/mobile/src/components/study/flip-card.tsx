@@ -26,7 +26,7 @@ type FlipCardProps = {
   onSwipe?: (direction: -1 | 1) => void;
 };
 
-const face = 'overflow-hidden rounded-2xl border';
+const face = 'overflow-hidden rounded-lg border';
 const returnSpring = { stiffness: 320, damping: 24, mass: 0.8 };
 const flatFlip = Platform.OS === 'android';
 

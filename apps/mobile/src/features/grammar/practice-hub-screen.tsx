@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ArrowRight, BarChart3, BookOpen, FileText, History, Play } from 'lucide-react-native';
+import { BarChart3, BookOpen, FileText, History, Play } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, ScrollView, View } from 'react-native';
@@ -7,7 +7,6 @@ import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
@@ -217,11 +216,11 @@ export function PracticeHubScreen() {
 
   const grammarHeader = useMemo(() => {
     const heroCard = openSessionsQuery.isPending ? (
-      <View className="min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border/70 bg-surface px-3.5 py-2.5">
-        <Skeleton className="h-10 w-10 rounded-xl" />
+      <View className="min-h-[68px] flex-row items-center gap-3 rounded-lg border border-border/70 bg-surface px-3.5 py-2.5">
+        <Skeleton className="h-10 w-10 rounded-md" />
         <View className="flex-1 gap-1.5">
-          <Skeleton className="h-4 w-2/5 rounded-md" />
-          <Skeleton className="h-3 w-3/4 rounded-md" />
+          <Skeleton className="h-4 w-2/5 rounded-sm" />
+          <Skeleton className="h-3 w-3/4 rounded-sm" />
         </View>
       </View>
     ) : openSession ? (
@@ -229,36 +228,30 @@ export function PracticeHubScreen() {
         accessibilityRole="button"
         accessibilityLabel={`${t('grammar.resumeBannerTitle')}: ${openSession.title}`}
         onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
-        className="min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border/70 bg-primary-subtle px-3.5 py-2.5"
+        className="flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5"
       >
-        <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface">
-          <Icon icon={Play} size="inline" tone="primary" accessible={false} importantForAccessibility="no" />
+        <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
+          <Icon icon={Play} size="control" tone="primary" accessible={false} importantForAccessibility="no" />
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
-          <View className="flex-row flex-wrap items-center gap-2">
-            <Text variant="subtitle" className="text-primary-subtle-foreground">
-              {t('grammar.resumeBannerTitle')}
-            </Text>
-            {openRemainingLabel ? (
-              <Badge tone="primary" label={openRemainingLabel} />
-            ) : null}
-          </View>
-          <Text variant="body" className="font-semibold text-primary-subtle-foreground" numberOfLines={1}>
+          <Text variant="body" className="font-bold text-primary-subtle-foreground" numberOfLines={1}>
             {openSession.title}
           </Text>
-          <Text variant="caption" className="text-primary-subtle-foreground/80">
-            {t('grammar.resumeBannerAction')}
+          <Text variant="caption" className="text-primary-subtle-foreground/80" numberOfLines={1}>
+            {t('grammar.resumeBannerTitle')}
+            {openRemainingLabel ? ` · ${openRemainingLabel}` : ''}
           </Text>
         </View>
-        <Icon
-          icon={ArrowRight}
-          tone="primary"
-          accessible={false}
-          importantForAccessibility="no"
-        />
+        <Button
+          size="sm"
+          leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+          onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
+        >
+          {t('vocabularyPractice.resumeBannerCta')}
+        </Button>
       </AnimatedPressable>
     ) : (
-      <View className="min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border/70 bg-surface px-3.5 py-2.5">
+      <View className="min-h-[68px] flex-row items-center gap-3 rounded-lg border border-border/70 bg-surface px-3.5 py-2.5">
         <View className="min-w-0 flex-1 gap-0.5">
           <Text variant="subtitle" className="text-foreground">
             {t('grammar.spotlightTitle')}
@@ -335,7 +328,7 @@ export function PracticeHubScreen() {
   const toeicFooter = useMemo(
     () => (
       <View className="pt-3">
-        <Card variant="subtle" className="flex-row items-center gap-3 rounded-2xl p-3.5">
+        <Card variant="subtle" className="flex-row items-center gap-3 rounded-lg p-3.5">
           <Mascot mood="timer-rush" size="sm" />
           <View className="min-w-0 flex-1 gap-0.5">
             <Text variant="subtitle" className="text-foreground">
@@ -387,6 +380,7 @@ export function PracticeHubScreen() {
         <FlatList
           data={difficultyItems}
           keyExtractor={(item) => `toeic-p5-${item.level}`}
+          showsVerticalScrollIndicator={false}
           refreshing={manualRefreshing}
           onRefresh={() => void handleRefresh()}
           contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
@@ -423,6 +417,7 @@ export function PracticeHubScreen() {
         <FlatList
           data={difficultyItems}
           keyExtractor={(item) => `difficulty-${item.level}`}
+          showsVerticalScrollIndicator={false}
           refreshing={manualRefreshing}
           onRefresh={() => void handleRefresh()}
           contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
@@ -458,6 +453,7 @@ export function PracticeHubScreen() {
         <FlatList
           data={listEntries}
           keyExtractor={(entry) => entry.key}
+          showsVerticalScrollIndicator={false}
           refreshing={manualRefreshing}
           onRefresh={() => void handleRefresh()}
           onEndReached={handleLoadMore}

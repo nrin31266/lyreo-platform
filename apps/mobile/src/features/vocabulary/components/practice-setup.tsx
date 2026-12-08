@@ -105,8 +105,8 @@ export function PracticeSetup({
 
   return (
     <View className="gap-4 pb-6">
-      <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-surface p-4">
-        <View className={cn('h-12 w-12 items-center justify-center rounded-xl', meta.bgClass)}>
+      <View className="flex-row items-center gap-3 rounded-lg border border-border bg-surface p-4">
+        <View className={cn('h-11 w-11 items-center justify-center rounded-md', meta.bgClass)}>
           <Icon icon={meta.icon} size="control" tone={meta.tone} />
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
@@ -186,7 +186,7 @@ export function PracticeSetup({
                         );
                       }}
                       className={cn(
-                        'min-h-11 flex-row items-center gap-1.5 rounded-xl border px-3 py-2 active:opacity-80',
+                        'min-h-11 flex-row items-center gap-1.5 rounded-md border px-3 py-2 active:opacity-80',
                         chosen ? 'border-primary bg-primary-subtle' : 'border-border bg-surface',
                       )}
                     >

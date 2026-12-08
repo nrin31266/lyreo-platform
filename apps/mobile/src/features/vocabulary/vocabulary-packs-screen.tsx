@@ -126,7 +126,7 @@ export function VocabularyPacksScreen() {
           compactFallback
           contentFit="cover"
           accessibilityLabel={title}
-          className="rounded-xl"
+          className="rounded-md"
           style={horizontal ? { width: 52, height: 52 } : { width: '100%', aspectRatio: 1.65 }}
         />
         <View className="min-w-0 flex-1 gap-1">
@@ -191,6 +191,7 @@ export function VocabularyPacksScreen() {
       <FlatList
         key={columns}
         style={{ display: tab === 'catalog' ? 'flex' : 'none', flex: 1 }}
+        showsVerticalScrollIndicator={false}
         numColumns={columns}
         data={sectionedEntries}
         keyExtractor={entry => entry.key}
@@ -207,10 +208,10 @@ export function VocabularyPacksScreen() {
                 {totalDue > 0 ? (
                   <AnimatedPressable
                     accessibilityRole="button"
-                    className="flex-row items-center gap-2.5 rounded-2xl border border-border/70 bg-primary-subtle px-3 py-2.5"
+                    className="flex-row items-center gap-2.5 rounded-lg border border-border/70 bg-primary-subtle px-3 py-2.5"
                     onPress={() => router.push(buildVocabularyDueRoute())}
                   >
-                    <View className="h-9 w-9 items-center justify-center rounded-xl bg-surface">
+                    <View className="h-9 w-9 items-center justify-center rounded-md bg-surface">
                       <Icon icon={Layers} size="inline" tone="primary" />
                     </View>
                     <View className="min-w-0 flex-1 gap-0.5">
@@ -256,7 +257,7 @@ export function VocabularyPacksScreen() {
               <Card
                 padding="sm"
                 className={cn(
-                  'gap-2 rounded-2xl border',
+                  'gap-2 rounded-lg border',
                   isGridInProgress ? 'border-border bg-primary-subtle' : 'border-border/70 bg-surface',
                 )}
                 style={{ width: tileWidth }}
@@ -273,8 +274,8 @@ export function VocabularyPacksScreen() {
               onPress={() => openPack(pack)}
               className={cn(
                 'min-h-[68px] flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
-                entry.isFirst && 'rounded-t-2xl border-t',
-                entry.isLast && 'mb-2 rounded-b-2xl border-b',
+                entry.isFirst && 'rounded-t-lg border-t',
+                entry.isLast && 'mb-2 rounded-b-lg border-b',
                 !entry.isLast && 'border-b border-border/40',
               )}
               {...packA11yProps(pack)}

@@ -40,7 +40,7 @@ export function GuessSetup({ input, disabled, onStart }: { input: GuessStartInpu
   const presets = [...new Set([5, 10, 15, 20, maximum].filter(n => n > 0 && n <= maximum && (!input.entryIds || n >= input.entryIds.length)))];
 
   return <View className="gap-3">
-    <Card padding="md" className="gap-2 rounded-2xl border-border bg-surface">
+    <Card padding="md" className="gap-2 rounded-lg border-border bg-surface">
       <View className="flex-row items-center gap-3">
         <Mascot mood="thinking" size="sm" />
         <View className="min-w-0 flex-1 gap-0.5">
@@ -54,7 +54,7 @@ export function GuessSetup({ input, disabled, onStart }: { input: GuessStartInpu
     </Card>
 
     {missing || (input.entryIds && maximum < input.entryIds.length) ? <Text accessibilityRole="alert">{t('guessWord.errors.incomplete')}</Text> : available === 0 ? <Text>{t('vocabularyStudy.noEligibleQuestions')}</Text> : (
-      <Card padding="md" className="gap-3 rounded-2xl border-border bg-surface">
+      <Card padding="md" className="gap-3 rounded-lg border-border bg-surface">
         <View className="flex-row flex-wrap gap-2">
           {presets.map(n => (
             <Pressable

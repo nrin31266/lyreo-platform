@@ -126,6 +126,7 @@ export function VocabularyHistoryScreen({
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
         onEndReached={() => {
@@ -135,7 +136,7 @@ export function VocabularyHistoryScreen({
         contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }}
         ListEmptyComponent={
           query.isPending ? (
-            <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
+            <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
               {[0, 1, 2].map((idx) => (
                 <View
                   key={idx}
@@ -144,10 +145,10 @@ export function VocabularyHistoryScreen({
                     idx < 2 && 'border-b border-border/40',
                   )}
                 >
-                  <Skeleton className="h-10 w-10 rounded-xl" />
+                  <Skeleton className="h-10 w-10 rounded-md" />
                   <View className="flex-1 gap-1.5">
-                    <Skeleton className="h-4 w-1/2 rounded-md" />
-                    <Skeleton className="h-3 w-3/4 rounded-md" />
+                    <Skeleton className="h-4 w-1/2 rounded-sm" />
+                    <Skeleton className="h-3 w-3/4 rounded-sm" />
                   </View>
                 </View>
               ))}
@@ -177,13 +178,13 @@ export function VocabularyHistoryScreen({
               accessibilityRole="button"
               className={cn(
                 'flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
-                isFirst && 'rounded-t-2xl border-t',
-                isLast && 'rounded-b-2xl border-b',
+                isFirst && 'rounded-t-lg border-t',
+                isLast && 'rounded-b-lg border-b',
                 !isLast && 'border-b border-border/40',
               )}
               onPress={() => openItem(item)}
             >
-              <View className={cn('h-10 w-10 items-center justify-center rounded-xl', meta.bgClass)}>
+              <View className={cn('h-10 w-10 items-center justify-center rounded-md', meta.bgClass)}>
                 <Icon icon={meta.icon} size="control" tone={meta.tone} />
               </View>
               <View className="min-w-0 flex-1 gap-0.5">

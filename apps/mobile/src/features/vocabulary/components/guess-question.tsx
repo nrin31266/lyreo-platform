@@ -34,7 +34,7 @@ export function GuessQuestion({ question: q, feedback, answer: initialAnswer, di
   const wordChunks = q.maskedTerm.split(' ');
 
   return <View className="gap-3">
-    <Card padding="md" className="gap-3 rounded-2xl border-border bg-surface">
+    <Card padding="md" className="gap-3 rounded-lg border-border bg-surface">
       <View className={fontScale >= 1.5 ? 'gap-2' : 'flex-row items-start gap-3'}>
         <View className="min-w-0 flex-1 gap-1.5">
           <PartOfSpeechBadge pos={q.pos} />
@@ -42,7 +42,7 @@ export function GuessQuestion({ question: q, feedback, answer: initialAnswer, di
           {q.secondaryPrompt && q.secondaryPrompt !== q.prompt ? <Text selectable variant="caption">{q.secondaryPrompt}</Text> : null}
         </View>
         {image && imageAllowed ? <AuthImage uri={coreMediaUrl(image)} fallbackVariant="cover" contentFit="contain" accessibilityLabel={t('guessWord.clueImage')}
-          className="rounded-xl" style={{ width: 68, height: 68 }} /> : null}
+          className="rounded-md" style={{ width: 68, height: 68 }} /> : null}
       </View>
 
       <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
@@ -60,7 +60,7 @@ export function GuessQuestion({ question: q, feedback, answer: initialAnswer, di
                   <View
                     key={`${chunkIdx}-${idx}`}
                     className={cn(
-                      'min-w-[30px] items-center justify-center rounded-lg border px-1.5 py-1.5',
+                      'min-w-[30px] items-center justify-center rounded-sm border px-1.5 py-1.5',
                       isBlank ? 'border-border bg-surface-subtle' : 'border-primary/40 bg-primary-subtle',
                     )}
                   >
@@ -97,7 +97,7 @@ export function GuessQuestion({ question: q, feedback, answer: initialAnswer, di
       </View>
     </View> : null}
 
-    {feedback ? <Card padding="md" className="gap-3 rounded-2xl border-border bg-surface" testID="guess-feedback">
+    {feedback ? <Card padding="md" className="gap-3 rounded-lg border-border bg-surface" testID="guess-feedback">
       <AlertBanner tone={feedback.correct ? 'success' : feedback.gaveUp ? 'warning' : 'error'} message={t(`guessWord.feedback.${feedbackKind(feedback)}`)} />
       <Text selectable variant="h2">{t('guessWord.correctAnswer', { answer: feedback.correctAnswer })}</Text>
       {feedback.learnerAnswer !== null ? <Text selectable>{t('guessWord.yourAnswer', { answer: feedback.learnerAnswer })}</Text> : null}

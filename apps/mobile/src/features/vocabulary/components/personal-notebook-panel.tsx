@@ -67,9 +67,9 @@ export function PersonalNotebookPanel() {
   return (
     <View className="gap-3.5 pb-6">
       {/* Unified Focal Due SRS + Quota Card */}
-      <View className="gap-3 rounded-2xl border border-border/70 bg-surface p-3.5">
+      <View className="gap-3 rounded-lg border border-border/70 bg-surface p-3.5">
         <View className="flex-row items-center gap-3">
-          <View className="h-12 w-12 items-center justify-center rounded-2xl bg-primary-subtle">
+          <View className="h-11 w-11 items-center justify-center rounded-md bg-primary-subtle">
             <Icon icon={Layers} size="control" tone="primary" />
           </View>
           <View className="min-w-0 flex-1 gap-0.5">
@@ -147,7 +147,7 @@ export function PersonalNotebookPanel() {
       {actionError ? <AlertBanner tone="error" message={actionError} /> : null}
 
       {collectionsQuery.isPending ? (
-        <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
+        <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
           {[0, 1, 2].map((idx) => (
             <View
               key={idx}
@@ -156,10 +156,10 @@ export function PersonalNotebookPanel() {
                 idx < 2 && 'border-b border-border/40',
               )}
             >
-              <Skeleton className="h-11 w-11 rounded-xl" />
+              <Skeleton className="h-11 w-11 rounded-md" />
               <View className="flex-1 gap-1.5">
-                <Skeleton className="h-4 w-1/2 rounded-md" />
-                <Skeleton className="h-3 w-2/3 rounded-md" />
+                <Skeleton className="h-4 w-1/2 rounded-sm" />
+                <Skeleton className="h-3 w-2/3 rounded-sm" />
               </View>
             </View>
           ))}
@@ -170,7 +170,7 @@ export function PersonalNotebookPanel() {
           onRetry={() => void collectionsQuery.refetch()}
         />
       ) : (
-        <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
+        <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
           {collections.map((col, index) => {
             const preset = resolveCollectionPreset(col.coverPreset);
             const isLast = index === collections.length - 1;
@@ -185,7 +185,7 @@ export function PersonalNotebookPanel() {
                 onPress={() => router.push(buildVocabularyCollectionRoute(col.id))}
                 accessibilityLabel={`${col.name}. ${col.dueCount > 0 ? t('vocabularyCollections.collectionMeta', { total: col.itemCount, due: col.dueCount }) : t('vocabularyCollections.collectionMetaNoDue', { total: col.itemCount })}`}
               >
-                <View className={cn('h-11 w-11 items-center justify-center rounded-xl', preset.bgClass)}>
+                <View className={cn('h-11 w-11 items-center justify-center rounded-md', preset.bgClass)}>
                   <Icon icon={preset.icon} size="control" tone={preset.tone} />
                 </View>
                 <View className="min-w-0 flex-1 gap-0.5">

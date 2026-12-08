@@ -241,6 +241,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
         onEndReached={() => {
@@ -256,8 +257,8 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         ListHeaderComponent={
           <View className="gap-3 pb-2">
             {collection ? (
-              <View className="flex-row items-center gap-3 rounded-2xl border border-border/70 bg-surface p-3">
-                <View className={cn('h-12 w-12 items-center justify-center rounded-xl', preset.bgClass)}>
+              <View className="flex-row items-center gap-3 rounded-lg border border-border/70 bg-surface p-3">
+                <View className={cn('h-11 w-11 items-center justify-center rounded-md', preset.bgClass)}>
                   <Icon icon={preset.icon} size="control" tone={preset.tone} />
                 </View>
                 <View className="min-w-0 flex-1 gap-0.5">
@@ -346,7 +347,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         }
         ListEmptyComponent={
           itemsQuery.isPending ? (
-            <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
+            <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
               {[0, 1, 2].map((idx) => (
                 <View
                   key={idx}
@@ -355,10 +356,10 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                     idx < 2 && 'border-b border-border/40',
                   )}
                 >
-                  <Skeleton className="h-12 w-12 rounded-xl" />
+                  <Skeleton className="h-12 w-12 rounded-md" />
                   <View className="flex-1 gap-1.5">
-                    <Skeleton className="h-4 w-2/5 rounded-md" />
-                    <Skeleton className="h-3 w-3/4 rounded-md" />
+                    <Skeleton className="h-4 w-2/5 rounded-sm" />
+                    <Skeleton className="h-3 w-3/4 rounded-sm" />
                   </View>
                 </View>
               ))}
@@ -396,8 +397,8 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
               accessibilityRole={selectMode ? 'button' : undefined}
               className={cn(
                 'gap-2 border-x border-border/70 px-3.5 py-2.5',
-                isFirst && 'rounded-t-2xl border-t',
-                isLast && 'rounded-b-2xl border-b',
+                isFirst && 'rounded-t-lg border-t',
+                isLast && 'rounded-b-lg border-b',
                 !isLast && 'border-b border-border/40',
                 selected ? 'bg-primary-subtle' : 'bg-surface',
                 selectMode && 'active:opacity-80',
@@ -421,7 +422,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                     fallbackVariant="cover"
                     compactFallback
                     contentFit="cover"
-                    className="rounded-xl"
+                    className="rounded-md"
                     style={{ width: 48, height: 48 }}
                   />
                 ) : null}

@@ -299,7 +299,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     {!(unitId || packId) || contextError ? <ScrollView contentContainerStyle={{ gap: 12 }}>{recoveryPanel}{rejectedExit}<StudyFailure invalid={!(unitId || packId)} error={contextError} onRetry={() => void (unitId ? unit.refetch() : pack.refetch())} /></ScrollView>
       : access.blocked ? <ScrollView contentContainerStyle={{ gap: 12 }}>{recoveryPanel}{rejectedExit}<StudyAccessBlocked access={access} /></ScrollView> : !(unitId ? unit.data : pack.data) || waitingAutoStart ? <StudyLoading variant="card" />
         : done ? <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 16 }}>
-          <Card padding="lg" className="items-center gap-3 rounded-2xl border-border bg-surface">
+          <Card padding="lg" className="items-center gap-3 rounded-lg border-border bg-surface">
             <Mascot mood="celebrate" size="sm" />
             <ProgressRing
               value={totalRated > 0 ? masteryRate : 100}
@@ -311,7 +311,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
             <Text className="text-center text-muted-foreground">{t('vocabularyFlashcards.summaryCount', { count: totalRated })}</Text>
           </Card>
           {recoveryNotice === 'rejectionCleared' ? <Text accessibilityLiveRegion="polite">{t('vocabularyFlashcards.rejectedSessionEnded')}</Text> : null}
-          <View className="rounded-2xl border border-border bg-surface px-4 py-1">
+          <View className="rounded-lg border border-border bg-surface px-4 py-1">
             {FLASHCARD_RATINGS.map(rating => <View key={rating} className="flex-row justify-between border-b border-border py-2.5 last:border-b-0"><Text className="font-medium">{t(`vocabularyFlashcards.ratings.${rating}`)}</Text><Text numeric className="font-semibold">{ratings[rating]}</Text></View>)}
           </View>
           <Text variant="caption" className="text-muted-foreground">{t('vocabularyFlashcards.summaryNote')}</Text>
@@ -373,7 +373,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
           {deck.isPending ? <StudyLoading /> : deck.error ? <StudyFailure error={deck.error} onRetry={() => void deck.refetch()} /> : deck.data ? <View className="gap-3">
             <Text>{t('vocabularyFlashcards.available', { count: totalDeckCards })}</Text>
             <Text variant="caption" className="text-muted-foreground">{t('vocabularyFlashcards.counts', { due: deck.data.counts.dueCount, fresh: deck.data.counts.newCount, learning: deck.data.counts.learningCount, mastered: deck.data.counts.masteredCount })}</Text>
-            <View className="flex-row rounded-2xl border border-border bg-surface p-2">
+            <View className="flex-row rounded-lg border border-border bg-surface p-2">
               <View className="flex-1 items-center gap-0.5 py-1">
                 <Text variant="micro" className="text-muted-foreground">{t('vocabularyHub.statDue')}</Text>
                 <Text variant="h3" numeric className="text-warning">{deck.data.counts.dueCount}</Text>

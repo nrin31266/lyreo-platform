@@ -102,7 +102,7 @@ export function GrammarTopicIcon({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className={cn(
-        'relative h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+        'relative h-10 w-10 shrink-0 items-center justify-center rounded-md',
         toneSpec.bg,
       )}
     >
@@ -142,7 +142,7 @@ export function GrammarSubtopicTile({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className={cn(
-        'relative h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+        'relative h-10 w-10 shrink-0 items-center justify-center rounded-md',
         toneSpec.bg,
       )}
     >
@@ -175,7 +175,7 @@ export function GrammarBankTile({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className={cn(
-        'relative h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+        'relative h-10 w-10 shrink-0 items-center justify-center rounded-md',
         toneSpec.bg,
       )}
     >
