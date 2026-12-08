@@ -30,11 +30,118 @@ public class PublishedGrammarCatalogs {
         String accessMode,
         boolean locked,
         String requiredFeatureKey,
-        String lockReason
+        String lockReason,
+        String icon,
+        Integer orderIndex,
+        Integer difficultyLevel,
+        Integer year
     ) {
         public Catalog(UUID id,String kind,String title,String titleEn,String description,String descriptionEn,UUID parentId,int questionCount) {
-            this(id,kind,title,titleEn,description,descriptionEn,parentId,questionCount,"PUBLIC",false,null,null);
+            this(id,kind,title,titleEn,description,descriptionEn,parentId,questionCount,"PUBLIC",false,null,null,null,null,null,null);
         }
+
+        public Catalog(
+            UUID id,
+            String kind,
+            String title,
+            String titleEn,
+            String description,
+            String descriptionEn,
+            UUID parentId,
+            int questionCount,
+            String accessMode,
+            boolean locked,
+            String requiredFeatureKey,
+            String lockReason
+        ) {
+            this(
+                id, kind, title, titleEn, description, descriptionEn, parentId, questionCount,
+                accessMode, locked, requiredFeatureKey, lockReason,
+                null, null, null, null
+            );
+        }
+    }
+
+    public record DifficultyLevel(
+        int level,
+        UUID catalogId,
+        String nameVi,
+        String nameEn,
+        String descriptionVi,
+        int questionCount
+    ) {}
+
+    public List<DifficultyLevel> listDifficultyLevels() {
+        return source.listDifficultyLevels().stream()
+            .map(d -> new DifficultyLevel(d.level(), d.catalogId(), d.nameVi(), d.nameEn(), d.descriptionVi(), d.questionCount()))
+            .toList();
+    }
+
+    public DifficultyLevel difficultyLevelDetail(int level) {
+        if (level < 1 || level > 5) {
+            throw new RequestValidationException("Difficulty level must be between 1 and 5");
+        }
+        var d = source.findDifficultyLevel(level)
+            .orElseThrow(() -> new ResourceNotFoundException("Grammar difficulty level unavailable"));
+        return new DifficultyLevel(d.level(), d.catalogId(), d.nameVi(), d.nameEn(), d.descriptionVi(), d.questionCount());
+    }
+
+    @Transactional(isolation=Isolation.REPEATABLE_READ)
+    public AssessmentSessions.View startDifficulty(UUID learnerId, int level, int limit, List<UUID> selected) {
+        return startDifficulty(learnerId, level, limit, selected, null, null);
+    }
+
+    public AssessmentSessions.View startDifficulty(UUID learnerId, int level, int limit, List<UUID> selected, String idempotencyKey) {
+        return startDifficulty(learnerId, level, limit, selected, idempotencyKey, null);
+    }
+
+    public AssessmentSessions.View startDifficulty(UUID learnerId, int level, int limit, List<UUID> selected, String idempotencyKey, String mode) {
+        String normalizedMode = normalizeMode(mode);
+        if (limit < 1 || limit > 50) {
+            throw new RequestValidationException("Choose between 1 and 50 questions");
+        }
+        var levelInfo = difficultyLevelDetail(level);
+        List<GrammarCatalog.QuestionRef> candidateRefs = source.difficultyQuestions(level);
+        Set<UUID> candidateItemIds = candidateRefs.stream()
+            .map(GrammarCatalog.QuestionRef::itemId)
+            .collect(Collectors.toSet());
+        if (selected != null && (selected.size() > 50 || selected.stream().anyMatch(Objects::isNull)
+            || new HashSet<>(selected).size() != selected.size() || !candidateItemIds.containsAll(selected))) {
+            throw new RequestValidationException("Choose questions belonging to this catalog");
+        }
+        List<GrammarCatalog.QuestionRef> refs;
+        if (selected == null) {
+            List<GrammarCatalog.QuestionRef> pool = new ArrayList<>(candidateRefs);
+            Collections.shuffle(pool);
+            refs = pool.stream().limit(limit).toList();
+        } else {
+            Set<UUID> selectedSet = Set.copyOf(selected);
+            refs = candidateRefs.stream()
+                .filter(ref -> selectedSet.contains(ref.itemId()))
+                .limit(limit)
+                .toList();
+        }
+        if (refs.isEmpty()) {
+            throw new RequestValidationException("No questions available for this difficulty level");
+        }
+        var items = new ArrayList<AssessmentSessions.Item>(refs.size());
+        int number = 0;
+        for (var ref : refs) {
+            items.add(new AssessmentSessions.Item(
+                ref.itemId(), ref.itemId(), ref.publicationId(), 0, ++number,
+                null, null, null, questions.published(ref.itemId(), ref.publicationId()), null
+            ));
+        }
+        String selectedPart = selected == null ? "" : selected.stream().map(UUID::toString).collect(Collectors.joining(","));
+        String fingerprint = "grammar:difficulty:" + level + ":" + limit + ":" + selectedPart
+            + ("STUDY".equals(normalizedMode) ? ":STUDY" : "");
+        var snapshot = new AssessmentSessions.Snapshot("Part 5 · " + levelInfo.nameVi(), null, items, List.of());
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            return sessions.start(learnerId, "grammar", levelInfo.catalogId(), normalizedMode, snapshot);
+        }
+        return sessions.startWithIdempotency(
+            learnerId, "grammar", levelInfo.catalogId(), normalizedMode, snapshot, idempotencyKey, fingerprint
+        );
     }
 
     public Catalog detail(UUID learnerId,String kind,UUID id) {
@@ -54,7 +161,8 @@ public class PublishedGrammarCatalogs {
         return new Catalog(
             id, kind, data.title(), data.titleEn(), data.description(), data.descriptionEn(),
             data.parentId(), metadata.questionCount(),
-            lock.accessMode(), lock.locked(), lock.requiredFeatureKey(), lock.lockReason()
+            lock.accessMode(), lock.locked(), lock.requiredFeatureKey(), lock.lockReason(),
+            metadata.icon(), metadata.orderIndex(), metadata.difficultyLevel(), metadata.year()
         );
     }
 
@@ -98,7 +206,11 @@ public class PublishedGrammarCatalogs {
                     lock.accessMode(),
                     lock.locked(),
                     lock.requiredFeatureKey(),
-                    lock.lockReason()
+                    lock.lockReason(),
+                    summary.icon(),
+                    summary.orderIndex(),
+                    summary.difficultyLevel(),
+                    summary.year()
                 );
             })
             .toList();
@@ -126,19 +238,36 @@ public class PublishedGrammarCatalogs {
     }
 
     public AssessmentSessions.View start(UUID learnerId,String kind,UUID id,int limit,List<UUID> selected,List<UUID> subtopicIds,String idempotencyKey) {
+        return start(learnerId, kind, id, limit, selected, subtopicIds, idempotencyKey, null);
+    }
+
+    public AssessmentSessions.View start(UUID learnerId,String kind,UUID id,int limit,List<UUID> selected,List<UUID> subtopicIds,String idempotencyKey,String mode) {
+        String normalizedMode = normalizeMode(mode);
         var prepared = prepareStart(learnerId, kind, id, limit, selected, subtopicIds);
+        String fingerprint = prepared.fingerprint() + ("STUDY".equals(normalizedMode) ? ":STUDY" : "");
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
-            return sessions.start(learnerId,"grammar",id,"PRACTICE",prepared.snapshot());
+            return sessions.start(learnerId,"grammar",id,normalizedMode,prepared.snapshot());
         }
         return sessions.startWithIdempotency(
             learnerId,
             "grammar",
             id,
-            "PRACTICE",
+            normalizedMode,
             prepared.snapshot(),
             idempotencyKey,
-            prepared.fingerprint()
+            fingerprint
         );
+    }
+
+    private static String normalizeMode(String mode) {
+        if (mode == null || mode.isBlank()) {
+            return "PRACTICE";
+        }
+        String normalized = mode.trim().toUpperCase(Locale.ROOT);
+        if (!"STUDY".equals(normalized) && !"PRACTICE".equals(normalized)) {
+            throw new RequestValidationException("Mode must be STUDY or PRACTICE");
+        }
+        return normalized;
     }
 
     private record PreparedStart(AssessmentSessions.Snapshot snapshot, String fingerprint) {}

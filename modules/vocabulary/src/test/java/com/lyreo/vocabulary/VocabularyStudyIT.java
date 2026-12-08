@@ -163,6 +163,7 @@ class VocabularyStudyIT {
             ON CONFLICT (domain) DO UPDATE SET release_id = excluded.release_id
             """, releaseId);
 
+        UUID coverPlus = insertAsset("plus-cover.png", "image/png", "COVER_PLUS".getBytes(StandardCharsets.UTF_8));
         UUID publicPack = UUID.randomUUID();
         UUID plusPack = UUID.randomUUID();
         UUID hiddenPack = UUID.randomUUID();
@@ -200,6 +201,7 @@ class VocabularyStudyIT {
             "A ghost appeared.", audioHidden, true);
         UUID entryPlus = insertEntry(unitPlus, 1, "leverage", "đòn bẩy", "use to advantage",
             "Leverage your strengths.", audioPlus, false);
+        jdbc.update("UPDATE vocabulary_unit_entry SET image_id = ? WHERE id = ?", coverPlus, entryPlus);
 
         UUID cardId = UUID.randomUUID();
         Instant originalDue = Instant.parse("2026-12-01T00:00:00Z");
@@ -235,6 +237,10 @@ class VocabularyStudyIT {
         assertThatThrownBy(() -> studyService.authorizedMedia(learnerA, entryPlus, audioPlus))
             .isInstanceOf(FeatureEntitlementRequiredException.class);
         assertThatThrownBy(() -> studyService.authorizedMedia(learnerA, entryAchieve, audioRun))
+            .isInstanceOf(ResourceNotFoundException.class);
+        // Locked Plus pack cover preview stays visible for storefront lock overlay while hidden packs 404
+        assertThat(studyService.authorizedPackCover(learnerA, plusPack).id()).isEqualTo(coverPlus);
+        assertThatThrownBy(() -> studyService.authorizedPackCover(learnerA, hiddenPack))
             .isInstanceOf(ResourceNotFoundException.class);
 
         // Plus unlocks plusPack and its media

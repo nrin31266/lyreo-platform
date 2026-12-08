@@ -21,9 +21,56 @@ public interface GrammarCatalogSource {
         String accessMode,
         String requiredFeatureKey,
         String parentAccessMode,
-        String parentRequiredFeatureKey
+        String parentRequiredFeatureKey,
+        String icon,
+        Integer orderIndex,
+        Integer difficultyLevel,
+        Integer year
+    ) {
+        public PublishedSummary(
+            UUID id,
+            String kind,
+            String title,
+            String titleEn,
+            String description,
+            String descriptionEn,
+            UUID parentId,
+            int questionCount,
+            String accessMode,
+            String requiredFeatureKey,
+            String parentAccessMode,
+            String parentRequiredFeatureKey
+        ) {
+            this(
+                id, kind, title, titleEn, description, descriptionEn, parentId, questionCount,
+                accessMode, requiredFeatureKey, parentAccessMode, parentRequiredFeatureKey,
+                null, null, null, null
+            );
+        }
+    }
+    record Metadata(
+        GrammarCatalog content,
+        int questionCount,
+        String icon,
+        Integer orderIndex,
+        Integer difficultyLevel,
+        Integer year
+    ) {
+        public Metadata(GrammarCatalog content, int questionCount) {
+            this(content, questionCount, null, content == null ? null : content.orderIndex(), null, null);
+        }
+    }
+    record DifficultyLevel(
+        int level,
+        UUID catalogId,
+        String nameVi,
+        String nameEn,
+        String descriptionVi,
+        int questionCount
     ) {}
-    record Metadata(GrammarCatalog content,int questionCount) {}
+    default List<DifficultyLevel> listDifficultyLevels() { return List.of(); }
+    default Optional<DifficultyLevel> findDifficultyLevel(int level) { return Optional.empty(); }
+    default List<GrammarCatalog.QuestionRef> difficultyQuestions(int level) { return List.of(); }
     default Optional<Metadata> metadata(String kind,UUID id) {return find(kind,id).map(data->new Metadata(data,data.questions().size()));}
     Optional<GrammarCatalog> find(String kind,UUID id);
     default List<Summary> list(String kind,String query,UUID parentId,int page,int size) { return list(kind,query,parentId,"",page,size); }

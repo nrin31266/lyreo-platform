@@ -833,5 +833,191 @@
       "totalHints": "Gợi ý đã dùng"
     },
     "sessionDetails": "Chi tiết phiên học"
+  },
+  "assessment": {
+    "questionNavigatorTitle": "Chuyển nhanh câu hỏi",
+    "answeredSummary": "Đã chọn {{answered}} / {{total}} câu",
+    "flaggedSummary": "{{count}} đánh dấu",
+    "tapToJump": "Chạm vào số câu để nhảy tới",
+    "questionJumpItemA11y": "Câu {{number}}, {{status}} {{flagged}}",
+    "answered": "đã trả lời",
+    "unanswered": "chưa trả lời",
+    "flagged": "đã gắn cờ",
+    "flagQuestion": "Đánh dấu câu này",
+    "unflagQuestion": "Bỏ đánh dấu câu này",
+    "openQuestionNavigator": "Mở bảng chọn câu",
+    "scoreInline": "{{correct}}/{{total}} ({{accuracy}}%)",
+    "scoreFraction": "{{correct}} / {{total}}",
+    "accuracySummary": "Chính xác {{accuracy}}%",
+    "saveErrorMessage": "Đáp án mới nhất chưa đồng bộ được. Hãy thử lại trước khi thoát.",
+    "expiredTitle": "Bản nháp 24 giờ đã hết hạn",
+    "expiredMessage": "Phiên làm bài chưa nộp được giữ tối đa 24 giờ. Hãy tạo bài mới để tiếp tục luyện.",
+    "status": {
+      "OPEN": "Đang làm",
+      "SUBMITTED": "Đã nộp",
+      "EXPIRED": "Hết hạn"
+    },
+    "saveState": {
+      "saving": "Đang lưu…",
+      "saved": "Đã lưu",
+      "offline": "Ngoại tuyến · giữ trên máy",
+      "rateLimited": "Thao tác nhanh · chờ lưu",
+      "error": "Chưa lưu được"
+    },
+    "difficulty": {
+      "levels": {
+        "1": "Mức 1 · Dễ",
+        "2": "Mức 2 · Cơ bản",
+        "3": "Mức 3 · Trung bình",
+        "4": "Mức 4 · Khó",
+        "5": "Mức 5 · Rất khó"
+      }
+    },
+    "errors": {
+      "expired": "Phiên làm bài 24 giờ đã hết hạn. Vui lòng tạo bài mới."
+    }
+  },
+  "grammar": {
+    "tabs": {
+      "grammar": "Ngữ pháp",
+      "toeic": "TOEIC"
+    },
+    "modes": {
+      "topic": "Chủ đề",
+      "difficulty": "Độ khó Part 5",
+      "bank": "Bộ đề"
+    },
+    "modeDescriptions": {
+      "topic": "Học theo 14 chủ điểm ngữ pháp và lọc sâu từng chuyên đề con.",
+      "difficulty": "Luyện nhanh câu TOEIC Part 5 chia theo 5 mức độ khó tăng dần.",
+      "bank": "Luyện tập theo các bộ đề tổng hợp qua từng năm."
+    },
+    "part5DifficultyPrefix": "TOEIC Part 5",
+    "part5Description": "Luyện tập điền từ vào câu chuẩn TOEIC Part 5 theo mức độ khó.",
+    "levelPrefix": "Mức {{level}}",
+    "questionCount": "{{count}} câu",
+    "comingSoonCount": "Đang cập nhật",
+    "quickStartCount": "Nhanh {{count}} câu",
+    "lockedLabel": "Đang khóa",
+    "availableLabel": "Sẵn sàng",
+    "selectStudyMode": "Cách học",
+    "studyModes": {
+      "STUDY": "Xem đáp án ngay",
+      "PRACTICE": "Làm bài kiểm tra"
+    },
+    "studyModeDescriptions": {
+      "STUDY": "Chọn đáp án xong xem ngay đúng sai và giải thích chi tiết từng câu.",
+      "PRACTICE": "Làm trọn bộ câu hỏi trước rồi nộp bài để chấm điểm tổng hợp."
+    },
+    "mixSubtopics": "Trộn chuyên đề",
+    "doneMixing": "Xong",
+    "mixHint": "Chạm các chuyên đề bên dưới để gộp vào cùng một bài luyện.",
+    "instant": {
+      "correctBanner": "Chính xác!",
+      "wrongBanner": "Chưa đúng · Đáp án đúng: {{answer}}",
+      "moreDetails": "Xem từ vựng & dịch đáp án",
+      "finishSummary": "Hoàn thành & Tổng kết"
+    },
+    "spotlightTitle": "Khởi động Part 5 mỗi ngày",
+    "spotlightBody": "Làm nhanh 10 câu TOEIC Part 5 theo độ khó vừa sức để giữ nhịp ôn tập.",
+    "quickPart5Cta": "Làm nhanh 10 câu Part 5",
+    "sections": {
+      "core": "Ngữ pháp cốt lõi",
+      "practice": "Luyện tập tổng hợp & Đề thi thật"
+    },
+    "difficultyDescriptions": {
+      "1": "Từ loại cơ bản, đại từ và chia thì nền tảng xuất hiện nhiều nhất.",
+      "2": "Giới từ thông dụng, sự hòa hợp chủ-vị và cụm từ công sở quen thuộc.",
+      "3": "Liên từ mệnh đề, phân từ và các bẫy ngữ pháp TOEIC tầm trung.",
+      "4": "Từ dễ nhầm nghĩa, đảo ngữ và cấu trúc bổ nghĩa phức hợp.",
+      "5": "Câu phân loại điểm cao chuẩn đề thi thật, đòi hỏi độ chính xác sắc bén."
+    },
+    "selectAllSubtopics": "Chọn tất cả",
+    "resumeBannerTitle": "Tiếp tục bài đang làm dở",
+    "resumeBannerAction": "Chạm để làm tiếp phiên chưa nộp",
+    "remainingTimeHoursMinutes": "Còn {{hours}}g {{minutes}}p",
+    "remainingTimeMinutes": "Còn {{minutes}} phút",
+    "historyAction": "Lịch sử Ngữ pháp",
+    "historyTitle": "Lịch sử Ngữ pháp",
+    "historySubtitle": "Làm tiếp bản nháp 24 giờ hoặc xem lại giải thích các bài đã nộp.",
+    "historyFilters": {
+      "ALL": "Tất cả",
+      "OPEN": "Đang làm",
+      "SUBMITTED": "Đã nộp",
+      "EXPIRED": "Hết hạn"
+    },
+    "historyEmptyTitle": "Chưa có lịch sử làm bài",
+    "historyEmptyMessage": "Các bài luyện Ngữ pháp và Part 5 bạn đã mở sẽ hiển thị tại đây.",
+    "toeicPart5LiveHeading": "Luyện TOEIC Part 5 theo độ khó",
+    "toeicPart5LiveSubtitle": "Đã sẵn sàng 5 cấp độ — bấm làm nhanh 10 câu ngay hoặc mở chi tiết để chọn số câu.",
+    "toeicNextWaveTitle": "Lộ trình TOEIC Nghe & Đọc đầy đủ",
+    "toeicNextWaveBody": "Phần Nghe Parts 1–4, Đọc Parts 6–7 và thi thử bấm giờ đang được hoàn thiện ở đợt kế tiếp.",
+    "selectQuestionCount": "Chọn số lượng câu hỏi",
+    "subtopicsHeading": "Chuyên đề con",
+    "subtopicsHint": "Tick ô vuông để lọc nhiều chuyên đề cùng lúc, hoặc chạm tên để mở riêng.",
+    "selectedSubtopicsSummary": "Đang lọc theo {{count}} chuyên đề con",
+    "clearSelection": "Bỏ lọc",
+    "recentAttempts": "Lần làm gần đây",
+    "unlockWithPlus": "Mở khóa với Plus",
+    "startQuiz": "Bắt đầu {{count}} câu",
+    "startFilteredQuiz": "Làm {{count}} câu ({{subtopics}} chuyên đề)",
+    "noQuestionsTitle": "Chưa có câu hỏi phù hợp",
+    "noQuestionsMessage": "Hãy bỏ bớt bộ lọc chuyên đề hoặc chọn danh mục khác.",
+    "preparingSession": "Đang chuẩn bị đề bài…",
+    "questionLabel": "Câu {{number}}",
+    "questionProgressLabel": "Câu {{current}} / {{total}}",
+    "prevQuestion": "Câu trước",
+    "nextQuestion": "Câu tiếp",
+    "submitQuiz": "Nộp bài",
+    "submitEarly": "Nộp bài ngay",
+    "confirmSubmitTitle": "Nộp khi còn câu bỏ trống?",
+    "confirmSubmitUnanswered": "Bạn vẫn còn {{count}} câu chưa chọn đáp án. Câu bỏ trống sẽ được tính là chưa đúng.",
+    "continueQuiz": "Làm tiếp",
+    "retryQuiz": "Luyện lại",
+    "startFreshSession": "Làm bài mới",
+    "curriculumCompleted": "Đã hoàn thành mục Lộ trình",
+    "loading": "Đang tải danh mục ngữ pháp…",
+    "loadingMore": "Đang tải thêm…",
+    "emptyTitle": "Chưa có danh mục ngữ pháp",
+    "emptyMessage": "Các chủ đề và bộ đề ngữ pháp đã xuất bản sẽ xuất hiện tại đây.",
+    "review": {
+      "correct": "Chính xác",
+      "wrong": "Chưa đúng",
+      "skipped": "Bỏ trống",
+      "correctOptionLabel": "Đáp án đúng",
+      "yourChoiceLabel": "Bạn đã chọn",
+      "correctCount": "{{count}} đúng",
+      "wrongCount": "{{count}} sai",
+      "skippedCount": "{{count}} bỏ trống",
+      "filterAll": "Tất cả ({{count}})",
+      "filterWrong": "Câu sai ({{count}})",
+      "filterCorrect": "Câu đúng ({{count}})",
+      "filterSkipped": "Bỏ trống ({{count}})",
+      "bandExcellent": "Xuất sắc! Bạn nắm rất chắc phần ngữ pháp này.",
+      "bandGood": "Làm tốt lắm! Chỉ còn vài điểm nhỏ cần rà lại thôi.",
+      "bandProgress": "Đang vào guồng rồi — xem giải thích bên dưới để chắc tay hơn nhé.",
+      "bandKeepGoing": "Hoàn thành bước khởi động! Đọc lại giải thích sẽ giúp tăng điểm nhanh.",
+      "emptyFilterTitle": "Không có câu nào trong mục này",
+      "emptyFilterMessage": "Chọn bộ lọc khác ở phía trên để xem các câu còn lại.",
+      "explanationTitle": "Giải thích ngữ pháp",
+      "translationTitle": "Dịch câu hỏi",
+      "combinedTranslationTitle": "Bản dịch đầy đủ",
+      "answerTranslationTitle": "Dịch đáp án",
+      "vocabularyNoteTitle": "Ghi chú từ vựng",
+      "openLexicon": "Tra trong Từ điển"
+    },
+    "a11y": {
+      "catalogRow": "{{title}}, {{count}} câu, {{state}}",
+      "difficultyRow": "Mức {{level}}, {{name}}, {{count}} câu",
+      "toggleSubtopic": "Chọn chuyên đề {{title}}"
+    },
+    "errors": {
+      "invalidRoute": "Đường dẫn bài ngữ pháp không hợp lệ. Vui lòng quay lại và thử lại.",
+      "forbidden": "Nội dung này yêu cầu gói Lyreo Plus để mở khóa.",
+      "notFound": "Danh mục hoặc phiên làm bài này không còn khả dụng.",
+      "rateLimited": "Bạn thao tác quá nhanh. Vui lòng chờ giây lát rồi thử lại.",
+      "network": "Kết nối mạng bị gián đoạn. Hãy kiểm tra lại mạng rồi thử lại.",
+      "load": "Chưa tải được dữ liệu ngữ pháp. Vui lòng thử lại."
+    }
   }
 }

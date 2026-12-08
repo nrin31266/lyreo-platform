@@ -12,6 +12,7 @@ import com.lyreo.assessment.api.AssessmentLibrary;
 import com.lyreo.assessment.api.AssessmentSessions;
 import com.lyreo.assessment.domain.QuestionContent;
 import com.lyreo.contracts.errors.RequestValidationException;
+import com.lyreo.contracts.errors.ResourceNotFoundException;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureEntitlementRequiredException;
 import com.lyreo.entitlement.api.FeatureKey;
@@ -207,5 +208,43 @@ class PublishedGrammarCatalogsTest {
         verify(sessions, org.mockito.Mockito.times(2))
             .startWithIdempotency(eq(LEARNER_ID), eq("grammar"), eq(TOPIC_ID), eq("PRACTICE"), any(), eq("idem-1"), fpCaptor.capture());
         assertThat(fpCaptor.getAllValues().get(0)).isNotEqualTo(fpCaptor.getAllValues().get(1));
+    }
+
+    @Test
+    void listsDifficultyLevelsValidatesRangeAndStartsDifficultySession() {
+        UUID diffCatalogId = UUID.randomUUID();
+        var level3 = new GrammarCatalogSource.DifficultyLevel(3, diffCatalogId, "Trung bình", "Intermediate", "Part 5", 2);
+        when(source.listDifficultyLevels()).thenReturn(List.of(level3));
+        when(source.findDifficultyLevel(3)).thenReturn(Optional.of(level3));
+        when(source.findDifficultyLevel(4)).thenReturn(Optional.empty());
+        when(source.difficultyQuestions(3)).thenReturn(List.of(
+            new GrammarCatalog.QuestionRef(ITEM_1, null),
+            new GrammarCatalog.QuestionRef(ITEM_2, null)
+        ));
+        when(questions.published(ITEM_1, null)).thenReturn(sampleQuestion("Q1"));
+        when(questions.published(ITEM_2, null)).thenReturn(sampleQuestion("Q2"));
+        when(sessions.startWithIdempotency(any(), any(), any(), any(), any(), any(), any())).thenReturn(
+            new AssessmentSessions.View(UUID.randomUUID(), "grammar", diffCatalogId, "PRACTICE", 1L, "OPEN",
+                Instant.now(), Instant.now().plusSeconds(3600), "Part 5 · Trung bình", List.of(), List.of(), Map.of(), null)
+        );
+
+        assertThat(catalogs.listDifficultyLevels()).hasSize(1);
+        assertThat(catalogs.difficultyLevelDetail(3).nameEn()).isEqualTo("Intermediate");
+        assertThatThrownBy(() -> catalogs.difficultyLevelDetail(0)).isInstanceOf(RequestValidationException.class);
+        assertThatThrownBy(() -> catalogs.difficultyLevelDetail(6)).isInstanceOf(RequestValidationException.class);
+        assertThatThrownBy(() -> catalogs.difficultyLevelDetail(4)).isInstanceOf(ResourceNotFoundException.class);
+
+        catalogs.startDifficulty(LEARNER_ID, 3, 1, null, "idem-diff");
+        ArgumentCaptor<AssessmentSessions.Snapshot> snapshotCaptor = ArgumentCaptor.forClass(AssessmentSessions.Snapshot.class);
+        verify(sessions).startWithIdempotency(
+            eq(LEARNER_ID), eq("grammar"), eq(diffCatalogId), eq("PRACTICE"),
+            snapshotCaptor.capture(), eq("idem-diff"), eq("grammar:difficulty:3:1:")
+        );
+        assertThat(snapshotCaptor.getValue().title()).isEqualTo("Part 5 · Trung bình");
+        assertThat(snapshotCaptor.getValue().items()).hasSize(1);
+        assertThat(snapshotCaptor.getValue().items().getFirst().subtopicId()).isNull();
+
+        assertThatThrownBy(() -> catalogs.startDifficulty(LEARNER_ID, 3, 10, List.of(ITEM_3), null))
+            .isInstanceOf(RequestValidationException.class);
     }
 }

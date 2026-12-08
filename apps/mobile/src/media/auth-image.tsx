@@ -78,7 +78,7 @@ export function AuthImage({
     setErrorStatus(null);
     setRetryCount(0);
 
-    if (!uri || locked || isLocal) {
+    if (!uri || isLocal) {
       setAccessToken(null);
       return;
     }
@@ -101,7 +101,7 @@ export function AuthImage({
     return () => {
       active = false;
     };
-  }, [auth, isLocal, locked, uri]);
+  }, [auth, isLocal, uri]);
 
   const handleError = useCallback(
     (event: ImageErrorEventData) => {
@@ -129,20 +129,34 @@ export function AuthImage({
     [auth],
   );
 
-  if (locked || errorStatus === 403) {
+  const headers: Record<string, string> = {};
+  if (!isLocal && accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
+  if (etag) {
+    headers['If-None-Match'] = etag;
+  }
+
+  const effectiveCacheKey = cacheKey
+    ? retryCount > 0
+      ? `${cacheKey}:retry:${retryCount}`
+      : cacheKey
+    : undefined;
+
+  if ((!uri || errorStatus !== null) && (locked || errorStatus === 403)) {
     return (
       <View
         accessible
         accessibilityLabel={accessibilityLabel ?? t('media.lockedCover')}
         className={cn(
-          'items-center justify-center gap-1.5 rounded-lg border border-border bg-muted p-3',
+          'items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-primary-subtle/70 p-3',
           className,
         )}
         style={style}
       >
-        <Icon icon={Lock} tone="muted" />
+        <Icon icon={Lock} tone="warning" />
         {compactFallback ? null : (
-          <Text variant="caption" className="text-center">
+          <Text variant="caption" className="text-center font-medium text-foreground">
             {t('media.lockedCover')}
           </Text>
         )}
@@ -185,28 +199,16 @@ export function AuthImage({
     return (
       <View
         accessible
-        accessibilityLabel={accessibilityLabel}
-        className={cn('rounded-lg bg-muted', className)}
+        accessibilityLabel={accessibilityLabel ?? (locked ? t('media.lockedCover') : undefined)}
+        className={cn('items-center justify-center rounded-lg bg-muted', className)}
         style={style}
-      />
+      >
+        {locked ? <Icon icon={Lock} size="inline" tone="warning" /> : null}
+      </View>
     );
   }
 
-  const headers: Record<string, string> = {};
-  if (!isLocal && accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  }
-  if (etag) {
-    headers['If-None-Match'] = etag;
-  }
-
-  const effectiveCacheKey = cacheKey
-    ? retryCount > 0
-      ? `${cacheKey}:retry:${retryCount}`
-      : cacheKey
-    : undefined;
-
-  return (
+  const imageElement = (
     <Image
       key={`${uri}-${retryCount}`}
       source={{
@@ -214,12 +216,47 @@ export function AuthImage({
         headers: Object.keys(headers).length > 0 ? headers : undefined,
         cacheKey: effectiveCacheKey,
       }}
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={locked ? undefined : accessibilityLabel}
       contentFit={contentFit}
       cachePolicy={cachePolicy}
       onError={handleError}
-      style={style}
-      className={cn('overflow-hidden rounded-lg bg-muted', className)}
+      style={locked ? { width: '100%', height: '100%' } : style}
+      className={locked ? 'opacity-85' : cn('overflow-hidden rounded-lg bg-muted', className)}
     />
   );
+
+  if (locked) {
+    return (
+      <View
+        accessible
+        accessibilityLabel={accessibilityLabel ?? t('media.lockedCover')}
+        className={cn('relative overflow-hidden rounded-lg bg-muted', className)}
+        style={style}
+      >
+        {imageElement}
+        <View
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          className="absolute inset-0 items-center justify-center gap-1 bg-scrim/35 p-2"
+        >
+          <View className="h-7 w-7 items-center justify-center rounded-full bg-surface/90">
+            <Icon
+              icon={Lock}
+              size="inline"
+              tone="warning"
+              accessible={false}
+              importantForAccessibility="no"
+            />
+          </View>
+          {compactFallback ? null : (
+            <Text variant="micro" className="text-center font-semibold text-primary-foreground">
+              {t('media.lockedCover')}
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  return imageElement;
 }
