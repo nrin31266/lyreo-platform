@@ -12,27 +12,26 @@ export const lyreoBrand = {
  */
 export const primitiveColors = {
   white: '#FFFFFF',
-  zinc50: '#FAFAFA',
-  zinc100: '#F6F6F8',
-  zinc150: '#F1F1F4',
-  zinc200: '#ECECF0',
-  zinc250: '#E4E4E7',
-  zinc300: '#D4D4D8',
-  zinc500: '#71717A',
-  zinc600: '#52525B',
-  zinc700: '#2E2E33',
-  zinc750: '#27272D',
-  zinc800: '#1C1C22',
-  zinc850: '#1D1D22',
-  zinc900: '#131317',
-  zinc950: '#09090B',
-  zincTextLight: '#18181B',
-  zincTextDark: '#F4F4F5',
-  zincMutedDark: '#A1A1AA',
+  ink50: '#F6F7FC',
+  ink100: '#F1F2FA',
+  ink150: '#EAECF7',
+  ink200: '#E3E6F2',
+  ink250: '#DCE0EE',
+  ink500: '#7D849D',
+  ink600: '#54607A',
+  ink700: '#3A405B',
+  ink750: '#303550',
+  ink800: '#272B45',
+  ink850: '#22263E',
+  ink900: '#191D33',
+  ink950: '#111427',
+  inkTextLight: '#171C34',
+  inkTextDark: '#F4F5FF',
+  inkMutedDark: '#ADB5CE',
 
   indigo50: '#EEF2FF',
   indigo200: '#C7D2FE',
-  indigo400: '#818CF8',
+  indigo300: '#A5ADFF',
   indigo600: '#4F46E5',
   indigo700: '#4338CA',
   indigo950: '#1E1B4B',
@@ -74,11 +73,13 @@ export const primitiveColors = {
   sky900: '#0C4A6E',
   sky950: '#082F49',
 
-  overlayLight: 'rgba(24, 24, 27, 0.45)',
+  overlayLight: 'rgba(23, 28, 52, 0.5)',
   overlayDark: 'rgba(0, 0, 0, 0.72)',
 } as const;
 
 export const spacing = Object.freeze(foundation.spacing);
+export const layout = Object.freeze(foundation.layout);
+export const iconSize = Object.freeze(foundation.iconSize);
 export const radius = Object.freeze(foundation.radius);
 export const motion = Object.freeze(foundation.motion);
 export const typography = Object.freeze(foundation.typography);

@@ -12,7 +12,7 @@ import type { GuessStartInput } from '../practice-types';
 import { getVocabularyPack, getVocabularyUnit } from '../study-api';
 import { packTitle } from '../study-presentation';
 import { useStudyAccess } from '../use-study-access';
-import { StudyAccessBlocked, StudyAttribution, StudyFailure, StudyLoading } from './study-shared';
+import { StudyAccessBlocked, StudyFailure, StudyLoading } from './study-shared';
 
 export function GuessSetup({ input, disabled, onStart }: { input: GuessStartInput; disabled: boolean; onStart: (limit: number) => void }) {
   const { t, i18n } = useTranslation('mobile'), client = useApiClient();
@@ -48,6 +48,5 @@ export function GuessSetup({ input, disabled, onStart }: { input: GuessStartInpu
         <Button key={n} variant={draft === n ? 'secondary' : 'outline'} className="min-h-12" onPress={() => { setText(String(n)); setConfirmed(n); }}>{String(n)}</Button>)}</View>
       <Button className="min-h-12" labelClassName="shrink" disabled={disabled || !valid} onPress={() => { setConfirmed(draft); onStart(valid ? draft : confirmed!); }}>{t('guessWord.start')}</Button>
     </>}
-    <StudyAttribution value={value.attribution} />
   </View>;
 }

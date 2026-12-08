@@ -47,3 +47,6 @@ CLAUDE.local.md
 
 # Local MCP config (copy from .mcp.example.json)
 .mcp.json
+
+# Local unslop audit logs
+.unslop-anything/

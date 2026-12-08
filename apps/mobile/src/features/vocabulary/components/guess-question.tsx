@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
 import { AlertBanner } from '@/components/ui/alert-banner';
+import { StudyPassage } from '@/components/study/study-passage';
+import { PartOfSpeechBadge } from '@/components/study/study-badges';
 import { AuthImage } from '@/media/auth-image';
 import { coreMediaUrl } from './study-shared';
 import { feedbackKind } from '../guess-presentation';
@@ -29,14 +31,16 @@ export function GuessQuestion({ question: q, feedback, answer: initialAnswer, di
   const image = q.imageId ? `/api/v1/vocabulary/entries/${q.entryId}/media/${q.imageId}` : null;
   return <View className="gap-2">
     <View className={fontScale >= 1.5 ? 'gap-2' : 'flex-row items-start gap-3'}>
-      <View className="min-w-0 flex-1 gap-1"><Text variant="caption">{q.pos}</Text><Text variant="h3" selectable accessibilityRole="header">{q.prompt}</Text>
+      <View className="min-w-0 flex-1 gap-1"><PartOfSpeechBadge pos={q.pos} /><Text variant="h3" selectable accessibilityRole="header">{q.prompt}</Text>
         {q.secondaryPrompt && q.secondaryPrompt !== q.prompt ? <Text selectable variant="caption">{q.secondaryPrompt}</Text> : null}</View>
       {image && imageAllowed ? <AuthImage uri={coreMediaUrl(image)} fallbackVariant="cover" contentFit="contain" accessibilityLabel={t('guessWord.clueImage')}
         style={{ width: 64, height: 64 }} /> : null}
     </View>
     <View className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border py-2"><Text variant="h1" selectable accessibilityLabel={t('guessWord.maskLabel', { mask: q.maskedTerm })}>{q.maskedTerm}</Text>
       <Text variant="caption">{t('guessWord.hintsLeft', { count: q.hintsRemaining })}</Text></View>
-    {q.clozeSentence ? <View className="gap-1"><Text selectable>{q.clozeSentence}</Text>{q.exampleVi ? <Text variant="caption" selectable>{q.exampleVi}</Text> : null}</View> : q.exampleVi ? <Text selectable>{q.exampleVi}</Text> : null}
+    {q.clozeSentence ? (
+      <StudyPassage passage={q.clozeSentence} support={q.exampleVi ?? undefined} />
+    ) : q.exampleVi ? <StudyPassage passage={q.exampleVi} /> : null}
     <Input label={t('guessWord.answerLabel')} value={q.checked ? feedback?.learnerAnswer ?? '' : answer} onChangeText={setAnswer} autoCapitalize="none" autoCorrect={false} spellCheck={false}
       autoComplete="off" textContentType="none" maxLength={500} editable={inputEditable && !q.checked} returnKeyType="done" submitBehavior="submit"
       onSubmitEditing={() => { if (!disabled && !q.checked && answer.trim()) onCheck(answer); }}
@@ -47,7 +51,7 @@ export function GuessQuestion({ question: q, feedback, answer: initialAnswer, di
       </Text></View>
       <Button className="min-h-12" labelClassName="shrink" disabled={disabled || !answer.trim()} onPress={() => onCheck(answer)}>{t('guessWord.check')}</Button>
       <View className={fontScale >= 1.5 ? 'gap-2' : 'flex-row gap-2'}>
-        <Button variant="outline" className="min-h-12 flex-1" labelClassName="shrink" leftIcon={<Icon icon={Lightbulb} size={18} />} disabled={disabled || q.hintsRemaining === 0} onPress={onHint}>{t('guessWord.hint')}</Button>
+        <Button variant="outline" className="min-h-12 flex-1" labelClassName="shrink" leftIcon={<Icon icon={Lightbulb} />} disabled={disabled || q.hintsRemaining === 0} onPress={onHint}>{t('guessWord.hint')}</Button>
         <Button variant="ghost" className="min-h-12 flex-1" labelClassName="shrink" disabled={disabled} onPress={onGiveUp}>{t('guessWord.giveUp')}</Button>
       </View>
     </View> : null}

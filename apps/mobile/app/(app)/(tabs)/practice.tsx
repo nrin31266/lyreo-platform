@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Card } from '@/components/ui/card';
+import { View } from 'react-native';
 import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
 import { ScreenHeader } from '@/components/ui/screen-header';
@@ -9,12 +9,12 @@ export default function PracticeTabScreen() {
   const { t } = useTranslation('mobile');
 
   return (
-    <Screen edges={['top']}>
+    <Screen edges={['top']} contentWidth="reading">
       <ScreenHeader title={t('tabs.practiceTitle')} />
-      <Card padding="lg" className="flex-row items-center gap-3">
-        <Text className="flex-1 text-muted-foreground">{t('tabs.practiceSubtitle')}</Text>
-        <Mascot mood="timer-rush" size="lg" />
-      </Card>
+      <View className="items-start gap-3 rounded-lg bg-primary-subtle p-5">
+        <Mascot mood="timer-rush" size="md" />
+        <Text className="text-primary-subtle-foreground">{t('tabs.practiceSubtitle')}</Text>
+      </View>
     </Screen>
   );
 }

@@ -21,7 +21,7 @@ export function RadioGroup<T extends string>({ value, options, onValueChange, ac
             accessibilityState={{ checked, disabled: option.disabled }}
             disabled={option.disabled}
             onPress={() => onValueChange(option.value)}
-            className="min-h-11 flex-row items-center gap-2.5 active:opacity-80 disabled:opacity-50"
+            className="min-h-12 flex-row items-center gap-2.5 active:opacity-80 disabled:opacity-50"
           >
             <View className={cn('h-5 w-5 items-center justify-center rounded-full border', checked ? 'border-primary' : 'border-input')}>
               {checked ? <View className="h-2.5 w-2.5 rounded-full bg-primary" /> : null}

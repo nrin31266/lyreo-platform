@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react-native';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
+import { PartOfSpeechList } from '@/components/study/study-badges';
 import { Badge } from '@/components/ui/badge';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -16,13 +17,13 @@ export const LexiconSearchResultItem = memo(function LexiconSearchResultItem({ h
           <Text variant="h3" className="shrink">{hit.headword}</Text>
           <Badge tone="primary" label={t(`lexicon.types.${hit.entryType}`)} />
         </View>
-        <Text variant="caption">{hit.partsOfSpeech.map(pos => t(`lexicon.pos.${pos}`, { defaultValue: pos })).join(' · ')}</Text>
+        <PartOfSpeechList values={hit.partsOfSpeech} />
         <Text variant="caption">
           {t(`lexicon.matches.${hit.matchType}`)}{' '}
           <Text variant="caption" className="font-bold text-primary">{hit.matchedText}</Text>
         </Text>
       </View>
-      <Icon icon={ChevronRight} tone="muted" size={18} />
+      <Icon icon={ChevronRight} tone="muted" />
     </Pressable>
   );
 });

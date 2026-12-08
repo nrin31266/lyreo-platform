@@ -9,7 +9,7 @@ type AvatarPack = keyof typeof portraitPacks;
 export type AvatarPreset = (typeof portraitPacks)[AvatarPack][number] | 'CAT' | 'DOG' | 'FOX' | 'RABBIT';
 
 export const avatarPackIds = Object.keys(portraitPacks) as AvatarPack[];
-const images = import.meta.glob<string>('../../assets/learner-avatars/portrait-*.webp', {
+const images = import.meta.glob<string>('../../../../../packages/learner-avatars/portrait-*.webp', {
   eager: true,
   import: 'default',
   query: '?url',
@@ -17,5 +17,5 @@ const images = import.meta.glob<string>('../../assets/learner-avatars/portrait-*
 
 export function avatarPortraitSource(preset: AvatarPreset): string | undefined {
   const file = preset.toLowerCase().replaceAll('_', '-');
-  return images[`../../assets/learner-avatars/portrait-${file}.webp`];
+  return images[`../../../../../packages/learner-avatars/portrait-${file}.webp`];
 }

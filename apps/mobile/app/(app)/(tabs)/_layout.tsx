@@ -4,7 +4,8 @@ import { type PropsWithChildren, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { getTabBarSizing, ModernTabBar } from '@/components/navigation/modern-tab-bar';
+import { useCoreResource } from '@/api/use-core-resource';
+import { getTabBarSizing, ModernTabBar, tabItems } from '@/components/navigation/modern-tab-bar';
 import { useAppTheme } from '@/providers/AppThemeProvider';
 
 type TabSceneProps = PropsWithChildren<{
@@ -32,11 +33,13 @@ export default function TabsLayout() {
   const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation('mobile');
+  const { resource } = useCoreResource<{ unreadCount: number }>('/api/v1/notifications?size=1');
+  const unreadCount = resource.status === 'ready' ? resource.data.unreadCount : 0;
   const [targets, setTargets] = useState<Record<string, View>>({});
   const setTarget = useCallback((key: string, target: View) => {
     setTargets(current => current[key] === target ? current : { ...current, [key]: target });
   }, []);
-  const { height } = getTabBarSizing(width - 2 * Math.max(insets.left, insets.right), fontScale, insets.bottom);
+  const { height } = getTabBarSizing(width - insets.left - insets.right, fontScale, insets.bottom);
 
   return (
     <Tabs
@@ -50,14 +53,21 @@ export default function TabsLayout() {
         <TabScene routeKey={route.key} onTargetLayout={setTarget}>{children}</TabScene>
       )}
       tabBar={props => (
-        <ModernTabBar {...props} blurTarget={targets[props.state.routes[props.state.index].key] ?? null} />
+        <ModernTabBar
+          {...props}
+          blurTarget={targets[props.state.routes[props.state.index].key] ?? null}
+          hasUnread={unreadCount > 0}
+        />
       )}
     >
-      <Tabs.Screen name="index" options={{ title: t('tabs.home') }} />
-      <Tabs.Screen name="learn" options={{ title: t('tabs.learn') }} />
-      <Tabs.Screen name="vocabulary" options={{ title: t('tabs.vocabulary') }} />
-      <Tabs.Screen name="practice" options={{ title: t('tabs.practice') }} />
-      <Tabs.Screen name="profile" options={{ title: t('tabs.profile') }} />
+      {tabItems.map(({ name, label }) => (
+        <Tabs.Screen key={name} name={name} options={{
+          title: t(label),
+          tabBarAccessibilityLabel: name === 'notifications' && unreadCount > 0
+            ? t('notifications.unreadLabel', { count: unreadCount })
+            : undefined,
+        }} />
+      ))}
     </Tabs>
   );
 }

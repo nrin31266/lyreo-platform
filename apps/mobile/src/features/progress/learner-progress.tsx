@@ -76,8 +76,8 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
       ) : (
         <>
           <SectionHeader title={t('common:weakness.title')} />
-          <Card className="gap-3">
-            <Text variant="caption">{t('common:weakness.help')}</Text>
+          <Card padding={summary ? 'sm' : 'md'} className="gap-3">
+            {!summary ? <Text variant="caption">{t('common:weakness.help')}</Text> : null}
             {weaknesses.map((item) => {
               const label = language?.startsWith('vi') ? item.label : item.labelEn ?? item.label;
               const title = label && label !== item.weaknessKey ? label : t(
@@ -89,7 +89,7 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
                 <View key={`${item.weaknessType}:${item.weaknessKey}`} className="gap-1.5">
                   <View className="flex-row flex-wrap items-start justify-between gap-x-2 gap-y-1">
                     <View className="min-w-[120px] flex-1 gap-0.5">
-                      <Text variant="h3">{title}</Text>
+                      <Text variant={summary ? 'body' : 'h3'} className="font-semibold">{title}</Text>
                       <Text variant="micro" numeric>{t('common:weakness.samples', { count: item.sampleCount })}</Text>
                     </View>
                     <Badge tone={tone} label={t('progress.weaknessSeverity', { severity: percent.format(item.severity / 100) })} />

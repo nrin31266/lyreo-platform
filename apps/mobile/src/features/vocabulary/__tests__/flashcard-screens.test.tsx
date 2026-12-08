@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from '@rn-primitives/portal';
+import { State } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { VocabularyFlashcardsScreen } from '../vocabulary-flashcards-screen';
@@ -349,6 +351,24 @@ it('revoking Plus prevents an old in-flight audio download from playing at the a
  expect(view.queryByRole('button', { name: /vocabularyFlashcards.ratings/ })).toBeNull();
  expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false); await view.unmount();
 });
+
+it('keeps the same pronunciation control and IPA in place while audio prepares', async () => {
+ mockRealAudio = true;
+ let resolve!: (uri: string) => void;
+ mockPrepareAudio.mockReturnValue(new Promise<string>(done => { resolve = done; }));
+ const { view } = await open(requestHandler());
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ const pronunciation = view.getAllByRole('button', { name: 'vocabularyStudy.listen' })[0];
+ const notation = view.getByText('/ˈæpəl/');
+ await fireEvent.press(pronunciation);
+ expect(view.getAllByRole('button', { name: 'vocabularyStudy.listen' })[0]).toBe(pronunciation);
+ expect(pronunciation.props.accessibilityState.busy).toBe(true);
+ expect(view.getByText('/ˈæpəl/')).toBe(notation);
+ expect(view.queryByText('vocabularyStudy.preparingAudio')).toBeNull();
+ await act(async () => { resolve('file:///cache/word.mp3'); });
+ await waitFor(() => expect(pronunciation.props.accessibilityState.busy).toBe(false));
+ await view.unmount();
+});
 it.each([false, true])('can settle a definitive rejection after the active %s scope is hidden', async packOnly => {
  let hidden = false;
  const base = requestHandler(() => { hidden = true; throw new ApiError({ kind: 'notFound', status: 404 }); });
@@ -371,14 +391,15 @@ it('keeps the flip target mounted and announces only flips/new cards without lea
  const request = requestHandler(() => ({ ...card(), packId, reviewCount: 1 }), items);
  const { view, Wrapper } = await open(request);
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
- const target = view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' });
+ const target = view.getByRole('button', { name: 'vocabularyFlashcards.flip' });
+ const cardFace = view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' });
  expect(view.queryByText('quả táo')).toBeNull(); expect(JSON.stringify(announce.mock.calls)).not.toContain('quả táo');
  expect(announce).toHaveBeenCalledTimes(1);
  expect(announce).toHaveBeenLastCalledWith('vocabularyFlashcards.a11y.newCard:1/2:apple');
  await view.rerender(<Wrapper><VocabularyFlashcardsScreen unitId={unitId} packId={null} /></Wrapper>);
  expect(announce).toHaveBeenCalledTimes(1);
- await fireEvent.press(target);
- expect(view.getByRole('button', { name: 'apple. vocabularyFlashcards.showFront' })).toBe(target);
+ await fireEvent.press(cardFace);
+ expect(view.getByRole('button', { name: 'vocabularyFlashcards.showFront' })).toBe(target);
  expect(announce).toHaveBeenCalledTimes(2);
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' }));
  await waitFor(() => expect(view.getByText('banana')).toBeTruthy());
@@ -435,11 +456,20 @@ it('cancels the old limit/scope request and never starts that stale deck', async
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
  expect(view.getByText('banana')).toBeTruthy(); expect(view.queryByText('apple')).toBeNull(); await view.unmount();
 });
-it('does not reserve a missing image block on the back of a Flashcard', async () => {
- const { view } = await open(requestHandler(undefined, [{ ...card(), imageUrl: null }]));
+it('shows one bilingual meaning and example on the back without reserving a missing image block', async () => {
+ const item = { ...card(), imageUrl: null };
+ item.content.senses.push({ pos: 'n', definitionEn: 'another sense', meaningVi: 'nghĩa khác' });
+ const { view } = await open(requestHandler(undefined, [item]));
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
- expect(view.getByText('quả táo')).toBeTruthy(); expect(mockImage).not.toHaveBeenCalled(); await view.unmount();
+ expect(view.getByText('quả táo')).toBeTruthy();
+ expect(view.getByText('An apple a day.')).toBeTruthy();
+ expect(view.getByText('a fruit')).toBeTruthy();
+ expect(view.getByText(item.content.examplesVi![0]!)).toBeTruthy();
+ expect(view.getByText('/ˈæpəl/')).toBeTruthy();
+ expect(view.queryByText('nghĩa khác')).toBeNull();
+ expect(view.queryByText('She ate an apple.')).toBeNull();
+ expect(mockImage).not.toHaveBeenCalled(); await view.unmount();
 });
 
 it('autoplays only a front-to-back flip intent, never a rerender or back-to-front flip', async () => {
@@ -450,4 +480,60 @@ it('autoplays only a front-to-back flip intent, never a rerender or back-to-fron
  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.showFront' })[0]); expect(mockPronunciation).toHaveBeenCalledTimes(1);
  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]); expect(mockPronunciation).toHaveBeenCalledTimes(2);
  expect(mockStop).toHaveBeenCalled(); await view.unmount();
+});
+
+it('browses on swipe and rates the displayed card without losing skipped cards', async () => {
+ const secondId = '30000000-0000-4000-8000-000000000009';
+ const request = requestHandler(undefined, [card(), { ...card(secondId), term: 'banana' }]);
+ const { view } = await open(request);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ const swipe = (x: number, end: typeof State.END | typeof State.CANCELLED = State.END) => act(() => {
+  fireGestureHandler(getByGestureTestId('study-flashcard-swipe'), [
+   { state: State.BEGAN, translationX: 0 },
+   { state: State.ACTIVE, translationX: x },
+   { state: end, translationX: x },
+  ]);
+ });
+ await swipe(32);
+ await swipe(-80, State.CANCELLED);
+ expect(view.getByText('apple')).toBeTruthy();
+ await swipe(-80);
+ expect(view.getByText('banana')).toBeTruthy();
+ await swipe(80);
+ expect(view.getByText('apple')).toBeTruthy();
+ expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
+ await swipe(-80);
+ await fireEvent.press(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' }));
+ await fireEvent.press(view.getByText('quả táo'));
+ expect(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' })).toBeTruthy();
+ await fireEvent.press(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' }));
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' }));
+ await waitFor(() => expect(view.getByText('apple')).toBeTruthy());
+ expect(request.mock.calls.find(([path]) => path.includes('/flashcard-review'))?.[0]).toContain(secondId);
+ await view.unmount();
+});
+
+it('flips reliably across full card surface, rapid consecutive taps, and ignores small finger jitter', async () => {
+ const secondId = '30000000-0000-4000-8000-000000000009';
+ const request = requestHandler(undefined, [card(), { ...card(secondId), term: 'banana' }]);
+ const { view } = await open(request);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+
+ await fireEvent.press(view.getByTestId('flashcard-front-surface'));
+ expect(view.getByTestId('flashcard-back-surface')).toBeTruthy();
+
+ await fireEvent.press(view.getByTestId('flashcard-back-surface'));
+ await fireEvent.press(view.getByTestId('flashcard-front-surface'));
+ expect(view.getByText('quả táo')).toBeTruthy();
+
+ await act(() => {
+  fireGestureHandler(getByGestureTestId('study-flashcard-swipe'), [
+   { state: State.BEGAN, translationX: 0 },
+   { state: State.ACTIVE, translationX: 16 },
+   { state: State.END, translationX: 16 },
+  ]);
+ });
+ expect(view.getByText('apple')).toBeTruthy();
+ expect(view.queryByText('banana')).toBeNull();
+ await view.unmount();
 });

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { contrastRatio, getSemanticTheme, lightSurfaceThemes, radius, semanticThemes } from '../theme';
 import { themeCssVariables } from '../theme/semantic';
+import { catalogColumns, screenGutter } from '../theme/layout';
 
 const themeVariants = [
   ['light.white', lightSurfaceThemes.white],
@@ -22,6 +23,7 @@ for (const [name, colors] of themeVariants) {
       ['primary on background', colors.primary, colors.background],
       ['primary on surface', colors.primary, colors.surface],
       ['primarySubtleForeground on primarySubtle', colors.primarySubtleForeground, colors.primarySubtle],
+      ['primary on primarySubtle', colors.primary, colors.primarySubtle],
       ['secondaryForeground on secondary', colors.secondaryForeground, colors.secondary],
       ['accentForeground on accent', colors.accentForeground, colors.accent],
       ['accentSubtleForeground on accentSubtle', colors.accentSubtleForeground, colors.accentSubtle],
@@ -47,6 +49,11 @@ for (const [name, colors] of themeVariants) {
     const uiControlPairs: Array<[string, string, string]> = [
       ['focus ring on background', colors.focusRing, colors.background],
       ['focus ring on surface', colors.focusRing, colors.surface],
+      ['input outline on surface', colors.input, colors.surface],
+      ['input outline on muted fill', colors.input, colors.muted],
+      ['beginner icon', colors.success, colors.successSubtle],
+      ['intermediate icon', colors.info, colors.infoSubtle],
+      ['advanced icon', colors.warning, colors.warningSubtle],
     ];
 
     for (const [label, foreground, background] of uiControlPairs) {
@@ -84,13 +91,21 @@ test('soft canvas is the default light theme and white remains selectable', () =
 test('CSS theme roles expose RGB channels and preserve the scrim alpha', () => {
   const dark = themeCssVariables(semanticThemes.dark);
   const light = themeCssVariables(semanticThemes.light);
-  assert.equal(dark['--background'], '9 9 11');
-  assert.equal(dark['--surface'], '19 19 23');
-  assert.equal(dark['--surface-elevated'], '28 28 34');
-  assert.equal(light['--background'], '250 250 250');
+  assert.equal(dark['--background'], '17 20 39');
+  assert.equal(dark['--surface'], '25 29 51');
+  assert.equal(dark['--surface-elevated'], '39 43 69');
+  assert.equal(light['--background'], '246 247 252');
   assert.equal(light['--focus-ring'], '79 70 229');
   assert.equal(dark['--overlay'], semanticThemes.dark.overlay);
   assert.equal(light['--overlay'], semanticThemes.light.overlay);
+});
+
+test('adapts gutters and catalog columns for compact, regular and wide layouts', () => {
+  assert.deepEqual([320, 375, 768].map(screenGutter), [16, 16, 24]);
+  assert.equal(catalogColumns(288, 1), 1);
+  assert.equal(catalogColumns(335, 1), 2);
+  assert.equal(catalogColumns(704, 1), 3);
+  assert.equal(catalogColumns(704, 2), 1);
 });
 
 test('common corners and full pill follow the foundation scale', () => {

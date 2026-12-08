@@ -182,6 +182,8 @@ make mobile
 
 ## UI theme ownership
 
+See [Mobile design system](DESIGN.md) for the palette, typography, gutters, icon rules, and native layouts used by the app.
+
 Mobile owns its presentation foundation in `src/theme`:
 
 - `primitives.ts` owns the primitive palette, brand metadata and foundation exports.
@@ -193,11 +195,28 @@ Mobile owns its presentation foundation in `src/theme`:
 
 Feature code uses semantic roles for both Light and Dark. Repository validation restricts raw
 colors and direct primitive access to the token owners. Profile offers quick theme and language
-controls and, in development, links to the UI Kit Gallery and Media Lab. The gallery previews both
-Light presets, app primitives and all 26 mascot expressions. Media Lab exercises playback,
+controls and, in development, direct links to the UI Kit Gallery and Media Lab. Open the gallery
+from the Home avatar through Profile. Its Navigation category previews the Home header, Free and Plus
+avatars, and the tab bar with unread notifications. The gallery also includes study patterns, Light
+presets, type, controls, feedback states, and all 26 mascot expressions. Media Lab exercises playback,
 recording, video and offline states. Learning Settings saves changes as learners make them.
-The tab bar uses native blur on iOS and Android 12+ with a translucent fallback on older Android.
+The inset tab bar uses native blur on iOS and Android 12+ and a solid surface on older Android.
 Admin owns its theme CSS and status colors. Mobile and Admin share translations through `@lyreo/i18n`.
+
+### Shared study components
+
+Use [`src/components/study`](src/components/study) for presentation shared by study flows. The
+calling feature supplies localized labels, selected states, and callbacks. Media playback, drafts,
+scoring, and progress updates belong to the feature or its existing service.
+
+| Upcoming learner work | Reuse |
+| --- | --- |
+| Lesson library, Home, collections, and notifications | `SearchInput`, `ListItem`, `Badge`, `EmptyState`, `ErrorState`, `Skeleton` |
+| Watch/listen, dictation, and shadowing | `TranscriptCue`, `StudyPassage`, `WordBank`, `ActionFooter`, and the [media controls](src/media) |
+| Vocabulary practice, grammar, and TOEIC | `ChoiceRow`, `StudyProgress`, `StudyPassage`, `WordBank`, and `QuestionGrid` for one question group or section at a time |
+| Curriculum, rewards, and learner progress | `StudyProgress`, `ProgressRing`, `Badge`, `StatTile`, `AlertBanner` |
+| Profile, settings, and plan | `Avatar`, `Input`, `Switch`, `Sheet`, and the [upgrade prompt](src/features/entitlement/upgrade-prompt-sheet.tsx) |
+| Tutor context and history | `ListItem`, `Input`, `MarkdownText`, `LoadingState`, `ErrorState` |
 
 ## Dictionary navigation (MOB-10)
 

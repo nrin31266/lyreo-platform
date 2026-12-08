@@ -25,7 +25,7 @@ import { purgeAudioCache } from '../media/audio-cache';
 import { AppThemeProvider } from '../providers/AppThemeProvider';
 import { LocaleProvider } from '../providers/LocaleProvider';
 
-jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
+jest.mock('react-native-reanimated', () => ({ ...jest.requireActual('react-native-reanimated/mock'), useReducedMotion: () => true }));
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn().mockResolvedValue(null),
@@ -139,11 +139,11 @@ describe('UI Kit primitives', () => {
     expect(extraSmallBtn.props.className).toContain('rounded-full');
     expect(extraSmallBtn.props.className).toContain('w-full');
     expect(extraSmallBtn.props.hitSlop).toBe(8);
-    expect(smallBtn.props.className).toContain('min-h-9');
-    expect(defaultBtn.props.className).toContain('min-h-[42px]');
-    expect(defaultBtn.props.hitSlop).toBe(3);
-    expect(largeBtn.props.className).toContain('min-h-[46px]');
-    expect(largeBtn.props.hitSlop).toBe(1);
+    expect(smallBtn.props.className).toContain('min-h-10');
+    expect(defaultBtn.props.className).toContain('min-h-12');
+    expect(defaultBtn.props.hitSlop).toBe(0);
+    expect(largeBtn.props.className).toContain('min-h-14');
+    expect(largeBtn.props.hitSlop).toBe(0);
     expect(loadingBtn.props.accessibilityState).toEqual({ disabled: true, busy: true });
 
     await fireEvent.press(smallBtn);
@@ -236,15 +236,57 @@ describe('UI Kit primitives', () => {
 
   it('renders UiKitGallery and toggles interactive controls', async () => {
     const view = await renderWithProviders(<UiKitGallery />);
+    const openCategory = async (name: 'study' | 'navigation' | 'foundation' | 'controls' | 'feedback' | 'mascot') => {
+      await fireEvent.press(view.getByRole('button', { name: mobileI18n.t(`ui.galleryCategory.${name}`) }));
+    };
 
+    const question = view.getByRole('button', { name: mobileI18n.t('ui.studyPatterns.flagged', { number: '3' }) });
+    await fireEvent.press(question);
+    expect(question.props.accessibilityState.selected).toBe(true);
+    expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(75);
+    expect(view.getByText(mobileI18n.t('lexicon.pos.noun'))).toBeTruthy();
+    expect(view.getByText(mobileI18n.t('lexicon.pos.phrasalVerb'))).toBeTruthy();
+    expect(view.getByText(mobileI18n.t('onboarding.difficulties.ADVANCED'))).toBeTruthy();
+    const sampleMeaning = mobileI18n.t('ui.studyPatterns.flashcardMeaning');
+    expect(view.queryByText(sampleMeaning)).toBeNull();
+    await fireEvent.press(view.getByRole('button', { name: mobileI18n.t('vocabularyFlashcards.flip') }));
+    expect(view.getByText(sampleMeaning)).toBeTruthy();
+    const option = view.getByRole('radio', { name: 'B. make' });
+    await fireEvent.press(option);
+    expect(option.props.accessibilityState.checked).toBe(true);
+    const word = view.getByRole('button', { name: 'would' });
+    await fireEvent.press(word);
+    expect(word.props.accessibilityState.selected).toBe(true);
+    await fireEvent.press(word);
+    expect(word.props.accessibilityState.selected).toBe(false);
+    const cue = view.getByRole('button', { name: /00:14/ });
+    await fireEvent.press(cue);
+    expect(cue.props.accessibilityState.selected).toBe(true);
+
+    await openCategory('navigation');
+    expect(view.getByText('Lyreo')).toBeTruthy();
+    const freePlan = mobileI18n.t('tabs.planFree');
+    await fireEvent.press(view.getByRole('tab', { name: freePlan }));
+    expect(view.getByRole('tab', { name: freePlan, selected: true })).toBeTruthy();
+    await fireEvent.press(view.getByRole('tab', { name: mobileI18n.t('notifications.unreadLabel', { count: 2 }) }));
+    await fireEvent.press(view.getByRole('switch', { name: mobileI18n.t('ui.unreadPreview') }));
+    expect(view.getByRole('tab', { name: mobileI18n.t('notifications.title'), selected: true })).toBeTruthy();
+    expect(view.getByText('7')).toBeTruthy();
+    await fireEvent.press(view.getByRole('switch', { name: mobileI18n.t('ui.activeStreakPreview') }));
+    expect(view.getByText('0')).toBeTruthy();
+
+    await openCategory('foundation');
     await waitFor(() => {
       expect(view.getAllByText(/Đặng Hữu Lễ đạt 895\/990 điểm TOEIC/).length).toBeGreaterThanOrEqual(2);
     });
+    expect(view.queryByRole('radio', { name: 'B. make' })).toBeNull();
 
+    await openCategory('mascot');
     expect(mascotMoods).toHaveLength(26);
     for (const mood of mascotMoods) {
       expect(view.getByText(mood)).toBeTruthy();
     }
+    await openCategory('controls');
     const switchName = mobileI18n.t('ui.switchLabel');
     await fireEvent.press(view.getByRole('switch', { name: switchName }));
     expect(view.getByRole('switch', { name: switchName }).props.accessibilityState.checked).toBe(false);
@@ -258,15 +300,18 @@ describe('UI Kit primitives', () => {
     await fireEvent.press(view.getByRole('button', { name: mobileI18n.t('ui.clearSearch') }));
     expect(view.getByPlaceholderText(mobileI18n.t('ui.searchPlaceholder')).props.value).toBe('');
 
-    await fireEvent.press(view.getByRole('button', { name: mobileI18n.t('ui.toastAction') }));
-    expect(await view.findByText(mobileI18n.t('ui.toastBody'))).toBeTruthy();
-
     await fireEvent.press(view.getByRole('button', { name: mobileI18n.t('ui.sheetAction') }));
     expect(await view.findByText(mobileI18n.t('ui.sheetTitle'))).toBeTruthy();
+    await fireEvent.press(view.getAllByRole('button', { name: mobileI18n.t('common:actions.close') })[0]);
+
+    await openCategory('feedback');
+    await fireEvent.press(view.getByRole('button', { name: mobileI18n.t('ui.toastAction') }));
+    expect(await view.findByText(mobileI18n.t('ui.toastBody'))).toBeTruthy();
   });
 
   it('opens the centered dialog through the shared portal', async () => {
     const view = await renderWithProviders(<UiKitGallery />);
+    await fireEvent.press(view.getByRole('button', { name: mobileI18n.t('ui.galleryCategory.feedback') }));
     await fireEvent.press(view.getByRole('button', { name: mobileI18n.t('ui.dialogAction') }));
     expect(await view.findByText(mobileI18n.t('ui.dialogBody'))).toBeTruthy();
     const closeButtons = view.getAllByRole('button', { name: mobileI18n.t('common:actions.close') });

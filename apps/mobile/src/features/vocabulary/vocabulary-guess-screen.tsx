@@ -5,16 +5,15 @@ import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft } from 'lucide-react-native';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { Button } from '@/components/ui/button';
-import { Icon } from '@/components/ui/icon';
 import { Dialog } from '@/components/ui/dialog';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import { ProgressBar } from '@/components/ui/progress-bar';
+import { StudyProgress } from '@/components/study/study-progress';
+import { StudySessionHeader } from '@/components/study/study-session-header';
 import { APP_ROUTES, buildVocabularyPackRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
 import { buildVocabularyGuessRoute, type GuessLaunch } from '@/navigation/vocabulary-guess-route';
 import { useRetryCooldown } from '@/features/lexicon/use-retry-cooldown';
@@ -88,9 +87,8 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const resumeAvailable = !session && !pending && record?.sessionId && launch.kind === 'CREATE'
     && record.launch?.scope.type === launch.input.scope.type && record.launch.scope.id === launch.input.scope.id;
   const unanswered = session?.questions.filter(item => !item.checked).length ?? 0;
-  return <Screen scroll={false} edges={['top', 'bottom']} className="gap-2">
-    <View className="min-h-12 flex-row items-center gap-2"><Button variant="ghost" size="sm" className="min-h-12" leftIcon={<Icon icon={ArrowLeft} size={18} />} onPress={back}>{t('lexicon.back')}</Button>
-      {session ? <Text variant="caption" className="min-w-0 flex-1 text-right">{session.unitTitle}</Text> : null}</View>
+  return <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
+    <StudySessionHeader backLabel={t('lexicon.back')} title={session?.unitTitle ?? undefined} onBack={back} />
     <KeyboardAwareScrollView ref={scroll} bottomOffset={fontScale >= 1.5 ? 200 : 124} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
       {error ? <AlertBanner tone="error" message={t(guessErrorKey(error))} /> : null}
       {pending ? <View className="gap-2"><AlertBanner message={t(pending.blocked ? 'guessWord.rejectedPending' : 'guessWord.pending')} />
@@ -103,8 +101,8 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
         {launch.curriculumContext ? <GuessCurriculumStatus context={launch.curriculumContext} session={session} /> : null}
         <GuessSummary session={session} onNew={newSession} onBack={() => router.dismissTo(fallback)} audioAllowed={mediaAllowed} />
       </> : q && session ? <>
-        <View className="gap-1"><Text variant="caption">{t('guessWord.questionProgress', { current: index + 1, total: session.questions.length })}</Text>
-          <ProgressBar value={(index + 1) / session.questions.length * 100} accessibilityLabel={t('guessWord.questionProgress', { current: index + 1, total: session.questions.length })} /></View>
+        <StudyProgress current={index + 1} total={session.questions.length}
+          label={t('guessWord.questionProgress', { current: index + 1, total: session.questions.length })} />
         <GuessQuestion key={`${session.id}:${q.id}`} question={q} feedback={feedback} answer={session.answers[q.id]} disabled={disabled} audioAllowed={mediaAllowed} imageAllowed={mediaAuthorized} claimAutoplay={claimPronunciation}
           inputEditable={ready && !expired && (!pending || requestingHint || pending.kind === 'HINT')}
           onHint={() => { setRequestingHint(true); void engine.hint(q.id).finally(() => setRequestingHint(false)); }} onCheck={answer => { intendPronunciation(q.id); void engine.check(q.id, answer); }} onGiveUp={() => { Keyboard.dismiss(); setConfirm('GIVE_UP'); }} />

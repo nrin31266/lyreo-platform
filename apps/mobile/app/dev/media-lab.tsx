@@ -67,7 +67,7 @@ export default function MediaLabScreen() {
 
   return (
     <Screen>
-      <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.tabs.profile} />
+      <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.profile} />
       <View className="gap-1">
         <Text accessibilityRole="header" variant="display">{t('media.labTitle')}</Text>
         <Text variant="caption">{t('media.labSubtitle')}</Text>

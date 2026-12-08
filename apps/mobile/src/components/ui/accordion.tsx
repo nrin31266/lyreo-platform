@@ -20,11 +20,11 @@ export function Accordion({ title, children, defaultExpanded = false }: Accordio
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        className="min-h-11 flex-row items-center gap-3 px-3 py-2.5 active:opacity-80"
+        className="min-h-12 flex-row items-center gap-3 px-3 py-2.5 active:opacity-80"
         onPress={() => setExpanded((open) => !open)}
       >
         <Text className="flex-1 font-semibold">{title}</Text>
-        <Icon icon={expanded ? ChevronUp : ChevronDown} size={16} tone="muted" />
+        <Icon icon={expanded ? ChevronUp : ChevronDown} size="inline" tone="muted" />
       </Pressable>
       {expanded ? (
         <Animated.View entering={FadeIn.duration(motion.fast)} exiting={FadeOut.duration(motion.fast)}>

@@ -49,7 +49,7 @@ export function AskAiTrigger({
       variant={variant}
       className={className}
       disabled={disabled || !onPress}
-      leftIcon={<Icon icon={Sparkles} size={16} tone="primary" />}
+      leftIcon={<Icon icon={Sparkles} size="inline" tone="primary" />}
       onPress={() => onPress?.(context)}
     >
       {resolvedLabel}

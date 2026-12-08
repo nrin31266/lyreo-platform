@@ -55,9 +55,7 @@
     "gateError": "We could not verify your learner profile. Check your connection and try again."
   },
   "home": {
-    "continueTitle": "Making plans naturally",
-    "continueMeta": "Shadowing · Dictation · useful phrases",
-    "continueAction": "Continue learning",
+    "sampleAction": "Open sample lesson",
     "devTools": "Developer tools",
     "mediaLab": "Media Lab",
     "greeting": "Hello, {{name}}",
@@ -66,22 +64,18 @@
     "dailyGoal": "Today’s goal · {{minutes}} min",
     "metricStreak": "Current streak: {{value}}",
     "metricDiamonds": "Diamonds: {{value}}",
-    "metricXp": "XP: {{value}}"
+    "metricLevel": "Level: {{value}}",
+    "streakLabel": "Day streak",
+    "diamondsLabel": "Diamonds",
+    "levelLabel": "Level"
   },
   "lesson": {
     "back": "← Home",
-    "eyebrow": "SHADOWING · SENTENCE 3/12",
-    "audioMeta": "0.85× · repeat sentence",
-    "ipaTitle": "Sentence pronunciation",
-    "ipaCopy": "IPA is an optional, accent-aware annotation. In production it is loaded from cached/on-demand lesson data according to admin policy and learner preference.",
-    "showIpa": "Show IPA",
-    "hideIpa": "Hide IPA",
-    "hold": "Hold to shadow",
-    "recorded": "Recorded",
-    "scoreMeta": "Timing & word accuracy",
-    "expressions": "Useful expressions",
-    "grammarNote": "Grammar note",
-    "contextRule": "These notes are contextual support. They are not Vocabulary Practice or Grammar Practice unless this Lesson explicitly includes those activities."
+    "previewTitle": "Shadowing preview",
+    "previewDescription": "Read a sample line and see how it is pronounced. Audio and recording are unavailable in this preview.",
+    "sampleSentence": "Sample line",
+    "sampleMeaning": "Would you like to go for a coffee after work?",
+    "ipaTitle": "Pronunciation (IPA)"
   },
   "progress": {
     "back": "← Home",
@@ -144,11 +138,36 @@
     "saveFailed": "Could not save this setting. Try changing it again."
   },
   "ui": {
+    "galleryCategory": {
+      "study": "Study",
+      "navigation": "Navigation",
+      "foundation": "Theme & type",
+      "controls": "Controls",
+      "feedback": "Feedback",
+      "mascot": "Mascot"
+    },
+    "studyPatterns": {
+      "title": "Study patterns",
+      "description": "Interactive sample with a text-only transcript.",
+      "prompt": "Complete the sentence",
+      "questions": "Jump to a question",
+      "wordBank": "Word bank",
+      "transcript": "Transcript",
+      "labels": "Study and access labels",
+      "flashcard": "Flashcard sample",
+      "flashcardMeaning": "At the scheduled time",
+      "question": "Question {{number}}",
+      "answered": "Question {{number}}, answered",
+      "flagged": "Question {{number}}, flagged"
+    },
     "galleryTitle": "UI Kit Gallery",
-    "gallerySubtitle": "Semantic tokens, typography, and interactive primitives for Lyreo Mobile.",
+    "homeBarPreview": "Home header",
+    "progressSummaryPreview": "Progress summary sample",
+    "activeStreakPreview": "Active streak",
+    "tabBarPreview": "Tab bar",
+    "unreadPreview": "Preview unread notifications",
     "controlsTitle": "Theme & Locale",
     "themeModeLabel": "Theme mode",
-    "lightSurfaceLabel": "Light surface preset",
     "lightSurfaceWhite": "White canvas",
     "lightSurfaceSoftCanvas": "Soft canvas",
     "lightSurfaceComparisonTitle": "Light surface side-by-side",
@@ -178,9 +197,9 @@
     "buttonDestructive": "Destructive",
     "buttonDisabled": "Disabled",
     "buttonToggleLoading": "Toggle loading",
-    "buttonSmall": "Small (36)",
-    "buttonMedium": "Default (42)",
-    "buttonLarge": "Large (46)",
+    "buttonSmall": "Small (40)",
+    "buttonMedium": "Default (48)",
+    "buttonLarge": "Large (56)",
     "iconButtonsTitle": "Icon Buttons & Icons",
     "cardsTitle": "Cards",
     "cardDefault": "Default surface card",
@@ -254,7 +273,7 @@
     "practice": "Practice",
     "profile": "Profile",
     "learnTitle": "Structured lessons",
-    "learnSubtitle": "Follow your study path with guided listening, dictation, and shadowing.",
+    "learnSubtitle": "Read a sample sentence, explore its pronunciation, and check your progress.",
     "learnLessonCta": "Open sample lesson",
     "learnProgressCta": "View study progress",
     "vocabularyTitle": "Vocabulary deck",
@@ -507,6 +526,9 @@
       "conjunction": "Conjunction",
       "det": "Determiner",
       "phrase": "Phrase",
+      "phrasalVerb": "Phrasal verb",
+      "auxiliary": "Auxiliary verb",
+      "modal": "Modal verb",
       "num": "Numeral",
       "article": "Article"
     },
@@ -557,6 +579,7 @@
     "free": "Free",
     "plus": "Plus",
     "progress": "{{completed}} / {{total}} words completed",
+    "progressShort": "{{completed}}/{{total}}",
     "packCounts": "{{units}} units · {{entries}} words",
     "completed": "Completed",
     "emptyPacks": "No packs available yet",
@@ -570,6 +593,12 @@
     "noEligibleQuestions": "No suitable questions",
     "flashcardPending": "Flashcard study is coming in the next stage.",
     "attribution": "Sources & license",
+    "sourceChanges": "Lyreo normalized the content, grouped it by CEFR, and added Vietnamese meanings, examples, collocations, and related words.",
+    "sourceNotes": {
+      "lexicon": "The Dictionary entry retains source and license details for individual meanings and recordings.",
+      "avatars": "Profile portraits were cropped or resized. See per-collection credits and licenses.",
+      "fonts": "The fonts use the SIL Open Font License 1.1. Lucide icons use the Lucide project license."
+    },
     "source": "View source",
     "license": "License",
     "accessDetails": "View access details",
@@ -639,7 +668,11 @@
     "start": "Study {{count}} cards",
     "flip": "Tap to reveal the meaning",
     "showFront": "Show word side",
-    "recallFirst": "Recall the meaning first, then flip to choose a rating.",
+    "previousCard": "Previous card",
+    "nextCard": "Next card",
+    "previewHint": "Tap to flip · Swipe sideways to browse",
+    "openEntry": "Open the full word entry",
+    "recallFirst": "Tap to flip · Swipe sideways to switch cards",
     "sessionProgress": "{{completed}} of {{total}} cards reviewed",
     "interval": "{{days}} days",
     "ratings": {
@@ -692,7 +725,7 @@
     "a11y": {
       "newCard": "Card {{position}} of {{total}}. {{term}}. Word side.",
       "front": "{{term}}. Word side.",
-      "back": "{{term}}. Meaning side revealed.",
+      "back": "{{term}}. Meaning side. {{meaning}}",
       "frontHint": "Returns to the word side and hides the meaning.",
       "backHint": "Reveals the meaning and the review ratings."
     }

@@ -22,7 +22,7 @@ type EmptyStateProps = {
 
 export function EmptyState({ title, message, icon, action }: EmptyStateProps) {
   const { t } = useTranslation('mobile');
-  const resolvedIcon = icon ?? (InboxIcon ? <Icon icon={InboxIcon} size={20} tone="muted" /> : null);
+  const resolvedIcon = icon ?? (InboxIcon ? <Icon icon={InboxIcon} tone="muted" /> : null);
   return (
     <View className="items-start gap-2.5 rounded-lg border border-border bg-surface p-5">
       {resolvedIcon ? (
