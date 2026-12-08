@@ -10,7 +10,7 @@ import { useLearnerPreferences } from '@/features/preferences/use-learner-prefer
 import { protectedEntryMedia } from './study-presentation';
 import type { EntryAudioSlot, StudyEntry } from './study-types';
 
-export function useVocabularyAudio(entry: StudyEntry, allowed: boolean) {
+export function useVocabularyAudio(entry: StudyEntry, allowed: boolean, speedOverride?: number) {
   const session = useSession(), { preferences } = useLearnerPreferences();
   const auth = useMemo(() => ({ getValidAccessToken: session.getValidAccessToken, refreshSession: session.refreshSession, invalidateSession: session.invalidateSession }), [session.getValidAccessToken, session.refreshSession, session.invalidateSession]);
   const [isFocused, setIsFocused] = useState(false), [selected, setSelected] = useState<{ slot: EntryAudioSlot; uri: string; generation: number } | null>(null);
@@ -18,7 +18,8 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean) {
   const generation = useRef(0), active = useRef(false), autoplay = useRef<number | null>(null), permitted = useRef(allowed);
   const foreground = useRef(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   permitted.current = allowed;
-  const player = useAudioPlayer({ sourceUri: allowed ? selected?.uri ?? null : null, isFocused: isFocused && allowed, defaultPlaybackSpeed: preferences.defaultPlaybackSpeed });
+  const effectiveSpeed = speedOverride ?? preferences.defaultPlaybackSpeed;
+  const player = useAudioPlayer({ sourceUri: allowed ? selected?.uri ?? null : null, isFocused: isFocused && allowed, defaultPlaybackSpeed: effectiveSpeed });
   const playerRef = useRef(player);
   useEffect(() => { playerRef.current = player; }, [player]);
   const stop = useCallback(() => {
@@ -68,6 +69,6 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean) {
     const slot = slots.find(value => protectedEntryMedia(entry, value));
     return slot ? toggle(slot, true) : Promise.resolve();
   }, [entry, preferences.preferredAccent, toggle]);
-  return { toggle, playPronunciation, stop, canPlay: allowed && isFocused && active.current && foreground.current,
+  return { toggle, playPronunciation, stop, setRate: player.setRate, canPlay: allowed && isFocused && active.current && foreground.current,
     currentSlot: preparing ?? selected?.slot, isLoading: preparing !== null || player.isLoading, isPlaying: player.isPlaying, error: failure ?? player.error };
 }

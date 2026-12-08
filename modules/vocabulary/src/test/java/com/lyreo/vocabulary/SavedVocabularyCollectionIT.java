@@ -298,6 +298,15 @@ class SavedVocabularyCollectionIT {
             .extracting(i -> i.card().id())
             .containsExactly(sense1.id());
 
+        // Collection dueCount + scoped /due?collectionId filtering
+        var colsAfterDelete = collectionService.listCollections(learnerA);
+        var travelColSummary = colsAfterDelete.stream().filter(c -> c.id().equals(colTravel.id())).findFirst().orElseThrow();
+        assertThat(travelColSummary.dueCount()).isEqualTo(1L);
+        var dueTravel = commandService.duePage(learnerA, colTravel.id(), 0, 20);
+        assertThat(dueTravel.items()).extracting(c -> c.id()).containsExactly(sense1.id());
+        assertThatThrownBy(() -> commandService.duePage(learnerB, colTravel.id(), 0, 20))
+            .isInstanceOf(ResourceNotFoundException.class);
+
         assertThat(reviewEvents).isEmpty();
         assertThat(unitEvents).isEmpty();
 

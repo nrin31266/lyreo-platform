@@ -38,9 +38,11 @@ public class JdbcVocabularyCollectionRepository implements VocabularyCollectionR
         ));
         return jdbc.query("""
             SELECT col.id, col.learner_id, col.name, col.is_default, col.cover_preset,
-                   col.created_at, col.updated_at, count(ci.card_id) AS item_count
+                   col.created_at, col.updated_at, count(ci.card_id) AS item_count,
+                   count(c.id) FILTER (WHERE c.suspended_at IS NULL AND c.next_review_at <= now()) AS due_count
             FROM vocabulary_collection col
             LEFT JOIN vocabulary_collection_item ci ON ci.collection_id = col.id
+            LEFT JOIN vocabulary_card c ON c.id = ci.card_id AND c.learner_id = col.learner_id
             WHERE col.learner_id = :learnerId AND col.is_default = true
             GROUP BY col.id
             """, Map.of("learnerId", learnerId), JdbcVocabularyCollectionRepository::mapCollection)
@@ -51,9 +53,11 @@ public class JdbcVocabularyCollectionRepository implements VocabularyCollectionR
     public List<VocabularyCollection> listCollections(UUID learnerId) {
         return jdbc.query("""
             SELECT col.id, col.learner_id, col.name, col.is_default, col.cover_preset,
-                   col.created_at, col.updated_at, count(ci.card_id) AS item_count
+                   col.created_at, col.updated_at, count(ci.card_id) AS item_count,
+                   count(c.id) FILTER (WHERE c.suspended_at IS NULL AND c.next_review_at <= now()) AS due_count
             FROM vocabulary_collection col
             LEFT JOIN vocabulary_collection_item ci ON ci.collection_id = col.id
+            LEFT JOIN vocabulary_card c ON c.id = ci.card_id AND c.learner_id = col.learner_id
             WHERE col.learner_id = :learnerId
             GROUP BY col.id
             ORDER BY col.is_default DESC, col.created_at ASC, col.name ASC
@@ -64,9 +68,11 @@ public class JdbcVocabularyCollectionRepository implements VocabularyCollectionR
     public Optional<VocabularyCollection> findCollection(UUID learnerId, UUID collectionId) {
         return jdbc.query("""
             SELECT col.id, col.learner_id, col.name, col.is_default, col.cover_preset,
-                   col.created_at, col.updated_at, count(ci.card_id) AS item_count
+                   col.created_at, col.updated_at, count(ci.card_id) AS item_count,
+                   count(c.id) FILTER (WHERE c.suspended_at IS NULL AND c.next_review_at <= now()) AS due_count
             FROM vocabulary_collection col
             LEFT JOIN vocabulary_collection_item ci ON ci.collection_id = col.id
+            LEFT JOIN vocabulary_card c ON c.id = ci.card_id AND c.learner_id = col.learner_id
             WHERE col.id = :id AND col.learner_id = :learnerId
             GROUP BY col.id
             """, Map.of("id", collectionId, "learnerId", learnerId), JdbcVocabularyCollectionRepository::mapCollection)
@@ -309,7 +315,8 @@ public class JdbcVocabularyCollectionRepository implements VocabularyCollectionR
             rs.getString("cover_preset"),
             rs.getTimestamp("created_at").toInstant(),
             rs.getTimestamp("updated_at").toInstant(),
-            rs.getLong("item_count")
+            rs.getLong("item_count"),
+            rs.getLong("due_count")
         );
     }
 

@@ -38,6 +38,7 @@ import {
   type GrammarQuizMode,
 } from '@/navigation/grammar-route';
 import { spacing } from '@/theme';
+import { GrammarListSkeleton } from './components/grammar-list-skeleton';
 import {
   GrammarBankTile,
   GrammarSubtopicTile,
@@ -486,7 +487,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
   const listFooter = (
     <View className="gap-3 pt-4">
       {route.kind === 'topic' && subtopicsQuery.isLoading ? (
-        <LoadingState label={t('grammar.loading')} />
+        <GrammarListSkeleton rows={3} />
       ) : null}
       {recentSessions.length > 0 ? (
         <View className="gap-1">

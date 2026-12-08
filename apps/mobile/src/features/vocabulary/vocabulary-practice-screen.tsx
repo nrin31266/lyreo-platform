@@ -1,0 +1,564 @@
+import { ChevronDown, ChevronLeft, ChevronRight, LayoutGrid, SlidersHorizontal } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Keyboard, Pressable, View, useWindowDimensions } from 'react-native';
+import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
+import { useNavigation, useRouter } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
+import { useTranslation } from 'react-i18next';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useQuery } from '@tanstack/react-query';
+import { useApiClient } from '@/api/api-provider';
+import { ApiError } from '@/api/errors';
+import { queryKeys } from '@/api/query-keys';
+import { QuestionGrid } from '@/components/study/question-grid';
+import { StudyProgress } from '@/components/study/study-progress';
+import { StudySessionHeader } from '@/components/study/study-session-header';
+import { ActionFooter } from '@/components/ui/action-footer';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Icon } from '@/components/ui/icon';
+import { IconButton } from '@/components/ui/icon-button';
+import { Screen } from '@/components/ui/screen';
+import { Sheet } from '@/components/ui/sheet';
+import { Text } from '@/components/ui/text';
+import {
+  APP_ROUTES,
+  buildVocabularyFlashcardRoute,
+  buildVocabularyPackRoute,
+  buildVocabularyUnitRoute,
+} from '@/navigation/routes';
+import {
+  buildVocabularyModeRoute,
+  buildVocabularyPracticeRoute,
+  type PracticeLaunch,
+} from '@/navigation/vocabulary-practice-route';
+import { getVocabularyPack, getVocabularyUnit } from './study-api';
+import { studyErrorKey } from './study-presentation';
+import type { PracticeMode } from './study-types';
+import { PracticeQuestionCard } from './components/practice-question-card';
+import { PracticeSetup } from './components/practice-setup';
+import { PracticeSummary } from './components/practice-summary';
+import { StudyFailure, StudyLoading } from './components/study-shared';
+import { SwitchModeSheet } from './components/switch-mode-sheet';
+import { useVocabularyPracticeSession } from './use-vocabulary-practice-session';
+
+export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | null }) {
+  const { t } = useTranslation('mobile');
+  const router = useRouter();
+  const navigation = useNavigation();
+  const client = useApiClient();
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+
+  const engine = useVocabularyPracticeSession(launch);
+  const {
+    session,
+    status,
+    loadError,
+    answers,
+    lockedIds,
+    checkedFeedbackById,
+    saveState,
+    saveError,
+    checkingId,
+    checkError,
+    submitting,
+    submitError,
+  } = engine;
+
+  const [index, setIndex] = useState(0);
+  const [gridOpen, setGridOpen] = useState(false);
+  const [modeSheetOpen, setModeSheetOpen] = useState(false);
+  const [confirm, setConfirm] = useState<'SUBMIT' | 'LEAVE' | null>(null);
+  const [allowLeave, setAllowLeave] = useState(false);
+  const [now, setNow] = useState(Date.now());
+
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
+  const leaveAction = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    const firstUnchecked = session.questions.findIndex((q) => !q.checked && !answers[q.id]);
+    setIndex(firstUnchecked >= 0 ? firstUnchecked : 0);
+  }, [session?.id]);
+
+  // Fetch scope availability for the in-session Mode Switcher
+  const unitQuery = useQuery({
+    queryKey: queryKeys.vocabulary.unit(session?.unitId ?? (launch?.kind === 'CREATE' && launch.input.scope.type === 'UNIT' ? launch.input.scope.id : '')),
+    enabled: Boolean(session?.unitId || (launch?.kind === 'CREATE' && launch.input.scope.type === 'UNIT')),
+    queryFn: ({ signal }) =>
+      getVocabularyUnit(
+        client,
+        session?.unitId ?? (launch?.kind === 'CREATE' ? launch.input.scope.id : ''),
+        signal,
+      ),
+    retry: false,
+  });
+  const packQuery = useQuery({
+    queryKey: queryKeys.vocabulary.pack(session?.packId ?? (launch?.kind === 'CREATE' && launch.input.scope.type === 'PACK' ? launch.input.scope.id : '')),
+    enabled: Boolean(!session?.unitId && (session?.packId || (launch?.kind === 'CREATE' && launch.input.scope.type === 'PACK'))),
+    queryFn: ({ signal }) =>
+      getVocabularyPack(
+        client,
+        session?.packId ?? (launch?.kind === 'CREATE' ? launch.input.scope.id : ''),
+        signal,
+      ),
+    retry: false,
+  });
+  const availability = unitQuery.data?.modeAvailability ?? packQuery.data?.modeAvailability ?? null;
+
+  const fallback = useMemo(() => {
+    if (session?.unitId) return buildVocabularyUnitRoute(session.unitId);
+    if (session?.packId) return buildVocabularyPackRoute(session.packId);
+    if (launch?.kind === 'CREATE') {
+      return launch.input.scope.type === 'UNIT'
+        ? buildVocabularyUnitRoute(launch.input.scope.id)
+        : buildVocabularyPackRoute(launch.input.scope.id);
+    }
+    return APP_ROUTES.tabs.vocabulary;
+  }, [launch, session?.packId, session?.unitId]);
+
+  const expired =
+    session?.status === 'EXPIRED' ||
+    Boolean(session && session.status !== 'SUBMITTED' && Date.parse(session.expiresAt) <= now);
+  const unfinished = Boolean(session && session.status === 'OPEN' && !expired);
+
+  usePreventRemove(unfinished && !allowLeave, ({ data }) => {
+    Keyboard.dismiss();
+    leaveAction.current = () => navigation.dispatch(data.action);
+    setConfirm('LEAVE');
+  });
+
+  useEffect(() => {
+    if (allowLeave) leaveAction.current?.();
+  }, [allowLeave]);
+
+  const currentQuestion = session?.questions[index];
+  const currentAnswer = currentQuestion ? answers[currentQuestion.id] ?? '' : '';
+  const currentFeedback = currentQuestion ? checkedFeedbackById[currentQuestion.id] : undefined;
+  const isLocked = currentQuestion
+    ? Boolean(currentQuestion.checked || currentQuestion.gaveUp || lockedIds.has(currentQuestion.id))
+    : false;
+  const answeredCount = session
+    ? session.questions.filter((q) => Boolean(answers[q.id]?.trim()) || q.checked || lockedIds.has(q.id)).length
+    : 0;
+  const unansweredCount = session ? session.questions.length - answeredCount : 0;
+
+  const activeMode: PracticeMode =
+    session?.mode ?? (launch?.kind === 'CREATE' ? launch.input.mode : 'MIXED');
+  const activeScope = session
+    ? session.unitId
+      ? ({ type: 'UNIT', id: session.unitId } as const)
+      : ({ type: 'PACK', id: session.packId } as const)
+    : launch?.kind === 'CREATE'
+      ? launch.input.scope
+      : null;
+
+  const navigateMode = async (mode: PracticeMode, entryIds?: string[], autoStart = true) => {
+    if (!activeScope) return;
+    await engine.flushBeforeLeave();
+    setAllowLeave(true);
+    const maxAvail = availability?.[mode] ?? 20;
+    const limit = entryIds?.length
+      ? entryIds.length
+      : Math.max(1, Math.min(20, maxAvail || 20));
+    router.replace(
+      buildVocabularyModeRoute({
+        scope: activeScope,
+        mode,
+        limit,
+        ...(entryIds ? { entryIds } : {}),
+        autoStart,
+        ...(launch?.curriculumContext ? { curriculumContext: launch.curriculumContext } : {}),
+      }),
+    );
+  };
+
+  const navigateFlashcards = async () => {
+    if (!activeScope) return;
+    await engine.flushBeforeLeave();
+    setAllowLeave(true);
+    router.replace(
+      buildVocabularyFlashcardRoute({
+        ...(activeScope.type === 'UNIT' ? { unitId: activeScope.id } : { packId: activeScope.id }),
+        scope: 'DUE_AND_NEW',
+        limit: 30,
+        autoStart: true,
+      }),
+    );
+  };
+
+  const handleBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace(fallback);
+  };
+
+  const goQuestion = (nextIndex: number) => {
+    if (!session || nextIndex < 0 || nextIndex >= session.questions.length) return;
+    Keyboard.dismiss();
+    setIndex(nextIndex);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  };
+
+  const handleSubmitPress = () => {
+    Keyboard.dismiss();
+    if (unansweredCount > 0) {
+      setConfirm('SUBMIT');
+    } else {
+      void engine.submit();
+    }
+  };
+
+  if (!launch) {
+    return (
+      <Screen scroll={false} contentWidth="reading">
+        <StudySessionHeader backLabel={t('lexicon.back')} title={t('vocabularyPractice.title')} onBack={handleBack} />
+        <StudyFailure invalid error={null} onRetry={() => undefined} />
+      </Screen>
+    );
+  }
+
+  const saveLabelKey =
+    saveState !== 'idle' ? (`vocabularyPractice.saveStatus.${saveState}` as const) : null;
+
+  return (
+    <Screen scroll={false} contentWidth="reading" contentClassName="gap-2">
+      <StudySessionHeader
+        backLabel={t('lexicon.back')}
+        title={session?.unitTitle ?? t(`vocabularyStudy.modes.${activeMode}`)}
+        onBack={handleBack}
+        rightAction={
+          <View className="flex-row items-center gap-1">
+            {activeScope ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('vocabularyHub.switchModeTitle')}
+                onPress={() => setModeSheetOpen(true)}
+                className="min-h-10 flex-row items-center gap-1 rounded-pill border border-border bg-surface px-2.5 py-1 active:opacity-80"
+              >
+                <Text variant="caption" className="font-semibold text-primary">
+                  {t(`vocabularyStudy.modes.${activeMode}`)}
+                </Text>
+                <Icon icon={ChevronDown} size="inline" tone="primary" />
+              </Pressable>
+            ) : null}
+            {session && session.status === 'OPEN' && !expired ? (
+              <IconButton
+                accessibilityLabel={t('vocabularyPractice.openGrid')}
+                icon={<Icon icon={LayoutGrid} size="inline" tone="foreground" />}
+                onPress={() => setGridOpen(true)}
+              />
+            ) : status === 'ready' ? null : (
+              <IconButton
+                accessibilityLabel={t('vocabularyHub.customizeSession')}
+                icon={<Icon icon={SlidersHorizontal} size="inline" tone="muted" />}
+                onPress={() => engine.resetToSetup()}
+              />
+            )}
+          </View>
+        }
+      />
+
+      {status === 'loading' ? (
+        <StudyLoading variant="card" />
+      ) : status === 'error' ? (
+        <StudyFailure error={loadError} onRetry={() => void engine.reload()} />
+      ) : status === 'setup' && launch.kind === 'CREATE' ? (
+        <KeyboardAwareScrollView
+          ref={scrollRef}
+          bottomOffset={24}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        >
+          <PracticeSetup
+            input={launch.input}
+            disabled={false}
+            onStart={(finalInput) => {
+              Keyboard.dismiss();
+              void engine.startSession(finalInput);
+            }}
+          />
+        </KeyboardAwareScrollView>
+      ) : expired && session?.status !== 'SUBMITTED' ? (
+        <View className="flex-1 justify-center gap-4">
+          <AlertBanner
+            tone="warning"
+            title={t('vocabularyPractice.expiredTitle')}
+            message={t('vocabularyPractice.expiredBody')}
+          />
+          <Button
+            onPress={() => {
+              if (activeScope) void navigateMode(activeMode);
+              else engine.resetToSetup();
+            }}
+          >
+            {t('vocabularyPractice.newSession')}
+          </Button>
+          <Button variant="outline" onPress={() => router.dismissTo(fallback)}>
+            {t('vocabularyPractice.backToContent')}
+          </Button>
+        </View>
+      ) : session?.status === 'SUBMITTED' ? (
+        <KeyboardAwareScrollView
+          ref={scrollRef}
+          bottomOffset={24}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        >
+          <PracticeSummary
+            session={session}
+            curriculumContext={launch.curriculumContext}
+            onRetryWrong={(wrongIds) => void navigateMode(activeMode, wrongIds, true)}
+            onSwitchMode={() => setModeSheetOpen(true)}
+            onNewSession={() => {
+              if (launch.kind === 'CREATE') engine.resetToSetup();
+              else if (activeScope) void navigateMode(activeMode, undefined, false);
+            }}
+            onBack={() => router.dismissTo(fallback)}
+          />
+        </KeyboardAwareScrollView>
+      ) : session && currentQuestion ? (
+        <>
+          <View className="gap-1.5">
+            <StudyProgress
+              current={index + 1}
+              total={session.questions.length}
+              label={t('vocabularyPractice.questionProgress', {
+                current: index + 1,
+                total: session.questions.length,
+              })}
+            />
+            <View className="flex-row items-center justify-between">
+              <Text variant="caption" className="text-muted-foreground">
+                {t(`vocabularyStudy.modes.${currentQuestion.mode}`)}
+              </Text>
+              {saveLabelKey ? (
+                <Text
+                  variant="caption"
+                  className={
+                    saveState === 'error'
+                      ? 'text-destructive'
+                      : saveState === 'offline' || saveState === 'rateLimited'
+                        ? 'text-warning'
+                        : 'text-muted-foreground'
+                  }
+                >
+                  {t(saveLabelKey)}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+
+          {saveError instanceof ApiError && saveError.code === 'STATE_CONFLICT' ? (
+            <AlertBanner tone="warning" message={t('vocabularyPractice.errors.stateConflict')} />
+          ) : null}
+          {checkError ? <AlertBanner tone="error" message={t(studyErrorKey(checkError))} /> : null}
+          {submitError ? <AlertBanner tone="error" message={t(studyErrorKey(submitError))} /> : null}
+
+          <KeyboardAwareScrollView
+            ref={scrollRef}
+            bottomOffset={fontScale >= 1.5 ? 180 : 110}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ gap: 12, paddingBottom: 24 }}
+            className="flex-1"
+          >
+            <PracticeQuestionCard
+              question={currentQuestion}
+              answer={currentAnswer}
+              feedback={currentFeedback}
+              disabled={submitting || checkingId === currentQuestion.id}
+              onChangeAnswer={(val) => engine.setQuestionAnswer(currentQuestion.id, val)}
+              onSubmitEditing={() => {
+                if (!isLocked && currentAnswer.trim()) {
+                  void engine.checkQuestion(currentQuestion.id);
+                }
+              }}
+            />
+
+            {!isLocked ? (
+              <View className="flex-row gap-2 pt-1">
+                <Button
+                  className="flex-1"
+                  loading={checkingId === currentQuestion.id}
+                  disabled={submitting || !currentAnswer.trim()}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    void engine.checkQuestion(currentQuestion.id);
+                  }}
+                >
+                  {t('vocabularyPractice.checkNow')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={submitting || checkingId === currentQuestion.id}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    void engine.giveUpQuestion(currentQuestion.id);
+                  }}
+                >
+                  {t('vocabularyPractice.giveUp')}
+                </Button>
+              </View>
+            ) : null}
+          </KeyboardAwareScrollView>
+
+          <ActionFooter>
+            <View className="flex-row items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-12"
+                disabled={index === 0 || submitting}
+                leftIcon={<Icon icon={ChevronLeft} size="inline" />}
+                onPress={() => goQuestion(index - 1)}
+              >
+                {t('vocabularyPractice.previous')}
+              </Button>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setGridOpen(true)}
+                className="min-h-12 flex-1 items-center justify-center rounded-xl border border-border bg-surface px-2 active:opacity-80"
+              >
+                <Text variant="caption" numeric className="font-semibold">
+                  {index + 1} / {session.questions.length}
+                </Text>
+              </Pressable>
+              {index + 1 < session.questions.length ? (
+                <Button
+                  size="sm"
+                  className="min-h-12"
+                  disabled={submitting}
+                  rightIcon={<Icon icon={ChevronRight} size="inline" tone="primaryForeground" />}
+                  onPress={() => goQuestion(index + 1)}
+                >
+                  {t('vocabularyPractice.next')}
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  className="min-h-12"
+                  loading={submitting}
+                  onPress={handleSubmitPress}
+                >
+                  {t('vocabularyPractice.submit')}
+                </Button>
+              )}
+            </View>
+          </ActionFooter>
+        </>
+      ) : null}
+
+      {/* Question Navigator Grid Sheet */}
+      {session ? (
+        <Sheet
+          open={gridOpen}
+          onClose={() => setGridOpen(false)}
+          title={t('vocabularyPractice.questionList')}
+          closeLabel={t('savedVocabulary.cancel')}
+        >
+          <View className="gap-4 pb-4">
+            <QuestionGrid
+              title={t('vocabularyPractice.questionProgress', {
+                current: index + 1,
+                total: session.questions.length,
+              })}
+              currentId={currentQuestion?.id ?? ''}
+              questions={session.questions.map((item, qIdx) => {
+                const fb = checkedFeedbackById[item.id];
+                const hasDraft = Boolean(answers[item.id]?.trim());
+                return {
+                  id: item.id,
+                  number: String(qIdx + 1),
+                  accessibilityLabel: t('vocabularyPractice.questionProgress', {
+                    current: qIdx + 1,
+                    total: session.questions.length,
+                  }),
+                  answered: hasDraft || Boolean(item.checked),
+                  status: fb ? (fb.correct ? 'correct' : 'wrong') : undefined,
+                };
+              })}
+              onQuestionPress={(qid) => {
+                const targetIdx = session.questions.findIndex((item) => item.id === qid);
+                setGridOpen(false);
+                if (targetIdx >= 0) goQuestion(targetIdx);
+              }}
+            />
+            {session.status === 'OPEN' && !expired ? (
+              <Button loading={submitting} onPress={() => { setGridOpen(false); handleSubmitPress(); }}>
+                {t('vocabularyPractice.submit')}
+              </Button>
+            ) : null}
+          </View>
+        </Sheet>
+      ) : null}
+
+      {/* In-session Mode Switcher */}
+      {activeScope && modeSheetOpen ? (
+        <SwitchModeSheet
+          open={modeSheetOpen}
+          onClose={() => setModeSheetOpen(false)}
+          currentMode={activeMode}
+          availability={availability}
+          onSelectFlashcards={() => void navigateFlashcards()}
+          onSelectPracticeMode={(mode) => void navigateMode(mode, undefined, true)}
+          onCustomize={() => {
+            if (session) {
+              void navigateMode(activeMode, undefined, false);
+            } else {
+              engine.resetToSetup();
+            }
+          }}
+        />
+      ) : null}
+
+      <Dialog
+        open={confirm !== null}
+        onClose={() => setConfirm(null)}
+        title={t(
+          confirm === 'SUBMIT'
+            ? 'vocabularyPractice.submitConfirmTitle'
+            : 'vocabularyPractice.leaveTitle',
+        )}
+        footer={
+          <View className="gap-2">
+            <Button
+              onPress={() => {
+                const action = confirm;
+                setConfirm(null);
+                if (action === 'SUBMIT') {
+                  void engine.submit();
+                } else if (action === 'LEAVE') {
+                  void engine.flushBeforeLeave().finally(() => setAllowLeave(true));
+                }
+              }}
+            >
+              {t(
+                confirm === 'SUBMIT'
+                  ? 'vocabularyPractice.submit'
+                  : 'vocabularyPractice.leaveConfirm',
+              )}
+            </Button>
+            <Button variant="outline" onPress={() => setConfirm(null)}>
+              {t('vocabularyPractice.keepPracticing')}
+            </Button>
+          </View>
+        }
+      >
+        <Text>
+          {t(
+            confirm === 'SUBMIT'
+              ? 'vocabularyPractice.submitConfirmBody'
+              : 'vocabularyPractice.leaveBody',
+            { count: unansweredCount },
+          )}
+        </Text>
+      </Dialog>
+    </Screen>
+  );
+}

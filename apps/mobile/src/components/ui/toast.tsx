@@ -8,7 +8,13 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { motion } from '@/theme';
 import { AlertBanner, type AlertTone } from './alert-banner';
 
-type Toast = { message: string; tone?: AlertTone; title?: string };
+type Toast = {
+  message: string;
+  tone?: AlertTone;
+  title?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+};
 
 const ToastContext = createContext<{ showToast: (toast: Toast) => void } | null>(null);
 
@@ -42,6 +48,10 @@ export function useToast() {
   return toast;
 }
 
+export function useOptionalToast() {
+  return useContext(ToastContext);
+}
+
 function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void }) {
   const { top } = useSafeAreaInsets();
   const offset = useSharedValue(0);
@@ -57,6 +67,12 @@ function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void })
     }), [dismiss, offset]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: offset.get() }] }));
 
+  const handleAction = useCallback(() => {
+    const action = toast.onAction;
+    dismiss();
+    action?.();
+  }, [dismiss, toast.onAction]);
+
   return (
     <Portal name="lyreo-toast">
       <View className="absolute left-4 right-4 items-center" style={{ top: top + 8, zIndex: 20 }} pointerEvents="box-none">
@@ -67,7 +83,13 @@ function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void })
             exiting={FadeOut.duration(motion.fast)}
             style={style}
           >
-            <AlertBanner {...toast} />
+            <AlertBanner
+              tone={toast.tone}
+              title={toast.title}
+              message={toast.message}
+              actionLabel={toast.actionLabel}
+              onAction={toast.onAction ? handleAction : undefined}
+            />
           </Animated.View>
         </GestureDetector>
       </View>

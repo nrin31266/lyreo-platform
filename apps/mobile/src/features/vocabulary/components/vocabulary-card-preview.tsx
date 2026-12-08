@@ -28,19 +28,18 @@ export function VocabularyCardPreview({ entries, unitId, onOpenEntry }: {
   if (!entry) return null;
 
   return (
-    <View className="gap-1">
+    <View className="gap-2">
       <View className="absolute opacity-0" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         {entries.slice(index + 1, index + 3).map(next => <FlashcardImage key={next.id} entry={next} />)}
       </View>
       <PreviewCard key={`${entry.id}:${entry.revision}`} entry={entry} unitId={unitId} onSwipe={move} onOpenEntry={onOpenEntry} />
-      <View className="flex-row items-center justify-between">
+      <View className="h-9 flex-row items-center justify-between">
         <IconButton icon={<Icon icon={ChevronLeft} />} accessibilityLabel={t('vocabularyFlashcards.previousCard')}
           disabled={index === 0} onPress={() => move(-1)} />
         <Text variant="caption" numeric accessibilityLiveRegion="polite">{index + 1} / {entries.length}</Text>
         <IconButton icon={<Icon icon={ChevronRight} />} accessibilityLabel={t('vocabularyFlashcards.nextCard')}
           disabled={index === last} onPress={() => move(1)} />
       </View>
-      <Text variant="caption" className="text-center">{t('vocabularyFlashcards.previewHint')}</Text>
     </View>
   );
 }
@@ -64,7 +63,7 @@ function PreviewCard({ entry, unitId, onSwipe, onOpenEntry }: {
   const word = { entry, pos: entry.content.senses[senseIndex]?.pos, audio, audioDisabled, disabled: false, onFlip: flip };
 
   return (
-    <FlipCard className="h-96" flipped={flipped} onFlip={flip} onSwipe={onSwipe}
+    <FlipCard className="h-52" flipped={flipped} onFlip={flip} onSwipe={onSwipe}
       front={<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
         <Pressable testID="preview-front-surface" accessible={false} onPress={flip} className="flex-1 justify-center p-4">
           <FlashcardWord {...word} flipped={false} />

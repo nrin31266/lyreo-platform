@@ -1,0 +1,277 @@
+import { ChevronRight, Layers, MoreVertical, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Dialog } from '@/components/ui/dialog';
+import { Icon } from '@/components/ui/icon';
+import { IconButton } from '@/components/ui/icon-button';
+import { Mascot } from '@/components/ui/mascot';
+import { ProgressBar } from '@/components/ui/progress-bar';
+import { Sheet } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Text } from '@/components/ui/text';
+import { ErrorState } from '@/components/states/error-state';
+import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
+import { useEntitlements } from '@/features/entitlement/use-entitlements';
+import { cn } from '@/lib/utils';
+import { buildVocabularyCollectionRoute, buildVocabularyDueRoute } from '@/navigation/routes';
+import { resolveCollectionPreset } from '../collection-presets';
+import {
+  useDeleteCollection,
+  useVocabularyCollections,
+  useVocabularyDueSummary,
+} from '../collections-queries';
+import type { VocabularyCollection } from '../collections-types';
+import { CollectionFormSheet } from './collection-form-sheet';
+
+export function PersonalNotebookPanel() {
+  const { t } = useTranslation('mobile');
+  const router = useRouter();
+  const collectionsQuery = useVocabularyCollections();
+  const dueSummary = useVocabularyDueSummary();
+  const entitlements = useEntitlements();
+  const deleteMutation = useDeleteCollection();
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<VocabularyCollection | null>(null);
+  const [menuTarget, setMenuTarget] = useState<VocabularyCollection | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<VocabularyCollection | null>(null);
+  const [upgradeOpen, setUpgradeOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const collections = collectionsQuery.data ?? [];
+  const totalDue = dueSummary.data?.total ?? 0;
+  const savedQuota = entitlements.getFeature('vocabulary.saved-cards');
+  const quotaUsed = savedQuota?.used ?? null;
+  const quotaLimit = savedQuota?.limit ?? null;
+  const showQuota = quotaUsed !== null && quotaLimit !== null && quotaLimit > 0;
+  const quotaRatio = showQuota ? Math.min(1, quotaUsed / quotaLimit) : 0;
+  const nearLimit = showQuota && quotaRatio >= 0.85;
+
+  const handleDelete = async () => {
+    if (!confirmDelete) return;
+    const target = confirmDelete;
+    setConfirmDelete(null);
+    setActionError(null);
+    try {
+      await deleteMutation.mutateAsync(target.id);
+    } catch {
+      setActionError(t('vocabularyCollections.errors.load'));
+    }
+  };
+
+  return (
+    <View className="gap-4 pb-6">
+      {/* Hero Due SRS Card */}
+      <Card padding="md" className="gap-3 rounded-2xl border-primary/20 bg-primary-subtle">
+        <View className="flex-row items-center gap-3">
+          <Mascot mood={totalDue > 0 ? 'flashcards' : 'celebrate'} size="sm" />
+          <View className="min-w-0 flex-1 gap-1">
+            <Text variant="caption" className="font-semibold text-primary-subtle-foreground">
+              {t('vocabularyCollections.dueHeroTitle')}
+            </Text>
+            <Text variant="h3" className="font-bold text-primary-subtle-foreground">
+              {totalDue > 0
+                ? t('vocabularyCollections.dueHeroCount', { count: totalDue })
+                : t('vocabularyCollections.dueHeroCaughtUp')}
+            </Text>
+          </View>
+        </View>
+        {totalDue > 0 ? (
+          <Button
+            leftIcon={<Icon icon={Layers} size="inline" tone="primaryForeground" />}
+            onPress={() => router.push(buildVocabularyDueRoute())}
+          >
+            {t('vocabularyCollections.dueHeroCta')}
+          </Button>
+        ) : null}
+      </Card>
+
+      {/* Saved Cards Quota Bar */}
+      {showQuota ? (
+        <Card padding="sm" className="gap-2 rounded-2xl border-border bg-surface">
+          <View className="flex-row items-center justify-between gap-2">
+            <Text variant="caption" className="font-medium text-muted-foreground">
+              {t('vocabularyCollections.quotaLabel')}
+            </Text>
+            <Text variant="caption" numeric className={cn('font-semibold', nearLimit ? 'text-warning' : 'text-foreground')}>
+              {t('vocabularyCollections.quotaCount', { used: quotaUsed, limit: quotaLimit })}
+            </Text>
+          </View>
+          <ProgressBar
+            value={Math.round(quotaRatio * 100)}
+            tone={quotaRatio >= 1 ? 'destructive' : nearLimit ? 'warning' : 'primary'}
+            accessibilityLabel={t('vocabularyCollections.quotaLabel')}
+          />
+          {nearLimit ? (
+            <View className="flex-row items-center justify-between gap-2 pt-0.5">
+              <Text variant="caption" className="flex-1 text-muted-foreground">
+                {t('vocabularyCollections.quotaNearLimit')}
+              </Text>
+              <Button
+                size="sm"
+                variant="outline"
+                leftIcon={<Icon icon={Sparkles} size="inline" tone="accent" />}
+                onPress={() => setUpgradeOpen(true)}
+              >
+                {t('vocabularyCollections.upgradeCta')}
+              </Button>
+            </View>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {/* Collections Header */}
+      <View className="flex-row items-center justify-between gap-2 pt-1">
+        <Text variant="h3" accessibilityRole="header">
+          {t('vocabularyCollections.collectionsTitle')}
+        </Text>
+        <Button
+          size="sm"
+          variant="outline"
+          leftIcon={<Icon icon={Plus} size="inline" tone="primary" />}
+          onPress={() => {
+            setEditing(null);
+            setFormOpen(true);
+          }}
+        >
+          {t('vocabularyCollections.createCollection')}
+        </Button>
+      </View>
+
+      {actionError ? <AlertBanner tone="error" message={actionError} /> : null}
+
+      {collectionsQuery.isPending ? (
+        <View className="gap-2">
+          <Skeleton className="h-20 rounded-2xl" />
+          <Skeleton className="h-20 rounded-2xl" />
+          <Skeleton className="h-20 rounded-2xl" />
+        </View>
+      ) : collectionsQuery.isError ? (
+        <ErrorState
+          message={t('vocabularyCollections.errors.load')}
+          onRetry={() => void collectionsQuery.refetch()}
+        />
+      ) : (
+        <View className="gap-2.5">
+          {collections.map((col) => {
+            const preset = resolveCollectionPreset(col.coverPreset);
+            return (
+              <Card
+                key={col.id}
+                padding="sm"
+                className="flex-row items-center gap-3 rounded-2xl border-border bg-surface"
+                onPress={() => router.push(buildVocabularyCollectionRoute(col.id))}
+                accessibilityLabel={`${col.name}. ${col.dueCount > 0 ? t('vocabularyCollections.collectionMeta', { total: col.itemCount, due: col.dueCount }) : t('vocabularyCollections.collectionMetaNoDue', { total: col.itemCount })}`}
+              >
+                <View className={cn('h-12 w-12 items-center justify-center rounded-xl', preset.bgClass)}>
+                  <Icon icon={preset.icon} size="control" tone={preset.tone} />
+                </View>
+                <View className="min-w-0 flex-1 gap-1">
+                  <View className="flex-row flex-wrap items-center gap-1.5">
+                    <Text variant="body" className="shrink font-semibold">
+                      {col.name}
+                    </Text>
+                    {col.isDefault ? <Badge label={t('savedVocabulary.defaultBadge')} tone="outline" /> : null}
+                  </View>
+                  <Text variant="caption" numeric className="text-muted-foreground">
+                    {col.dueCount > 0
+                      ? t('vocabularyCollections.collectionMeta', { total: col.itemCount, due: col.dueCount })
+                      : t('vocabularyCollections.collectionMetaNoDue', { total: col.itemCount })}
+                  </Text>
+                </View>
+                {!col.isDefault ? (
+                  <IconButton
+                    accessibilityLabel={t('vocabularyCollections.editCollection')}
+                    icon={<Icon icon={MoreVertical} size="inline" tone="muted" />}
+                    onPress={(event) => {
+                      event.stopPropagation?.();
+                      setMenuTarget(col);
+                    }}
+                  />
+                ) : (
+                  <Icon icon={ChevronRight} size="inline" tone="muted" />
+                )}
+              </Card>
+            );
+          })}
+        </View>
+      )}
+
+      {/* Collection Actions Sheet */}
+      <Sheet
+        open={menuTarget !== null}
+        onClose={() => setMenuTarget(null)}
+        title={menuTarget?.name}
+        closeLabel={t('savedVocabulary.cancel')}
+      >
+        <View className="gap-2 pb-4">
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              const target = menuTarget;
+              setMenuTarget(null);
+              if (target) {
+                setEditing(target);
+                setFormOpen(true);
+              }
+            }}
+            className="min-h-12 flex-row items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 active:opacity-80"
+          >
+            <Icon icon={Pencil} size="inline" tone="foreground" />
+            <Text className="font-medium">{t('vocabularyCollections.editCollection')}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              const target = menuTarget;
+              setMenuTarget(null);
+              if (target) setConfirmDelete(target);
+            }}
+            className="min-h-12 flex-row items-center gap-3 rounded-xl border border-destructive/30 bg-destructive-subtle px-4 py-3 active:opacity-80"
+          >
+            <Icon icon={Trash2} size="inline" tone="destructive" />
+            <Text className="font-medium text-destructive-subtle-foreground">
+              {t('vocabularyCollections.deleteCollection')}
+            </Text>
+          </Pressable>
+        </View>
+      </Sheet>
+
+      <CollectionFormSheet
+        open={formOpen}
+        onClose={() => setFormOpen(false)}
+        editing={editing}
+      />
+
+      <Dialog
+        open={confirmDelete !== null}
+        onClose={() => setConfirmDelete(null)}
+        title={t('vocabularyCollections.deleteTitle', { name: confirmDelete?.name ?? '' })}
+        footer={
+          <View className="gap-2">
+            <Button variant="destructive" loading={deleteMutation.isPending} onPress={() => void handleDelete()}>
+              {t('vocabularyCollections.confirmDelete')}
+            </Button>
+            <Button variant="outline" onPress={() => setConfirmDelete(null)}>
+              {t('savedVocabulary.cancel')}
+            </Button>
+          </View>
+        }
+      >
+        <Text>{t('vocabularyCollections.deleteBody')}</Text>
+      </Dialog>
+
+      <UpgradePromptSheet
+        open={upgradeOpen}
+        onClose={() => setUpgradeOpen(false)}
+        featureAccess={savedQuota}
+      />
+    </View>
+  );
+}

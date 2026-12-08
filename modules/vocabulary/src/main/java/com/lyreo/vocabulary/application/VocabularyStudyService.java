@@ -19,6 +19,7 @@ import com.lyreo.vocabulary.application.port.VocabularyStudyRepository.*;
 import com.lyreo.vocabulary.domain.PracticeMode;
 import com.lyreo.vocabulary.domain.VocabularyAnswerGrader;
 import com.lyreo.vocabulary.domain.VocabularyExerciseGenerator;
+import com.lyreo.vocabulary.domain.VocabularyStudyModels;
 import com.lyreo.vocabulary.domain.VocabularyStudyModels.*;
 import java.time.Duration;
 import java.time.Instant;
@@ -1148,13 +1149,7 @@ public class VocabularyStudyService {
         double stability,
         Instant now
     ) {
-        if (reviewCount == 0) {
-            return "NEW";
-        }
-        if (nextReviewAt == null || !nextReviewAt.isAfter(now)) {
-            return "DUE";
-        }
-        return stability >= 5.0 ? "MASTERED" : "LEARNING";
+        return VocabularyStudyModels.classifySrsState(reviewCount, nextReviewAt, stability, now);
     }
 
     private static String entryMediaUrl(UUID entryId, UUID assetId) {

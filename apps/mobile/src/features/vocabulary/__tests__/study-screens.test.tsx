@@ -49,7 +49,7 @@ it('keeps Dictionary and locked cover placeholders while opening only accessible
  await fireEvent.press(view.getByRole('button', { name: /Đời sống/ }));
  expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/vocabulary-pack', params: { packId } });
  mockPush.mockClear(); await fireEvent.press(view.getByRole('button', { name: /Plus pack/ })); expect(mockPush).not.toHaveBeenCalled();
- expect(request.mock.calls.every(([path]) => path === '/api/v1/vocabulary/packs')).toBe(true);
+ expect(request.mock.calls.every(([path]) => path === '/api/v1/vocabulary/packs' || path.startsWith('/api/v1/vocabulary/due') || path.startsWith('/api/v1/vocabulary/sessions'))).toBe(true);
  await view.unmount();
 });
 it('shows progress for the active pack and compact completion for the finished pack', async () => {
@@ -66,8 +66,8 @@ it('renders server unit order and availability without fake gameplay or Flashcar
  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue({ pack, units: [unit()], modeAvailability: availability, attribution: null }) });
  const { Wrapper } = harness(); const view = await render(<Wrapper><VocabularyPackScreen packId={packId} /></Wrapper>);
  await waitFor(() => expect(view.getByRole('button', { name: /A1 · 01/ })).toBeTruthy());
- await fireEvent.press(view.getByRole('button', { name: 'vocabularyStudy.practice' }));
- expect(view.getByText(/vocabularyStudy.noEligibleQuestions/)).toBeTruthy();
+ expect(view.getByRole('button', { name: 'vocabularyStudy.modes.LISTEN_WRITE (0)' })).toBeDisabled();
+ expect(view.getByRole('button', { name: 'vocabularyStudy.modes.MIXED (2)' })).toBeEnabled();
  expect(view.queryByRole('button', { name: 'vocabularyStudy.flashcardPending' })).toBeNull();
  await fireEvent.press(view.getByRole('button', { name: /A1 · 01/ })); expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/vocabulary-unit', params: { unitId } });
  await view.unmount();
@@ -89,7 +89,7 @@ it('uses unit content for entry routes and never requests one detail per row', a
  await waitFor(() => expect(view.getByRole('button', { name: /apple(?!\. vocabularyFlashcards)/ })).toBeTruthy());
  await fireEvent.press(view.getByRole('button', { name: /apple(?!\. vocabularyFlashcards)/ }));
  expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/vocabulary-entry', params: { unitId, entryId } });
- expect(request.mock.calls.every(([path]) => path === `/api/v1/vocabulary/units/${unitId}`)).toBe(true);
+ expect(request.mock.calls.every(([path]) => path === `/api/v1/vocabulary/units/${unitId}` || path.startsWith('/api/v1/vocabulary/sessions'))).toBe(true);
  await view.unmount();
 });
 it('opens an inline card on the unit, flips both ways and swipes without rating', async () => {
@@ -128,7 +128,6 @@ it('saves ENTRY_SENSE, restores saved state on reopen, invalidates shared state 
  const { Wrapper, client } = harness(); const invalidation = jest.spyOn(client, 'invalidateQueries');
  const view = await render(<Wrapper><VocabularyEntryScreen unitId={unitId} entryId={entryId} /></Wrapper>);
  await waitFor(() => expect(view.getByText('quả táo')).toBeTruthy());
- expect(view.getByText('vocabularyStudy.noExampleAudio')).toBeTruthy();
  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.save' }));
  await waitFor(() => expect(view.getByRole('button', { name: 'savedVocabulary.saved' })).toBeTruthy());
  expect(invalidation).toHaveBeenCalledWith({ queryKey: ['vocabulary', 'saved-items'] });

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, View } from 'react-native';
 import { EmptyState } from '@/components/states/empty-state';
@@ -15,6 +15,7 @@ import { useAssessmentSessionsInfinite } from '@/features/assessment/assessment-
 import type { AssessmentSessionStatus } from '@/features/assessment/assessment-types';
 import { buildGrammarQuizRoute } from '@/navigation/grammar-route';
 import { spacing } from '@/theme';
+import { GrammarListSkeleton } from './components/grammar-list-skeleton';
 import { grammarErrorKey } from './grammar-presentation';
 
 type HistoryFilter = 'ALL' | AssessmentSessionStatus;
@@ -23,12 +24,22 @@ export function GrammarHistoryScreen() {
   const { t } = useTranslation(['mobile', 'common']);
   const router = useRouter();
   const [filter, setFilter] = useState<HistoryFilter>('ALL');
+  const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const historyQuery = useAssessmentSessionsInfinite({
     domain: 'grammar',
     status: filter === 'ALL' ? undefined : filter,
     size: 20,
   });
+
+  const handleManualRefresh = useCallback(async () => {
+    setManualRefreshing(true);
+    try {
+      await historyQuery.refetch();
+    } finally {
+      setManualRefreshing(false);
+    }
+  }, [historyQuery]);
 
   const items = useMemo(
     () => historyQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -75,8 +86,8 @@ export function GrammarHistoryScreen() {
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
-        refreshing={historyQuery.isRefetching}
-        onRefresh={() => void historyQuery.refetch()}
+        refreshing={manualRefreshing}
+        onRefresh={() => void handleManualRefresh()}
         onEndReached={() => {
           if (historyQuery.hasNextPage && !historyQuery.isFetchingNextPage) {
             void historyQuery.fetchNextPage();
@@ -102,7 +113,7 @@ export function GrammarHistoryScreen() {
         }
         ListEmptyComponent={
           historyQuery.isLoading ? (
-            <LoadingState label={t('grammar.loading')} />
+            <GrammarListSkeleton rows={4} />
           ) : historyQuery.isError ? (
             <ErrorState
               message={t(grammarErrorKey(historyQuery.error))}

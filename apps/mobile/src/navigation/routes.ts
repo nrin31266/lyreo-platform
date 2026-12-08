@@ -47,6 +47,10 @@ export const APP_ROUTES = {
     entry: '/(app)/vocabulary-entry',
     flashcards: '/(app)/vocabulary-flashcards',
     guess: '/(app)/vocabulary-guess',
+    practice: '/(app)/vocabulary-practice',
+    history: '/(app)/vocabulary-history',
+    collection: '/(app)/vocabulary-collection',
+    due: '/(app)/vocabulary-due',
   },
   grammar: {
     catalog: '/(app)/grammar-catalog',
@@ -71,7 +75,39 @@ export const buildVocabularyPackRoute = (packId: string) => ({ pathname: APP_ROU
 export const buildVocabularyUnitRoute = (unitId: string) => ({ pathname: APP_ROUTES.vocabulary.unit, params: { unitId } } as const);
 export const buildVocabularyEntryRoute = (unitId: string, entryId: string) => ({ pathname: APP_ROUTES.vocabulary.entry, params: { unitId, entryId } } as const);
 export function buildVocabularyFlashcardRoute(input: import('@/features/vocabulary/study-types').VocabularyFlashcardLaunch) {
-  return { pathname: APP_ROUTES.vocabulary.flashcards, params: { ...input, limit: String(input.limit) } } as const;
+  const { autoStart, limit, ...rest } = input;
+  return {
+    pathname: APP_ROUTES.vocabulary.flashcards,
+    params: {
+      ...rest,
+      limit: String(limit),
+      ...(autoStart ? { autoStart: '1' } : {}),
+    },
+  } as const;
+}
+
+export function buildVocabularyCollectionRoute(collectionId: string) {
+  return { pathname: APP_ROUTES.vocabulary.collection, params: { collectionId } } as const;
+}
+
+export function buildVocabularyDueRoute(params?: { collectionId?: string; collectionName?: string }) {
+  return {
+    pathname: APP_ROUTES.vocabulary.due,
+    params: {
+      ...(params?.collectionId ? { collectionId: params.collectionId } : {}),
+      ...(params?.collectionName ? { collectionName: params.collectionName } : {}),
+    },
+  } as const;
+}
+
+export function buildVocabularyHistoryRoute(params?: { packId?: string; unitId?: string }) {
+  return {
+    pathname: APP_ROUTES.vocabulary.history,
+    params: {
+      ...(params?.packId ? { packId: params.packId } : {}),
+      ...(params?.unitId ? { unitId: params.unitId } : {}),
+    },
+  } as const;
 }
 
 /** Lexicon identities are distinct from curated Vocabulary entry IDs. */

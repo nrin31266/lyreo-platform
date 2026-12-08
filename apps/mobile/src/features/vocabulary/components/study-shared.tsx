@@ -21,7 +21,7 @@ import { PRACTICE_MODES, type CatalogAttribution, type ModeAvailability } from '
 export function StudyFrame({ children, fallbackHref = APP_ROUTES.tabs.vocabulary }: PropsWithChildren<{ fallbackHref?: import('expo-router').Href }>) {
   const { t } = useTranslation('mobile');
   return <Screen scroll={false} edges={['top']} contentWidth="reading">
-    <View className="min-h-12 justify-center pb-1"><BackButton label={t('lexicon.back')} fallbackHref={fallbackHref} /></View>
+    <View className="min-h-10 justify-center"><BackButton label={t('lexicon.back')} fallbackHref={fallbackHref} /></View>
     {children}
   </Screen>;
 }
@@ -32,9 +32,68 @@ export function VocabularyProgress({ completed, total, compact = false }: { comp
   return <StudyProgress current={completed} total={total} label={t('vocabularyStudy.progress', { completed, total })}
     compactLabel={compact ? t('vocabularyStudy.progressShort', { completed, total }) : undefined} />;
 }
-export function StudyLoading() {
+export type StudyLoadingVariant = 'list' | 'pack' | 'unit' | 'card' | 'detail';
+
+export function StudyLoading({ variant = 'list' }: { variant?: StudyLoadingVariant }) {
   const { t } = useTranslation('mobile');
-  return <View className="gap-3 py-3" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar"><Skeleton className="h-24 rounded-xl" /><Skeleton className="h-20 rounded-xl" /><Skeleton className="h-20 rounded-xl" /></View>;
+
+  if (variant === 'card') {
+    return (
+      <View className="gap-3 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
+        <Skeleton className="h-2 rounded-full" />
+        <Skeleton className="h-64 rounded-3xl" />
+        <View className="flex-row gap-2">
+          <Skeleton className="h-12 flex-1 rounded-xl" />
+          <Skeleton className="h-12 flex-1 rounded-xl" />
+        </View>
+      </View>
+    );
+  }
+
+  if (variant === 'pack' || variant === 'unit') {
+    return (
+      <View className="gap-3 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
+        <Skeleton className={variant === 'unit' ? 'h-48 rounded-2xl' : 'h-24 rounded-2xl'} />
+        <View className="flex-row gap-2">
+          <Skeleton className="h-11 flex-1 rounded-2xl" />
+          <Skeleton className="h-11 flex-1 rounded-2xl" />
+        </View>
+        {[0, 1, 2].map(idx => (
+          <View key={idx} className="flex-row items-center gap-3 rounded-2xl border border-border/60 bg-surface p-3">
+            <Skeleton className="h-10 w-10 rounded-xl" />
+            <View className="flex-1 gap-1.5">
+              <Skeleton className="h-4 w-1/2 rounded-md" />
+              <Skeleton className="h-3 w-4/5 rounded-md" />
+            </View>
+          </View>
+        ))}
+      </View>
+    );
+  }
+
+  if (variant === 'detail') {
+    return (
+      <View className="gap-3 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
+        <Skeleton className="h-28 rounded-3xl" />
+        <Skeleton className="h-24 rounded-2xl" />
+        <Skeleton className="h-24 rounded-2xl" />
+      </View>
+    );
+  }
+
+  return (
+    <View className="gap-2.5 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
+      {[0, 1, 2, 3].map(idx => (
+        <View key={idx} className="flex-row items-center gap-3 rounded-2xl border border-border/60 bg-surface p-3">
+          <Skeleton className="h-14 w-14 rounded-xl" />
+          <View className="flex-1 gap-2">
+            <Skeleton className="h-4 w-3/5 rounded-md" />
+            <Skeleton className="h-3 w-4/5 rounded-md" />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
 }
 export function StudyFailure({ error, onRetry, invalid = false }: { error: unknown; onRetry: () => void; invalid?: boolean }) {
   const { t } = useTranslation('mobile');
@@ -79,18 +138,17 @@ export function StudyAttribution({ value }: { value: CatalogAttribution | null }
     {value.licenseText ? <Text selectable variant="caption">{value.licenseText}</Text> : null}
   </View>;
 }
-export function PracticeAvailability({ availability, onGuess }: { availability: ModeAvailability; onGuess?: () => void }) {
+export function PracticeAvailability({ availability, onSelectMode }: { availability: ModeAvailability; onSelectMode?: (mode: import('../study-types').PracticeMode) => void }) {
   const { t } = useTranslation('mobile');
   return <StudyDisclosure title={t('vocabularyStudy.practice')}>
-    <Text variant="caption">{t('guessWord.otherModesPending')}</Text>
     {PRACTICE_MODES.map(mode => {
       const count = availability[mode] ?? 0;
-      const playable = mode === 'GUESS_WORD' && count > 0 && Boolean(onGuess);
+      const playable = count > 0 && Boolean(onSelectMode);
       return <View key={mode} className="flex-row flex-wrap items-center justify-between gap-2 border-b border-border py-2">
         <View className="min-w-0 flex-1 gap-1"><Text className="font-medium">{t(`vocabularyStudy.modes.${mode}`)}</Text>
-          <Text variant="caption">{t('vocabularyStudy.questionCount', { count })}{' · '}{t(count <= 0 ? 'vocabularyStudy.noEligibleQuestions' : playable ? 'guessWord.ready' : 'vocabularyStudy.comingSoon')}</Text>
+          <Text variant="caption">{t('vocabularyStudy.questionCount', { count })}{' · '}{t(count <= 0 ? 'vocabularyStudy.noEligibleQuestions' : 'guessWord.ready')}</Text>
         </View>
-        {playable ? <Button variant="outline" className="min-h-12" onPress={onGuess}>{t('guessWord.title')}</Button> : null}
+        {playable ? <Button variant="outline" className="min-h-12" onPress={() => onSelectMode?.(mode)}>{t('vocabularyPractice.start')}</Button> : null}
       </View>;
     })}
   </StudyDisclosure>;

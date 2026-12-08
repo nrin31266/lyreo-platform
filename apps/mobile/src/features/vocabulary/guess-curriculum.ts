@@ -1,7 +1,13 @@
 import type { CurriculumContext } from '@/navigation/routes';
-import type { GuessSession } from './practice-types';
 
-export function readGuessCurriculumStatus(value: unknown, context: CurriculumContext, session: GuessSession): 'completed' | 'pending' | 'unavailable' {
+export type CurriculumCheckSession = {
+  id: string;
+  status: string;
+  unitId: string | null;
+  questions: ReadonlyArray<{ entryId: string }>;
+};
+
+export function readGuessCurriculumStatus(value: unknown, context: CurriculumContext, session: CurriculumCheckSession): 'completed' | 'pending' | 'unavailable' {
   if (session.status !== 'SUBMITTED' || !session.unitId || context.contentType !== 'VOCABULARY_REVIEW'
     || context.config?.entryIds?.some(id => !session.questions.some(q => q.entryId === id))) return 'unavailable';
   const path = value as { id?: string; locked?: boolean; sections?: { items?: { id?: string; contentType?: string; contentReferenceId?: string; progressStatus?: string }[] }[] };

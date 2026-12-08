@@ -5,6 +5,7 @@ import com.lyreo.vocabulary.application.VocabularyCommandService;
 import com.lyreo.vocabulary.application.SavedVocabularyTarget;
 import com.lyreo.vocabulary.application.port.SpacedRepetitionScheduler;
 import com.lyreo.vocabulary.domain.VocabularyCard;
+import com.lyreo.vocabulary.domain.VocabularyStudyModels;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -62,14 +64,25 @@ public class VocabularyController {
     @GetMapping("/due")
     public DueCardsPageResponse due(
         @AuthenticationPrincipal Jwt jwt,
+        @RequestParam(required = false) UUID collectionId,
         @RequestParam(defaultValue = "0") @Min(0) @Max(100000) int page,
         @RequestParam(required = false) @Min(1) @Max(100) Integer size,
         @RequestParam(required = false) @Min(1) @Max(100) Integer limit
     ) {
         int effectiveSize = size != null ? size : (limit != null ? limit : 20);
-        VocabularyCommandService.DuePage duePage = vocabulary.duePage(learnerId(jwt), page, effectiveSize);
+        Instant now = Instant.now();
+        UUID learner = learnerId(jwt);
+        VocabularyCommandService.DuePage duePage = collectionId == null
+            ? vocabulary.duePage(learner, page, effectiveSize)
+            : vocabulary.duePage(learner, collectionId, page, effectiveSize);
         return new DueCardsPageResponse(
-            duePage.items().stream().map(VocabularyCardResponse::from).toList(),
+            duePage.items().stream()
+                .map(card -> VocabularyCardResponse.from(
+                    card,
+                    vocabulary.classifySrsState(card, now),
+                    vocabulary.intervalPreviews(card, now)
+                ))
+                .toList(),
             duePage.total(),
             duePage.page(),
             duePage.size(),
@@ -104,6 +117,25 @@ public class VocabularyController {
     ) {
         UUID learnerId = learnerId(jwt);
         boolean hasIdempotency = idempotencyKey != null && !idempotencyKey.isBlank();
+        var outcome = vocabulary.reviewWithDetails(
+            learnerId,
+            cardId,
+            request.rating(),
+            request.expectedReviewCount(),
+            hasIdempotency ? idempotencyKey : null
+        );
+        if (outcome != null) {
+            return new VocabularyReviewResponse(
+                cardId,
+                outcome.nextReviewAt(),
+                outcome.stability(),
+                outcome.difficulty(),
+                outcome.srsState(),
+                outcome.reviewCount(),
+                outcome.lapseCount(),
+                outcome.intervalPreviews()
+            );
+        }
         var result = (!hasIdempotency && request.expectedReviewCount() == null)
             ? vocabulary.review(learnerId, cardId, request.rating())
             : vocabulary.review(learnerId, cardId, request.rating(), request.expectedReviewCount(), idempotencyKey);
@@ -182,8 +214,21 @@ public class VocabularyController {
         UUID cardId,
         Instant nextReviewAt,
         double stability,
-        double difficulty
-    ) {}
+        double difficulty,
+        String srsState,
+        int reviewCount,
+        int lapseCount,
+        Map<SpacedRepetitionScheduler.Rating, VocabularyStudyModels.IntervalPreview> intervalPreviews
+    ) {
+        public VocabularyReviewResponse(
+            UUID cardId,
+            Instant nextReviewAt,
+            double stability,
+            double difficulty
+        ) {
+            this(cardId, nextReviewAt, stability, difficulty, null, 0, 0, Map.of());
+        }
+    }
 
     public record DueCardsPageResponse(
         List<VocabularyCardResponse> items,
@@ -216,7 +261,9 @@ public class VocabularyController {
         double stability,
         double difficulty,
         int lapseCount,
-        int reviewCount
+        int reviewCount,
+        String srsState,
+        Map<SpacedRepetitionScheduler.Rating, VocabularyStudyModels.IntervalPreview> intervalPreviews
     ) {
         public VocabularyCardResponse(
             UUID id,
@@ -234,11 +281,28 @@ public class VocabularyController {
                 id, learnerId, headwordId,
                 null, null, null, null, null, null, null,
                 sourceContextType, sourceContextId, null, null, null, null, null, null,
-                nextReviewAt, stability, difficulty, lapseCount, reviewCount
+                nextReviewAt, stability, difficulty, lapseCount, reviewCount, null, Map.of()
             );
         }
 
         public static VocabularyCardResponse from(VocabularyCard card) {
+            return from(
+                card,
+                VocabularyStudyModels.classifySrsState(
+                    card.reviewCount(),
+                    card.nextReviewAt(),
+                    card.stability(),
+                    Instant.now()
+                ),
+                Map.of()
+            );
+        }
+
+        public static VocabularyCardResponse from(
+            VocabularyCard card,
+            String srsState,
+            Map<SpacedRepetitionScheduler.Rating, VocabularyStudyModels.IntervalPreview> intervalPreviews
+        ) {
             return new VocabularyCardResponse(
                 card.id(),
                 card.learnerId(),
@@ -266,7 +330,9 @@ public class VocabularyController {
                 card.stability(),
                 card.difficulty(),
                 card.lapseCount(),
-                card.reviewCount()
+                card.reviewCount(),
+                srsState,
+                intervalPreviews != null ? intervalPreviews : Map.of()
             );
         }
     }

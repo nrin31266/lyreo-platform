@@ -21,9 +21,14 @@ function PulseSkeleton({
   reanimated,
 }: SkeletonProps & { reanimated: typeof ReanimatedModule }) {
   const Animated = reanimated.default;
-  const opacity = reanimated.useSharedValue(0.45);
+  const reducedMotion = typeof reanimated.useReducedMotion === 'function' ? reanimated.useReducedMotion() : false;
+  const opacity = reanimated.useSharedValue(reducedMotion ? 0.7 : 0.45);
 
   useEffect(() => {
+    if (reducedMotion) {
+      opacity.value = 0.7;
+      return;
+    }
     opacity.value = reanimated.withRepeat(
       reanimated.withTiming(0.95, {
         duration: motion.slow * 2.5,
@@ -32,7 +37,12 @@ function PulseSkeleton({
       -1,
       true,
     );
-  }, [opacity, reanimated]);
+    return () => {
+      if (typeof reanimated.cancelAnimation === 'function') {
+        reanimated.cancelAnimation(opacity);
+      }
+    };
+  }, [opacity, reanimated, reducedMotion]);
 
   const animatedStyle = reanimated.useAnimatedStyle(() => ({
     opacity: opacity.value,

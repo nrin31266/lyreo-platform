@@ -4,11 +4,10 @@ import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import type { CurriculumContext } from '@/navigation/routes';
-import type { GuessSession } from '../practice-types';
-import { readGuessCurriculumStatus } from '../guess-curriculum';
+import { readGuessCurriculumStatus, type CurriculumCheckSession } from '../guess-curriculum';
 
 /** Bounded read-after-submit; does not mutate or infer Curriculum completion. */
-export function GuessCurriculumStatus({ context, session }: { context: CurriculumContext; session: GuessSession }) {
+export function GuessCurriculumStatus({ context, session }: { context: CurriculumContext; session: CurriculumCheckSession }) {
   const { t } = useTranslation('mobile'), client = useApiClient();
   const [status, setStatus] = useState<'completed' | 'pending' | 'unavailable'>('pending');
   useFocusEffect(useCallback(() => {

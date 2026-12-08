@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { ArrowRight, History, Play } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
@@ -10,14 +10,14 @@ import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
-import { ScreenHeader } from '@/components/ui/screen-header';
 import { SectionHeader } from '@/components/ui/section-header';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Text } from '@/components/ui/text';
+import { UnderlineTabs } from '@/components/ui/underline-tabs';
 import { resolveSessionRemainingWindow } from '@/features/assessment/components/assessment-session-card';
 import { useAssessmentSessions } from '@/features/assessment/assessment-queries';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
@@ -30,6 +30,7 @@ import {
 import { spacing } from '@/theme';
 import { GrammarCatalogRow } from './components/grammar-catalog-row';
 import { GrammarDifficultyCard } from './components/grammar-difficulty-card';
+import { GrammarListSkeleton } from './components/grammar-list-skeleton';
 import {
   difficultyLevelTitle,
   grammarErrorKey,
@@ -57,6 +58,7 @@ export function PracticeHubScreen() {
   const [domainTab, setDomainTab] = useState<PracticeDomainTab>('grammar');
   const [browseMode, setBrowseMode] = useState<GrammarBrowseMode>('topic');
   const [lockedItem, setLockedItem] = useState<GrammarCatalogItem | null>(null);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const openSessionsQuery = useAssessmentSessions(
     { domain: 'grammar', status: 'OPEN', size: 1 },
@@ -182,11 +184,17 @@ export function PracticeHubScreen() {
     }
   }, [catalogQuery]);
 
-  const handleRefresh = useCallback(() => {
-    void openSessionsQuery.refetch();
-    void difficultyQuery.refetch();
-    if (domainTab === 'grammar' && browseMode !== 'difficulty') {
-      void catalogQuery.refetch();
+  const handleRefresh = useCallback(async () => {
+    setManualRefreshing(true);
+    try {
+      const jobs: Promise<unknown>[] = [difficultyQuery.refetch()];
+      if (domainTab === 'grammar') {
+        jobs.push(openSessionsQuery.refetch());
+        if (browseMode !== 'difficulty') jobs.push(catalogQuery.refetch());
+      }
+      await Promise.all(jobs);
+    } finally {
+      setManualRefreshing(false);
     }
   }, [browseMode, catalogQuery, difficultyQuery, domainTab, openSessionsQuery]);
 
@@ -205,10 +213,10 @@ export function PracticeHubScreen() {
         accessibilityRole="button"
         accessibilityLabel={`${t('grammar.resumeBannerTitle')}: ${openSession.title}`}
         onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
-        className="flex-row items-center gap-3 rounded-2xl bg-primary-subtle p-4 active:opacity-80"
+        className="flex-row items-center gap-3 rounded-2xl bg-primary-subtle p-3 active:opacity-80"
       >
         <Mascot mood="writing" size="sm" />
-        <View className="min-w-0 flex-1 gap-1">
+        <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row flex-wrap items-center gap-2">
             <Text variant="subtitle" className="text-primary-subtle-foreground">
               {t('grammar.resumeBannerTitle')}
@@ -217,7 +225,7 @@ export function PracticeHubScreen() {
               <Badge tone="primary" label={openRemainingLabel} />
             ) : null}
           </View>
-          <Text variant="body" className="font-semibold text-primary-subtle-foreground" numberOfLines={2}>
+          <Text variant="body" className="font-semibold text-primary-subtle-foreground" numberOfLines={1}>
             {openSession.title}
           </Text>
           <Text variant="caption" className="text-primary-subtle-foreground">
@@ -232,16 +240,16 @@ export function PracticeHubScreen() {
         />
       </AnimatedPressable>
     ) : (
-      <View className="flex-row items-center gap-3 rounded-2xl bg-primary-subtle p-4">
-        <Mascot mood="grammar-puzzle" size="md" />
-        <View className="min-w-0 flex-1 gap-2">
+      <View className="flex-row items-center gap-3 rounded-2xl bg-primary-subtle p-3">
+        <Mascot mood="grammar-puzzle" size="sm" />
+        <View className="min-w-0 flex-1 gap-1.5">
           <Text variant="subtitle" className="text-primary-subtle-foreground">
             {t('grammar.spotlightTitle')}
           </Text>
-          <Text variant="caption" className="leading-5 text-primary-subtle-foreground">
+          <Text variant="caption" className="leading-4 text-primary-subtle-foreground" numberOfLines={2}>
             {t('grammar.spotlightBody')}
           </Text>
-          <View className="flex-row">
+          <View className="flex-row pt-0.5">
             <Button
               size="sm"
               leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
@@ -255,34 +263,24 @@ export function PracticeHubScreen() {
     );
 
     return (
-      <View className="gap-4 pb-2">
-        <ScreenHeader
-          title={t('tabs.practiceTitle')}
-          action={
-            <IconButton
-              accessibilityLabel={t('grammar.historyAction')}
-              icon={<Icon icon={History} tone="primary" />}
-              onPress={() => router.push(buildGrammarHistoryRoute())}
-            />
-          }
-        />
-
-        <SegmentedControl
-          value={domainTab}
-          options={domainOptions}
-          onValueChange={setDomainTab}
-          accessibilityLabel={t('tabs.practiceTitle')}
-        />
-
+      <View className="gap-2.5 pb-1">
         {heroCard}
 
-        <View className="gap-2">
-          <SegmentedControl
-            value={browseMode}
-            options={grammarModeOptions}
-            onValueChange={setBrowseMode}
-            accessibilityLabel={t('tabs.practiceTitle')}
-          />
+        <View className="gap-1.5">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerClassName="gap-2 pr-2"
+          >
+            {grammarModeOptions.map((opt) => (
+              <Chip
+                key={opt.value}
+                label={opt.label}
+                selected={browseMode === opt.value}
+                onPress={() => setBrowseMode(opt.value)}
+              />
+            ))}
+          </ScrollView>
           <Text variant="caption" className="text-muted-foreground">
             {t(`grammar.modeDescriptions.${browseMode}` as const)}
           </Text>
@@ -291,8 +289,6 @@ export function PracticeHubScreen() {
     );
   }, [
     browseMode,
-    domainOptions,
-    domainTab,
     grammarModeOptions,
     handleSpotlightQuickPart5,
     openRemainingLabel,
@@ -303,42 +299,22 @@ export function PracticeHubScreen() {
 
   const toeicHeader = useMemo(
     () => (
-      <View className="gap-4 pb-2">
-        <ScreenHeader
-          title={t('tabs.practiceTitle')}
-          action={
-            <IconButton
-              accessibilityLabel={t('grammar.historyAction')}
-              icon={<Icon icon={History} tone="primary" />}
-              onPress={() => router.push(buildGrammarHistoryRoute())}
-            />
-          }
-        />
-
-        <SegmentedControl
-          value={domainTab}
-          options={domainOptions}
-          onValueChange={setDomainTab}
-          accessibilityLabel={t('tabs.practiceTitle')}
-        />
-
-        <View className="gap-1">
-          <SectionHeader title={t('grammar.toeicPart5LiveHeading')} />
-          <Text variant="caption" className="text-muted-foreground">
-            {t('grammar.toeicPart5LiveSubtitle')}
-          </Text>
-        </View>
+      <View className="gap-1 pb-2">
+        <SectionHeader title={t('grammar.toeicPart5LiveHeading')} />
+        <Text variant="caption" className="text-muted-foreground">
+          {t('grammar.toeicPart5LiveSubtitle')}
+        </Text>
       </View>
     ),
-    [domainOptions, domainTab, router, t],
+    [t],
   );
 
   const toeicFooter = useMemo(
     () => (
-      <View className="pt-5">
-        <Card variant="subtle" className="flex-row items-center gap-3 p-4">
-          <Mascot mood="timer-rush" size="md" />
-          <View className="min-w-0 flex-1 gap-1">
+      <View className="pt-4">
+        <Card variant="subtle" className="flex-row items-center gap-3 p-3.5">
+          <Mascot mood="timer-rush" size="sm" />
+          <View className="min-w-0 flex-1 gap-0.5">
             <Text variant="subtitle" className="text-foreground">
               {t('grammar.toeicNextWaveTitle')}
             </Text>
@@ -352,14 +328,42 @@ export function PracticeHubScreen() {
     [t],
   );
 
-  if (domainTab === 'toeic') {
-    return (
-      <Screen scroll={false} edges={['top']} contentWidth="catalog">
+  const isDifficultyMode = browseMode === 'difficulty';
+  const isLoading = isDifficultyMode ? difficultyQuery.isLoading : catalogQuery.isLoading;
+  const isError = isDifficultyMode ? difficultyQuery.isError : catalogQuery.isError;
+  const error = isDifficultyMode ? difficultyQuery.error : catalogQuery.error;
+
+  const listEntries = browseMode === 'topic' ? groupedTopicRows : bankRows;
+  const lockedFeature = lockedItem?.requiredFeatureKey
+    ? entitlements.getFeature(lockedItem.requiredFeatureKey)
+    : undefined;
+
+  return (
+    <Screen scroll={false} edges={['top']} contentWidth="catalog">
+      <View className="gap-2 pb-2">
+        <View className="flex-row items-center justify-between gap-2">
+          <Text variant="h1" accessibilityRole="header">{t('tabs.practiceTitle')}</Text>
+          <IconButton
+            accessibilityLabel={t('grammar.historyAction')}
+            icon={<Icon icon={History} tone="primary" />}
+            onPress={() => router.push(buildGrammarHistoryRoute())}
+          />
+        </View>
+
+        <UnderlineTabs
+          value={domainTab}
+          options={domainOptions}
+          onValueChange={setDomainTab}
+          accessibilityLabel={t('tabs.practiceTitle')}
+        />
+      </View>
+
+      {domainTab === 'toeic' ? (
         <FlatList
           data={difficultyItems}
           keyExtractor={(item) => `toeic-p5-${item.level}`}
-          refreshing={difficultyQuery.isRefetching}
-          onRefresh={() => void difficultyQuery.refetch()}
+          refreshing={manualRefreshing}
+          onRefresh={() => void handleRefresh()}
           contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
           ListHeaderComponent={toeicHeader}
           ListFooterComponent={toeicFooter}
@@ -372,7 +376,7 @@ export function PracticeHubScreen() {
           )}
           ListEmptyComponent={
             difficultyQuery.isLoading ? (
-              <LoadingState label={t('grammar.loading')} />
+              <GrammarListSkeleton rows={4} />
             ) : difficultyQuery.isError ? (
               <ErrorState
                 message={t(grammarErrorKey(difficultyQuery.error))}
@@ -387,31 +391,12 @@ export function PracticeHubScreen() {
             )
           }
         />
-      </Screen>
-    );
-  }
-
-  const isDifficultyMode = browseMode === 'difficulty';
-  const isLoading = isDifficultyMode ? difficultyQuery.isLoading : catalogQuery.isLoading;
-  const isError = isDifficultyMode ? difficultyQuery.isError : catalogQuery.isError;
-  const error = isDifficultyMode ? difficultyQuery.error : catalogQuery.error;
-  const isRefreshing = isDifficultyMode
-    ? difficultyQuery.isRefetching
-    : catalogQuery.isRefetching;
-
-  const listEntries = browseMode === 'topic' ? groupedTopicRows : bankRows;
-  const lockedFeature = lockedItem?.requiredFeatureKey
-    ? entitlements.getFeature(lockedItem.requiredFeatureKey)
-    : undefined;
-
-  return (
-    <Screen scroll={false} edges={['top']} contentWidth="catalog">
-      {isDifficultyMode ? (
+      ) : isDifficultyMode ? (
         <FlatList
           data={difficultyItems}
           keyExtractor={(item) => `difficulty-${item.level}`}
-          refreshing={isRefreshing}
-          onRefresh={handleRefresh}
+          refreshing={manualRefreshing}
+          onRefresh={() => void handleRefresh()}
           contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
           ListHeaderComponent={grammarHeader}
           renderItem={({ item }) => (
@@ -423,7 +408,7 @@ export function PracticeHubScreen() {
           )}
           ListEmptyComponent={
             isLoading ? (
-              <LoadingState label={t('grammar.loading')} />
+              <GrammarListSkeleton rows={4} />
             ) : isError ? (
               <ErrorState
                 message={t(grammarErrorKey(error))}
@@ -442,8 +427,8 @@ export function PracticeHubScreen() {
         <FlatList
           data={listEntries}
           keyExtractor={(entry) => entry.key}
-          refreshing={isRefreshing}
-          onRefresh={handleRefresh}
+          refreshing={manualRefreshing}
+          onRefresh={() => void handleRefresh()}
           onEndReached={handleLoadMore}
           onEndReachedThreshold={0.4}
           contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
@@ -451,7 +436,7 @@ export function PracticeHubScreen() {
           renderItem={({ item: entry }) => {
             if (entry.kind === 'section') {
               return (
-                <View className="pt-4 pb-1">
+                <View className="pb-1 pt-3">
                   <SectionHeader title={entry.title} />
                 </View>
               );
@@ -473,7 +458,7 @@ export function PracticeHubScreen() {
           }
           ListEmptyComponent={
             isLoading ? (
-              <LoadingState label={t('grammar.loading')} />
+              <GrammarListSkeleton rows={4} />
             ) : isError ? (
               <ErrorState
                 message={t(grammarErrorKey(error))}
