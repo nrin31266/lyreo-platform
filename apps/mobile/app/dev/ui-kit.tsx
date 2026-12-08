@@ -605,7 +605,7 @@ export default function UiKitGallery() {
               </Accordion>
               <MarkdownText value={t('ui.markdownSample')} />
             </View>
-            <ActionFooter>
+            <ActionFooter fullBleed={false}>
               <Button fullWidth onPress={() => showToast({ tone: 'success', message: t('ui.toastBody') })}>
                 {t('ui.toastAction')}
               </Button>

@@ -228,7 +228,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
     saveState !== 'idle' ? (`vocabularyPractice.saveStatus.${saveState}` as const) : null;
 
   return (
-    <Screen scroll={false} contentWidth="reading" contentClassName="gap-2">
+    <Screen scroll={false} edges={['top']} contentWidth="reading" contentClassName="gap-2">
       <StudySessionHeader
         backLabel={t('lexicon.back')}
         title={session?.unitTitle ?? t(`vocabularyStudy.modes.${activeMode}`)}

@@ -71,7 +71,7 @@ export function TabBarItem({
         style={{ lineHeight: labelLineHeight }}
         className={cn(
           'self-stretch px-0.5 text-center',
-          selected ? 'font-semibold text-foreground' : 'text-muted-foreground',
+          selected ? 'font-semibold text-primary' : 'text-muted-foreground',
         )}
       >
         {label}
