@@ -91,11 +91,13 @@ export function StudyPatternsPreview() {
             accessibilityLabel={`on time. ${t('vocabularyFlashcards.flip')}`} onPress={() => setFlipped(true)}>
             <Text variant="display" className="text-center">on time</Text>
           </Pressable>}
-          back={<ScrollView nestedScrollEnabled contentContainerClassName="grow justify-center gap-2 p-4">
-            <Text variant="caption">/ɒn taɪm/</Text>
-            <PartOfSpeechBadge pos="phr" />
-            <Text variant="h2">{t('ui.studyPatterns.flashcardMeaning')}</Text>
-            <Text>The class started on time.</Text>
+          back={<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
+            <Pressable accessible={false} className="flex-1 justify-center gap-2 p-4" onPress={() => setFlipped(false)}>
+              <Text variant="caption">/ɒn taɪm/</Text>
+              <PartOfSpeechBadge pos="phr" />
+              <Text variant="h2">{t('ui.studyPatterns.flashcardMeaning')}</Text>
+              <Text>The class started on time.</Text>
+            </Pressable>
           </ScrollView>}
         />
         <Button variant="ghost" size="sm" className="min-h-12 self-center" onPress={() => setFlipped(value => !value)}>

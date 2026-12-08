@@ -112,6 +112,9 @@ it('opens an inline card on the unit, flips both ways and swipes without rating'
  expect(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' })).toBeTruthy();
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.previousCard' }));
  expect(view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' })).toBeTruthy();
+ await fireEvent.press(view.getByTestId('preview-front-surface'));
+ await fireEvent.press(view.getByTestId('preview-back-surface'));
+ expect(view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' })).toBeTruthy();
  expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
 });
 it('saves ENTRY_SENSE, restores saved state on reopen, invalidates shared state and searches Dictionary by term', async () => {

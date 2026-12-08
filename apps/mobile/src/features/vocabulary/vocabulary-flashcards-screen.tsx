@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, ScrollView, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, AppState, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
@@ -253,9 +253,7 @@ function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowe
   const meaning = primaryMeaning(sense, i18n.language);
   const cooldown = useRetryCooldown(audio.error);
   const [revealed, setRevealed] = useState(flipped);
-  const flipLock = useRef(false);
   const flipAutoplay = useRef(false);
-  useEffect(() => { flipLock.current = false; }, [flipped]);
   useEffect(() => {
     if (flipped && !disabled && audio.canPlay && flipAutoplay.current) {
       flipAutoplay.current = false;
@@ -281,8 +279,7 @@ function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowe
     if (audio.error) AccessibilityInfo.announceForAccessibility(t('vocabularyStudy.audioError'));
   }, [audio.error, t]);
   const flip = useCallback(() => {
-    if (disabled || !allowed || flipLock.current) return;
-    flipLock.current = true;
+    if (disabled || !allowed) return;
     flipAutoplay.current = !flipped;
     if (!flipped) setRevealed(true);
     audio.stop();
@@ -304,17 +301,20 @@ function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowe
           onFlip={flip}
           onSwipe={onSwipe}
           front={(
-            <ScrollView style={{ flex: 1 }} nestedScrollEnabled contentContainerClassName="grow justify-center px-4 py-3">
-              <FlashcardWord {...wordProps} flipped={false} />
+            <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
+              <Pressable testID="flashcard-front-surface" accessible={false} disabled={locked} onPress={flip} className="flex-1 justify-center px-4 py-3">
+                <FlashcardWord {...wordProps} flipped={false} />
+              </Pressable>
             </ScrollView>
           )}
           back={revealed ? (
-            <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled"
-              contentContainerClassName="grow justify-center gap-2 p-4">
-              <FlashcardWord {...wordProps} flipped />
-              <FlashcardAnswer entry={entry} unitId={item.unitId} senseIndex={senseIndex} audio={audio}
-                audioDisabled={wordProps.audioDisabled} disabled={locked} onFlip={flip}
-                onOpenEntry={() => { audio.stop(); router.push(buildVocabularyEntryRoute(item.unitId, entry.id)); }} />
+            <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
+              <Pressable testID="flashcard-back-surface" accessible={false} disabled={locked} onPress={flip} className="flex-1 justify-center gap-2 p-4">
+                <FlashcardWord {...wordProps} flipped />
+                <FlashcardAnswer entry={entry} unitId={item.unitId} senseIndex={senseIndex} audio={audio}
+                  audioDisabled={wordProps.audioDisabled} disabled={locked} onFlip={flip}
+                  onOpenEntry={() => { audio.stop(); router.push(buildVocabularyEntryRoute(item.unitId, entry.id)); }} />
+              </Pressable>
             </ScrollView>
           ) : null}
         />

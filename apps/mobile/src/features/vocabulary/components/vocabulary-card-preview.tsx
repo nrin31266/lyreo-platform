@@ -1,7 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { FlipCard } from '@/components/study/flip-card';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
@@ -65,13 +65,17 @@ function PreviewCard({ entry, unitId, onSwipe, onOpenEntry }: {
 
   return (
     <FlipCard className="h-96" flipped={flipped} onFlip={flip} onSwipe={onSwipe}
-      front={<ScrollView nestedScrollEnabled contentContainerClassName="grow justify-center p-4">
-        <FlashcardWord {...word} flipped={false} />
+      front={<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
+        <Pressable testID="preview-front-surface" accessible={false} onPress={flip} className="flex-1 justify-center p-4">
+          <FlashcardWord {...word} flipped={false} />
+        </Pressable>
       </ScrollView>}
-      back={revealed ? <ScrollView nestedScrollEnabled contentContainerClassName="grow justify-center gap-2 p-4">
-        <FlashcardWord {...word} flipped />
-        <FlashcardAnswer entry={entry} unitId={unitId} senseIndex={senseIndex} audio={audio}
-          audioDisabled={audioDisabled} disabled={false} onFlip={flip} onOpenEntry={() => onOpenEntry(entry.id)} />
+      back={revealed ? <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
+        <Pressable testID="preview-back-surface" accessible={false} onPress={flip} className="flex-1 justify-center gap-2 p-4">
+          <FlashcardWord {...word} flipped />
+          <FlashcardAnswer entry={entry} unitId={unitId} senseIndex={senseIndex} audio={audio}
+            audioDisabled={audioDisabled} disabled={false} onFlip={flip} onOpenEntry={() => onOpenEntry(entry.id)} />
+        </Pressable>
       </ScrollView> : null}
     />
   );

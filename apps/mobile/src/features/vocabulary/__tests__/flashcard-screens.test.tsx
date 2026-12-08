@@ -510,4 +510,30 @@ it('browses on swipe and rates the displayed card without losing skipped cards',
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' }));
  await waitFor(() => expect(view.getByText('apple')).toBeTruthy());
  expect(request.mock.calls.find(([path]) => path.includes('/flashcard-review'))?.[0]).toContain(secondId);
+ await view.unmount();
+});
+
+it('flips reliably across full card surface, rapid consecutive taps, and ignores small finger jitter', async () => {
+ const secondId = '30000000-0000-4000-8000-000000000009';
+ const request = requestHandler(undefined, [card(), { ...card(secondId), term: 'banana' }]);
+ const { view } = await open(request);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+
+ await fireEvent.press(view.getByTestId('flashcard-front-surface'));
+ expect(view.getByTestId('flashcard-back-surface')).toBeTruthy();
+
+ await fireEvent.press(view.getByTestId('flashcard-back-surface'));
+ await fireEvent.press(view.getByTestId('flashcard-front-surface'));
+ expect(view.getByText('quả táo')).toBeTruthy();
+
+ await act(() => {
+  fireGestureHandler(getByGestureTestId('study-flashcard-swipe'), [
+   { state: State.BEGAN, translationX: 0 },
+   { state: State.ACTIVE, translationX: 16 },
+   { state: State.END, translationX: 16 },
+  ]);
+ });
+ expect(view.getByText('apple')).toBeTruthy();
+ expect(view.queryByText('banana')).toBeNull();
+ await view.unmount();
 });

@@ -34,8 +34,8 @@ export function FlipCard({ front, back, flipped, disabled = false, className, on
     .withTestId('study-flashcard-swipe')
     .enabled(!disabled)
     .maxPointers(1)
-    .activeOffsetX([-10, 10])
-    .failOffsetY([-24, 24])
+    .activeOffsetX([-24, 24])
+    .failOffsetY([-20, 20])
     .onUpdate(event => drag.set(Math.max(-88, Math.min(88, event.translationX * 0.65))))
     .onEnd((event, success) => {
       if (!success || Math.abs(event.translationX) < (onSwipe ? 44 : 64)) return;
@@ -67,7 +67,7 @@ export function FlipCard({ front, back, flipped, disabled = false, className, on
           accessibilityElementsHidden={flipped}
           importantForAccessibility={flipped ? 'no-hide-descendants' : 'auto'}
           className={`${face} border-border bg-surface`}
-          style={[styles.side, frontStyle]}
+          style={[styles.side, { zIndex: flipped ? 0 : 1 }, frontStyle]}
         >
           {front}
         </Animated.View>
@@ -76,7 +76,7 @@ export function FlipCard({ front, back, flipped, disabled = false, className, on
           accessibilityElementsHidden={!flipped}
           importantForAccessibility={!flipped ? 'no-hide-descendants' : 'auto'}
           className={`${face} border-primary/20 bg-primary-subtle`}
-          style={[styles.side, backStyle]}
+          style={[styles.side, { zIndex: flipped ? 1 : 0 }, backStyle]}
         >
           {back}
         </Animated.View>
