@@ -135,12 +135,12 @@ export function VocabularyHistoryScreen({
         contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }}
         ListEmptyComponent={
           query.isPending ? (
-            <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+            <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
               {[0, 1, 2].map((idx) => (
                 <View
                   key={idx}
                   className={cn(
-                    'flex-row items-center gap-3 px-3.5 py-3',
+                    'flex-row items-center gap-3 px-3.5 py-2.5',
                     idx < 2 && 'border-b border-border/40',
                   )}
                 >
@@ -176,9 +176,9 @@ export function VocabularyHistoryScreen({
             <AnimatedPressable
               accessibilityRole="button"
               className={cn(
-                'flex-row items-center gap-3 border-x border-border/50 bg-surface px-3.5 py-3',
-                isFirst && 'rounded-t-[20px] border-t',
-                isLast && 'rounded-b-[20px] border-b',
+                'flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
+                isFirst && 'rounded-t-2xl border-t',
+                isLast && 'rounded-b-2xl border-b',
                 !isLast && 'border-b border-border/40',
               )}
               onPress={() => openItem(item)}

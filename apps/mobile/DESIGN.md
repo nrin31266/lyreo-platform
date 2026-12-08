@@ -10,15 +10,15 @@ Nguồn giá trị chạy trong app là [semantic.ts](src/theme/semantic.ts) và
 
 | Vai trò | Sáng dịu | Tối | Dùng khi |
 | --- | --- | --- | --- |
-| `background` | `#F6F7F6` | `#0E1313` | Nền màn hình |
-| `surface` | `#FFFFFF` | `#161D1D` | Nhóm cài đặt, danh mục, thanh điều khiển |
-| `surfaceElevated` | `#FFFFFF` | `#202A2A` | Lớp nổi cần phân biệt với nền |
-| `foreground` | `#141918` | `#F2F6F5` | Nội dung chính |
-| `mutedForeground` | `#525C5A` | `#9EAAA8` | Gợi ý, ngày giờ, nguồn dẫn |
-| `primary` | `#0F766E` | `#2DD4BF` | Hành động học chính, focus, lựa chọn |
-| `primarySubtle` | `#EBF7F5` | `#112D2B` | Vùng câu mẫu và bề mặt được chọn |
+| `background` | `#F4F4F5` | `#09090B` | Nền màn hình (Shadcn Zinc) |
+| `surface` | `#FFFFFF` | `#141417` | Nhóm cài đặt, danh mục, thanh điều khiển |
+| `surfaceElevated` | `#FFFFFF` | `#222226` | Lớp nổi cần phân biệt với nền |
+| `foreground` | `#09090B` | `#FAFAFA` | Nội dung chính |
+| `mutedForeground` | `#52525B` | `#A1A1AA` | Gợi ý, ngày giờ, nguồn dẫn |
+| `primary` | `#18181B` | `#FAFAFA` | Hành động học chính, focus, lựa chọn |
+| `primarySubtle` | `#F1F1F4` | `#27272A` | Vùng câu mẫu và bề mặt được chọn |
 | `accent` | `#B45309` | `#FBBF24` | Kim cương, phần thưởng và gói |
-| `input` | `#6C7775` | `#7B8785` | Đường viền trường nhập |
+| `input` | `#6F6F78` | `#7B7B85` | Đường viền trường nhập |
 
 Dùng `success` với phản hồi đúng hoặc đã hoàn thành, `warning` với tình trạng cần xem, `destructive` với lỗi hoặc thao tác có hậu quả, `info` với thông tin trung tính. Ghép màu với chữ, dấu chọn, cờ hoặc biểu tượng có tên. Dùng màu chữ tương ứng cho từng bề mặt. Ví dụ, `primarySubtleForeground` đi với `primarySubtle`. Ngưỡng kiểm tra là 4,5:1 cho chữ thường và 3:1 cho viền trường nhập hoặc dấu focus cần nhìn thấy.
 
@@ -70,7 +70,7 @@ Trang chủ đặt biểu trưng Lyreo và ngữ cảnh học bên trái, avatar
 
 ## Elevation & Depth
 
-Nội dung dùng bề mặt đặc và đường ngăn mảnh. Thanh tab đáy thiết kế gọn gắn sát cạnh đáy với đường viền trên mảnh, pill icon nhỏ gọn ở tab đang chọn và nhãn 1 dòng; trên Android dùng bề mặt `surface` đặc mượt 60/120fps, trên iOS dùng lớp blur nhẹ ổn định. Tab Thông báo ở cuối và hiện dấu chấm khi có tin chưa đọc. Phân cấp chuyển tab cấp 1 trong màn dùng `UnderlineTabs`, còn bộ lọc phụ/chế độ dùng `Chip` ngang để tránh lồng nhiều `SegmentedControl` thô.
+Nội dung dùng bề mặt đặc và đường ngăn mảnh. Thanh tab đáy thiết kế dạng viên thuốc nổi bo tròn (`rounded-full`) gọn nhẹ với pill chọn bên trong từng tab và nhãn 1 dòng; trên Android dùng bề mặt `surface` đặc + `elevation` mượt 60/120fps, trên iOS dùng lớp blur nhẹ ổn định. Tab Thông báo ở cuối và hiện dấu chấm khi có tin chưa đọc. Phân cấp chuyển tab cấp 1 trong màn dùng `UnderlineTabs`, còn bộ lọc phụ/chế độ dùng `Chip` ngang để tránh lồng nhiều `SegmentedControl` thô.
 
 ## Shapes
 

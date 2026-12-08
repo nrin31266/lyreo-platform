@@ -166,9 +166,9 @@ export function NotificationsScreen() {
         <ScreenHeader title={t('notifications.title')} />
       </View>}
       ListEmptyComponent={resource.status === 'loading' ? (
-        <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface" accessibilityLabel={t('notifications.title')} accessibilityRole="progressbar">
+        <View className="overflow-hidden rounded-2xl border border-border/60 bg-surface" accessibilityLabel={t('notifications.title')} accessibilityRole="progressbar">
           {[0, 1, 2, 3].map((idx) => (
-            <View key={idx} className={cn('gap-2 px-4 py-3.5', idx < 3 && 'border-b border-border/40')}>
+            <View key={idx} className={cn('gap-2 px-3.5 py-3', idx < 3 && 'border-b border-border/40')}>
               <Skeleton className="h-3 w-1/3 rounded-md" />
               <Skeleton className="h-4 w-3/4 rounded-md" />
               <Skeleton className="h-3 w-full rounded-md" />
@@ -195,17 +195,26 @@ export function NotificationsScreen() {
         return (
           <View
             className={cn(
-              'gap-1.5 border-x border-border/50 bg-surface px-4 py-3.5',
-              isFirst && 'rounded-t-[20px] border-t',
-              isLast && 'rounded-b-[20px] border-b',
+              'gap-1.5 border-x bg-surface px-3.5 py-3',
+              isFirst && 'rounded-t-2xl border-t',
+              isLast && 'rounded-b-2xl border-b',
               !isLast && 'border-b border-border/40',
+              item.read === false ? 'border-border' : 'border-border/60',
             )}
           >
             <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <View className="flex-row items-center gap-1.5">
-                {item.read === false ? <View className="h-2 w-2 rounded-full bg-primary" /> : null}
-                <Icon icon={categoryIcons[item.category] ?? Bell} size={iconSize.inline} tone={item.category === 'REWARD' ? 'accent' : 'muted'} />
-                <Text variant="caption" className="font-medium">{t(`notifications.categories.${item.category}`)}</Text>
+                <Icon
+                  icon={categoryIcons[item.category] ?? Bell}
+                  size={iconSize.inline}
+                  tone={item.category === 'REWARD' ? 'accent' : item.read === false ? 'foreground' : 'muted'}
+                />
+                <Text
+                  variant="caption"
+                  className={item.read === false ? 'font-bold text-foreground' : 'font-medium text-muted-foreground'}
+                >
+                  {t(`notifications.categories.${item.category}`)}
+                </Text>
               </View>
               {item.publishedAt && <Text className="text-xs text-muted-foreground">{date.format(new Date(item.publishedAt))}</Text>}
             </View>

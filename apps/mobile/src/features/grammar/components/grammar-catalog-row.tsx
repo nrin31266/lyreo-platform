@@ -52,15 +52,15 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
       })}
       onPress={() => onPress(item)}
       className={cn(
-        'min-h-16 flex-row items-center gap-3 bg-surface px-3.5 py-3',
+        'min-h-[60px] flex-row items-center gap-3 bg-surface px-3.5 py-2.5',
         grouped
           ? cn(
-              'border-x border-border/50',
-              isFirst && 'rounded-t-[20px] border-t',
-              isLast && 'mb-2 rounded-b-[20px] border-b',
+              'border-x border-border/70',
+              isFirst && 'rounded-t-2xl border-t',
+              isLast && 'mb-2 rounded-b-2xl border-b',
               !isLast && 'border-b border-border/40',
             )
-          : 'mb-2.5 rounded-[20px] border border-border/50',
+          : 'mb-2 rounded-2xl border border-border/70',
         locked && 'opacity-85',
       )}
     >

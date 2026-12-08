@@ -28,10 +28,10 @@ export function Chip({
       onPress={onPress}
       hitSlop={8}
       className={cn(
-        'min-h-8 flex-row items-center gap-1.5 rounded-pill border px-2.5 active:opacity-80 disabled:opacity-50',
+        'min-h-9 flex-row items-center gap-1.5 rounded-full border px-3 py-1.5 active:opacity-80 disabled:opacity-50',
         selected
           ? 'border-primary bg-primary'
-          : 'border-border bg-surface',
+          : 'border-border/80 bg-surface',
         className,
       )}
     >

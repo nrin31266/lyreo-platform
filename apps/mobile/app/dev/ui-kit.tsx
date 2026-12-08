@@ -156,7 +156,7 @@ export default function UiKitGallery() {
   ];
 
   return (
-    <Screen keyboardAware contentClassName="gap-5">
+    <Screen keyboardAware contentClassName="gap-4">
       <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.profile} />
       <ScreenHeader title={t('ui.galleryTitle')} />
 

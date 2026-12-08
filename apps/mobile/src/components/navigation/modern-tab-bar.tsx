@@ -19,11 +19,11 @@ export const tabItems = [
   { name: 'notifications', icon: Bell, label: 'notifications.title' },
 ] as const;
 
-const maxBarWidth = 640;
-const barPaddingX = spacing.xs;
-const barTopPadding = 6;
-const iconPillHeight = 28;
+const maxDockWidth = 560;
+const dockGutter = spacing.control;
+const dockPadding = spacing.xs;
 const itemGap = 2;
+const iconRenderSize = 19;
 const labelLineHeight = typography.fontSize.xs[1];
 
 type TabBarItemProps = {
@@ -49,23 +49,20 @@ export function TabBarItem({
     accessibilityLabel,
     accessibilityState: { selected },
     testID,
-    className: 'min-w-0 flex-1 items-center justify-center py-0.5 active:opacity-75',
+    className: cn(
+      'min-w-0 flex-1 items-center justify-center rounded-full px-1 py-1 active:opacity-75',
+      selected && 'bg-primary-subtle',
+    ),
     style: { minHeight, gap: itemGap },
     onPress,
     onLongPress,
   };
   const content = (
     <>
-      <View
-        className={cn(
-          'items-center justify-center',
-          selected ? 'bg-primary-subtle' : '',
-        )}
-        style={{ height: 30, width: 52, borderRadius: 15 }}
-      >
-        <Icon icon={icon} size={iconSize.control} tone={selected ? 'primary' : 'muted'} />
+      <View className="items-center justify-center">
+        <Icon icon={icon} size={iconRenderSize} tone={selected ? 'primary' : 'muted'} />
         {unread ? (
-          <View className="absolute right-2.5 top-1 h-2 w-2 rounded-full bg-primary" importantForAccessibility="no" />
+          <View className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-destructive" importantForAccessibility="no" />
         ) : null}
       </View>
       <Text
@@ -74,7 +71,7 @@ export function TabBarItem({
         style={{ lineHeight: labelLineHeight }}
         className={cn(
           'self-stretch px-0.5 text-center',
-          selected ? 'font-semibold text-primary' : 'text-muted-foreground',
+          selected ? 'font-semibold text-foreground' : 'text-muted-foreground',
         )}
       >
         {label}
@@ -91,19 +88,18 @@ export function TabBarItem({
 
 export function getTabBarSizing(width: number, fontScale: number, bottomInset: number) {
   const effectiveFontScale = Math.max(fontScale, 1);
-  const contentWidth = Math.min(maxBarWidth, width - barPaddingX * 2);
-  const labelLines = contentWidth / effectiveFontScale < 310 ? 2 : 1;
-  const rowHeight = Math.max(
-    46,
-    Math.ceil(iconPillHeight + itemGap + 4 + labelLines * labelLineHeight * effectiveFontScale),
-  );
-  const bottomPadding = bottomInset + 6;
-  const topChrome = barTopPadding + StyleSheet.hairlineWidth;
+  const dockWidth = Math.min(maxDockWidth, width - dockGutter * 2);
+  const dockFrame = (dockPadding + StyleSheet.hairlineWidth) * 2;
+  const labelLines = (dockWidth - dockFrame) / effectiveFontScale < 310 ? 2 : 1;
+  const rowHeight = Math.max(46, Math.ceil(
+    iconRenderSize + itemGap + spacing.xs * 2 + labelLines * labelLineHeight * effectiveFontScale,
+  ));
+  const bottomPadding = bottomInset + spacing.sm;
   return {
     labelLines,
     rowHeight,
     bottomPadding,
-    height: rowHeight + topChrome + bottomPadding,
+    height: rowHeight + dockFrame + bottomPadding,
   };
 }
 
@@ -113,7 +109,7 @@ type ModernTabBarProps = BottomTabBarProps & {
 };
 
 export function ModernTabBar({ state, descriptors, navigation, insets, blurTarget, hasUnread }: ModernTabBarProps) {
-  const { mode } = useAppTheme();
+  const { mode, colors } = useAppTheme();
   const { width, fontScale } = useWindowDimensions();
   const setTabBarHeight = useContext(BottomTabBarHeightCallbackContext);
   const { buildHref } = useLinkBuilder();
@@ -125,34 +121,50 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
 
   return (
     <View
-      className="absolute inset-x-0 bottom-0 border-t border-border bg-surface"
+      className="absolute inset-x-0 bottom-0"
+      pointerEvents="box-none"
       style={{
         zIndex: 1,
-        borderTopWidth: StyleSheet.hairlineWidth,
-        paddingTop: barTopPadding,
         paddingBottom: bottomPadding,
-        paddingLeft: insets.left + barPaddingX,
-        paddingRight: insets.right + barPaddingX,
+        paddingLeft: insets.left + dockGutter,
+        paddingRight: insets.right + dockGutter,
       }}
       onLayout={(event) => setTabBarHeight?.(event.nativeEvent.layout.height)}
     >
-      {showBlur ? (
-        <BlurView
-          key="blur"
-          blurTarget={blurTargetRef}
-          tint={tint}
-          intensity={55}
-          pointerEvents="none"
-          importantForAccessibility="no-hide-descendants"
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
-      {showBlur ? <View className="absolute inset-0 bg-surface/80" pointerEvents="none" /> : null}
       <View
         role="tablist"
-        className="w-full flex-row self-center"
-        style={{ maxWidth: maxBarWidth }}
+        className="w-full flex-row self-center overflow-hidden rounded-full border-border bg-surface"
+        style={{
+          maxWidth: maxDockWidth,
+          borderWidth: StyleSheet.hairlineWidth,
+          padding: dockPadding,
+          ...Platform.select({
+            ios: {
+              shadowColor: colors.foreground,
+              shadowOpacity: 0.08,
+              shadowRadius: 12,
+              shadowOffset: { width: 0, height: 4 },
+            },
+            android: {
+              elevation: 4,
+            },
+          }),
+        }}
       >
+        {showBlur ? (
+          <BlurView
+            key="blur"
+            blurTarget={blurTargetRef}
+            tint={tint}
+            intensity={55}
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+            style={StyleSheet.absoluteFill}
+          />
+        ) : null}
+        {showBlur ? (
+          <View className="absolute inset-0 rounded-full bg-surface/80" pointerEvents="none" />
+        ) : null}
         {state.routes.map((route) => {
           const item = tabItems.find(({ name }) => name === route.name);
           if (!item) return null;

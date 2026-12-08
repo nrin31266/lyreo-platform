@@ -217,7 +217,7 @@ export function PracticeHubScreen() {
 
   const grammarHeader = useMemo(() => {
     const heroCard = openSessionsQuery.isPending ? (
-      <View className="min-h-[76px] flex-row items-center gap-3 rounded-[20px] border border-border/50 bg-surface px-3.5 py-3">
+      <View className="min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border/70 bg-surface px-3.5 py-2.5">
         <Skeleton className="h-10 w-10 rounded-xl" />
         <View className="flex-1 gap-1.5">
           <Skeleton className="h-4 w-2/5 rounded-md" />
@@ -229,7 +229,7 @@ export function PracticeHubScreen() {
         accessibilityRole="button"
         accessibilityLabel={`${t('grammar.resumeBannerTitle')}: ${openSession.title}`}
         onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
-        className="min-h-[76px] flex-row items-center gap-3 rounded-[20px] bg-primary-subtle px-3.5 py-3"
+        className="min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border/70 bg-primary-subtle px-3.5 py-2.5"
       >
         <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface">
           <Icon icon={Play} size="inline" tone="primary" accessible={false} importantForAccessibility="no" />
@@ -258,7 +258,7 @@ export function PracticeHubScreen() {
         />
       </AnimatedPressable>
     ) : (
-      <View className="min-h-[76px] flex-row items-center gap-3 rounded-[20px] border border-border/50 bg-surface px-3.5 py-3">
+      <View className="min-h-[68px] flex-row items-center gap-3 rounded-2xl border border-border/70 bg-surface px-3.5 py-2.5">
         <View className="min-w-0 flex-1 gap-0.5">
           <Text variant="subtitle" className="text-foreground">
             {t('grammar.spotlightTitle')}
@@ -323,7 +323,7 @@ export function PracticeHubScreen() {
   const toeicFooter = useMemo(
     () => (
       <View className="pt-3">
-        <Card variant="subtle" className="flex-row items-center gap-3 rounded-[20px] p-3.5">
+        <Card variant="subtle" className="flex-row items-center gap-3 rounded-2xl p-3.5">
           <Mascot mood="timer-rush" size="sm" />
           <View className="min-w-0 flex-1 gap-0.5">
             <Text variant="subtitle" className="text-foreground">

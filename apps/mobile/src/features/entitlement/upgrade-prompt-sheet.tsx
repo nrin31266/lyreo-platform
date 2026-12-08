@@ -1,4 +1,4 @@
-import { Lock, ShieldAlert, Sparkles } from 'lucide-react-native';
+import { Crown, Lock, ShieldAlert } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import type { ApiError } from '@/api/errors';
@@ -119,7 +119,7 @@ function resolutionForCopy(resolution: UpgradePromptResolution | null): {
     | 'entitlement.badges.restricted'
     | 'entitlement.badges.plus';
   badgeTone: BadgeTone;
-  icon: typeof Sparkles;
+  icon: typeof Crown;
   iconTone: 'primary' | 'warning' | 'destructive';
   ctaKey: 'entitlement.upgradeCta' | 'common:actions.close';
 } {
@@ -161,7 +161,7 @@ function resolutionForCopy(resolution: UpgradePromptResolution | null): {
         messageKey: 'entitlement.upgradeMessage',
         badgeKey: 'entitlement.badges.plus',
         badgeTone: 'primary',
-        icon: Sparkles,
+        icon: Crown,
         iconTone: 'primary',
         ctaKey: 'entitlement.upgradeCta',
       };

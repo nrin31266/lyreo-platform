@@ -53,16 +53,16 @@ export function StudyLoading({ variant = 'list' }: { variant?: StudyLoadingVaria
   if (variant === 'pack' || variant === 'unit') {
     return (
       <View className="gap-3 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
-        <Skeleton className={variant === 'unit' ? 'h-44 rounded-[20px]' : 'h-24 rounded-[20px]'} />
+        <Skeleton className={variant === 'unit' ? 'h-44 rounded-2xl' : 'h-24 rounded-2xl'} />
         <View className="flex-row gap-2">
-          <Skeleton className="h-12 flex-1 rounded-2xl" />
-          <Skeleton className="h-12 flex-1 rounded-2xl" />
+          <Skeleton className="h-12 flex-1 rounded-xl" />
+          <Skeleton className="h-12 flex-1 rounded-xl" />
         </View>
-        <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+        <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
           {[0, 1, 2].map(idx => (
             <View
               key={idx}
-              className={`flex-row items-center gap-3 px-3.5 py-3 ${idx < 2 ? 'border-b border-border/40' : ''}`}
+              className={`flex-row items-center gap-3 px-3.5 py-2.5 ${idx < 2 ? 'border-b border-border/40' : ''}`}
             >
               <Skeleton className="h-10 w-10 rounded-xl" />
               <View className="flex-1 gap-1.5">
@@ -79,20 +79,20 @@ export function StudyLoading({ variant = 'list' }: { variant?: StudyLoadingVaria
   if (variant === 'detail') {
     return (
       <View className="gap-3 py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
-        <Skeleton className="h-28 rounded-[20px]" />
-        <Skeleton className="h-24 rounded-[20px]" />
-        <Skeleton className="h-24 rounded-[20px]" />
+        <Skeleton className="h-28 rounded-2xl" />
+        <Skeleton className="h-24 rounded-2xl" />
+        <Skeleton className="h-24 rounded-2xl" />
       </View>
     );
   }
 
   return (
     <View className="py-2" accessibilityLabel={t('vocabularyStudy.loading')} accessibilityRole="progressbar">
-      <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+      <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
         {[0, 1, 2, 3].map(idx => (
           <View
             key={idx}
-            className={`flex-row items-center gap-3 px-3.5 py-3 ${idx < 3 ? 'border-b border-border/40' : ''}`}
+            className={`flex-row items-center gap-3 px-3.5 py-2.5 ${idx < 3 ? 'border-b border-border/40' : ''}`}
           >
             <Skeleton className="h-12 w-12 rounded-xl" />
             <View className="flex-1 gap-2">

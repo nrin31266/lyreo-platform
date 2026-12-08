@@ -256,7 +256,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         ListHeaderComponent={
           <View className="gap-3 pb-2">
             {collection ? (
-              <View className="flex-row items-center gap-3 rounded-[20px] border border-border/50 bg-surface p-3.5">
+              <View className="flex-row items-center gap-3 rounded-2xl border border-border/70 bg-surface p-3">
                 <View className={cn('h-12 w-12 items-center justify-center rounded-xl', preset.bgClass)}>
                   <Icon icon={preset.icon} size="control" tone={preset.tone} />
                 </View>
@@ -346,12 +346,12 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         }
         ListEmptyComponent={
           itemsQuery.isPending ? (
-            <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+            <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
               {[0, 1, 2].map((idx) => (
                 <View
                   key={idx}
                   className={cn(
-                    'flex-row items-center gap-3 px-3.5 py-3',
+                    'flex-row items-center gap-3 px-3.5 py-2.5',
                     idx < 2 && 'border-b border-border/40',
                   )}
                 >
@@ -395,9 +395,9 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
             <Pressable
               accessibilityRole={selectMode ? 'button' : undefined}
               className={cn(
-                'gap-2 border-x border-border/50 px-3.5 py-3',
-                isFirst && 'rounded-t-[20px] border-t',
-                isLast && 'rounded-b-[20px] border-b',
+                'gap-2 border-x border-border/70 px-3.5 py-2.5',
+                isFirst && 'rounded-t-2xl border-t',
+                isLast && 'rounded-b-2xl border-b',
                 !isLast && 'border-b border-border/40',
                 selected ? 'bg-primary-subtle' : 'bg-surface',
                 selectMode && 'active:opacity-80',

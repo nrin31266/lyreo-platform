@@ -24,7 +24,7 @@ const buttonVariants = cva(
         lg: 'min-h-14 px-5 py-3',
       },
       shape: {
-        rounded: 'rounded-md',
+        rounded: 'rounded-xl',
         pill: 'rounded-full',
       },
     },

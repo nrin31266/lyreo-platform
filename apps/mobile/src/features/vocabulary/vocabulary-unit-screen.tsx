@@ -96,9 +96,9 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
             <AnimatedPressable
               accessibilityRole="button"
               className={cn(
-                'flex-row items-center gap-3 border-x border-border/50 bg-surface px-3.5 py-3',
-                isFirst && 'rounded-t-[20px] border-t',
-                isLast && 'rounded-b-[20px] border-b',
+                'flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
+                isFirst && 'rounded-t-2xl border-t',
+                isLast && 'rounded-b-2xl border-b',
                 !isLast && 'border-b border-border/40',
               )}
               onPress={() => router.push(buildVocabularyEntryRoute(unit.id, item.id))}

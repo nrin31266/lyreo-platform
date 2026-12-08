@@ -54,7 +54,7 @@ export function VocabularyPackScreen({ packId }: { packId: string | null }) {
         contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         ListHeaderComponent={
           <View className="gap-3 pb-2">
-            <View className="gap-2.5 rounded-[20px] border border-border/50 bg-surface p-3.5">
+            <View className="gap-2.5 rounded-2xl border border-border/70 bg-surface p-3.5">
               <View className="flex-row items-center gap-3">
                 <AuthImage
                   uri={coreMediaUrl(protectedPackCover(pack))}
@@ -98,9 +98,9 @@ export function VocabularyPackScreen({ packId }: { packId: string | null }) {
             <AnimatedPressable
               accessibilityRole="button"
               className={cn(
-                'min-h-16 flex-row items-center gap-3 border-x border-border/50 bg-surface px-3.5 py-3',
-                isFirst && 'rounded-t-[20px] border-t',
-                isLast && 'rounded-b-[20px] border-b',
+                'min-h-14 flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
+                isFirst && 'rounded-t-2xl border-t',
+                isLast && 'rounded-b-2xl border-b',
                 !isLast && 'border-b border-border/40',
               )}
               onPress={() => router.push(buildVocabularyUnitRoute(item.id))}

@@ -207,7 +207,7 @@ export function VocabularyPacksScreen() {
                 {totalDue > 0 ? (
                   <AnimatedPressable
                     accessibilityRole="button"
-                    className="flex-row items-center gap-2.5 rounded-[20px] border border-primary/15 bg-primary-subtle px-3.5 py-2.5"
+                    className="flex-row items-center gap-2.5 rounded-2xl border border-border/70 bg-primary-subtle px-3 py-2.5"
                     onPress={() => router.push(buildVocabularyDueRoute())}
                   >
                     <View className="h-9 w-9 items-center justify-center rounded-xl bg-surface">
@@ -256,8 +256,8 @@ export function VocabularyPacksScreen() {
               <Card
                 padding="sm"
                 className={cn(
-                  'gap-2 rounded-[20px] border',
-                  isGridInProgress ? 'border-primary/20 bg-primary-subtle' : 'border-border/50 bg-surface',
+                  'gap-2 rounded-2xl border',
+                  isGridInProgress ? 'border-border bg-primary-subtle' : 'border-border/70 bg-surface',
                 )}
                 style={{ width: tileWidth }}
                 onPress={() => openPack(pack)}
@@ -272,9 +272,9 @@ export function VocabularyPacksScreen() {
               accessibilityRole="button"
               onPress={() => openPack(pack)}
               className={cn(
-                'min-h-[72px] flex-row items-center gap-3 border-x border-border/50 bg-surface px-3.5 py-3',
-                entry.isFirst && 'rounded-t-[20px] border-t',
-                entry.isLast && 'mb-2 rounded-b-[20px] border-b',
+                'min-h-[68px] flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
+                entry.isFirst && 'rounded-t-2xl border-t',
+                entry.isLast && 'mb-2 rounded-b-2xl border-b',
                 !entry.isLast && 'border-b border-border/40',
               )}
               {...packA11yProps(pack)}

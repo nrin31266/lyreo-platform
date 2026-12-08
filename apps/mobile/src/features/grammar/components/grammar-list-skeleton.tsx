@@ -11,11 +11,11 @@ export function GrammarListSkeleton({ rows = 4 }: { rows?: number }) {
       accessibilityLabel={t('grammar.loading')}
       accessibilityRole="progressbar"
     >
-      <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+      <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
         {Array.from({ length: rows }, (_, idx) => (
           <View
             key={idx}
-            className={`flex-row items-center gap-3 px-3.5 py-3 ${idx < rows - 1 ? 'border-b border-border/40' : ''}`}
+            className={`flex-row items-center gap-3 px-3.5 py-2.5 ${idx < rows - 1 ? 'border-b border-border/40' : ''}`}
           >
             <Skeleton className="h-10 w-10 rounded-xl" />
             <View className="flex-1 gap-1.5">

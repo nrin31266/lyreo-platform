@@ -65,9 +65,9 @@ export function PersonalNotebookPanel() {
   };
 
   return (
-    <View className="gap-4 pb-6">
+    <View className="gap-3.5 pb-6">
       {/* Unified Focal Due SRS + Quota Card */}
-      <View className="gap-3 rounded-[20px] border border-border/50 bg-surface p-4">
+      <View className="gap-3 rounded-2xl border border-border/70 bg-surface p-3.5">
         <View className="flex-row items-center gap-3">
           <View className="h-12 w-12 items-center justify-center rounded-2xl bg-primary-subtle">
             <Icon icon={Layers} size="control" tone="primary" />
@@ -147,12 +147,12 @@ export function PersonalNotebookPanel() {
       {actionError ? <AlertBanner tone="error" message={actionError} /> : null}
 
       {collectionsQuery.isPending ? (
-        <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+        <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
           {[0, 1, 2].map((idx) => (
             <View
               key={idx}
               className={cn(
-                'flex-row items-center gap-3 px-3.5 py-3',
+                'flex-row items-center gap-3 px-3.5 py-2.5',
                 idx < 2 && 'border-b border-border/40',
               )}
             >
@@ -170,7 +170,7 @@ export function PersonalNotebookPanel() {
           onRetry={() => void collectionsQuery.refetch()}
         />
       ) : (
-        <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+        <View className="overflow-hidden rounded-2xl border border-border/70 bg-surface">
           {collections.map((col, index) => {
             const preset = resolveCollectionPreset(col.coverPreset);
             const isLast = index === collections.length - 1;
@@ -179,7 +179,7 @@ export function PersonalNotebookPanel() {
                 key={col.id}
                 accessibilityRole="button"
                 className={cn(
-                  'flex-row items-center gap-3 px-3.5 py-3 active:opacity-75',
+                  'flex-row items-center gap-3 px-3.5 py-2.5 active:opacity-75',
                   !isLast && 'border-b border-border/40',
                 )}
                 onPress={() => router.push(buildVocabularyCollectionRoute(col.id))}

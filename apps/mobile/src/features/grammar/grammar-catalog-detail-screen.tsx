@@ -374,7 +374,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
               }),
             )
           }
-          className="flex-row items-center gap-3 rounded-[20px] bg-primary-subtle px-3.5 py-3"
+          className="flex-row items-center gap-3 rounded-2xl border border-border/70 bg-primary-subtle px-3.5 py-2.5"
         >
           <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface">
             <Icon icon={Play} size="inline" tone="primary" accessible={false} importantForAccessibility="no" />
@@ -397,7 +397,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
       ) : null}
 
       {countPresets.length > 0 ? (
-        <View className="gap-3 rounded-[20px] border border-border/50 bg-surface p-4">
+        <View className="gap-3 rounded-2xl border border-border/70 bg-surface p-3.5">
           <View className="gap-1.5">
             <Text variant="subtitle">{t('grammar.selectStudyMode')}</Text>
             <SegmentedControl
@@ -540,13 +540,13 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
                   : openSubtopicDetail(item)
               }
               className={cn(
-                'min-h-16 flex-row items-center gap-3 border-x px-3.5 py-3',
-                isFirst && 'rounded-t-[20px] border-t',
-                isLast && 'mb-2 rounded-b-[20px] border-b',
+                'min-h-[60px] flex-row items-center gap-3 border-x px-3.5 py-2.5',
+                isFirst && 'rounded-t-2xl border-t',
+                isLast && 'mb-2 rounded-b-2xl border-b',
                 !isLast && 'border-b border-border/40',
                 selected
-                  ? 'border-primary/40 bg-primary-subtle/40'
-                  : 'border-border/50 bg-surface',
+                  ? 'border-primary/40 bg-primary-subtle'
+                  : 'border-border/70 bg-surface',
                 subLocked && 'opacity-85',
               )}
             >
