@@ -55,9 +55,11 @@ export function DifficultyStrengthBars({
 export function DifficultyLevelBadge({
   level,
   label,
+  showBars = true,
 }: {
   level?: number | null;
   label?: string;
+  showBars?: boolean;
 }) {
   const { t } = useTranslation('mobile');
   if (typeof level !== 'number' || level < 1 || level > 5) return null;
@@ -70,7 +72,7 @@ export function DifficultyLevelBadge({
     <Badge
       tone={spec.tone}
       label={resolvedLabel}
-      icon={<DifficultyStrengthBars level={level} size="sm" />}
+      icon={showBars ? <DifficultyStrengthBars level={level} size="sm" /> : undefined}
     />
   );
 }

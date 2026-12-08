@@ -235,4 +235,49 @@ class VocabularyStudyControllerTest {
             .andExpect(jsonPath("$.audioId").doesNotExist()).andExpect(jsonPath("$.ipaUk").doesNotExist());
     }
 
+    @Test
+    void questionViewExposesMediaUrlsForStandardModesAndHidesAudioForGuessWord() throws Exception {
+        UUID sessionId = UUID.randomUUID();
+        UUID packId = UUID.randomUUID();
+        UUID unitId = UUID.randomUUID();
+        UUID entryId = UUID.randomUUID();
+        UUID audioId = UUID.randomUUID();
+        UUID ukId = UUID.randomUUID();
+        UUID usId = UUID.randomUUID();
+        UUID imgId = UUID.randomUUID();
+        Instant now = Instant.parse("2026-12-08T10:00:00Z");
+
+        var listenQ = QuestionView.from(new SnapshotQuestion(
+            UUID.randomUUID(), entryId, PracticeMode.LISTEN_WRITE, "Listen", "nghe", "noun",
+            null, null, audioId, ukId, usId, imgId, null, null, null, null, null, null, null, null, null,
+            "budget", "budget", unitId, null
+        ));
+        var guessQ = QuestionView.from(new SnapshotQuestion(
+            UUID.randomUUID(), entryId, PracticeMode.GUESS_WORD, "ngân sách", null, "noun",
+            null, null, audioId, ukId, usId, imgId, null, null, List.of(6), "******", null, null, null, null, null,
+            "budget", "budget", unitId, 5
+        ));
+        var view = new SessionView(
+            sessionId, packId, unitId, "Unit 1", PracticeMode.MIXED, "OPEN", 1L,
+            now, now.plusSeconds(3600), null, List.of(listenQ, guessQ), Map.of(), null
+        );
+        when(studyService.getSession(learnerId, sessionId)).thenReturn(view);
+
+        mvc.perform(get("/api/v1/vocabulary/sessions/{id}", sessionId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.questions[0].audioUrl")
+                .value("/api/v1/vocabulary/entries/" + entryId + "/media/" + audioId))
+            .andExpect(jsonPath("$.questions[0].ukAudioUrl")
+                .value("/api/v1/vocabulary/entries/" + entryId + "/media/" + ukId))
+            .andExpect(jsonPath("$.questions[0].usAudioUrl")
+                .value("/api/v1/vocabulary/entries/" + entryId + "/media/" + usId))
+            .andExpect(jsonPath("$.questions[0].imageUrl")
+                .value("/api/v1/vocabulary/entries/" + entryId + "/media/" + imgId))
+            .andExpect(jsonPath("$.questions[1].audioUrl").isEmpty())
+            .andExpect(jsonPath("$.questions[1].ukAudioUrl").isEmpty())
+            .andExpect(jsonPath("$.questions[1].usAudioUrl").isEmpty())
+            .andExpect(jsonPath("$.questions[1].imageUrl")
+                .value("/api/v1/vocabulary/entries/" + entryId + "/media/" + imgId));
+    }
+
 }

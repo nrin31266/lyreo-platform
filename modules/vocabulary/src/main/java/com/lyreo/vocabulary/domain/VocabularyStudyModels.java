@@ -13,6 +13,21 @@ public final class VocabularyStudyModels {
 
     private VocabularyStudyModels() {}
 
+    public static String classifySrsState(
+        int reviewCount,
+        Instant nextReviewAt,
+        double stability,
+        Instant now
+    ) {
+        if (reviewCount == 0) {
+            return "NEW";
+        }
+        if (nextReviewAt == null || !nextReviewAt.isAfter(now)) {
+            return "DUE";
+        }
+        return stability >= 5.0 ? "MASTERED" : "LEARNING";
+    }
+
     public enum FlashcardScope {
         DUE_AND_NEW,
         ALL
@@ -230,6 +245,35 @@ public final class VocabularyStudyModels {
                 retry && state != null ? state.firstAttemptHints() : null,
                 retry && state != null ? state.latestAttemptId() : null
             );
+        }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("imageUrl")
+        public String imageUrl() {
+            return imageId != null ? "/api/v1/vocabulary/entries/" + entryId + "/media/" + imageId : null;
+        }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("audioUrl")
+        public String audioUrl() {
+            if (mode == PracticeMode.GUESS_WORD || audioId == null) {
+                return null;
+            }
+            return "/api/v1/vocabulary/entries/" + entryId + "/media/" + audioId;
+        }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("ukAudioUrl")
+        public String ukAudioUrl() {
+            if (mode == PracticeMode.GUESS_WORD || ukAudioId == null) {
+                return null;
+            }
+            return "/api/v1/vocabulary/entries/" + entryId + "/media/" + ukAudioId;
+        }
+
+        @com.fasterxml.jackson.annotation.JsonProperty("usAudioUrl")
+        public String usAudioUrl() {
+            if (mode == PracticeMode.GUESS_WORD || usAudioId == null) {
+                return null;
+            }
+            return "/api/v1/vocabulary/entries/" + entryId + "/media/" + usAudioId;
         }
     }
 

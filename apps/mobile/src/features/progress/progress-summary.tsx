@@ -1,4 +1,4 @@
-import { Badge, ChevronRight, Flame, Gem } from 'lucide-react-native';
+import { Award, ChevronRight, Flame, Gem } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, useWindowDimensions } from 'react-native';
@@ -27,7 +27,7 @@ export function ProgressSummary({ summary, onPress }: {
   const metrics = [
     { icon: Flame, tone: summary.currentStreak > 0 ? 'warning' : 'muted', value: summary.currentStreak, label: 'home.streakLabel', spoken: 'home.metricStreak' },
     { icon: Gem, tone: 'accent', value: summary.diamondBalance, label: 'home.diamondsLabel', spoken: 'home.metricDiamonds' },
-    { icon: Badge, tone: 'primary', value: summary.level, label: 'home.levelLabel', spoken: 'home.metricLevel' },
+    { icon: Award, tone: 'primary', value: summary.level, label: 'home.levelLabel', spoken: 'home.metricLevel' },
   ] as const;
   const content = (
     <View

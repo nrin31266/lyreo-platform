@@ -112,7 +112,12 @@ export function Sheet({
                 </View>
               </View>
             </GestureDetector>
-            <KeyboardAwareScrollView className="shrink" bottomOffset={16} keyboardShouldPersistTaps="handled">
+            <KeyboardAwareScrollView
+              className="shrink"
+              showsVerticalScrollIndicator={false}
+              bottomOffset={16}
+              keyboardShouldPersistTaps="handled"
+            >
               {children}
             </KeyboardAwareScrollView>
           </Animated.View>

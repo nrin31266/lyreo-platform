@@ -20,6 +20,14 @@ public interface VocabularyRepository {
         return 0L;
     }
 
+    default List<VocabularyCard> duePageByCollection(UUID learnerId, UUID collectionId, Instant now, int offset, int limit) {
+        return duePage(learnerId, now, offset, limit);
+    }
+
+    default long countDueByCollection(UUID learnerId, UUID collectionId, Instant now) {
+        return countDue(learnerId, now);
+    }
+
     default boolean deleteCard(UUID learnerId, UUID cardId) {
         return false;
     }

@@ -65,13 +65,14 @@ function RevealedEntry({ entry, unitId, allowed, showDetails, claimAutoplay }: {
     {failure ? <AlertBanner message={t(studyErrorKey(failure))} /> : null}
     {showDetails ? entry.content.senses.map((sense, index) => {
       const isSaved = saved.savedEntrySenseKeys.has(savedTargetKey(targets[index]));
+      const cardId = saved.cardIdByTargetKey?.get(savedTargetKey(targets[index])) ?? null;
       return <View key={index} className="gap-2 border-t border-border py-3">
         <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
           <Text variant="caption">{t('guessWord.senseNumber', { number: index + 1 })}</Text>
           <PartOfSpeechBadge pos={sense.pos} />
         </View>
         <Text selectable>{primaryMeaning(sense, i18n.language)}</Text>
-        <SaveWordButton key={`${entry.id}:${entry.revision}:${index}:${isSaved}`} item={entrySaveInput(entry, unitId, index)} saved={isSaved} disabled={saved.isLoading || saved.isError || isSaved} className="min-h-12" onError={setFailure} onSaved={() => setFailure(null)} />
+        <SaveWordButton key={`${entry.id}:${entry.revision}:${index}:${isSaved}`} item={entrySaveInput(entry, unitId, index)} saved={isSaved} cardId={cardId} disabled={saved.isLoading || saved.isError} className="min-h-12" onError={setFailure} onSaved={() => setFailure(null)} />
       </View>;
     }) : null}
   </View>;

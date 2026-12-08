@@ -12,6 +12,9 @@ export type ChipProps = {
   className?: string;
 };
 
+/**
+ * Modern borderless-tint pill filter chip: soft muted surface when idle, vibrant Ocean Blue pill when selected.
+ */
 export function Chip({
   label,
   selected = false,
@@ -25,21 +28,21 @@ export function Chip({
       accessibilityRole="button"
       accessibilityState={{ selected, disabled }}
       disabled={disabled}
+      haptic={!disabled}
       onPress={onPress}
-      hitSlop={8}
+      hitSlop={6}
       className={cn(
-        'min-h-8 flex-row items-center gap-1.5 rounded-pill border px-2.5 active:opacity-80 disabled:opacity-50',
-        selected
-          ? 'border-primary bg-primary'
-          : 'border-border bg-surface',
+        'min-h-9 flex-row items-center gap-1.5 rounded-full px-3.5 py-1.5 disabled:opacity-50',
+        selected ? 'bg-primary' : 'bg-muted',
         className,
       )}
     >
       {icon ?? null}
       <Text
+        numberOfLines={1}
         className={cn(
-          'shrink text-xs font-medium',
-          selected ? 'text-primary-foreground' : 'text-foreground',
+          'shrink text-xs',
+          selected ? 'font-semibold text-primary-foreground' : 'font-medium text-foreground/80',
         )}
       >
         {label}

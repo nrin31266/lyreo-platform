@@ -11,7 +11,7 @@ export type IconButtonProps = Omit<ComponentProps<typeof Pressable>, 'children'>
 
 const variantClasses: Record<NonNullable<IconButtonProps['variant']>, string> = {
   default: 'bg-primary',
-  surface: 'bg-surface',
+  surface: 'bg-muted/85',
   outline: 'border border-border bg-surface',
   ghost: 'bg-transparent',
 };

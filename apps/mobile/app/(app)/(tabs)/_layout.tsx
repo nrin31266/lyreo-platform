@@ -2,7 +2,7 @@ import { BlurTargetView } from 'expo-blur';
 import { Tabs } from 'expo-router/tabs';
 import { type PropsWithChildren, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type View, useWindowDimensions } from 'react-native';
+import { Platform, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCoreResource } from '@/api/use-core-resource';
 import { getTabBarSizing, ModernTabBar, tabItems } from '@/components/navigation/modern-tab-bar';
@@ -15,6 +15,9 @@ type TabSceneProps = PropsWithChildren<{
 
 function TabScene({ children, routeKey, onTargetLayout }: TabSceneProps) {
   const targetRef = useRef<View>(null);
+  if (Platform.OS !== 'ios') {
+    return <View style={{ flex: 1 }}>{children}</View>;
+  }
   return (
     <BlurTargetView
       ref={targetRef}

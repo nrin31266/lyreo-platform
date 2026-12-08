@@ -35,7 +35,7 @@ export type PlaybackController = {
   playbackRate: number;
   loopRange: LoopRange | null;
   error: MediaErrorInfo | null;
-  play: () => void | Promise<void>;
+  play: (options?: { fromStart?: boolean }) => void | Promise<void>;
   pause: () => void | Promise<void>;
   seekTo: (positionMs: number) => void | Promise<void>;
   setRate: (rate: number) => void | Promise<void>;

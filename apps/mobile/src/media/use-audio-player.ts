@@ -1,12 +1,12 @@
 import {
-  setAudioModeAsync,
   useAudioPlayer as useExpoAudioPlayer,
   useAudioPlayerStatus,
 } from 'expo-audio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { useSession } from '@/auth/use-session';
 import { AudioCacheError, getCachedAudioUri, isLocalFileUri } from './audio-cache';
+import { ensurePlaybackAudioMode } from './audio-session';
 import {
   clampPlaybackRate,
   computeAbLoopAction,
@@ -25,6 +25,8 @@ export type UseAudioPlayerOptions = {
   defaultPlaybackSpeed?: number;
   initialLoopRange?: LoopRange | null;
   isFocused?: boolean;
+  updateInterval?: number;
+  keepAudioSessionActive?: boolean;
   auth?: MediaAuthAdapter;
 };
 
@@ -61,6 +63,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     defaultPlaybackSpeed = 1.0,
     initialLoopRange = null,
     isFocused = true,
+    updateInterval = 100,
+    keepAudioSessionActive,
     auth: authOverride,
   } = options;
 
@@ -79,10 +83,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   );
 
   const bundledSource = typeof sourceUri === 'number' ? sourceUri : null;
-  const player = useExpoAudioPlayer(bundledSource, {
-    updateInterval: 100,
-    downloadFirst: bundledSource !== null,
-  });
+  const playerOptions = useMemo(
+    () =>
+      keepAudioSessionActive === undefined
+        ? { updateInterval, downloadFirst: bundledSource !== null }
+        : { updateInterval, downloadFirst: bundledSource !== null, keepAudioSessionActive },
+    [bundledSource, keepAudioSessionActive, updateInterval],
+  );
+  const player = useExpoAudioPlayer(bundledSource, playerOptions);
   const status = useAudioPlayerStatus(player);
 
   const [localUri, setLocalUri] = useState<string | null>(null);
@@ -98,6 +106,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   const rateRef = useRef(playbackRate);
   rateRef.current = playbackRate;
+  const appliedRateRef = useRef<number | null>(null);
+  const loadedUriRef = useRef<string | number | null>(bundledSource);
   const hasUserRateOverrideRef = useRef(false);
   const lastLoopSeekAtRef = useRef(0);
   const requestIdRef = useRef(0);
@@ -106,14 +116,30 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   const isFocusedRef = useRef(isFocused);
   isFocusedRef.current = isFocused;
 
+  const syncPlaybackRate = useCallback(
+    (nextRate: number) => {
+      if (appliedRateRef.current === nextRate) return;
+      if (Math.abs(nextRate - 1.0) < 0.01) {
+        player.shouldCorrectPitch = false;
+        // Bypass ExoPlayer time-stretching DSP at 1.0x unless restoring from a non-1.0x rate.
+        if (appliedRateRef.current !== null && Math.abs(appliedRateRef.current - 1.0) >= 0.01) {
+          player.setPlaybackRate(1.0);
+        }
+      } else {
+        player.shouldCorrectPitch = true;
+        if (Platform.OS === 'ios') {
+          player.setPlaybackRate(nextRate, 'high');
+        } else {
+          player.setPlaybackRate(nextRate);
+        }
+      }
+      appliedRateRef.current = nextRate;
+    },
+    [player],
+  );
+
   useEffect(() => {
-    void setAudioModeAsync({
-      allowsRecording: false,
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-      interruptionMode: 'doNotMix',
-      interruptionModeAndroid: 'doNotMix',
-    }).catch(() => undefined);
+    void ensurePlaybackAudioMode().catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -122,17 +148,19 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       setPlaybackRateState(clamped);
       rateRef.current = clamped;
       try {
-        player.setPlaybackRate(clamped);
+        syncPlaybackRate(clamped);
       } catch {
         // Player may not have a loaded source yet.
       }
     }
-  }, [defaultPlaybackSpeed, player]);
+  }, [defaultPlaybackSpeed, syncPlaybackRate]);
 
   useEffect(() => {
     const requestId = ++requestIdRef.current;
 
     if (typeof sourceUri === 'number') {
+      loadedUriRef.current = sourceUri;
+      appliedRateRef.current = null;
       setLocalUri(null);
       setIsDownloading(false);
       setDownloadError(null);
@@ -143,11 +171,15 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       setLocalUri(null);
       setIsDownloading(false);
       setDownloadError(null);
-      try {
-        player.pause();
-        player.replace(null);
-      } catch {
-        // Ignore cleanup errors when unmounted or idle.
+      if (loadedUriRef.current !== null) {
+        loadedUriRef.current = null;
+        appliedRateRef.current = null;
+        try {
+          player.pause();
+          player.replace(null);
+        } catch {
+          // Ignore cleanup errors when unmounted or idle.
+        }
       }
       return;
     }
@@ -157,9 +189,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       setIsDownloading(false);
       setDownloadError(null);
       try {
-        player.replace(sourceUri);
-        player.shouldCorrectPitch = true;
-        player.setPlaybackRate(rateRef.current);
+        if (loadedUriRef.current !== sourceUri) {
+          loadedUriRef.current = sourceUri;
+          appliedRateRef.current = null;
+          player.replace(sourceUri);
+        }
+        syncPlaybackRate(rateRef.current);
       } catch (err) {
         setDownloadError(mapCacheErrorToMediaError(err));
       }
@@ -175,9 +210,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
         if (!mountedRef.current || requestIdRef.current !== requestId) return;
         setLocalUri(fileUri);
         setIsDownloading(false);
-        player.replace(fileUri);
-        player.shouldCorrectPitch = true;
-        player.setPlaybackRate(rateRef.current);
+        if (loadedUriRef.current !== fileUri) {
+          loadedUriRef.current = fileUri;
+          appliedRateRef.current = null;
+          player.replace(fileUri);
+        }
+        syncPlaybackRate(rateRef.current);
       })
       .catch((error: unknown) => {
         if (!mountedRef.current || requestIdRef.current !== requestId) return;
@@ -188,7 +226,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     return () => {
       requestIdRef.current += 1;
     };
-  }, [auth, cacheKey, player, reloadNonce, sourceUri, ttlMs]);
+  }, [auth, cacheKey, player, reloadNonce, sourceUri, syncPlaybackRate, ttlMs]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
@@ -259,16 +297,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   }, [loopRange, player, positionMs, status.didJustFinish, status.playing]);
 
   const hasSource = Boolean(localUri) || bundledSource !== null;
-  const play = useCallback(async () => {
+  const play = useCallback(async (playOptions?: { fromStart?: boolean }) => {
     if (!hasSource || downloadError || !mountedRef.current || !isFocusedRef.current) return;
     const playGeneration = ++playGenerationRef.current;
-    await setAudioModeAsync({
-      allowsRecording: false,
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-      interruptionMode: 'doNotMix',
-      interruptionModeAndroid: 'doNotMix',
-    }).catch(() => undefined);
+    await ensurePlaybackAudioMode().catch(() => undefined);
     if (
       !mountedRef.current
       || playGenerationRef.current !== playGeneration
@@ -278,7 +310,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     ) {
       return;
     }
-    if (!loopRange && (status.didJustFinish || (durationMs > 0 && positionMs >= durationMs))) {
+    const atEnd =
+      !loopRange
+      && (status.didJustFinish || (durationMs > 0 && positionMs >= Math.max(0, durationMs - 40)));
+    if (playOptions?.fromStart || atEnd) {
       await player.seekTo(0);
       if (
         !mountedRef.current
@@ -288,10 +323,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
         return;
       }
     }
-    player.shouldCorrectPitch = true;
-    player.setPlaybackRate(rateRef.current);
+    syncPlaybackRate(rateRef.current);
     player.play();
-  }, [downloadError, durationMs, hasSource, loopRange, player, positionMs, status.didJustFinish]);
+  }, [downloadError, durationMs, hasSource, loopRange, player, positionMs, status.didJustFinish, syncPlaybackRate]);
 
   const pause = useCallback(() => {
     playGenerationRef.current += 1;
@@ -312,10 +346,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       const clamped = clampPlaybackRate(nextRate);
       rateRef.current = clamped;
       setPlaybackRateState(clamped);
-      player.shouldCorrectPitch = true;
-      player.setPlaybackRate(clamped);
+      syncPlaybackRate(clamped);
     },
-    [player],
+    [syncPlaybackRate],
   );
 
   const setLoopRange = useCallback((range: LoopRange | null) => {
@@ -328,9 +361,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   const retry = useCallback(() => {
     if (bundledSource !== null) {
+      loadedUriRef.current = bundledSource;
+      appliedRateRef.current = null;
       player.replace(bundledSource);
       return;
     }
+    loadedUriRef.current = null;
+    appliedRateRef.current = null;
     setReloadNonce((n) => n + 1);
   }, [bundledSource, player]);
 

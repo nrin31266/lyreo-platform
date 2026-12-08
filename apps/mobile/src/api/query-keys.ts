@@ -17,9 +17,15 @@ export const queryKeys = {
     flashcards: () => ['vocabulary', 'flashcards'] as const,
     flashcardDeck: (input: { packId?: string; unitId?: string; scope: string; limit: number }) => ['vocabulary', 'flashcards', input] as const,
     sessions: () => ['vocabulary', 'sessions'] as const,
+    sessionList: (params?: { packId?: string; unitId?: string; status?: string; page?: number; size?: number }) =>
+      ['vocabulary', 'sessions', 'list', params ?? {}] as const,
     session: (id: string) => ['vocabulary', 'sessions', id] as const,
     due: () => ['vocabulary', 'due'] as const,
+    dueList: (params?: { collectionId?: string; page?: number; size?: number }) =>
+      ['vocabulary', 'due', params ?? {}] as const,
     collections: () => ['vocabulary', 'collections'] as const,
+    collectionItems: (collectionId: string, params?: { q?: string; page?: number; size?: number }) =>
+      ['vocabulary', 'collections', collectionId, 'items', params ?? {}] as const,
     savedItems: (params?: Record<string, unknown>) => ['vocabulary', 'saved-items', params ?? {}] as const,
     savedStatus: (targets: readonly unknown[]) => ['vocabulary', 'saved-items', 'status', targets] as const,
   },

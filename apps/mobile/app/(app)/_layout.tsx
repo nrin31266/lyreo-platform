@@ -59,6 +59,10 @@ function AppGateStack() {
       <Stack.Screen name="vocabulary-entry" />
       <Stack.Screen name="vocabulary-flashcards" />
       <Stack.Screen name="vocabulary-guess" />
+      <Stack.Screen name="vocabulary-practice" />
+      <Stack.Screen name="vocabulary-history" />
+      <Stack.Screen name="vocabulary-collection" />
+      <Stack.Screen name="vocabulary-due" />
       <Stack.Screen name="grammar-catalog" />
       <Stack.Screen name="grammar-session" />
       <Stack.Screen name="grammar-history" />

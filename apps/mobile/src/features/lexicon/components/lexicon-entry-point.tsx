@@ -1,7 +1,8 @@
 import { useRouter } from 'expo-router';
-import { ArrowUpRight, BookOpen, ChevronRight, Search } from 'lucide-react-native';
+import { ArrowUpRight, BookOpen, Search } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -10,9 +11,21 @@ import { buildLexiconSearchRoute } from '@/navigation/routes';
 export function LexiconEntryPoint({ compact = false }: { compact?: boolean }) {
   const { t } = useTranslation('mobile');
   const router = useRouter();
-  if (compact) return <Card padding="sm" className="min-h-12 flex-row items-center gap-2" onPress={() => router.push(buildLexiconSearchRoute())} accessibilityLabel={t('lexicon.open')}>
-    <Icon icon={Search} tone="primary" /><Text className="min-w-0 flex-1 font-medium">{t('lexicon.title')}</Text><Icon icon={ChevronRight} tone="muted" size="inline" />
-  </Card>;
+  if (compact) {
+    return (
+      <AnimatedPressable
+        accessibilityRole="button"
+        accessibilityLabel={t('lexicon.open')}
+        onPress={() => router.push(buildLexiconSearchRoute())}
+        className="h-11 flex-row items-center gap-2.5 rounded-full bg-muted/65 px-3.5"
+      >
+        <Icon icon={Search} tone="muted" size="inline" />
+        <Text className="min-w-0 flex-1 text-muted-foreground" numberOfLines={1}>
+          {t('lexicon.title')}
+        </Text>
+      </AnimatedPressable>
+    );
+  }
   return (
     <Card padding="lg" className="gap-4 border-primary/20 bg-primary-subtle" onPress={() => router.push(buildLexiconSearchRoute())} accessibilityLabel={t('lexicon.open')}>
       <View className="flex-row items-center justify-between">

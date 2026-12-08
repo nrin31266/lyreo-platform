@@ -6,6 +6,7 @@ import com.lyreo.vocabulary.application.VocabularyCollectionService;
 import com.lyreo.vocabulary.application.VocabularyCommandService;
 import com.lyreo.vocabulary.application.port.VocabularyCollectionRepository;
 import com.lyreo.vocabulary.domain.VocabularyCollection;
+import com.lyreo.vocabulary.domain.VocabularyStudyModels;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -182,6 +183,7 @@ public class VocabularyCollectionController {
         boolean isDefault,
         String coverPreset,
         long itemCount,
+        long dueCount,
         Instant createdAt,
         Instant updatedAt
     ) {
@@ -192,6 +194,7 @@ public class VocabularyCollectionController {
                 col.isDefault(),
                 col.coverPreset(),
                 col.itemCount(),
+                col.dueCount(),
                 col.createdAt(),
                 col.updatedAt()
             );
@@ -217,6 +220,9 @@ public class VocabularyCollectionController {
         Long sourceRevision,
         UUID audioAssetId,
         UUID imageAssetId,
+        String audioUrl,
+        String imageUrl,
+        String srsState,
         Instant nextReviewAt,
         double stability,
         double difficulty,
@@ -226,6 +232,10 @@ public class VocabularyCollectionController {
         List<UUID> collectionIds
     ) {
         static CollectionItemView from(VocabularyCollectionRepository.CollectionItemRow row) {
+            return from(row, Instant.now());
+        }
+
+        static CollectionItemView from(VocabularyCollectionRepository.CollectionItemRow row, Instant now) {
             var card = row.card();
             return new CollectionItemView(
                 card.id(),
@@ -246,6 +256,18 @@ public class VocabularyCollectionController {
                 card.sourceRevision(),
                 card.audioAssetId(),
                 card.imageAssetId(),
+                card.audioAssetId() != null
+                    ? "/api/v1/vocabulary/saved-items/" + card.id() + "/media/" + card.audioAssetId()
+                    : null,
+                card.imageAssetId() != null
+                    ? "/api/v1/vocabulary/saved-items/" + card.id() + "/media/" + card.imageAssetId()
+                    : null,
+                VocabularyStudyModels.classifySrsState(
+                    card.reviewCount(),
+                    card.nextReviewAt(),
+                    card.stability(),
+                    now
+                ),
                 card.nextReviewAt(),
                 card.stability(),
                 card.difficulty(),

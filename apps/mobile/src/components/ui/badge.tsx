@@ -47,13 +47,19 @@ export function Badge({ label, tone = 'default', icon, className, labelClassName
   return (
     <View
       className={cn(
-        'max-w-full flex-row items-center gap-1 self-start rounded-pill px-2 py-0.5',
+        'max-w-full flex-row items-center gap-1 self-start rounded-pill px-2.5 py-0.5',
         containerClasses[tone],
         className,
       )}
     >
       {icon ?? null}
-      <Text variant="micro" className={cn('shrink font-semibold', textClasses[tone], labelClassName)}>{label}</Text>
+      <Text
+        variant="micro"
+        numberOfLines={1}
+        className={cn('shrink font-semibold', textClasses[tone], labelClassName)}
+      >
+        {label}
+      </Text>
     </View>
   );
 }

@@ -29,7 +29,7 @@ export function ListItem({
   const content = (
     <View
       className={cn(
-        'min-h-12 flex-row items-center gap-3 px-4 py-2',
+        'min-h-12 flex-row items-center gap-3 px-3.5 py-2.5',
         className,
       )}
     >

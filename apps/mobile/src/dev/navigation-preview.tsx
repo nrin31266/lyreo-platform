@@ -36,7 +36,7 @@ export function NavigationPreview() {
       </Card>
       <Card className="gap-3">
         <SectionHeader title={t('ui.tabBarPreview')} />
-        <View role="tablist" className="flex-row rounded-2xl border border-border bg-surface p-1">
+        <View role="tablist" className="flex-row rounded-full border border-border bg-surface p-1">
           {tabItems.map(({ name, icon, label }) => {
             const hasUnread = name === 'notifications' && unread;
             return (

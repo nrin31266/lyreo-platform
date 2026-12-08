@@ -3,7 +3,6 @@ import {
   AudioQuality,
   IOSOutputFormat,
   type RecordingOptions,
-  setAudioModeAsync,
   useAudioPlayer as useExpoAudioPlayer,
   useAudioPlayerStatus,
   useAudioRecorder as useExpoAudioRecorder,
@@ -11,6 +10,7 @@ import {
 } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking } from 'react-native';
+import { ensurePlaybackAudioMode, ensureRecordingAudioMode } from './audio-session';
 import {
   appendMeteringSample,
   createAudioFormDataFactory,
@@ -115,13 +115,7 @@ export function useAudioRecorder(
   isRecordingRef.current = isRecording;
 
   const restorePlaybackAudioMode = useCallback(() => {
-    return setAudioModeAsync({
-      allowsRecording: false,
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-      interruptionMode: 'doNotMix',
-      interruptionModeAndroid: 'doNotMix',
-    }).catch(() => undefined);
+    return ensurePlaybackAudioMode(true).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -279,13 +273,7 @@ export function useAudioRecorder(
       setFileSizeBytes(null);
       setMeteringLevels([]);
 
-      await setAudioModeAsync({
-        allowsRecording: true,
-        playsInSilentMode: true,
-        shouldPlayInBackground: false,
-        interruptionMode: 'doNotMix',
-        interruptionModeAndroid: 'doNotMix',
-      });
+      await ensureRecordingAudioMode();
 
       if (!mountedRef.current || stopRequestedDuringStartRef.current) {
         await restorePlaybackAudioMode();
@@ -347,13 +335,7 @@ export function useAudioRecorder(
       previewPlayer.pause();
       return;
     }
-    await setAudioModeAsync({
-      allowsRecording: false,
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-      interruptionMode: 'doNotMix',
-      interruptionModeAndroid: 'doNotMix',
-    }).catch(() => undefined);
+    await ensurePlaybackAudioMode().catch(() => undefined);
     if (previewStatus.didJustFinish) {
       await previewPlayer.seekTo(0);
     }

@@ -219,9 +219,10 @@ export function AuthImage({
       accessibilityLabel={locked ? undefined : accessibilityLabel}
       contentFit={contentFit}
       cachePolicy={cachePolicy}
+      transition={150}
       onError={handleError}
-      style={locked ? { width: '100%', height: '100%' } : style}
-      className={locked ? 'opacity-85' : cn('overflow-hidden rounded-lg bg-muted', className)}
+      style={{ width: '100%', height: '100%' }}
+      className={locked ? 'opacity-85' : undefined}
     />
   );
 
@@ -230,7 +231,7 @@ export function AuthImage({
       <View
         accessible
         accessibilityLabel={accessibilityLabel ?? t('media.lockedCover')}
-        className={cn('relative overflow-hidden rounded-lg bg-muted', className)}
+        className={cn('relative overflow-hidden rounded-md bg-muted', className)}
         style={style}
       >
         {imageElement}
@@ -258,5 +259,12 @@ export function AuthImage({
     );
   }
 
-  return imageElement;
+  return (
+    <View
+      className={cn('overflow-hidden rounded-md bg-muted', className)}
+      style={style}
+    >
+      {imageElement}
+    </View>
+  );
 }

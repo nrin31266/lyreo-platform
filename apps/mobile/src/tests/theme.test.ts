@@ -91,11 +91,11 @@ test('soft canvas is the default light theme and white remains selectable', () =
 test('CSS theme roles expose RGB channels and preserve the scrim alpha', () => {
   const dark = themeCssVariables(semanticThemes.dark);
   const light = themeCssVariables(semanticThemes.light);
-  assert.equal(dark['--background'], '17 20 39');
-  assert.equal(dark['--surface'], '25 29 51');
-  assert.equal(dark['--surface-elevated'], '39 43 69');
-  assert.equal(light['--background'], '246 247 252');
-  assert.equal(light['--focus-ring'], '79 70 229');
+  assert.equal(dark['--background'], '11 17 32');
+  assert.equal(dark['--surface'], '19 28 49');
+  assert.equal(dark['--surface-elevated'], '30 41 59');
+  assert.equal(light['--background'], '248 250 252');
+  assert.equal(light['--focus-ring'], '37 99 235');
   assert.equal(dark['--overlay'], semanticThemes.dark.overlay);
   assert.equal(light['--overlay'], semanticThemes.light.overlay);
 });

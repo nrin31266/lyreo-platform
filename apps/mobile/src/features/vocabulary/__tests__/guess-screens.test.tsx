@@ -107,7 +107,7 @@ async function start() {
 }
 it('uses real create scope/limit and exposes no answer, source detail or pronunciation before reveal', async () => {
   const h = apiHarness(), { view } = await start();
-  expect(view.queryByText(/Answer: apple/)).toBeNull(); expect(view.getByText('*****')).toBeTruthy();
+  expect(view.queryByText(/Answer: apple/)).toBeNull(); expect(view.getByLabelText('Word clue: *****')).toBeTruthy();
   expect(mockAudio).not.toHaveBeenCalled();
   const creates = h.request.mock.calls.filter(([p]) => p.endsWith('/sessions')); expect(creates).toHaveLength(1);
   expect(JSON.parse(creates[0][1]!.body!)).toEqual({ mode: 'GUESS_WORD', interactionVersion: 2, limit: 1 });
@@ -122,7 +122,7 @@ it('hint preserves the draft and check locks the input only after confirmed serv
   const h = apiHarness(), { view } = await start();
   await fireEvent.changeText(view.getByLabelText('Your answer'), 'apple');
   await fireEvent.press(view.getByRole('button', { name: 'Reveal a letter' }));
-  await waitFor(() => expect(view.getByText('a****')).toBeTruthy());
+  await waitFor(() => expect(view.getByLabelText('Word clue: a****')).toBeTruthy());
   expect(view.getByDisplayValue('apple')).toBeTruthy(); expect(h.server().revision).toBe(1);
   await fireEvent.press(view.getByRole('button', { name: 'Check answer' }));
   await waitFor(() => expect(view.getByText('Answer: apple')).toBeTruthy());
@@ -320,7 +320,7 @@ it('retry keeps input identity/draft open after repeated wrong Checks, Hint, the
   await waitFor(() => expect(h.server().questions[0].attemptCount).toBe(2));
   await waitFor(() => expect(view.getByRole('button', { name: 'Reveal a letter' })).toBeEnabled());
   await fireEvent.press(view.getByRole('button', { name: 'Reveal a letter' }));
-  await waitFor(() => expect(view.getByText('a****')).toBeTruthy());
+  await waitFor(() => expect(view.getByLabelText('Word clue: a****')).toBeTruthy());
   expect(view.getByDisplayValue('still wrong')).toBeTruthy(); expect(h.server().questions[0].attemptCount).toBe(2);
   await fireEvent.changeText(view.getByLabelText('Your answer'), 'apple');
   await fireEvent.press(view.getByRole('button', { name: 'Check answer' }));

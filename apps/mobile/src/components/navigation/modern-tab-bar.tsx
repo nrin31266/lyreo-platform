@@ -20,9 +20,10 @@ export const tabItems = [
 ] as const;
 
 const maxDockWidth = 560;
-const dockGutter = spacing.md;
+const dockGutter = spacing.control;
 const dockPadding = spacing.xs;
 const itemGap = 2;
+const iconRenderSize = 19;
 const labelLineHeight = typography.fontSize.xs[1];
 
 type TabBarItemProps = {
@@ -39,7 +40,7 @@ type TabBarItemProps = {
 };
 
 export function TabBarItem({
-  icon, label, selected, unread, accessibilityLabel = label, testID, minHeight = 48, href,
+  icon, label, selected, unread, accessibilityLabel = label, testID, minHeight = 46, href,
   onPress, onLongPress,
 }: TabBarItemProps) {
   const props = {
@@ -48,23 +49,30 @@ export function TabBarItem({
     accessibilityLabel,
     accessibilityState: { selected },
     testID,
-    className: cn('rounded-xl', selected && 'bg-primary-subtle'),
-    style: [styles.tab, { minHeight }],
+    className: cn(
+      'min-w-0 flex-1 items-center justify-center rounded-full px-1 py-1 active:opacity-75',
+      selected && 'bg-primary-subtle',
+    ),
+    style: { minHeight, gap: itemGap },
     onPress,
     onLongPress,
   };
   const content = (
     <>
-      <View>
-        <Icon icon={icon} size={iconSize.control} tone={selected ? 'primary' : 'muted'} />
+      <View className="items-center justify-center">
+        <Icon icon={icon} size={iconRenderSize} tone={selected ? 'primary' : 'muted'} />
         {unread ? (
-          <View className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-primary" importantForAccessibility="no" />
+          <View className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-destructive" importantForAccessibility="no" />
         ) : null}
       </View>
       <Text
         variant="micro"
+        numberOfLines={1}
         style={{ lineHeight: labelLineHeight }}
-        className={cn('self-stretch px-0.5 text-center', selected && 'font-semibold text-primary-subtle-foreground')}
+        className={cn(
+          'self-stretch px-0.5 text-center',
+          selected ? 'font-semibold text-primary' : 'text-muted-foreground',
+        )}
       >
         {label}
       </Text>
@@ -74,7 +82,7 @@ export function TabBarItem({
   return href ? (
     <PlatformPressable href={href} {...props}>{content}</PlatformPressable>
   ) : (
-    <AnimatedPressable haptic={!selected} {...props}>{content}</AnimatedPressable>
+    <AnimatedPressable haptic={false} {...props}>{content}</AnimatedPressable>
   );
 }
 
@@ -83,8 +91,8 @@ export function getTabBarSizing(width: number, fontScale: number, bottomInset: n
   const dockWidth = Math.min(maxDockWidth, width - dockGutter * 2);
   const dockFrame = (dockPadding + StyleSheet.hairlineWidth) * 2;
   const labelLines = (dockWidth - dockFrame) / effectiveFontScale < 310 ? 2 : 1;
-  const rowHeight = Math.max(48, Math.ceil(
-    iconSize.control + itemGap + spacing.xs * 2 + labelLines * labelLineHeight * effectiveFontScale,
+  const rowHeight = Math.max(46, Math.ceil(
+    iconRenderSize + itemGap + spacing.xs * 2 + labelLines * labelLineHeight * effectiveFontScale,
   ));
   const bottomPadding = bottomInset + spacing.sm;
   return {
@@ -101,19 +109,15 @@ type ModernTabBarProps = BottomTabBarProps & {
 };
 
 export function ModernTabBar({ state, descriptors, navigation, insets, blurTarget, hasUnread }: ModernTabBarProps) {
-  const { mode } = useAppTheme();
+  const { mode, colors } = useAppTheme();
   const { width, fontScale } = useWindowDimensions();
   const setTabBarHeight = useContext(BottomTabBarHeightCallbackContext);
   const { buildHref } = useLinkBuilder();
   const { rowHeight, bottomPadding } = getTabBarSizing(width - insets.left - insets.right, fontScale, insets.bottom);
   const blurTargetRef = useMemo(() => ({ current: blurTarget }), [blurTarget]);
   const activeKey = state.routes[state.index].key;
-  // Android resolves the target's native tag when BlurView mounts.
-  const showBlur = Platform.OS === 'ios'
-    || (Platform.OS === 'android' && Number(Platform.Version) >= 31 && blurTarget !== null);
-  const tint = Platform.OS === 'ios'
-    ? (mode === 'dark' ? 'systemThinMaterialDark' : 'systemThinMaterialLight')
-    : mode;
+  const showBlur = Platform.OS === 'ios' && blurTarget !== null;
+  const tint = mode === 'dark' ? 'systemThinMaterialDark' : 'systemThinMaterialLight';
 
   return (
     <View
@@ -129,25 +133,38 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
     >
       <View
         role="tablist"
-        className="w-full flex-row self-center overflow-hidden rounded-2xl border-border"
-        style={{ maxWidth: maxDockWidth, borderWidth: StyleSheet.hairlineWidth, padding: dockPadding }}
+        className="w-full flex-row self-center overflow-hidden rounded-full border-border bg-surface"
+        style={{
+          maxWidth: maxDockWidth,
+          borderWidth: StyleSheet.hairlineWidth,
+          padding: dockPadding,
+          ...Platform.select({
+            ios: {
+              shadowColor: colors.foreground,
+              shadowOpacity: 0.08,
+              shadowRadius: 12,
+              shadowOffset: { width: 0, height: 4 },
+            },
+            android: {
+              elevation: 4,
+            },
+          }),
+        }}
       >
         {showBlur ? (
           <BlurView
-            key={Platform.OS === 'android' ? activeKey : 'blur'}
+            key="blur"
             blurTarget={blurTargetRef}
-            blurMethod="dimezisBlurViewSdk31Plus"
             tint={tint}
-            intensity={45}
+            intensity={55}
             pointerEvents="none"
             importantForAccessibility="no-hide-descendants"
             style={StyleSheet.absoluteFill}
           />
         ) : null}
-        <View
-          className={cn('absolute inset-0 rounded-2xl', showBlur ? 'bg-surface/80' : 'bg-surface')}
-          pointerEvents="none"
-        />
+        {showBlur ? (
+          <View className="absolute inset-0 rounded-full bg-surface/80" pointerEvents="none" />
+        ) : null}
         {state.routes.map((route) => {
           const item = tabItems.find(({ name }) => name === route.name);
           if (!item) return null;
@@ -181,13 +198,3 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  tab: {
-    flex: 1,
-    minWidth: 0,
-    alignItems: 'center',
-    paddingVertical: spacing.xs,
-    gap: itemGap,
-  },
-});
