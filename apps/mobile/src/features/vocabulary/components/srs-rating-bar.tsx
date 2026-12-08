@@ -10,24 +10,24 @@ const RATING_STYLES: Record<
   { container: string; label: string; interval: string }
 > = {
   AGAIN: {
-    container: 'border-destructive/40 bg-destructive-subtle',
-    label: 'text-destructive-subtle-foreground',
-    interval: 'text-destructive-subtle-foreground/80',
+    container: 'border-border bg-surface',
+    label: 'text-destructive',
+    interval: 'text-muted-foreground',
   },
   HARD: {
-    container: 'border-warning/40 bg-warning-subtle',
-    label: 'text-warning-subtle-foreground',
-    interval: 'text-warning-subtle-foreground/80',
+    container: 'border-border bg-surface',
+    label: 'text-warning',
+    interval: 'text-muted-foreground',
   },
   GOOD: {
-    container: 'border-primary bg-primary',
-    label: 'text-primary-foreground',
-    interval: 'text-primary-foreground/90',
+    container: 'border-primary bg-primary-subtle',
+    label: 'text-primary',
+    interval: 'text-primary/80',
   },
   EASY: {
-    container: 'border-success/40 bg-success-subtle',
-    label: 'text-success-subtle-foreground',
-    interval: 'text-success-subtle-foreground/80',
+    container: 'border-border bg-surface',
+    label: 'text-success',
+    interval: 'text-muted-foreground',
   },
 };
 

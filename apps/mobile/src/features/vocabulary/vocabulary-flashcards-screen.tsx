@@ -373,11 +373,23 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
           {deck.isPending ? <StudyLoading /> : deck.error ? <StudyFailure error={deck.error} onRetry={() => void deck.refetch()} /> : deck.data ? <View className="gap-3">
             <Text>{t('vocabularyFlashcards.available', { count: totalDeckCards })}</Text>
             <Text variant="caption" className="text-muted-foreground">{t('vocabularyFlashcards.counts', { due: deck.data.counts.dueCount, fresh: deck.data.counts.newCount, learning: deck.data.counts.learningCount, mastered: deck.data.counts.masteredCount })}</Text>
-            <View className="flex-row flex-wrap gap-2">
-              <StatTile label={t('vocabularyHub.statDue')} value={deck.data.counts.dueCount} className="min-w-[46%] flex-1 border-warning/30 bg-warning-subtle" />
-              <StatTile label={t('vocabularyHub.statNew')} value={deck.data.counts.newCount} className="min-w-[46%] flex-1 border-primary/30 bg-primary-subtle" />
-              <StatTile label={t('vocabularyHub.statLearning')} value={deck.data.counts.learningCount} className="min-w-[46%] flex-1 border-accent/30 bg-accent-subtle" />
-              <StatTile label={t('vocabularyHub.statMastered')} value={deck.data.counts.masteredCount} className="min-w-[46%] flex-1 border-success/30 bg-success-subtle" />
+            <View className="flex-row rounded-2xl border border-border bg-surface p-2">
+              <View className="flex-1 items-center gap-0.5 py-1">
+                <Text variant="micro" className="text-muted-foreground">{t('vocabularyHub.statDue')}</Text>
+                <Text variant="h3" numeric className="text-warning">{deck.data.counts.dueCount}</Text>
+              </View>
+              <View className="flex-1 items-center gap-0.5 border-l border-border py-1">
+                <Text variant="micro" className="text-muted-foreground">{t('vocabularyHub.statNew')}</Text>
+                <Text variant="h3" numeric className="text-primary">{deck.data.counts.newCount}</Text>
+              </View>
+              <View className="flex-1 items-center gap-0.5 border-l border-border py-1">
+                <Text variant="micro" className="text-muted-foreground">{t('vocabularyHub.statLearning')}</Text>
+                <Text variant="h3" numeric className="text-foreground">{deck.data.counts.learningCount}</Text>
+              </View>
+              <View className="flex-1 items-center gap-0.5 border-l border-border py-1">
+                <Text variant="micro" className="text-muted-foreground">{t('vocabularyHub.statMastered')}</Text>
+                <Text variant="h3" numeric className="text-success">{deck.data.counts.masteredCount}</Text>
+              </View>
             </View>
             {!deck.data.items.length ? (
               <EmptyState

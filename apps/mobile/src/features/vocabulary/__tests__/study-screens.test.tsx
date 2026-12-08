@@ -66,9 +66,12 @@ it('renders server unit order and availability without fake gameplay or Flashcar
  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue({ pack, units: [unit()], modeAvailability: availability, attribution: null }) });
  const { Wrapper } = harness(); const view = await render(<Wrapper><VocabularyPackScreen packId={packId} /></Wrapper>);
  await waitFor(() => expect(view.getByRole('button', { name: /A1 · 01/ })).toBeTruthy());
- expect(view.getByRole('button', { name: 'vocabularyStudy.modes.LISTEN_WRITE (0)' })).toBeDisabled();
- expect(view.getByRole('button', { name: 'vocabularyStudy.modes.MIXED (2)' })).toBeEnabled();
  expect(view.queryByRole('button', { name: 'vocabularyStudy.flashcardPending' })).toBeNull();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyHub.chooseMode' }));
+ await waitFor(() => expect(view.getByText('vocabularyStudy.modes.LISTEN_WRITE')).toBeTruthy());
+ expect(view.getByText('vocabularyStudy.noEligibleQuestions')).toBeTruthy();
+ expect(view.getAllByText('vocabularyStudy.questionCount').length).toBeGreaterThan(0);
+ await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.cancel' }));
  await fireEvent.press(view.getByRole('button', { name: /A1 · 01/ })); expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/vocabulary-unit', params: { unitId } });
  await view.unmount();
 });

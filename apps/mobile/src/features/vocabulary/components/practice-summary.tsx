@@ -94,17 +94,17 @@ export function PracticeSummary({
         <StatTile
           label={t('vocabularyPractice.statCorrect')}
           value={String(result.correctCount)}
-          className="flex-1 border-success/30 bg-success-subtle"
+          className="flex-1 border-border bg-surface"
         />
         <StatTile
           label={t('vocabularyPractice.statWrong')}
           value={String(wrongOnlyCount)}
-          className="flex-1 border-destructive/30 bg-destructive-subtle"
+          className="flex-1 border-border bg-surface"
         />
         <StatTile
           label={t('vocabularyPractice.statUnanswered')}
           value={String(unansweredCount + (gaveUpCount > 0 ? 0 : 0))}
-          className="flex-1 border-warning/30 bg-warning-subtle"
+          className="flex-1 border-border bg-surface"
         />
       </View>
 

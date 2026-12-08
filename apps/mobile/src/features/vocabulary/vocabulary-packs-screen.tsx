@@ -169,10 +169,10 @@ export function VocabularyPacksScreen() {
             {totalDue > 0 ? (
               <Card
                 padding="sm"
-                className="flex-row items-center gap-2.5 rounded-2xl border-accent/30 bg-accent-subtle"
+                className="flex-row items-center gap-2.5 rounded-2xl border-border bg-surface"
                 onPress={() => router.push(buildVocabularyDueRoute())}
               >
-                <View className="h-9 w-9 items-center justify-center rounded-xl bg-surface">
+                <View className="h-9 w-9 items-center justify-center rounded-xl bg-primary-subtle">
                   <Icon icon={Layers} size="inline" tone="primary" />
                 </View>
                 <View className="min-w-0 flex-1 gap-0.5">

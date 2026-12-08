@@ -1,4 +1,4 @@
-import { ChevronRight, Layers, MoreVertical, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react-native';
+import { ArrowUpRight, ChevronRight, Layers, MoreVertical, Pencil, Plus, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -68,14 +68,14 @@ export function PersonalNotebookPanel() {
   return (
     <View className="gap-4 pb-6">
       {/* Hero Due SRS Card */}
-      <Card padding="md" className="gap-3 rounded-2xl border-primary/20 bg-primary-subtle">
+      <Card padding="md" className="gap-3 rounded-2xl border-border bg-surface">
         <View className="flex-row items-center gap-3">
           <Mascot mood={totalDue > 0 ? 'flashcards' : 'celebrate'} size="sm" />
           <View className="min-w-0 flex-1 gap-1">
-            <Text variant="caption" className="font-semibold text-primary-subtle-foreground">
+            <Text variant="caption" className="font-semibold text-muted-foreground">
               {t('vocabularyCollections.dueHeroTitle')}
             </Text>
-            <Text variant="h3" className="font-bold text-primary-subtle-foreground">
+            <Text variant="h3" className="font-bold text-foreground">
               {totalDue > 0
                 ? t('vocabularyCollections.dueHeroCount', { count: totalDue })
                 : t('vocabularyCollections.dueHeroCaughtUp')}
@@ -116,7 +116,7 @@ export function PersonalNotebookPanel() {
               <Button
                 size="sm"
                 variant="outline"
-                leftIcon={<Icon icon={Sparkles} size="inline" tone="accent" />}
+                leftIcon={<Icon icon={ArrowUpRight} size="inline" tone="primary" />}
                 onPress={() => setUpgradeOpen(true)}
               >
                 {t('vocabularyCollections.upgradeCta')}

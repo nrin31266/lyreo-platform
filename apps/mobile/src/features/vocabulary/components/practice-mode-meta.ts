@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   BookCheck,
   CheckCircle2,
   Headphones,
@@ -6,7 +7,6 @@ import {
   Keyboard,
   ListChecks,
   Shuffle,
-  Sparkles,
   Type,
   type LucideIcon,
 } from 'lucide-react-native';
@@ -30,44 +30,44 @@ export const PRACTICE_MODE_META: Record<PracticeMode, PracticeModeMeta> = {
   GUESS_WORD: {
     mode: 'GUESS_WORD',
     icon: HelpCircle,
-    tone: 'accent',
-    bgClass: 'bg-accent-subtle',
+    tone: 'foreground',
+    bgClass: 'bg-surface-subtle',
   },
   CHOOSE_MEANING: {
     mode: 'CHOOSE_MEANING',
     icon: ListChecks,
-    tone: 'info',
-    bgClass: 'bg-info-subtle',
+    tone: 'foreground',
+    bgClass: 'bg-surface-subtle',
   },
   CHOOSE_WORD: {
     mode: 'CHOOSE_WORD',
     icon: CheckCircle2,
-    tone: 'success',
-    bgClass: 'bg-success-subtle',
+    tone: 'foreground',
+    bgClass: 'bg-surface-subtle',
   },
   LETTER_SCRAMBLE: {
     mode: 'LETTER_SCRAMBLE',
-    icon: Sparkles,
-    tone: 'warning',
-    bgClass: 'bg-warning-subtle',
+    icon: ArrowLeftRight,
+    tone: 'foreground',
+    bgClass: 'bg-surface-subtle',
   },
   MISSING_LETTERS: {
     mode: 'MISSING_LETTERS',
     icon: Type,
-    tone: 'primary',
-    bgClass: 'bg-primary-subtle',
+    tone: 'foreground',
+    bgClass: 'bg-surface-subtle',
   },
   LISTEN_WRITE: {
     mode: 'LISTEN_WRITE',
     icon: Headphones,
-    tone: 'info',
-    bgClass: 'bg-info-subtle',
+    tone: 'foreground',
+    bgClass: 'bg-surface-subtle',
   },
   CONTEXT_CLOZE: {
     mode: 'CONTEXT_CLOZE',
     icon: Keyboard,
-    tone: 'success',
-    bgClass: 'bg-success-subtle',
+    tone: 'foreground',
+    bgClass: 'bg-surface-subtle',
   },
 };
 

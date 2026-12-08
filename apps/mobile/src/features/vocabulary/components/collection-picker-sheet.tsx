@@ -202,6 +202,7 @@ export function CollectionPickerSheet({
           ) : (
             <View className="gap-2 rounded-xl border border-border bg-surface p-3">
               <Input
+                label={t('vocabularyCollections.collectionNameLabel')}
                 placeholder={t('savedVocabulary.createInlinePlaceholder')}
                 value={newName}
                 onChangeText={setNewName}
