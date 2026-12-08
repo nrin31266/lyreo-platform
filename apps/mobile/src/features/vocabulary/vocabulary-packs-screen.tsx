@@ -3,6 +3,7 @@ import { FlatList, ScrollView, View, useWindowDimensions } from 'react-native';
 import { ArrowRight, ChevronRight, Layers } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
@@ -71,31 +72,14 @@ export function VocabularyPacksScreen() {
   const catalog = rawPacks.filter(pack => !progressing.includes(pack));
   const progressingWidth = progressing.length === 1 ? contentWidth : Math.min(Math.max(tileWidth, 260), contentWidth);
 
-  const packCard = (item: StudyPack, cardWidth: number, horizontal: boolean, inProgress = false) => {
+  const renderPackContent = (item: StudyPack, horizontal: boolean, inProgress = false) => {
     const title = packTitle(item, i18n.language);
     const plan = item.accessMode === 'FEATURE' ? 'PLUS' : 'FREE';
     const locked = isPackLocked(item);
     const completed = item.entryCount > 0 && item.completedEntries >= item.entryCount;
 
     return (
-      <Card
-        padding="sm"
-        className={cn(
-          'rounded-2xl border',
-          horizontal ? 'flex-row items-center gap-3' : 'gap-2',
-          inProgress
-            ? 'border-primary/25 bg-primary-subtle'
-            : 'border-border/80 bg-surface',
-        )}
-        style={{ width: cardWidth }}
-        onPress={() => openPack(item)}
-        accessibilityLabel={t('vocabularyStudy.a11y.pack', {
-          title, access: t(planLabelKey[plan]), units: item.unitCount, entries: item.entryCount,
-          state: t(locked ? 'vocabularyStudy.a11y.locked' : 'vocabularyStudy.a11y.available'),
-          completed: item.completedEntries,
-        })}
-        accessibilityHint={t(locked ? 'vocabularyStudy.a11y.upgradeHint' : 'vocabularyStudy.a11y.packHint')}
-      >
+      <>
         <AuthImage
           uri={coreMediaUrl(protectedPackCover(item))}
           cacheKey={`vocabulary-cover:${item.id}:${item.coverImageId}`}
@@ -105,7 +89,7 @@ export function VocabularyPacksScreen() {
           contentFit="cover"
           accessibilityLabel={title}
           className="rounded-xl"
-          style={horizontal ? { width: inProgress ? 58 : 52, height: inProgress ? 58 : 52 } : { width: '100%', aspectRatio: 1.65 }}
+          style={horizontal ? { width: inProgress ? 56 : 50, height: inProgress ? 56 : 50 } : { width: '100%', aspectRatio: 1.65 }}
         />
         <View className="min-w-0 flex-1 gap-1">
           <Text variant={inProgress ? 'h3' : 'body'} className="font-semibold">{title}</Text>
@@ -119,13 +103,45 @@ export function VocabularyPacksScreen() {
           {completed ? <Text variant="caption" className="font-semibold text-success">{t('vocabularyStudy.completed')}</Text> : null}
         </View>
         {horizontal ? <Icon icon={inProgress ? ArrowRight : ChevronRight} tone={inProgress ? 'primary' : 'muted'} size="inline" /> : null}
-      </Card>
+      </>
     );
   };
 
+  const packA11yProps = (item: StudyPack) => {
+    const title = packTitle(item, i18n.language);
+    const plan = item.accessMode === 'FEATURE' ? 'PLUS' : 'FREE';
+    const locked = isPackLocked(item);
+    return {
+      accessibilityLabel: t('vocabularyStudy.a11y.pack', {
+        title, access: t(planLabelKey[plan]), units: item.unitCount, entries: item.entryCount,
+        state: t(locked ? 'vocabularyStudy.a11y.locked' : 'vocabularyStudy.a11y.available'),
+        completed: item.completedEntries,
+      }),
+      accessibilityHint: t(locked ? 'vocabularyStudy.a11y.upgradeHint' : 'vocabularyStudy.a11y.packHint'),
+    };
+  };
+
+  const renderGridOrProgressPack = (item: StudyPack, cardWidth: number, horizontal: boolean, inProgress = false) => (
+    <Card
+      padding="sm"
+      className={cn(
+        'rounded-[20px] border',
+        horizontal ? 'flex-row items-center gap-3' : 'gap-2',
+        inProgress
+          ? 'border-primary/25 bg-primary-subtle'
+          : 'border-border/50 bg-surface',
+      )}
+      style={{ width: cardWidth }}
+      onPress={() => openPack(item)}
+      {...packA11yProps(item)}
+    >
+      {renderPackContent(item, horizontal, inProgress)}
+    </Card>
+  );
+
   return (
     <Screen scroll={false} edges={['top']} contentWidth="catalog">
-      <View className="gap-2 pb-2">
+      <View className="gap-1.5 pb-1.5">
         <Text variant="h1" accessibilityRole="header">{t('tabs.vocabularyTitle')}</Text>
         <UnderlineTabs
           value={tab}
@@ -161,38 +177,42 @@ export function VocabularyPacksScreen() {
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
         columnWrapperStyle={columns > 1 ? { gap: spacing.control } : undefined}
-        contentContainerStyle={{ paddingBottom: spacing.lg, gap: spacing.control, flexGrow: 1 }}
+        contentContainerStyle={{ paddingBottom: spacing.lg, gap: columns > 1 ? spacing.control : 0, flexGrow: 1 }}
         ListHeaderComponent={
-          <View className="gap-2.5 pb-1">
+          <View className="gap-2.5 pb-2">
             <LexiconEntryPoint compact />
-            <PracticeResumeBanner />
-            {totalDue > 0 ? (
-              <Card
-                padding="sm"
-                className="flex-row items-center gap-2.5 rounded-2xl border-border bg-surface"
-                onPress={() => router.push(buildVocabularyDueRoute())}
-              >
-                <View className="h-9 w-9 items-center justify-center rounded-xl bg-primary-subtle">
-                  <Icon icon={Layers} size="inline" tone="primary" />
-                </View>
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <Text className="font-semibold text-foreground" numberOfLines={1}>
-                    {t('vocabularyHub.dueReminderTitle', { count: totalDue })}
-                  </Text>
-                  <Text variant="caption" className="text-muted-foreground" numberOfLines={1}>
-                    {t('vocabularyHub.dueReminderSubtitle')}
-                  </Text>
-                </View>
-                <Button
-                  size="sm"
-                  onPress={() => router.push(buildVocabularyDueRoute())}
-                >
-                  {t('vocabularyHub.dueReminderCta')}
-                </Button>
-              </Card>
+            {!query.isPending ? (
+              <>
+                <PracticeResumeBanner />
+                {totalDue > 0 ? (
+                  <AnimatedPressable
+                    accessibilityRole="button"
+                    className="flex-row items-center gap-2.5 rounded-[20px] bg-primary-subtle px-3.5 py-2.5"
+                    onPress={() => router.push(buildVocabularyDueRoute())}
+                  >
+                    <View className="h-9 w-9 items-center justify-center rounded-xl bg-surface">
+                      <Icon icon={Layers} size="inline" tone="primary" />
+                    </View>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text className="font-semibold text-foreground" numberOfLines={1}>
+                        {t('vocabularyHub.dueReminderTitle', { count: totalDue })}
+                      </Text>
+                      <Text variant="caption" className="text-muted-foreground" numberOfLines={1}>
+                        {t('vocabularyHub.dueReminderSubtitle')}
+                      </Text>
+                    </View>
+                    <Button
+                      size="sm"
+                      onPress={() => router.push(buildVocabularyDueRoute())}
+                    >
+                      {t('vocabularyHub.dueReminderCta')}
+                    </Button>
+                  </AnimatedPressable>
+                ) : null}
+              </>
             ) : null}
             {progressing.length ? (
-              <View className="gap-2">
+              <View className="gap-2 pt-0.5">
                 <Text variant="h3" accessibilityRole="header">{t('vocabularyStudy.inProgressPacks')}</Text>
                 <ScrollView
                   horizontal={progressing.length > 1}
@@ -200,13 +220,13 @@ export function VocabularyPacksScreen() {
                   contentContainerStyle={progressing.length > 1 ? { gap: spacing.control } : undefined}
                 >
                   {progressing.map(item => (
-                    <View key={item.id}>{packCard(item, progressingWidth, true, true)}</View>
+                    <View key={item.id}>{renderGridOrProgressPack(item, progressingWidth, true, true)}</View>
                   ))}
                 </ScrollView>
               </View>
             ) : null}
             {query.isError ? <StudyFailure error={query.error} onRetry={() => void query.refetch()} /> : null}
-            {catalog.length ? <Text variant="h3" accessibilityRole="header">{t('vocabularyStudy.packs')}</Text> : null}
+            {catalog.length ? <Text variant="h3" accessibilityRole="header" className="pt-0.5">{t('vocabularyStudy.packs')}</Text> : null}
           </View>
         }
         ListEmptyComponent={
@@ -216,7 +236,28 @@ export function VocabularyPacksScreen() {
               ? null
               : <EmptyState title={t('vocabularyStudy.emptyPacks')} message={t('vocabularyStudy.emptyPacksMessage')} />
         }
-        renderItem={({ item }) => packCard(item, tileWidth, columns === 1)}
+        renderItem={({ item, index }) => {
+          if (columns > 1) {
+            return renderGridOrProgressPack(item, tileWidth, false);
+          }
+          const isFirst = index === 0;
+          const isLast = index === catalog.length - 1;
+          return (
+            <AnimatedPressable
+              accessibilityRole="button"
+              onPress={() => openPack(item)}
+              className={cn(
+                'min-h-[72px] flex-row items-center gap-3 border-x border-border/50 bg-surface px-3.5 py-3',
+                isFirst && 'rounded-t-[20px] border-t',
+                isLast && 'rounded-b-[20px] border-b',
+                !isLast && 'border-b border-border/40',
+              )}
+              {...packA11yProps(item)}
+            >
+              {renderPackContent(item, true)}
+            </AnimatedPressable>
+          );
+        }}
       />
 
       <UpgradePromptSheet

@@ -22,6 +22,9 @@ type GrammarCatalogRowProps = {
   locked: boolean;
   onPress: (item: GrammarCatalogItem) => void;
   rightSlot?: React.ReactNode;
+  grouped?: boolean;
+  isFirst?: boolean;
+  isLast?: boolean;
 };
 
 export const GrammarCatalogRow = memo(function GrammarCatalogRow({
@@ -29,6 +32,9 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
   locked,
   onPress,
   rightSlot,
+  grouped = false,
+  isFirst = false,
+  isLast = false,
 }: GrammarCatalogRowProps) {
   const { t, i18n } = useTranslation('mobile');
   const title = grammarTitle(item, i18n.language);
@@ -46,7 +52,15 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
       })}
       onPress={() => onPress(item)}
       className={cn(
-        'mb-2.5 min-h-16 flex-row items-center gap-3 rounded-2xl border border-border/60 bg-surface px-3.5 py-3 active:opacity-80',
+        'min-h-16 flex-row items-center gap-3 bg-surface px-3.5 py-3',
+        grouped
+          ? cn(
+              'border-x border-border/50',
+              isFirst && 'rounded-t-[20px] border-t',
+              isLast && 'mb-2 rounded-b-[20px] border-b',
+              !isLast && 'border-b border-border/40',
+            )
+          : 'mb-2.5 rounded-[20px] border border-border/50',
         locked && 'opacity-85',
       )}
     >
@@ -66,7 +80,7 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
         />
       )}
 
-      <View className="min-w-0 flex-1 gap-1.5">
+      <View className="min-w-0 flex-1 gap-1">
         <Text variant="body" className="font-semibold text-foreground">
           {title}
         </Text>

@@ -4,11 +4,12 @@ import { ChevronRight } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Card } from '@/components/ui/card';
+import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Icon } from '@/components/ui/icon';
 import { CefrBadge, PartOfSpeechBadge, partOfSpeechLabels } from '@/components/study/study-badges';
 import { Text } from '@/components/ui/text';
 import { EmptyState } from '@/components/states/empty-state';
+import { cn } from '@/lib/utils';
 import { AuthImage } from '@/media/auth-image';
 import { buildVocabularyEntryRoute, buildVocabularyPackRoute } from '@/navigation/routes';
 import { useVocabularyUnit } from './study-queries';
@@ -62,16 +63,23 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
         keyExtractor={entry => entry.id}
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24, gap: 8 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         ListHeaderComponent={
-          <View className="gap-2.5 pb-1">
-            <View className="flex-row items-center gap-2">
-              <Text variant="h2" accessibilityRole="header" className="flex-1">{unit.title}</Text>
-              <CefrBadge level={unitLevelBadge(unit)} />
+          <View className="gap-3 pb-2">
+            <View className="gap-2">
+              <View className="flex-row items-center gap-2">
+                <Text variant="h2" accessibilityRole="header" className="flex-1">{unit.title}</Text>
+                <CefrBadge level={unitLevelBadge(unit)} />
+              </View>
+              <VocabularyProgress completed={unit.completedEntries} total={unit.entryCount} compact />
             </View>
-            <VocabularyProgress completed={unit.completedEntries} total={unit.entryCount} compact />
 
             <PracticeResumeBanner unitId={unit.id} />
+
+            <PracticeModeStrip
+              scope={{ type: 'UNIT', id: unit.id }}
+              availability={unit.modeAvailability}
+            />
 
             <VocabularyCardPreview
               key={unit.id}
@@ -80,12 +88,7 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
               onOpenEntry={id => router.push(buildVocabularyEntryRoute(unit.id, id))}
             />
 
-            <PracticeModeStrip
-              scope={{ type: 'UNIT', id: unit.id }}
-              availability={unit.modeAvailability}
-            />
-
-            <Text variant="h3" accessibilityRole="header" className="pt-1">
+            <Text variant="h3" accessibilityRole="header" className="pt-0.5">
               {t('vocabularyStudy.entries')}
             </Text>
           </View>
@@ -93,44 +96,49 @@ export function VocabularyUnitScreen({ unitId }: { unitId: string | null }) {
         ListEmptyComponent={
           <EmptyState title={t('vocabularyStudy.emptyEntries')} message={t('vocabularyStudy.emptyPacksMessage')} />
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const ipa = item.content.ipaUk ?? item.content.ipaUs;
+          const isFirst = index === 0;
+          const isLast = index === entries.length - 1;
           return (
-            <Card
-              padding="sm"
-              className="rounded-2xl border-border/80 bg-surface"
+            <AnimatedPressable
+              accessibilityRole="button"
+              className={cn(
+                'flex-row items-center gap-3 border-x border-border/50 bg-surface px-3.5 py-3',
+                isFirst && 'rounded-t-[20px] border-t',
+                isLast && 'rounded-b-[20px] border-b',
+                !isLast && 'border-b border-border/40',
+              )}
               onPress={() => router.push(buildVocabularyEntryRoute(unit.id, item.id))}
               accessibilityLabel={entryLabel(item)}
               accessibilityHint={t('vocabularyStudy.a11y.entryHint')}
             >
-              <View className="flex-row items-center gap-3">
-                {item.imageId ? (
-                  <AuthImage
-                    uri={coreMediaUrl(protectedEntryMedia(item, 'image'))}
-                    cacheKey={`vocabulary-entry:${item.id}:${item.revision}:${item.imageId}`}
-                    fallbackVariant="cover"
-                    compactFallback
-                    contentFit="contain"
-                    className="rounded-xl"
-                    style={{ width: 44, height: 44 }}
-                  />
-                ) : null}
-                <View className="min-w-0 flex-1 gap-0.5">
-                  <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-                    <Text variant="h3" className="shrink">{item.term}</Text>
-                    <PartOfSpeechBadge pos={item.content.senses.map(sense => sense.pos)} className="self-center" />
-                  </View>
-                  {ipa ? (
-                    <Text variant="caption" className="text-muted-foreground">{ipa}</Text>
-                  ) : null}
-                  <Text numberOfLines={2}>{primaryMeaning(item.content.senses[0], i18n.language)}</Text>
-                  {item.progressStatus === 'COMPLETED' ? (
-                    <Text variant="caption" className="font-semibold text-success">{t('vocabularyStudy.completed')}</Text>
-                  ) : null}
+              {item.imageId ? (
+                <AuthImage
+                  uri={coreMediaUrl(protectedEntryMedia(item, 'image'))}
+                  cacheKey={`vocabulary-entry:${item.id}:${item.revision}:${item.imageId}`}
+                  fallbackVariant="cover"
+                  compactFallback
+                  contentFit="contain"
+                  className="rounded-xl"
+                  style={{ width: 42, height: 42 }}
+                />
+              ) : null}
+              <View className="min-w-0 flex-1 gap-0.5">
+                <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+                  <Text variant="h3" className="shrink">{item.term}</Text>
+                  <PartOfSpeechBadge pos={item.content.senses.map(sense => sense.pos)} className="self-center" />
                 </View>
-                <Icon icon={ChevronRight} tone="muted" size="inline" />
+                {ipa ? (
+                  <Text variant="caption" className="text-muted-foreground">{ipa}</Text>
+                ) : null}
+                <Text numberOfLines={2}>{primaryMeaning(item.content.senses[0], i18n.language)}</Text>
+                {item.progressStatus === 'COMPLETED' ? (
+                  <Text variant="caption" className="font-semibold text-success">{t('vocabularyStudy.completed')}</Text>
+                ) : null}
               </View>
-            </Card>
+              <Icon icon={ChevronRight} tone="muted" size="inline" />
+            </AnimatedPressable>
           );
         }}
       />

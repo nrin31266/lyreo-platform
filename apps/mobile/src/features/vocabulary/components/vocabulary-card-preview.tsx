@@ -63,7 +63,7 @@ function PreviewCard({ entry, unitId, onSwipe, onOpenEntry }: {
   const word = { entry, pos: entry.content.senses[senseIndex]?.pos, audio, audioDisabled, disabled: false, onFlip: flip };
 
   return (
-    <FlipCard className="h-52" flipped={flipped} onFlip={flip} onSwipe={onSwipe}
+    <FlipCard className="h-48" flipped={flipped} onFlip={flip} onSwipe={onSwipe}
       front={<ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
         <Pressable testID="preview-front-surface" accessible={false} onPress={flip} className="flex-1 justify-center p-4">
           <FlashcardWord {...word} flipped={false} />

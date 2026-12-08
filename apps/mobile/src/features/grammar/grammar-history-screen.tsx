@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, View } from 'react-native';
+import { FlatList, ScrollView, View } from 'react-native';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
@@ -48,13 +48,13 @@ export function GrammarHistoryScreen() {
 
   const header = useMemo(
     () => (
-      <View className="gap-4 pb-2">
+      <View className="gap-3 pb-2">
         <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
         <ScreenHeader
           title={t('grammar.historyTitle')}
           description={t('grammar.historySubtitle')}
         />
-        <View className="flex-row flex-wrap gap-2">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2 pr-2">
           <Chip
             label={t('grammar.historyFilters.ALL')}
             selected={filter === 'ALL'}
@@ -75,7 +75,7 @@ export function GrammarHistoryScreen() {
             selected={filter === 'EXPIRED'}
             onPress={() => setFilter('EXPIRED')}
           />
-        </View>
+        </ScrollView>
       </View>
     ),
     [filter, router, t],

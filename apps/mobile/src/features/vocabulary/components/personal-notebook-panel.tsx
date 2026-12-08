@@ -10,7 +10,6 @@ import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
-import { Mascot } from '@/components/ui/mascot';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Sheet } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -67,15 +66,17 @@ export function PersonalNotebookPanel() {
 
   return (
     <View className="gap-4 pb-6">
-      {/* Hero Due SRS Card */}
-      <Card padding="md" className="gap-3 rounded-2xl border-border bg-surface">
+      {/* Unified Focal Due SRS + Quota Card */}
+      <View className="gap-3 rounded-[20px] border border-border/50 bg-surface p-4">
         <View className="flex-row items-center gap-3">
-          <Mascot mood={totalDue > 0 ? 'flashcards' : 'celebrate'} size="sm" />
-          <View className="min-w-0 flex-1 gap-1">
-            <Text variant="caption" className="font-semibold text-muted-foreground">
+          <View className="h-12 w-12 items-center justify-center rounded-2xl bg-primary-subtle">
+            <Icon icon={Layers} size="control" tone="primary" />
+          </View>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text variant="caption" className="font-medium text-muted-foreground">
               {t('vocabularyCollections.dueHeroTitle')}
             </Text>
-            <Text variant="h3" className="font-bold text-foreground">
+            <Text variant="h2" numeric className="font-bold text-foreground">
               {totalDue > 0
                 ? t('vocabularyCollections.dueHeroCount', { count: totalDue })
                 : t('vocabularyCollections.dueHeroCaughtUp')}
@@ -90,41 +91,40 @@ export function PersonalNotebookPanel() {
             {t('vocabularyCollections.dueHeroCta')}
           </Button>
         ) : null}
-      </Card>
 
-      {/* Saved Cards Quota Bar */}
-      {showQuota ? (
-        <Card padding="sm" className="gap-2 rounded-2xl border-border bg-surface">
-          <View className="flex-row items-center justify-between gap-2">
-            <Text variant="caption" className="font-medium text-muted-foreground">
-              {t('vocabularyCollections.quotaLabel')}
-            </Text>
-            <Text variant="caption" numeric className={cn('font-semibold', nearLimit ? 'text-warning' : 'text-foreground')}>
-              {t('vocabularyCollections.quotaCount', { used: quotaUsed, limit: quotaLimit })}
-            </Text>
-          </View>
-          <ProgressBar
-            value={Math.round(quotaRatio * 100)}
-            tone={quotaRatio >= 1 ? 'destructive' : nearLimit ? 'warning' : 'primary'}
-            accessibilityLabel={t('vocabularyCollections.quotaLabel')}
-          />
-          {nearLimit ? (
-            <View className="flex-row items-center justify-between gap-2 pt-0.5">
-              <Text variant="caption" className="flex-1 text-muted-foreground">
-                {t('vocabularyCollections.quotaNearLimit')}
+        {showQuota ? (
+          <View className="gap-2 border-t border-border/40 pt-3">
+            <View className="flex-row items-center justify-between gap-2">
+              <Text variant="caption" className="font-medium text-muted-foreground">
+                {t('vocabularyCollections.quotaLabel')}
               </Text>
-              <Button
-                size="sm"
-                variant="outline"
-                leftIcon={<Icon icon={ArrowUpRight} size="inline" tone="primary" />}
-                onPress={() => setUpgradeOpen(true)}
-              >
-                {t('vocabularyCollections.upgradeCta')}
-              </Button>
+              <Text variant="caption" numeric className={cn('font-semibold', nearLimit ? 'text-warning' : 'text-foreground')}>
+                {t('vocabularyCollections.quotaCount', { used: quotaUsed, limit: quotaLimit })}
+              </Text>
             </View>
-          ) : null}
-        </Card>
-      ) : null}
+            <ProgressBar
+              value={Math.round(quotaRatio * 100)}
+              tone={quotaRatio >= 1 ? 'destructive' : nearLimit ? 'warning' : 'primary'}
+              accessibilityLabel={t('vocabularyCollections.quotaLabel')}
+            />
+            {nearLimit ? (
+              <View className="flex-row items-center justify-between gap-2 pt-0.5">
+                <Text variant="caption" className="flex-1 text-muted-foreground">
+                  {t('vocabularyCollections.quotaNearLimit')}
+                </Text>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={<Icon icon={ArrowUpRight} size="inline" tone="primary" />}
+                  onPress={() => setUpgradeOpen(true)}
+                >
+                  {t('vocabularyCollections.upgradeCta')}
+                </Button>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
 
       {/* Collections Header */}
       <View className="flex-row items-center justify-between gap-2 pt-1">
@@ -147,10 +147,22 @@ export function PersonalNotebookPanel() {
       {actionError ? <AlertBanner tone="error" message={actionError} /> : null}
 
       {collectionsQuery.isPending ? (
-        <View className="gap-2">
-          <Skeleton className="h-20 rounded-2xl" />
-          <Skeleton className="h-20 rounded-2xl" />
-          <Skeleton className="h-20 rounded-2xl" />
+        <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+          {[0, 1, 2].map((idx) => (
+            <View
+              key={idx}
+              className={cn(
+                'flex-row items-center gap-3 px-3.5 py-3',
+                idx < 2 && 'border-b border-border/40',
+              )}
+            >
+              <Skeleton className="h-11 w-11 rounded-xl" />
+              <View className="flex-1 gap-1.5">
+                <Skeleton className="h-4 w-1/2 rounded-md" />
+                <Skeleton className="h-3 w-2/3 rounded-md" />
+              </View>
+            </View>
+          ))}
         </View>
       ) : collectionsQuery.isError ? (
         <ErrorState
@@ -158,21 +170,25 @@ export function PersonalNotebookPanel() {
           onRetry={() => void collectionsQuery.refetch()}
         />
       ) : (
-        <View className="gap-2.5">
-          {collections.map((col) => {
+        <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+          {collections.map((col, index) => {
             const preset = resolveCollectionPreset(col.coverPreset);
+            const isLast = index === collections.length - 1;
             return (
-              <Card
+              <Pressable
                 key={col.id}
-                padding="sm"
-                className="flex-row items-center gap-3 rounded-2xl border-border bg-surface"
+                accessibilityRole="button"
+                className={cn(
+                  'flex-row items-center gap-3 px-3.5 py-3 active:opacity-75',
+                  !isLast && 'border-b border-border/40',
+                )}
                 onPress={() => router.push(buildVocabularyCollectionRoute(col.id))}
                 accessibilityLabel={`${col.name}. ${col.dueCount > 0 ? t('vocabularyCollections.collectionMeta', { total: col.itemCount, due: col.dueCount }) : t('vocabularyCollections.collectionMetaNoDue', { total: col.itemCount })}`}
               >
-                <View className={cn('h-12 w-12 items-center justify-center rounded-xl', preset.bgClass)}>
+                <View className={cn('h-11 w-11 items-center justify-center rounded-xl', preset.bgClass)}>
                   <Icon icon={preset.icon} size="control" tone={preset.tone} />
                 </View>
-                <View className="min-w-0 flex-1 gap-1">
+                <View className="min-w-0 flex-1 gap-0.5">
                   <View className="flex-row flex-wrap items-center gap-1.5">
                     <Text variant="body" className="shrink font-semibold">
                       {col.name}
@@ -197,7 +213,7 @@ export function PersonalNotebookPanel() {
                 ) : (
                   <Icon icon={ChevronRight} size="inline" tone="muted" />
                 )}
-              </Card>
+              </Pressable>
             );
           })}
         </View>

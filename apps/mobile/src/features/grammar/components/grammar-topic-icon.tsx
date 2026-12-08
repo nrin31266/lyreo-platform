@@ -17,42 +17,25 @@ import {
   Zap,
 } from 'lucide-react-native';
 import { View } from 'react-native';
-import { Icon, type IconTone } from '@/components/ui/icon';
+import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 
-type TileTone = {
-  bg: string;
-  fg: string;
-  icon: IconTone;
-};
-
-const TONE_CLASSES: Readonly<Record<'primary' | 'info' | 'success' | 'accent' | 'warning' | 'destructive', TileTone>> = {
-  primary: { bg: 'bg-primary-subtle', fg: 'text-primary-subtle-foreground', icon: 'primary' },
-  info: { bg: 'bg-info-subtle', fg: 'text-info-subtle-foreground', icon: 'info' },
-  success: { bg: 'bg-success-subtle', fg: 'text-success-subtle-foreground', icon: 'success' },
-  accent: { bg: 'bg-accent-subtle', fg: 'text-accent-subtle-foreground', icon: 'accent' },
-  warning: { bg: 'bg-warning-subtle', fg: 'text-warning-subtle-foreground', icon: 'warning' },
-  destructive: { bg: 'bg-destructive-subtle', fg: 'text-destructive-subtle-foreground', icon: 'destructive' },
-};
-
-const TOPIC_SPEC_MAP: Readonly<
-  Record<string, { icon: LucideIcon; tone: keyof typeof TONE_CLASSES }>
-> = {
-  BookOpen: { icon: BookOpen, tone: 'primary' },
-  FileText: { icon: FileText, tone: 'accent' },
-  Clock: { icon: Clock, tone: 'info' },
-  RefreshCw: { icon: RefreshCw, tone: 'success' },
-  Palette: { icon: Palette, tone: 'warning' },
-  Zap: { icon: Zap, tone: 'warning' },
-  User: { icon: User, tone: 'info' },
-  BarChart: { icon: BarChart3, tone: 'primary' },
-  BarChart3: { icon: BarChart3, tone: 'primary' },
-  Link: { icon: Link, tone: 'info' },
-  GitBranch: { icon: GitBranch, tone: 'accent' },
-  PenTool: { icon: PenTool, tone: 'success' },
-  Shuffle: { icon: Shuffle, tone: 'primary' },
-  Award: { icon: Award, tone: 'accent' },
+const TOPIC_ICON_MAP: Readonly<Record<string, LucideIcon>> = {
+  BookOpen,
+  FileText,
+  Clock,
+  RefreshCw,
+  Palette,
+  Zap,
+  User,
+  BarChart: BarChart3,
+  BarChart3,
+  Link,
+  GitBranch,
+  PenTool,
+  Shuffle,
+  Award,
 };
 
 function LockCornerBadge() {
@@ -60,7 +43,7 @@ function LockCornerBadge() {
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      className="absolute -bottom-1 -right-1 h-5 w-5 items-center justify-center rounded-full border-2 border-background bg-warning-subtle"
+      className="absolute -bottom-1 -right-1 h-5 w-5 items-center justify-center rounded-full border-2 border-background bg-surface-subtle"
     >
       <Icon
         icon={Lock}
@@ -74,7 +57,7 @@ function LockCornerBadge() {
 }
 
 /**
- * Distinct, warm illustrated badge for grammar topics; keeps artwork visible under lock.
+ * Calm two-tone topic tile: neutral slate for core grammar, soft primary tint for practice/exam sections.
  */
 export function GrammarTopicIcon({
   iconName,
@@ -85,24 +68,22 @@ export function GrammarTopicIcon({
   accent?: boolean;
   locked?: boolean;
 }) {
-  const mapped = iconName ? TOPIC_SPEC_MAP[iconName] : undefined;
-  const IconComp = mapped?.icon ?? (accent ? Award : BookOpenCheck);
-  const toneSpec = TONE_CLASSES[mapped?.tone ?? (accent ? 'accent' : 'primary')];
+  const IconComp = (iconName ? TOPIC_ICON_MAP[iconName] : undefined) ?? (accent ? Award : BookOpenCheck);
 
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className={cn(
-        'relative h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
-        toneSpec.bg,
+        'relative h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+        accent ? 'bg-primary-subtle' : 'bg-surface-subtle',
       )}
     >
-      <View className={locked ? 'opacity-70' : undefined}>
+      <View className={locked ? 'opacity-65' : undefined}>
         <Icon
           icon={IconComp}
           size="control"
-          tone={toneSpec.icon}
+          tone={accent ? 'primary' : 'foreground'}
           accessible={false}
           importantForAccessibility="no"
         />
@@ -112,44 +93,29 @@ export function GrammarTopicIcon({
   );
 }
 
-const DIFFICULTY_TILE_TONES: Readonly<Record<number, keyof typeof TONE_CLASSES>> = {
-  1: 'success',
-  2: 'info',
-  3: 'primary',
-  4: 'warning',
-  5: 'destructive',
-};
-
 /**
- * Numbered lesson tile for grammar subtopics; preserves color & lesson order even when locked.
+ * Numbered lesson tile for grammar subtopics with quiet neutral surface framing.
  */
 export function GrammarSubtopicTile({
   index,
-  difficultyLevel,
   locked = false,
 }: {
   index: number;
   difficultyLevel?: number | null;
   locked?: boolean;
 }) {
-  const toneKey =
-    (typeof difficultyLevel === 'number' && DIFFICULTY_TILE_TONES[difficultyLevel]) || 'primary';
-  const toneSpec = TONE_CLASSES[toneKey];
   const label = String(index + 1).padStart(2, '0');
 
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      className={cn(
-        'relative h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
-        toneSpec.bg,
-      )}
+      className="relative h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-subtle"
     >
       <Text
         variant="subtitle"
         numeric
-        className={cn('font-bold', toneSpec.fg, locked && 'opacity-70')}
+        className={cn('font-bold text-foreground', locked && 'opacity-65')}
       >
         {label}
       </Text>
@@ -168,31 +134,26 @@ export function GrammarBankTile({
   year?: number | null;
   locked?: boolean;
 }) {
-  const toneSpec = TONE_CLASSES.accent;
-
   return (
     <View
       accessible={false}
       importantForAccessibility="no-hide-descendants"
-      className={cn(
-        'relative h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
-        toneSpec.bg,
-      )}
+      className="relative h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-subtle"
     >
       {year ? (
         <Text
           variant="caption"
           numeric
-          className={cn('font-bold', toneSpec.fg, locked && 'opacity-70')}
+          className={cn('font-bold text-primary-subtle-foreground', locked && 'opacity-65')}
         >
           {year}
         </Text>
       ) : (
-        <View className={locked ? 'opacity-70' : undefined}>
+        <View className={locked ? 'opacity-65' : undefined}>
           <Icon
             icon={FileText}
             size="control"
-            tone={toneSpec.icon}
+            tone="primary"
             accessible={false}
             importantForAccessibility="no"
           />

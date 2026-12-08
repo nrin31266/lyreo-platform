@@ -10,6 +10,7 @@ import {
   DifficultyLevelBadge,
   DifficultyStrengthBars,
 } from '@/features/assessment/components/difficulty-level-badge';
+import { cn } from '@/lib/utils';
 import { difficultyLevelTitle } from '../grammar-presentation';
 import type { GrammarDifficultyLevel } from '../grammar-types';
 
@@ -17,12 +18,18 @@ type GrammarDifficultyCardProps = {
   item: GrammarDifficultyLevel;
   onPress: (item: GrammarDifficultyLevel) => void;
   onQuickStart?: (item: GrammarDifficultyLevel) => void;
+  grouped?: boolean;
+  isFirst?: boolean;
+  isLast?: boolean;
 };
 
 export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
   item,
   onPress,
   onQuickStart,
+  grouped = false,
+  isFirst = false,
+  isLast = false,
 }: GrammarDifficultyCardProps) {
   const { t, i18n } = useTranslation('mobile');
   const label = difficultyLevelTitle(item, i18n.language);
@@ -42,9 +49,19 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
         count: item.questionCount,
       })}
       onPress={() => onPress(item)}
-      className="mb-2.5 min-h-16 flex-row items-center gap-3 rounded-2xl border border-border/60 bg-surface px-3.5 py-3 active:opacity-80"
+      className={cn(
+        'min-h-16 flex-row items-center gap-3 bg-surface px-3.5 py-3',
+        grouped
+          ? cn(
+              'border-x border-border/50',
+              isFirst && 'rounded-t-[20px] border-t',
+              isLast && 'mb-2 rounded-b-[20px] border-b',
+              !isLast && 'border-b border-border/40',
+            )
+          : 'mb-2.5 rounded-[20px] border border-border/50',
+      )}
     >
-      <View className="h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-subtle">
+      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-subtle">
         <DifficultyStrengthBars level={item.level} />
       </View>
 

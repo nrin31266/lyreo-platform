@@ -10,8 +10,8 @@ import { queryKeys } from '@/api/query-keys';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { StudySessionHeader } from '@/components/study/study-session-header';
+import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Badge } from '@/components/ui/badge';
-import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -132,13 +132,25 @@ export function VocabularyHistoryScreen({
           if (query.hasNextPage && !query.isFetchingNextPage) void query.fetchNextPage();
         }}
         onEndReachedThreshold={0.4}
-        contentContainerStyle={{ gap: 8, paddingBottom: insets.bottom + 24, flexGrow: 1 }}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 24, flexGrow: 1 }}
         ListEmptyComponent={
           query.isPending ? (
-            <View className="gap-2">
-              <Skeleton className="h-18 rounded-2xl" />
-              <Skeleton className="h-18 rounded-2xl" />
-              <Skeleton className="h-18 rounded-2xl" />
+            <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+              {[0, 1, 2].map((idx) => (
+                <View
+                  key={idx}
+                  className={cn(
+                    'flex-row items-center gap-3 px-3.5 py-3',
+                    idx < 2 && 'border-b border-border/40',
+                  )}
+                >
+                  <Skeleton className="h-10 w-10 rounded-xl" />
+                  <View className="flex-1 gap-1.5">
+                    <Skeleton className="h-4 w-1/2 rounded-md" />
+                    <Skeleton className="h-3 w-3/4 rounded-md" />
+                  </View>
+                </View>
+              ))}
             </View>
           ) : query.isError ? (
             <ErrorState
@@ -152,16 +164,23 @@ export function VocabularyHistoryScreen({
             />
           )
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const meta = PRACTICE_MODE_META[item.mode] ?? PRACTICE_MODE_META.MIXED;
           const timeLeft = formatSessionTimeLeft(item.expiresAt);
           const isOpen = item.status === 'OPEN' && timeLeft.kind !== 'expired';
           const isSubmitted = item.status === 'SUBMITTED';
+          const isFirst = index === 0;
+          const isLast = index === items.length - 1;
 
           return (
-            <Card
-              padding="sm"
-              className="flex-row items-center gap-3 rounded-2xl border-border bg-surface"
+            <AnimatedPressable
+              accessibilityRole="button"
+              className={cn(
+                'flex-row items-center gap-3 border-x border-border/50 bg-surface px-3.5 py-3',
+                isFirst && 'rounded-t-[20px] border-t',
+                isLast && 'rounded-b-[20px] border-b',
+                !isLast && 'border-b border-border/40',
+              )}
               onPress={() => openItem(item)}
             >
               <View className={cn('h-10 w-10 items-center justify-center rounded-xl', meta.bgClass)}>
@@ -198,7 +217,7 @@ export function VocabularyHistoryScreen({
                 size="inline"
                 tone={isOpen ? 'primary' : 'muted'}
               />
-            </Card>
+            </AnimatedPressable>
           );
         }}
       />

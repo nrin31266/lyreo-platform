@@ -16,6 +16,7 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
 import { SectionHeader } from '@/components/ui/section-header';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { UnderlineTabs } from '@/components/ui/underline-tabs';
 import { resolveSessionRemainingWindow } from '@/features/assessment/components/assessment-session-card';
@@ -48,7 +49,17 @@ type GrammarBrowseMode = 'topic' | 'difficulty' | 'bank';
 
 type TopicListEntry =
   | { kind: 'section'; key: string; title: string }
-  | { kind: 'item'; key: string; item: GrammarCatalogItem };
+  | { kind: 'item'; key: string; item: GrammarCatalogItem; isFirst: boolean; isLast: boolean };
+
+function toGroupedEntries(items: GrammarCatalogItem[]): TopicListEntry[] {
+  return items.map((item, idx) => ({
+    kind: 'item' as const,
+    key: item.id,
+    item,
+    isFirst: idx === 0,
+    isLast: idx === items.length - 1,
+  }));
+}
 
 export function PracticeHubScreen() {
   const { t, i18n } = useTranslation('mobile');
@@ -88,19 +99,16 @@ export function PracticeHubScreen() {
     if (core.length > 0 && practice.length > 0) {
       return [
         { kind: 'section', key: 'sec-core', title: t('grammar.sections.core') },
-        ...core.map((item) => ({ kind: 'item' as const, key: item.id, item })),
+        ...toGroupedEntries(core),
         { kind: 'section', key: 'sec-practice', title: t('grammar.sections.practice') },
-        ...practice.map((item) => ({ kind: 'item' as const, key: item.id, item })),
+        ...toGroupedEntries(practice),
       ];
     }
-    return catalogItems.map((item) => ({ kind: 'item' as const, key: item.id, item }));
+    return toGroupedEntries(catalogItems);
   }, [browseMode, catalogItems, t]);
 
   const bankRows = useMemo<TopicListEntry[]>(
-    () =>
-      browseMode === 'bank'
-        ? catalogItems.map((item) => ({ kind: 'item' as const, key: item.id, item }))
-        : [],
+    () => (browseMode === 'bank' ? toGroupedEntries(catalogItems) : []),
     [browseMode, catalogItems],
   );
 
@@ -208,14 +216,24 @@ export function PracticeHubScreen() {
   }, [openSession, t]);
 
   const grammarHeader = useMemo(() => {
-    const heroCard = openSession ? (
+    const heroCard = openSessionsQuery.isPending ? (
+      <View className="min-h-[76px] flex-row items-center gap-3 rounded-[20px] border border-border/50 bg-surface px-3.5 py-3">
+        <Skeleton className="h-10 w-10 rounded-xl" />
+        <View className="flex-1 gap-1.5">
+          <Skeleton className="h-4 w-2/5 rounded-md" />
+          <Skeleton className="h-3 w-3/4 rounded-md" />
+        </View>
+      </View>
+    ) : openSession ? (
       <AnimatedPressable
         accessibilityRole="button"
         accessibilityLabel={`${t('grammar.resumeBannerTitle')}: ${openSession.title}`}
         onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
-        className="flex-row items-center gap-3 rounded-2xl bg-primary-subtle p-3 active:opacity-80"
+        className="min-h-[76px] flex-row items-center gap-3 rounded-[20px] bg-primary-subtle px-3.5 py-3"
       >
-        <Mascot mood="writing" size="sm" />
+        <View className="h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface">
+          <Icon icon={Play} size="inline" tone="primary" accessible={false} importantForAccessibility="no" />
+        </View>
         <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row flex-wrap items-center gap-2">
             <Text variant="subtitle" className="text-primary-subtle-foreground">
@@ -228,7 +246,7 @@ export function PracticeHubScreen() {
           <Text variant="body" className="font-semibold text-primary-subtle-foreground" numberOfLines={1}>
             {openSession.title}
           </Text>
-          <Text variant="caption" className="text-primary-subtle-foreground">
+          <Text variant="caption" className="text-primary-subtle-foreground/80">
             {t('grammar.resumeBannerAction')}
           </Text>
         </View>
@@ -240,51 +258,43 @@ export function PracticeHubScreen() {
         />
       </AnimatedPressable>
     ) : (
-      <View className="flex-row items-center gap-3 rounded-2xl bg-primary-subtle p-3">
-        <Mascot mood="grammar-puzzle" size="sm" />
-        <View className="min-w-0 flex-1 gap-1.5">
-          <Text variant="subtitle" className="text-primary-subtle-foreground">
+      <View className="min-h-[76px] flex-row items-center gap-3 rounded-[20px] border border-border/50 bg-surface px-3.5 py-3">
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text variant="subtitle" className="text-foreground">
             {t('grammar.spotlightTitle')}
           </Text>
-          <Text variant="caption" className="leading-4 text-primary-subtle-foreground" numberOfLines={2}>
+          <Text variant="caption" className="leading-4 text-muted-foreground" numberOfLines={2}>
             {t('grammar.spotlightBody')}
           </Text>
-          <View className="flex-row pt-0.5">
-            <Button
-              size="sm"
-              leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
-              onPress={handleSpotlightQuickPart5}
-            >
-              {t('grammar.quickPart5Cta')}
-            </Button>
-          </View>
         </View>
+        <Button
+          size="sm"
+          leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+          onPress={handleSpotlightQuickPart5}
+        >
+          {t('grammar.quickPart5Cta')}
+        </Button>
       </View>
     );
 
     return (
-      <View className="gap-2.5 pb-1">
+      <View className="gap-2.5 pb-1.5">
         {heroCard}
 
-        <View className="gap-1.5">
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerClassName="gap-2 pr-2"
-          >
-            {grammarModeOptions.map((opt) => (
-              <Chip
-                key={opt.value}
-                label={opt.label}
-                selected={browseMode === opt.value}
-                onPress={() => setBrowseMode(opt.value)}
-              />
-            ))}
-          </ScrollView>
-          <Text variant="caption" className="text-muted-foreground">
-            {t(`grammar.modeDescriptions.${browseMode}` as const)}
-          </Text>
-        </View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2 pr-2"
+        >
+          {grammarModeOptions.map((opt) => (
+            <Chip
+              key={opt.value}
+              label={opt.label}
+              selected={browseMode === opt.value}
+              onPress={() => setBrowseMode(opt.value)}
+            />
+          ))}
+        </ScrollView>
       </View>
     );
   }, [
@@ -293,6 +303,7 @@ export function PracticeHubScreen() {
     handleSpotlightQuickPart5,
     openRemainingLabel,
     openSession,
+    openSessionsQuery.isPending,
     router,
     t,
   ]);
@@ -311,8 +322,8 @@ export function PracticeHubScreen() {
 
   const toeicFooter = useMemo(
     () => (
-      <View className="pt-4">
-        <Card variant="subtle" className="flex-row items-center gap-3 p-3.5">
+      <View className="pt-3">
+        <Card variant="subtle" className="flex-row items-center gap-3 rounded-[20px] p-3.5">
           <Mascot mood="timer-rush" size="sm" />
           <View className="min-w-0 flex-1 gap-0.5">
             <Text variant="subtitle" className="text-foreground">
@@ -340,7 +351,7 @@ export function PracticeHubScreen() {
 
   return (
     <Screen scroll={false} edges={['top']} contentWidth="catalog">
-      <View className="gap-2 pb-2">
+      <View className="gap-1.5 pb-1.5">
         <View className="flex-row items-center justify-between gap-2">
           <Text variant="h1" accessibilityRole="header">{t('tabs.practiceTitle')}</Text>
           <IconButton
@@ -367,9 +378,12 @@ export function PracticeHubScreen() {
           contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
           ListHeaderComponent={toeicHeader}
           ListFooterComponent={toeicFooter}
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <GrammarDifficultyCard
               item={item}
+              grouped
+              isFirst={index === 0}
+              isLast={index === difficultyItems.length - 1}
               onPress={handleOpenDifficulty}
               onQuickStart={handleQuickStartDifficulty}
             />
@@ -399,9 +413,12 @@ export function PracticeHubScreen() {
           onRefresh={() => void handleRefresh()}
           contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
           ListHeaderComponent={grammarHeader}
-          renderItem={({ item }) => (
+          renderItem={({ item, index }) => (
             <GrammarDifficultyCard
               item={item}
+              grouped
+              isFirst={index === 0}
+              isLast={index === difficultyItems.length - 1}
               onPress={handleOpenDifficulty}
               onQuickStart={handleQuickStartDifficulty}
             />
@@ -436,7 +453,7 @@ export function PracticeHubScreen() {
           renderItem={({ item: entry }) => {
             if (entry.kind === 'section') {
               return (
-                <View className="pb-1 pt-3">
+                <View className="pb-1.5 pt-2.5">
                   <SectionHeader title={entry.title} />
                 </View>
               );
@@ -444,6 +461,9 @@ export function PracticeHubScreen() {
             return (
               <GrammarCatalogRow
                 item={entry.item}
+                grouped
+                isFirst={entry.isFirst}
+                isLast={entry.isLast}
                 locked={isGrammarCatalogLocked(entry.item, entitlements)}
                 onPress={handleOpenCatalog}
               />
@@ -476,7 +496,7 @@ export function PracticeHubScreen() {
       )}
 
       <UpgradePromptSheet
-        open={Boolean(lockedItem)}
+        open={lockedItem !== null}
         onClose={() => setLockedItem(null)}
         featureAccess={
           lockedItem

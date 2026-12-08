@@ -250,14 +250,13 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         }}
         onEndReachedThreshold={0.4}
         contentContainerStyle={{
-          gap: 10,
           paddingBottom: insets.bottom + (selectMode && selectedIds.length ? 96 : 24),
           flexGrow: 1,
         }}
         ListHeaderComponent={
-          <View className="gap-3 pb-1">
+          <View className="gap-3 pb-2">
             {collection ? (
-              <View className="flex-row items-center gap-3 rounded-2xl border border-border bg-surface p-3">
+              <View className="flex-row items-center gap-3 rounded-[20px] border border-border/50 bg-surface p-3.5">
                 <View className={cn('h-12 w-12 items-center justify-center rounded-xl', preset.bgClass)}>
                   <Icon icon={preset.icon} size="control" tone={preset.tone} />
                 </View>
@@ -347,9 +346,22 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         }
         ListEmptyComponent={
           itemsQuery.isPending ? (
-            <View className="gap-2">
-              <Skeleton className="h-24 rounded-2xl" />
-              <Skeleton className="h-24 rounded-2xl" />
+            <View className="overflow-hidden rounded-[20px] border border-border/50 bg-surface">
+              {[0, 1, 2].map((idx) => (
+                <View
+                  key={idx}
+                  className={cn(
+                    'flex-row items-center gap-3 px-3.5 py-3',
+                    idx < 2 && 'border-b border-border/40',
+                  )}
+                >
+                  <Skeleton className="h-12 w-12 rounded-xl" />
+                  <View className="flex-1 gap-1.5">
+                    <Skeleton className="h-4 w-2/5 rounded-md" />
+                    <Skeleton className="h-3 w-3/4 rounded-md" />
+                  </View>
+                </View>
+              ))}
             </View>
           ) : itemsQuery.isError ? (
             <ErrorState
@@ -368,7 +380,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
             />
           )
         }
-        renderItem={({ item }) => {
+        renderItem={({ item, index }) => {
           const selected = selectedIds.includes(item.id);
           const isCurrentAudio = audio.currentCardId === item.id;
           const isAudioBusy = isCurrentAudio && audio.isLoading;
@@ -376,13 +388,19 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
           const primaryText = i18n.language.startsWith('vi')
             ? item.meaningVi ?? item.definitionEn
             : item.definitionEn ?? item.meaningVi;
+          const isFirst = index === 0;
+          const isLast = index === items.length - 1;
 
           return (
-            <Card
-              padding="sm"
+            <Pressable
+              accessibilityRole={selectMode ? 'button' : undefined}
               className={cn(
-                'gap-2 rounded-2xl border bg-surface',
-                selected ? 'border-primary bg-primary-subtle' : 'border-border',
+                'gap-2 border-x border-border/50 px-3.5 py-3',
+                isFirst && 'rounded-t-[20px] border-t',
+                isLast && 'rounded-b-[20px] border-b',
+                !isLast && 'border-b border-border/40',
+                selected ? 'bg-primary-subtle' : 'bg-surface',
+                selectMode && 'active:opacity-80',
               )}
               onPress={selectMode ? () => toggleSelect(item.id) : undefined}
             >
@@ -454,7 +472,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                 </View>
               </View>
               {item.contextSentence ? (
-                <View className="rounded-xl bg-background px-3 py-2">
+                <View className="rounded-xl bg-surface-subtle px-3 py-2">
                   <Text variant="caption" className="font-medium">
                     {item.contextSentence}
                   </Text>
@@ -465,7 +483,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                   ) : null}
                 </View>
               ) : null}
-            </Card>
+            </Pressable>
           );
         }}
       />
