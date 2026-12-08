@@ -112,7 +112,7 @@ export function VocabularyPackScreen({ packId }: { packId: string | null }) {
               })}
               accessibilityHint={t('vocabularyStudy.a11y.unitHint')}
             >
-              <View className="h-9 w-9 items-center justify-center rounded-md bg-surface-subtle">
+              <View className="h-9 w-9 items-center justify-center rounded-md bg-muted/70">
                 <Text variant="caption" numeric className="font-bold text-foreground">
                   {String(index + 1).padStart(2, '0')}
                 </Text>

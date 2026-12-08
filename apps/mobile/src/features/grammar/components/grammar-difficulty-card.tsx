@@ -58,7 +58,7 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
           : 'mb-2 rounded-lg border border-border/70',
       )}
     >
-      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-subtle">
+      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted/70">
         <DifficultyStrengthBars level={item.level} />
       </View>
 

@@ -1,8 +1,6 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { cn } from '@/lib/utils';
-import { motion } from '@/theme';
 import { AnimatedPressable } from './animated-pressable';
 import { Text } from './text';
 
@@ -23,7 +21,7 @@ type UnderlineTabsProps<T extends string> = {
 };
 
 /**
- * Navigation tabs with an animated sliding pill-cap indicator and crisp hairline baseline.
+ * Navigation tabs with an active pill-cap indicator anchored directly to the selected tab.
  */
 export function UnderlineTabs<T extends string>({
   value,
@@ -32,46 +30,13 @@ export function UnderlineTabs<T extends string>({
   accessibilityLabel,
   className,
 }: UnderlineTabsProps<T>) {
-  const [width, setWidth] = useState(0);
-  const count = Math.max(1, options.length);
-  const tabWidth = width / count;
-  const pillWidth = Math.max(24, tabWidth * 0.52);
-  const pillOffset = (tabWidth - pillWidth) / 2;
-  const activeIndex = options.findIndex((option) => option.value === value);
-  const position = useSharedValue(Math.max(0, activeIndex));
-
-  useEffect(() => {
-    position.set(withTiming(Math.max(0, activeIndex), { duration: motion.fast }));
-  }, [activeIndex, position]);
-
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: tabWidth * position.get() + pillOffset }],
-  }));
-
   return (
     <View
       accessibilityRole="tablist"
       accessibilityLabel={accessibilityLabel}
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       className={cn('relative flex-row border-border', className)}
       style={{ borderBottomWidth: StyleSheet.hairlineWidth }}
     >
-      {tabWidth > 0 && activeIndex >= 0 ? (
-        <Animated.View
-          pointerEvents="none"
-          className="absolute bottom-0 left-0 bg-primary"
-          style={[
-            {
-              width: pillWidth,
-              height: 3,
-              borderTopLeftRadius: 3,
-              borderTopRightRadius: 3,
-            },
-            indicatorStyle,
-          ]}
-        />
-      ) : null}
-
       {options.map((option) => {
         const selected = option.value === value;
         const showBadge =
@@ -115,10 +80,10 @@ export function UnderlineTabs<T extends string>({
                 </Text>
               </View>
             ) : null}
-            {width === 0 && selected ? (
+            {selected ? (
               <View
                 pointerEvents="none"
-                className="absolute bottom-0 h-[3px] w-1/2 rounded-t-[3px] bg-primary"
+                className="absolute bottom-0 h-[3px] w-[52%] rounded-t-[3px] bg-primary"
               />
             ) : null}
           </AnimatedPressable>

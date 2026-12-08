@@ -36,6 +36,8 @@ export function useSavedCardAudio(allowed = true) {
     sourceUri: allowed ? selected?.uri ?? null : null,
     isFocused: isFocused && allowed,
     defaultPlaybackSpeed: preferences.defaultPlaybackSpeed,
+    updateInterval: 250,
+    keepAudioSessionActive: true,
   });
   const playerRef = useRef(player);
   useEffect(() => {
@@ -107,17 +109,28 @@ export function useSavedCardAudio(allowed = true) {
   const playOrToggle = useCallback(
     async (cardId: string, audioUrl: string | null, assetId: string | null, replay = false) => {
       if (!audioUrl || !active.current || !foreground.current || !permitted.current) return;
-      if (!replay && selected?.cardId === cardId && !failure && !playerRef.current.error) {
+      if (selected?.cardId === cardId && !failure && !playerRef.current.error) {
         try {
-          if (playerRef.current.isPlaying) playerRef.current.pause();
-          else await playerRef.current.play();
+          if (replay) {
+            await playerRef.current.play({ fromStart: true });
+          } else if (playerRef.current.isPlaying) {
+            playerRef.current.pause();
+          } else {
+            await playerRef.current.play();
+          }
         } catch (error) {
           setFailure(error);
         }
         return;
       }
-      stop();
-      const current = generation.current;
+      const current = ++generation.current;
+      autoplay.current = null;
+      try {
+        playerRef.current.pause();
+      } catch {
+        /* Native player may have unmounted. */
+      }
+      setFailure(null);
       setPreparingCardId(cardId);
       try {
         const uri = await getCachedAudioUri(`${getMobileEnv().coreApiUrl}${audioUrl}`, auth, {
@@ -151,7 +164,7 @@ export function useSavedCardAudio(allowed = true) {
         if (current === generation.current) setPreparingCardId(null);
       }
     },
-    [auth, failure, selected, stop],
+    [auth, failure, selected],
   );
 
   const activeError = failure ?? player.error;

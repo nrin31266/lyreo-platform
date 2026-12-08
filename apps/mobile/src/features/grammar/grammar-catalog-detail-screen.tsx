@@ -332,7 +332,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
             locked={catalogLocked}
           />
         ) : isDifficulty && difficultyData ? (
-          <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-subtle">
+          <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted/70">
             <DifficultyStrengthBars level={difficultyData.level} />
           </View>
         ) : null}

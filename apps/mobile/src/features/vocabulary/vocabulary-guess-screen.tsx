@@ -242,7 +242,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
                       ? 'border-success/40 bg-success-subtle'
                       : itemWrong
                         ? 'border-warning/40 bg-warning-subtle'
-                        : 'border-border bg-surface-subtle',
+                        : 'border-border bg-muted/60',
                 )}
               >
                 <Text

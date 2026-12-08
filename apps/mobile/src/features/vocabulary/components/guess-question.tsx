@@ -61,7 +61,7 @@ export function GuessQuestion({ question: q, feedback, answer: initialAnswer, di
                     key={`${chunkIdx}-${idx}`}
                     className={cn(
                       'min-w-[30px] items-center justify-center rounded-sm border px-1.5 py-1.5',
-                      isBlank ? 'border-border bg-surface-subtle' : 'border-primary/40 bg-primary-subtle',
+                      isBlank ? 'border-border bg-muted/60' : 'border-primary/40 bg-primary-subtle',
                     )}
                   >
                     <Text className={cn('text-base font-bold', isBlank ? 'text-muted-foreground' : 'text-primary')}>

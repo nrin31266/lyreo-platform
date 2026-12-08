@@ -10,13 +10,14 @@ import {
   MoreVertical,
   Pause,
   Pencil,
+  Plus,
   RotateCcw,
   Square,
   Trash2,
   Volume2,
   VolumeX,
 } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -29,7 +30,6 @@ import { PartOfSpeechBadge } from '@/components/study/study-badges';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
@@ -118,6 +118,8 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
   const [targetCardIds, setTargetCardIds] = useState<string[]>([]);
   const [confirmDeleteCard, setConfirmDeleteCard] = useState<CollectionItem | null>(null);
   const [editOpen, setEditOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const pendingTargetModeRef = useRef<'MOVE' | 'ADD' | null>(null);
   const [confirmDeleteCol, setConfirmDeleteCol] = useState(false);
   const [quickFlipOpen, setQuickFlipOpen] = useState(false);
   const [quickFlipIndex, setQuickFlipIndex] = useState(0);
@@ -214,7 +216,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
     <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
       <StudySessionHeader
         backLabel={t('lexicon.back')}
-        title={collection?.name ?? t('vocabularyCollections.collectionsTitle')}
+        title={collection ? undefined : t('vocabularyCollections.collectionsTitle')}
         onBack={() => {
           audio.stop();
           if (router.canGoBack()) router.back();
@@ -277,11 +279,11 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
               </View>
             ) : null}
 
-            <View className="flex-row flex-wrap gap-2">
+            <View className="gap-2">
               {collection && collection.dueCount > 0 ? (
                 <Button
                   size="sm"
-                  className="min-h-11 flex-1"
+                  className="min-h-11"
                   leftIcon={<Icon icon={Layers} size="inline" tone="primaryForeground" />}
                   onPress={() => {
                     audio.stop();
@@ -296,33 +298,35 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                   {t('vocabularyCollections.dueInCollection', { count: collection.dueCount })}
                 </Button>
               ) : null}
-              <Button
-                size="sm"
-                variant="outline"
-                className="min-h-11"
-                disabled={items.length === 0}
-                leftIcon={<Icon icon={RotateCcw} size="inline" tone="primary" />}
-                onPress={() => {
-                  audio.stop();
-                  setQuickFlipIndex(0);
-                  setQuickFlipped(false);
-                  setQuickFlipOpen(true);
-                }}
-              >
-                {t('vocabularyCollections.quickFlip')}
-              </Button>
-              <Button
-                size="sm"
-                variant={selectMode ? 'secondary' : 'outline'}
-                className="min-h-11"
-                disabled={items.length === 0}
-                onPress={() => {
-                  setSelectMode((prev) => !prev);
-                  setSelectedIds([]);
-                }}
-              >
-                {t(selectMode ? 'vocabularyCollections.cancelSelect' : 'vocabularyCollections.multiSelect')}
-              </Button>
+              <View className="flex-row gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="min-h-11 flex-1"
+                  disabled={items.length === 0}
+                  leftIcon={<Icon icon={RotateCcw} size="inline" tone="primary" />}
+                  onPress={() => {
+                    audio.stop();
+                    setQuickFlipIndex(0);
+                    setQuickFlipped(false);
+                    setQuickFlipOpen(true);
+                  }}
+                >
+                  {t('vocabularyCollections.quickFlip')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={selectMode ? 'secondary' : 'outline'}
+                  className="min-h-11 flex-1"
+                  disabled={items.length === 0}
+                  onPress={() => {
+                    setSelectMode((prev) => !prev);
+                    setSelectedIds([]);
+                  }}
+                >
+                  {t(selectMode ? 'vocabularyCollections.cancelSelect' : 'vocabularyCollections.multiSelect')}
+                </Button>
+              </View>
             </View>
 
             <SearchInput
@@ -423,7 +427,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                     compactFallback
                     contentFit="cover"
                     className="rounded-md"
-                    style={{ width: 48, height: 48 }}
+                    style={{ width: 44, height: 44 }}
                   />
                 ) : null}
                 <View className="min-w-0 flex-1 gap-1">
@@ -442,9 +446,8 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                       {item.ipa}
                     </Text>
                   ) : null}
-                  {primaryText ? <Text className="text-base">{primaryText}</Text> : null}
                 </View>
-                <View className="flex-row items-center">
+                <View className="shrink-0 flex-row items-center">
                   {item.audioUrl ? (
                     <IconButton
                       accessibilityLabel={t('vocabularyStudy.listen', { label: item.term })}
@@ -472,9 +475,12 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                   ) : null}
                 </View>
               </View>
+              {primaryText ? (
+                <Text className="text-base leading-6 text-foreground">{primaryText}</Text>
+              ) : null}
               {item.contextSentence ? (
-                <View className="rounded-xl bg-surface-subtle px-3 py-2">
-                  <Text variant="caption" className="font-medium">
+                <View className="gap-0.5 rounded-md bg-muted/60 px-3 py-2">
+                  <Text variant="caption" className="font-medium text-foreground">
                     {item.contextSentence}
                   </Text>
                   {item.contextTranslationVi ? (
@@ -523,70 +529,105 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         closeLabel={t('savedVocabulary.cancel')}
       >
         {activeCard ? (
-          <View className="gap-2 pb-4">
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                const target = activeCard;
-                setActiveCard(null);
-                openTargetSheet('ADD', [target.id]);
-              }}
-              className="min-h-12 flex-row items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 active:opacity-80"
-            >
-              <Icon icon={FolderPlus} size="inline" tone="primary" />
-              <Text className="font-medium">{t('vocabularyCollections.actionAddCollections')}</Text>
-            </Pressable>
-            {otherCollections.length > 0 ? (
+          <View className="gap-3 pb-4">
+            {(() => {
+              const cardActions = [
+                {
+                  key: 'add',
+                  icon: FolderPlus,
+                  tone: 'primary' as const,
+                  tileBg: 'bg-primary-subtle',
+                  label: t('vocabularyCollections.actionAddCollections'),
+                  onPress: () => {
+                    const target = activeCard;
+                    setActiveCard(null);
+                    openTargetSheet('ADD', [target.id]);
+                  },
+                },
+                ...(otherCollections.length > 0
+                  ? [
+                      {
+                        key: 'move',
+                        icon: ArrowRightLeft,
+                        tone: 'foreground' as const,
+                        tileBg: 'bg-muted',
+                        label: t('vocabularyCollections.actionMove'),
+                        onPress: () => {
+                          const target = activeCard;
+                          setActiveCard(null);
+                          openTargetSheet('MOVE', [target.id]);
+                        },
+                      },
+                    ]
+                  : []),
+                ...(activeCard.collectionIds.length > 1
+                  ? [
+                      {
+                        key: 'remove',
+                        icon: FolderMinus,
+                        tone: 'warning' as const,
+                        tileBg: 'bg-warning-subtle',
+                        label: t('vocabularyCollections.actionRemoveFromCollection'),
+                        onPress: () => void handleRemoveFromCollection(activeCard),
+                      },
+                    ]
+                  : []),
+                {
+                  key: 'dictionary',
+                  icon: BookOpen,
+                  tone: 'foreground' as const,
+                  tileBg: 'bg-muted',
+                  label: t('vocabularyCollections.actionDictionary'),
+                  onPress: () => {
+                    const term = activeCard.term;
+                    setActiveCard(null);
+                    audio.stop();
+                    router.push(buildLexiconSearchRoute(term));
+                  },
+                },
+              ];
+
+              return (
+                <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
+                  {cardActions.map((action, idx) => (
+                    <Pressable
+                      key={action.key}
+                      accessibilityRole="button"
+                      onPress={action.onPress}
+                      className={cn(
+                        'min-h-12 flex-row items-center gap-3 px-3.5 py-2.5 active:opacity-80',
+                        idx < cardActions.length - 1 && 'border-b border-border/50',
+                      )}
+                    >
+                      <View className={cn('h-9 w-9 shrink-0 items-center justify-center rounded-md', action.tileBg)}>
+                        <Icon icon={action.icon} size="inline" tone={action.tone} />
+                      </View>
+                      <Text className="flex-1 font-medium text-foreground">{action.label}</Text>
+                      <Icon icon={ChevronRight} size="inline" tone="muted" />
+                    </Pressable>
+                  ))}
+                </View>
+              );
+            })()}
+
+            <View className="overflow-hidden rounded-lg border border-destructive/30 bg-destructive-subtle">
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
                   const target = activeCard;
                   setActiveCard(null);
-                  openTargetSheet('MOVE', [target.id]);
+                  setConfirmDeleteCard(target);
                 }}
-                className="min-h-12 flex-row items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 active:opacity-80"
+                className="min-h-12 flex-row items-center gap-3 px-3.5 py-2.5 active:opacity-80"
               >
-                <Icon icon={ArrowRightLeft} size="inline" tone="foreground" />
-                <Text className="font-medium">{t('vocabularyCollections.actionMove')}</Text>
+                <View className="h-9 w-9 shrink-0 items-center justify-center rounded-md bg-surface/80">
+                  <Icon icon={Trash2} size="inline" tone="destructive" />
+                </View>
+                <Text className="flex-1 font-medium text-destructive-subtle-foreground">
+                  {t('vocabularyCollections.actionDeleteCard')}
+                </Text>
               </Pressable>
-            ) : null}
-            {activeCard.collectionIds.length > 1 ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => void handleRemoveFromCollection(activeCard)}
-                className="min-h-12 flex-row items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 active:opacity-80"
-              >
-                <Icon icon={FolderMinus} size="inline" tone="warning" />
-                <Text className="font-medium">{t('vocabularyCollections.actionRemoveFromCollection')}</Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                const term = activeCard.term;
-                setActiveCard(null);
-                audio.stop();
-                router.push(buildLexiconSearchRoute(term));
-              }}
-              className="min-h-12 flex-row items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 active:opacity-80"
-            >
-              <Icon icon={BookOpen} size="inline" tone="foreground" />
-              <Text className="font-medium">{t('vocabularyCollections.actionDictionary')}</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                const target = activeCard;
-                setActiveCard(null);
-                setConfirmDeleteCard(target);
-              }}
-              className="min-h-12 flex-row items-center gap-3 rounded-xl border border-destructive/30 bg-destructive-subtle px-4 py-3 active:opacity-80"
-            >
-              <Icon icon={Trash2} size="inline" tone="destructive" />
-              <Text className="font-medium text-destructive-subtle-foreground">
-                {t('vocabularyCollections.actionDeleteCard')}
-              </Text>
-            </Pressable>
+            </View>
           </View>
         ) : null}
       </Sheet>
@@ -598,29 +639,62 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         title={t(targetSheetMode === 'MOVE' ? 'vocabularyCollections.moveSheetTitle' : 'vocabularyCollections.addSheetTitle')}
         closeLabel={t('savedVocabulary.cancel')}
       >
-        <View className="gap-2 pb-4">
-          {otherCollections.map((col) => {
-            const colPreset = resolveCollectionPreset(col.coverPreset);
-            return (
-              <Card
-                key={col.id}
-                padding="sm"
-                className="flex-row items-center gap-3 rounded-xl border-border bg-surface"
-                onPress={() => void handleTargetSelection(col)}
+        <View className="pb-4">
+          {otherCollections.length > 0 ? (
+            <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
+              {otherCollections.map((col, index) => {
+                const colPreset = resolveCollectionPreset(col.coverPreset);
+                const isLast = index === otherCollections.length - 1;
+                return (
+                  <Pressable
+                    key={col.id}
+                    accessibilityRole="button"
+                    onPress={() => void handleTargetSelection(col)}
+                    className={cn(
+                      'flex-row items-center gap-3 px-3.5 py-2.5 active:opacity-80',
+                      !isLast && 'border-b border-border/50',
+                    )}
+                  >
+                    <View className={cn('h-9 w-9 shrink-0 items-center justify-center rounded-md', colPreset.bgClass)}>
+                      <Icon icon={colPreset.icon} size="inline" tone={colPreset.tone} />
+                    </View>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text className="font-semibold text-foreground">{col.name}</Text>
+                      <Text variant="caption" numeric className="text-muted-foreground">
+                        {t('savedVocabulary.cardCount', { count: col.itemCount })}
+                      </Text>
+                    </View>
+                    <Icon icon={ChevronRight} size="inline" tone="muted" />
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : (
+            <View className="items-center gap-3 rounded-lg border border-border/70 bg-surface p-4">
+              <View className="h-11 w-11 items-center justify-center rounded-md bg-primary-subtle">
+                <Icon icon={FolderPlus} size="control" tone="primary" />
+              </View>
+              <View className="items-center gap-1">
+                <Text variant="subtitle" className="text-center font-semibold text-foreground">
+                  {t('vocabularyCollections.noOtherCollections')}
+                </Text>
+                <Text variant="caption" className="text-center text-muted-foreground">
+                  {t('vocabularyCollections.noOtherCollectionsHint')}
+                </Text>
+              </View>
+              <Button
+                className="w-full"
+                leftIcon={<Icon icon={Plus} size="inline" tone="primaryForeground" />}
+                onPress={() => {
+                  pendingTargetModeRef.current = targetSheetMode;
+                  setTargetSheetMode(null);
+                  setCreateOpen(true);
+                }}
               >
-                <View className={cn('h-10 w-10 items-center justify-center rounded-lg', colPreset.bgClass)}>
-                  <Icon icon={colPreset.icon} size="inline" tone={colPreset.tone} />
-                </View>
-                <View className="min-w-0 flex-1">
-                  <Text className="font-semibold">{col.name}</Text>
-                  <Text variant="caption" numeric>
-                    {t('savedVocabulary.cardCount', { count: col.itemCount })}
-                  </Text>
-                </View>
-                <Icon icon={ChevronRight} size="inline" tone="muted" />
-              </Card>
-            );
-          })}
+                {t('vocabularyCollections.createCollection')}
+              </Button>
+            </View>
+          )}
         </View>
       </Sheet>
 
@@ -640,8 +714,12 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
               {t('vocabularyCollections.quickFlipHint')}
             </Text>
             <FlipCard
+              key={quickCard.id}
+              cardKey={quickCard.id}
               className="h-72"
               flipped={quickFlipped}
+              canSwipePrev={quickFlipIndex > 0}
+              canSwipeNext={quickFlipIndex < items.length - 1}
               onFlip={() => setQuickFlipped((v) => !v)}
               onSwipe={(dir) => {
                 setQuickFlipped(false);
@@ -655,7 +733,11 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                   <Text variant="display" className="text-center">
                     {quickCard.term}
                   </Text>
-                  {quickCard.partOfSpeech ? <PartOfSpeechBadge pos={quickCard.partOfSpeech} /> : null}
+                  {quickCard.partOfSpeech ? (
+                    <View className="self-center">
+                      <PartOfSpeechBadge pos={quickCard.partOfSpeech} />
+                    </View>
+                  ) : null}
                   {quickCard.ipa ? (
                     <Text variant="caption" className="text-muted-foreground">
                       {quickCard.ipa}
@@ -684,7 +766,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                       : quickCard.definitionEn ?? quickCard.meaningVi}
                   </Text>
                   {quickCard.contextSentence ? (
-                    <View className="rounded-xl bg-surface p-3">
+                    <View className="rounded-md bg-muted/60 p-3">
                       <Text className="text-center text-sm">{quickCard.contextSentence}</Text>
                       {quickCard.contextTranslationVi ? (
                         <Text variant="caption" className="text-center text-muted-foreground">
@@ -727,6 +809,21 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
         open={editOpen}
         onClose={() => setEditOpen(false)}
         editing={collection}
+      />
+
+      <CollectionFormSheet
+        open={createOpen}
+        onClose={() => {
+          setCreateOpen(false);
+          pendingTargetModeRef.current = null;
+        }}
+        onSaved={() => {
+          const mode = pendingTargetModeRef.current;
+          pendingTargetModeRef.current = null;
+          if (mode && targetCardIds.length > 0) {
+            setTargetSheetMode(mode);
+          }
+        }}
       />
 
       <Dialog

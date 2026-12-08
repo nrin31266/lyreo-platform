@@ -1,13 +1,12 @@
 import * as Haptics from 'expo-haptics';
-import { Plus, Trash2 } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { Check, Plus, Trash2 } from 'lucide-react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/errors';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
@@ -47,7 +46,7 @@ export function CollectionPickerSheet({
   onCompleted?: (saved: SavedVocabularyItem) => void;
   onDeleted?: () => void;
 }) {
-  const { t } = useTranslation('mobile');
+  const { t } = useTranslation(['mobile', 'common']);
   const toast = useOptionalToast();
   const collectionsQuery = useVocabularyCollections(open);
   const createCollection = useCreateCollection();
@@ -69,19 +68,28 @@ export function CollectionPickerSheet({
     () => collections.find((col) => col.isDefault),
     [collections],
   );
+  const defaultCollectionId = defaultCollection?.id;
+  const didInitRef = useRef(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      didInitRef.current = false;
+      return;
+    }
+    if (didInitRef.current) return;
+
     setCreating(false);
     setNewName('');
     setNewPreset('BLUE_BOOK');
     setErrorMsg(null);
     if (initialCollectionIds?.length) {
       setSelectedIds(initialCollectionIds);
-    } else if (defaultCollection) {
-      setSelectedIds([defaultCollection.id]);
+      didInitRef.current = true;
+    } else if (defaultCollectionId) {
+      setSelectedIds([defaultCollectionId]);
+      didInitRef.current = true;
     }
-  }, [defaultCollection, initialCollectionIds, open]);
+  }, [defaultCollectionId, initialCollectionIds, open]);
 
   const toggleCollection = (id: string) => {
     setSelectedIds((prev) =>
@@ -174,25 +182,27 @@ export function CollectionPickerSheet({
       >
         <View className="gap-3 pb-4">
           {item.term ? (
-            <View className="rounded-xl bg-surface p-3">
+            <View className="gap-0.5 rounded-md border border-border/60 bg-muted/50 px-3.5 py-2.5">
               <Text variant="h3" className="font-bold">
                 {item.term}
               </Text>
               {item.meaningVi || item.definitionEn ? (
-                <Text variant="caption" numberOfLines={2}>
+                <Text variant="caption" numberOfLines={2} className="text-muted-foreground">
                   {item.meaningVi ?? item.definitionEn}
                 </Text>
               ) : null}
             </View>
           ) : null}
 
-          <Text variant="caption">{t('savedVocabulary.pickerHint')}</Text>
+          <Text variant="caption" className="text-muted-foreground">
+            {t('savedVocabulary.pickerHint')}
+          </Text>
 
           {!creating ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => setCreating(true)}
-              className="min-h-12 flex-row items-center gap-2 rounded-xl border border-dashed border-primary/50 bg-primary-subtle px-3 py-2 active:opacity-80"
+              className="min-h-12 flex-row items-center gap-2 rounded-lg border border-dashed border-primary/50 bg-primary-subtle px-3.5 py-2.5 active:opacity-80"
             >
               <Icon icon={Plus} size="inline" tone="primary" />
               <Text className="font-semibold text-primary-subtle-foreground">
@@ -200,7 +210,7 @@ export function CollectionPickerSheet({
               </Text>
             </Pressable>
           ) : (
-            <View className="gap-2 rounded-xl border border-border bg-surface p-3">
+            <View className="gap-3 rounded-lg border border-border/70 bg-surface p-3.5">
               <Input
                 label={t('vocabularyCollections.collectionNameLabel')}
                 placeholder={t('savedVocabulary.createInlinePlaceholder')}
@@ -208,22 +218,27 @@ export function CollectionPickerSheet({
                 onChangeText={setNewName}
                 maxLength={120}
               />
-              <View className="flex-row flex-wrap gap-1.5">
-                {COLLECTION_PRESETS.map((preset) => (
-                  <Pressable
-                    key={preset.key}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: newPreset === preset.key }}
-                    accessibilityLabel={t(`vocabularyCollections.presets.${preset.key}`)}
-                    onPress={() => setNewPreset(preset.key)}
-                    className={cn(
-                      'h-10 w-10 items-center justify-center rounded-lg border',
-                      newPreset === preset.key ? 'border-primary bg-primary-subtle' : 'border-border bg-background',
-                    )}
-                  >
-                    <Icon icon={preset.icon} size="inline" tone={preset.tone} />
-                  </Pressable>
-                ))}
+              <View className="flex-row flex-wrap gap-2">
+                {COLLECTION_PRESETS.map((preset) => {
+                  const selected = newPreset === preset.key;
+                  return (
+                    <Pressable
+                      key={preset.key}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: selected }}
+                      accessibilityLabel={t(`vocabularyCollections.presets.${preset.key}`)}
+                      onPress={() => setNewPreset(preset.key)}
+                      className={cn(
+                        'h-10 w-10 items-center justify-center rounded-md',
+                        selected
+                          ? 'border-2 border-primary bg-primary-subtle'
+                          : cn('border border-border/60', preset.bgClass),
+                      )}
+                    >
+                      <Icon icon={preset.icon} size="inline" tone={preset.tone} />
+                    </Pressable>
+                  );
+                })}
               </View>
               <View className="flex-row gap-2">
                 <Button
@@ -235,7 +250,7 @@ export function CollectionPickerSheet({
                   {t('savedVocabulary.createAndSelect')}
                 </Button>
                 <Button variant="ghost" size="sm" onPress={() => setCreating(false)}>
-                  {t('savedVocabulary.cancel')}
+                  {t('common:actions.cancel')}
                 </Button>
               </View>
             </View>
@@ -243,38 +258,51 @@ export function CollectionPickerSheet({
 
           {collectionsQuery.isPending ? (
             <View className="gap-2">
-              <Skeleton className="h-12 rounded-xl" />
-              <Skeleton className="h-12 rounded-xl" />
+              <Skeleton className="h-14 rounded-lg" />
+              <Skeleton className="h-14 rounded-lg" />
             </View>
           ) : collectionsQuery.isError ? (
             <AlertBanner tone="error" message={t('vocabularyCollections.errors.load')} />
           ) : (
-            <View className="gap-1">
-              {collections.map((col) => {
+            <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
+              {collections.map((col, index) => {
                 const preset = resolveCollectionPreset(col.coverPreset);
                 const checked = selectedIds.includes(col.id);
+                const isLast = index === collections.length - 1;
                 return (
-                  <View
+                  <Pressable
                     key={col.id}
-                    className="flex-row items-center gap-2 rounded-xl border border-border bg-surface px-3 py-1"
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked }}
+                    accessibilityLabel={col.name}
+                    onPress={() => toggleCollection(col.id)}
+                    className={cn(
+                      'min-h-14 flex-row items-center gap-3 px-3.5 py-2.5 active:opacity-80',
+                      checked && 'bg-primary-subtle/35',
+                      !isLast && 'border-b border-border/50',
+                    )}
                   >
-                    <View className={cn('h-8 w-8 items-center justify-center rounded-lg', preset.bgClass)}>
+                    <View className={cn('h-10 w-10 shrink-0 items-center justify-center rounded-md', preset.bgClass)}>
                       <Icon icon={preset.icon} size="inline" tone={preset.tone} />
                     </View>
-                    <View className="min-w-0 flex-1">
-                      <Checkbox
-                        checked={checked}
-                        onCheckedChange={() => toggleCollection(col.id)}
-                        label={col.name}
-                      />
-                    </View>
-                    <View className="flex-row items-center gap-1.5">
-                      {col.isDefault ? <Badge label={t('savedVocabulary.defaultBadge')} tone="outline" /> : null}
-                      <Text variant="caption" numeric>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <View className="flex-row flex-wrap items-center gap-1.5">
+                        <Text className="shrink font-semibold text-foreground">{col.name}</Text>
+                        {col.isDefault ? <Badge label={t('savedVocabulary.defaultBadge')} tone="outline" /> : null}
+                      </View>
+                      <Text variant="caption" numberOfLines={1} className="text-muted-foreground">
                         {t('savedVocabulary.cardCount', { count: col.itemCount })}
                       </Text>
                     </View>
-                  </View>
+                    <View
+                      className={cn(
+                        'h-6 w-6 shrink-0 items-center justify-center rounded-sm border',
+                        checked ? 'border-primary bg-primary' : 'border-input bg-background',
+                      )}
+                    >
+                      {checked ? <Icon icon={Check} size="inline" tone="primaryForeground" /> : null}
+                    </View>
+                  </Pressable>
                 );
               })}
             </View>

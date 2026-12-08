@@ -27,6 +27,7 @@ jest.mock('lucide-react-native', () => ({
   ArrowUpRight: () => null,
   Bookmark: () => null,
   BookmarkCheck: () => null,
+  Check: () => null,
   Crown: () => null,
   Lock: () => null,
   MessageSquare: () => null,

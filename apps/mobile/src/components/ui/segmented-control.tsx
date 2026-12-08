@@ -1,8 +1,6 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { cn } from '@/lib/utils';
-import { motion } from '@/theme';
 import { AnimatedPressable } from './animated-pressable';
 import { Text } from './text';
 import { useSafeThemeColors } from './use-safe-theme';
@@ -15,22 +13,12 @@ type SegmentedControlProps<T extends string> = {
 };
 
 /**
- * Compact segmented control with an animated elevated surface thumb inside a sunken muted track.
+ * Compact segmented control with an elevated surface thumb anchored directly to the selected option.
  */
 export function SegmentedControl<T extends string>({
   value, options, onValueChange, accessibilityLabel,
 }: SegmentedControlProps<T>) {
   const colors = useSafeThemeColors();
-  const [width, setWidth] = useState(0);
-  const segmentWidth = width / Math.max(1, options.length);
-  const index = options.findIndex((option) => option.value === value);
-  const position = useSharedValue(Math.max(0, index));
-  useEffect(() => {
-    position.set(withTiming(Math.max(0, index), { duration: motion.fast }));
-  }, [index, position]);
-  const indicatorStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: segmentWidth * position.get() }],
-  }));
 
   const thumbShadow = Platform.select({
     ios: {
@@ -44,17 +32,7 @@ export function SegmentedControl<T extends string>({
 
   return (
     <View accessibilityRole="tablist" accessibilityLabel={accessibilityLabel} className="rounded-md bg-muted p-1">
-      <View
-        className="flex-row"
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      >
-        {segmentWidth > 0 && index >= 0 ? (
-          <Animated.View
-            pointerEvents="none"
-            className="absolute bottom-0 left-0 top-0 rounded-sm bg-surface"
-            style={[{ width: segmentWidth }, thumbShadow, indicatorStyle]}
-          />
-        ) : null}
+      <View className="flex-row">
         {options.map((option) => {
           const selected = option.value === value;
           return (
@@ -67,9 +45,9 @@ export function SegmentedControl<T extends string>({
               hitSlop={4}
               className={cn(
                 'min-h-10 min-w-0 flex-1 flex-row items-center justify-center gap-x-1.5 rounded-sm px-2 py-1.5 disabled:opacity-50',
-                width === 0 && selected && 'bg-surface',
+                selected && 'bg-surface',
               )}
-              style={width === 0 && selected ? thumbShadow : undefined}
+              style={selected ? thumbShadow : undefined}
             >
               {option.icon}
               <Text

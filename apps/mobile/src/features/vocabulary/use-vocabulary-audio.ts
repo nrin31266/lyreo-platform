@@ -19,7 +19,13 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean, speedOve
   const foreground = useRef(AppState.currentState !== 'background' && AppState.currentState !== 'inactive');
   permitted.current = allowed;
   const effectiveSpeed = speedOverride ?? preferences.defaultPlaybackSpeed;
-  const player = useAudioPlayer({ sourceUri: allowed ? selected?.uri ?? null : null, isFocused: isFocused && allowed, defaultPlaybackSpeed: effectiveSpeed });
+  const player = useAudioPlayer({
+    sourceUri: allowed ? selected?.uri ?? null : null,
+    isFocused: isFocused && allowed,
+    defaultPlaybackSpeed: effectiveSpeed,
+    updateInterval: 250,
+    keepAudioSessionActive: true,
+  });
   const playerRef = useRef(player);
   useEffect(() => { playerRef.current = player; }, [player]);
   const stop = useCallback(() => {
@@ -46,12 +52,25 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean, speedOve
   const toggle = useCallback(async (slot: EntryAudioSlot, replay = false) => {
     const endpoint = protectedEntryMedia(entry, slot);
     if (!endpoint || !active.current || !foreground.current || !permitted.current) return;
-    if (!replay && selected?.slot === slot && !failure && !playerRef.current.error) {
-      try { if (playerRef.current.isPlaying) playerRef.current.pause(); else await playerRef.current.play(); }
-      catch (error) { setFailure(error); }
+    if (selected?.slot === slot && !failure && !playerRef.current.error) {
+      try {
+        if (replay) {
+          await playerRef.current.play({ fromStart: true });
+        } else if (playerRef.current.isPlaying) {
+          playerRef.current.pause();
+        } else {
+          await playerRef.current.play();
+        }
+      } catch (error) {
+        setFailure(error);
+      }
       return;
     }
-    stop(); const current = generation.current; setPreparing(slot);
+    const current = ++generation.current;
+    autoplay.current = null;
+    try { playerRef.current.pause(); } catch { /* Native player may already have unmounted. */ }
+    setFailure(null);
+    setPreparing(slot);
     try {
       const uri = await getCachedAudioUri(`${getMobileEnv().coreApiUrl}${endpoint}`, auth, {
         cacheKey: `vocabulary:${entry.id}:${entry.revision}:${entry[`${slot}Id`]}`, downloadTimeoutMs: 30_000,
@@ -62,7 +81,7 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean, speedOve
       if (current !== generation.current) return;
       setFailure(error instanceof AudioCacheError ? new ApiError({ kind: error.kind === 'network' ? 'network' : error.kind === 'rateLimited' ? 'rateLimited' : 'server', status: error.status, retryAfterSeconds: error.retryAfterSeconds }) : error);
     } finally { if (current === generation.current) setPreparing(null); }
-  }, [auth, entry, failure, selected, stop]);
+  }, [auth, entry, failure, selected]);
   // A pronunciation intent never selects example audio and never toggles an existing clip off.
   const playPronunciation = useCallback(() => {
     const slots = preferences.preferredAccent?.toUpperCase() === 'UK' ? ['ukAudio', 'usAudio'] as const : ['usAudio', 'ukAudio'] as const;

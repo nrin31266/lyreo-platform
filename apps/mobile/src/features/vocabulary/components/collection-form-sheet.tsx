@@ -99,14 +99,21 @@ export function CollectionFormSheet({
                   accessibilityLabel={t(`vocabularyCollections.presets.${item.key}`)}
                   onPress={() => setPreset(item.key)}
                   className={cn(
-                    'min-h-12 flex-row items-center gap-2 rounded-xl border px-3 py-2 active:opacity-80',
-                    selected ? 'border-primary bg-primary-subtle' : 'border-border bg-surface',
+                    'min-h-12 w-[48%] flex-grow flex-row items-center gap-2.5 rounded-md border px-3 py-2.5 active:opacity-80',
+                    selected ? 'border-primary bg-primary-subtle' : 'border-border/70 bg-surface',
                   )}
                 >
-                  <View className={cn('h-7 w-7 items-center justify-center rounded-lg', item.bgClass)}>
+                  <View className={cn('h-8 w-8 shrink-0 items-center justify-center rounded-sm', item.bgClass)}>
                     <Icon icon={item.icon} size="inline" tone={item.tone} />
                   </View>
-                  <Text variant="caption" className="font-medium">
+                  <Text
+                    variant="caption"
+                    numberOfLines={1}
+                    className={cn(
+                      'min-w-0 flex-1',
+                      selected ? 'font-semibold text-primary-subtle-foreground' : 'font-medium text-foreground',
+                    )}
+                  >
                     {t(`vocabularyCollections.presets.${item.key}`)}
                   </Text>
                 </Pressable>

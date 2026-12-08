@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
@@ -226,36 +225,45 @@ export function PersonalNotebookPanel() {
         title={menuTarget?.name}
         closeLabel={t('savedVocabulary.cancel')}
       >
-        <View className="gap-2 pb-4">
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              const target = menuTarget;
-              setMenuTarget(null);
-              if (target) {
-                setEditing(target);
-                setFormOpen(true);
-              }
-            }}
-            className="min-h-12 flex-row items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3 active:opacity-80"
-          >
-            <Icon icon={Pencil} size="inline" tone="foreground" />
-            <Text className="font-medium">{t('vocabularyCollections.editCollection')}</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              const target = menuTarget;
-              setMenuTarget(null);
-              if (target) setConfirmDelete(target);
-            }}
-            className="min-h-12 flex-row items-center gap-3 rounded-xl border border-destructive/30 bg-destructive-subtle px-4 py-3 active:opacity-80"
-          >
-            <Icon icon={Trash2} size="inline" tone="destructive" />
-            <Text className="font-medium text-destructive-subtle-foreground">
-              {t('vocabularyCollections.deleteCollection')}
-            </Text>
-          </Pressable>
+        <View className="pb-4">
+          <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                const target = menuTarget;
+                setMenuTarget(null);
+                if (target) {
+                  setEditing(target);
+                  setFormOpen(true);
+                }
+              }}
+              className="min-h-12 flex-row items-center gap-3 border-b border-border/50 px-3.5 py-2.5 active:opacity-80"
+            >
+              <View className="h-9 w-9 shrink-0 items-center justify-center rounded-md bg-muted">
+                <Icon icon={Pencil} size="inline" tone="foreground" />
+              </View>
+              <Text className="flex-1 font-medium text-foreground">
+                {t('vocabularyCollections.editCollection')}
+              </Text>
+              <Icon icon={ChevronRight} size="inline" tone="muted" />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                const target = menuTarget;
+                setMenuTarget(null);
+                if (target) setConfirmDelete(target);
+              }}
+              className="min-h-12 flex-row items-center gap-3 px-3.5 py-2.5 active:opacity-80"
+            >
+              <View className="h-9 w-9 shrink-0 items-center justify-center rounded-md bg-destructive-subtle">
+                <Icon icon={Trash2} size="inline" tone="destructive" />
+              </View>
+              <Text className="flex-1 font-medium text-destructive">
+                {t('vocabularyCollections.deleteCollection')}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </Sheet>
 
