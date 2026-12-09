@@ -89,7 +89,6 @@ export function StudyPatternsPreview() {
         <SectionHeader title={t('ui.studyPatterns.flashcard')} />
         <FlipCard
           flipped={flipped}
-          onFlip={() => setFlipped(value => !value)}
           front={<Pressable className="flex-1 items-center justify-center px-4" accessibilityRole="button"
             accessibilityLabel={`on time. ${t('vocabularyFlashcards.flip')}`} onPress={() => setFlipped(true)}>
             <Text variant="display" className="text-center">on time</Text>

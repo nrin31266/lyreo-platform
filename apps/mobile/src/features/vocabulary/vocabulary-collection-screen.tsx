@@ -718,13 +718,6 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
               cardKey={quickCard.id}
               className="h-72"
               flipped={quickFlipped}
-              canSwipePrev={quickFlipIndex > 0}
-              canSwipeNext={quickFlipIndex < items.length - 1}
-              onFlip={() => setQuickFlipped((v) => !v)}
-              onSwipe={(dir) => {
-                setQuickFlipped(false);
-                setQuickFlipIndex((i) => Math.max(0, Math.min(items.length - 1, i + dir)));
-              }}
               front={
                 <Pressable
                   onPress={() => setQuickFlipped((v) => !v)}

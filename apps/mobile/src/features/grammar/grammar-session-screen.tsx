@@ -207,8 +207,9 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
 
   const handleBack = useCallback(async () => {
     await controller.flushBeforeExit();
+    void queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions('grammar') }).catch(() => undefined);
     router.back();
-  }, [controller, router]);
+  }, [controller, queryClient, router]);
 
   const handleSelectOption = useCallback(
     (questionId: string, optionKey: string) => {

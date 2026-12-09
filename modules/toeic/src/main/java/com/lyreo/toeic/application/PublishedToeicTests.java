@@ -37,8 +37,16 @@ public class PublishedToeicTests {
         boolean locked,
         String requiredFeatureKey,
         String lockReason,
-        List<PartBreakdown> parts
+        List<PartBreakdown> parts,
+        int attemptCount,
+        Integer bestTotalScaledScore,
+        Integer bestAccuracyPercent,
+        UUID openSessionId
     ) {
+        public Catalog(UUID id,String title,String type,Integer year,int questionCount,Integer listeningDurationSeconds,Integer readingDurationSeconds,
+                       String accessMode,boolean locked,String requiredFeatureKey,String lockReason,List<PartBreakdown> parts) {
+            this(id,title,type,year,questionCount,listeningDurationSeconds,readingDurationSeconds,accessMode,locked,requiredFeatureKey,lockReason,parts,0,null,null,null);
+        }
         public Catalog(UUID id,String title,String type,Integer year,int questionCount,Integer listeningDurationSeconds,Integer readingDurationSeconds) {
             this(id,title,type,year,questionCount,listeningDurationSeconds,readingDurationSeconds,"PUBLIC",false,null,null,List.of());
         }
@@ -47,6 +55,7 @@ public class PublishedToeicTests {
     public Catalog detail(UUID learnerId,UUID id) {
         var data = visiblePublishedDraft(id);
         var lock = evaluateLock(learnerId, data.accessMode(), data.requiredFeatureKey());
+        var stats = sessions == null ? null : sessions.catalogStats(learnerId, "toeic").get(id);
         return new Catalog(
             id,
             data.title(),
@@ -59,15 +68,41 @@ public class PublishedToeicTests {
             lock.locked(),
             lock.requiredFeatureKey(),
             lock.lockReason(),
-            partsBreakdown(data.placements())
+            partsBreakdown(data.placements()),
+            stats == null ? 0 : stats.attemptCount(),
+            stats == null ? null : stats.bestTotalScaledScore(),
+            stats == null ? null : stats.bestAccuracyPercent(),
+            stats == null ? null : stats.openSessionId()
         );
     }
 
+    public record CollectionSummary(Integer year, long testCount, long freeCount, long plusCount) {}
+
+    public record CatalogFilters(List<Integer> years, List<CollectionSummary> collections) {
+        public CatalogFilters(List<Integer> years) {
+            this(years, List.of());
+        }
+    }
+
+    public CatalogFilters filters() {
+        List<CollectionSummary> collections = source.listPublishedCollections().stream()
+            .map(c -> new CollectionSummary(c.year(), c.testCount(), c.freeCount(), c.plusCount()))
+            .toList();
+        return new CatalogFilters(source.listPublishedYears(), collections);
+    }
+
     public List<Catalog> list(UUID learnerId,int page,int size) {
+        return list(learnerId, page, size, null, null);
+    }
+
+    public List<Catalog> list(UUID learnerId, int page, int size, Integer year, String accessMode) {
         if(page<0 || page>100000 || size<1 || size>100) throw new RequestValidationException("Invalid page");
-        return source.listPublished(page, size).stream()
+        String normalizedAccess = normalizeAccessMode(accessMode);
+        var statsMap = sessions == null ? Map.<UUID, AssessmentSessions.CatalogStats>of() : sessions.catalogStats(learnerId, "toeic");
+        return source.listPublished(page, size, year, normalizedAccess).stream()
             .map(summary -> {
                 var lock = evaluateLock(learnerId, summary.accessMode(), summary.requiredFeatureKey());
+                var stats = statsMap.get(summary.id());
                 return new Catalog(
                     summary.id(),
                     summary.title(),
@@ -80,16 +115,36 @@ public class PublishedToeicTests {
                     lock.locked(),
                     lock.requiredFeatureKey(),
                     lock.lockReason(),
-                    List.of()
+                    List.of(),
+                    stats == null ? 0 : stats.attemptCount(),
+                    stats == null ? null : stats.bestTotalScaledScore(),
+                    stats == null ? null : stats.bestAccuracyPercent(),
+                    stats == null ? null : stats.openSessionId()
                 );
             })
             .toList();
     }
 
     public CatalogPage<Catalog> page(UUID learnerId,int page,int size) {
-        var items = list(learnerId, page, size);
-        long total = source.countPublished();
+        return page(learnerId, page, size, null, null);
+    }
+
+    public CatalogPage<Catalog> page(UUID learnerId, int page, int size, Integer year, String accessMode) {
+        String normalizedAccess = normalizeAccessMode(accessMode);
+        var items = list(learnerId, page, size, year, normalizedAccess);
+        long total = source.countPublished(year, normalizedAccess);
         return new CatalogPage<>(items, total, page, size);
+    }
+
+    private static String normalizeAccessMode(String accessMode) {
+        if (accessMode == null || accessMode.isBlank()) {
+            return null;
+        }
+        String normalized = accessMode.trim().toUpperCase(Locale.ROOT);
+        if (!Set.of("PUBLIC", "FEATURE").contains(normalized)) {
+            throw new RequestValidationException("Invalid accessMode");
+        }
+        return normalized;
     }
 
     @Transactional(isolation=Isolation.REPEATABLE_READ)
@@ -98,6 +153,7 @@ public class PublishedToeicTests {
         return sessions.start(learnerId,"toeic",id,mode,prepared.snapshot());
     }
 
+    @Transactional(isolation=Isolation.REPEATABLE_READ)
     public AssessmentSessions.View start(UUID learnerId,UUID id,String mode,List<UUID> selected,List<Integer> parts,String idempotencyKey) {
         var prepared = prepareStart(learnerId, id, mode, selected, parts);
         if (idempotencyKey == null || idempotencyKey.isBlank()) {
@@ -117,7 +173,7 @@ public class PublishedToeicTests {
     private record PreparedStart(AssessmentSessions.Snapshot snapshot, String fingerprint) {}
 
     private PreparedStart prepareStart(UUID learnerId,UUID id,String mode,List<UUID> selected,List<Integer> parts) {
-        if(mode==null || !Set.of("FULL_TEST","DRILL").contains(mode)) throw new RequestValidationException("Choose full test or drill");
+        if(mode==null || !Set.of("FULL_TEST","DRILL","STUDY").contains(mode)) throw new RequestValidationException("Choose full test, drill, or study");
         var data=content(learnerId,id);
         if(mode.equals("FULL_TEST") && (!data.type().equals("FULL_TEST") || selected!=null || parts!=null)) {
             throw new RequestValidationException("A full test uses every question in a full-test publication");
@@ -153,12 +209,21 @@ public class PublishedToeicTests {
             return new AssessmentSessions.Item(p.id(), p.itemId(), p.publicationId(), p.part(), p.questionNumber(),
                 null, null, p.groupId(), content, p.gapNumber());
         }).toList();
-        var groups=data.groups().stream().filter(g->groupIds.contains(g.id())).map(g->new AssessmentSessions.Group(g.id(),g.part(),g.documents().stream().map(ToeicDraft.Document::html).toList(),g.media(),g.transcriptEn(),ReadingTranslation.hasMisalignedMarkers(g)?null:g.translationVi())).toList();
+        var groups=data.groups().stream().filter(g->groupIds.contains(g.id())).map(g->new AssessmentSessions.Group(g.id(),g.part(),g.documents().stream().map(ToeicDraft.Document::html).toList(),g.media(),g.transcriptEn(),ReadingTranslation.hasMisalignedMarkers(g)?null:g.translationVi(),g.vocabularyNote())).toList();
         UUID publication=documents.published("toeic",id,ToeicDraft.class).map(DocumentStore.Publication::id).orElse(null);
+        List<AssessmentSessions.DirectionView> directions = "FULL_TEST".equals(mode)
+            ? source.listSharedDirections().stream()
+                .map(d -> new AssessmentSessions.DirectionView(
+                    d.code(), d.sortOrder(), d.titleEn(), d.titleVi(), d.bodyEn(), d.bodyVi(),
+                    d.audioAssetId(), d.durationSeconds(), d.sampleImageAssetId(), d.sampleCaptionEn(), d.sampleCaptionVi()))
+                .toList()
+            : List.of();
         String selectedPart = selected == null ? "" : selected.stream().map(UUID::toString).collect(Collectors.joining(","));
         String partsPart = parts == null ? "" : parts.stream().map(String::valueOf).collect(Collectors.joining(","));
         String fingerprint = "toeic:" + id + ":" + mode + ":" + partsPart + ":" + selectedPart;
-        return new PreparedStart(new AssessmentSessions.Snapshot(data.title(),publication,items,groups), fingerprint);
+        return new PreparedStart(new AssessmentSessions.Snapshot(data.title(),publication,items,groups,
+            data.listeningDurationSeconds(),data.readingDurationSeconds(),
+            null,null,null,directions), fingerprint);
     }
 
     private ToeicDraft visiblePublishedDraft(UUID id) {

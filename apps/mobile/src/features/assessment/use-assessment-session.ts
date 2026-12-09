@@ -13,6 +13,7 @@ import {
   submitAssessmentSession,
 } from './assessment-api';
 import {
+  type AssessmentDraftMeta,
   clearAssessmentDraft,
   readAssessmentDraft,
   writeAssessmentDraft,
@@ -106,6 +107,13 @@ export function useAssessmentSessionController(
   const [saveError, setSaveError] = useState<ApiError | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
+  const [draftMeta, setDraftMeta] = useState<AssessmentDraftMeta>({});
+  const [hydratedId, setHydratedId] = useState<string | null>(null);
+  const metaRef = useRef<AssessmentDraftMeta>({});
+  const submittingRef = useRef(false);
+  const initialRef = useRef(initialSession);
+  initialRef.current = initialSession;
+  const initialId = initialSession?.id;
 
   const sessionRef = useRef<AssessmentSessionView | null>(session);
   sessionRef.current = session;
@@ -117,184 +125,228 @@ export function useAssessmentSessionController(
   flaggedRef.current = flaggedIds;
   const dirtyRef = useRef(false);
   const queueRef = useRef<RevisionQueue<Record<string, string>, AssessmentSessionView> | null>(null);
-  const activeSessionIdRef = useRef<string | null>(null);
   const checkInFlightRef = useRef<Promise<AssessmentFeedback | null> | null>(null);
 
   const persistLocalDraft = useCallback(
     (sessionId: string, nextAnswers: Record<string, string>, nextFlags: Set<string>, dirty: boolean) => {
-      void writeAssessmentDraft(baseUrl, learnerId, {
+      return writeAssessmentDraft(baseUrl, learnerId, {
+        ...metaRef.current,
         sessionId,
         answers: nextAnswers,
         flaggedIds: [...nextFlags],
         dirty,
         updatedAt: Date.now(),
-      });
+      }).catch(() => undefined);
     },
     [baseUrl, learnerId],
   );
 
-  // Sync incoming session updates when initialSession changes identity or status.
   useEffect(() => {
-    if (!initialSession) {
-      queueRef.current?.dispose();
-      queueRef.current = null;
-      activeSessionIdRef.current = null;
-      setSession(null);
-      setAnswers({});
-      setCheckedFeedbackById({});
-      setCheckingQuestionId(null);
-      setCheckError(null);
-      setFlaggedIds(new Set());
-      dirtyRef.current = false;
-      setSaveState(onlineManager.isOnline() ? 'idle' : 'offline');
-      setSaveError(null);
-      return;
-    }
-
-    const isSameSession = activeSessionIdRef.current === initialSession.id;
-    activeSessionIdRef.current = initialSession.id;
+    const initialSession = initialRef.current;
     setSession(initialSession);
+    sessionRef.current = initialSession;
     setSubmitError(null);
+    setCheckingQuestionId(null);
+    setCheckError(null);
+    setSaveError(null);
+    setHydratedId(null);
+    dirtyRef.current = false;
+    metaRef.current = {};
+    setDraftMeta({});
+    flaggedRef.current = new Set();
+    setFlaggedIds(flaggedRef.current);
+    setCheckedFeedbackById(feedbackMapFromSession(initialSession));
+    const serverAnswers = initialSession
+      ? sanitizeAssessmentAnswers(initialSession.questions, initialSession.answers ?? {})
+      : {};
+    answersRef.current = serverAnswers;
+    setAnswers(serverAnswers);
+    setSaveState(onlineManager.isOnline() ? 'idle' : 'offline');
+    if (!initialSession) return;
 
-    if (initialSession.status !== 'OPEN') {
-      queueRef.current?.dispose();
-      queueRef.current = null;
-      dirtyRef.current = false;
-      setAnswers(sanitizeAssessmentAnswers(initialSession.questions, initialSession.answers ?? {}));
-      setCheckedFeedbackById(feedbackMapFromSession(initialSession));
-      setCheckingQuestionId(null);
-      setCheckError(null);
-      setSaveState('idle');
-      void clearAssessmentDraft(baseUrl, learnerId, initialSession.id);
-      return;
-    }
-
-    if (!isSameSession) {
-      const serverAnswers = sanitizeAssessmentAnswers(initialSession.questions, initialSession.answers ?? {});
-      setAnswers(serverAnswers);
-      setCheckedFeedbackById(feedbackMapFromSession(initialSession));
-      setCheckingQuestionId(null);
-      setCheckError(null);
-      setFlaggedIds(new Set());
-      dirtyRef.current = false;
-      setSaveState(onlineManager.isOnline() ? 'idle' : 'offline');
-      setSaveError(null);
-
-      let cancelled = false;
-      void readAssessmentDraft(baseUrl, learnerId, initialSession.id).then((draft) => {
-        if (cancelled || !draft) return;
-        const cleanFlags = new Set(
-          draft.flaggedIds.filter((id) => initialSession.questions.some((q) => q.id === id)),
-        );
-        if (cleanFlags.size > 0) {
-          setFlaggedIds(cleanFlags);
-        }
-        const mergedDraft = sanitizeAssessmentAnswers(initialSession.questions, draft.answers);
-        if (draft.dirty && !sameAnswers(mergedDraft, serverAnswers)) {
-          setAnswers(mergedDraft);
-          dirtyRef.current = true;
-          if (onlineManager.isOnline()) {
-            setSaveState('saving');
-            queueRef.current?.enqueue(mergedDraft);
-          } else {
-            setSaveState('offline');
+    let cancelled = false;
+    void readAssessmentDraft(baseUrl, learnerId, initialSession.id).catch(() => null).then((draft) => {
+      if (cancelled) return;
+      if (draft) {
+        const questionIds = new Set(initialSession.questions.map((question) => question.id));
+        flaggedRef.current = new Set(draft.flaggedIds.filter((id) => questionIds.has(id)));
+        setFlaggedIds(flaggedRef.current);
+        const { currentStepIndex, currentQuestionId, timerState, curriculumContext } = draft;
+        metaRef.current = { currentStepIndex, currentQuestionId, timerState, curriculumContext };
+        setDraftMeta(metaRef.current);
+        if (sessionRef.current?.status === 'OPEN' && draft.dirty && !dirtyRef.current) {
+          const localAnswers = sanitizeAssessmentAnswers(initialSession.questions, draft.answers);
+          if (!sameAnswers(localAnswers, serverAnswers)) {
+            answersRef.current = localAnswers;
+            setAnswers(localAnswers);
+            dirtyRef.current = true;
+            // TOEIC checks the wall clock before restarting autosave on resume.
+            if (initialSession.domain !== 'toeic' && onlineManager.isOnline()) {
+              setSaveState('saving');
+              queueRef.current?.enqueue(localAnswers);
+            }
           }
         }
-      });
+      }
+      setHydratedId(initialSession.id);
+    });
 
-      const queue = createRevisionQueue<Record<string, string>, AssessmentSessionView>({
-        initialRevision: initialSession.revision,
-        debounceMs,
-        purgeKey: `assessment-session-${initialSession.id}`,
-        transformPayload: (draft) => {
-          const current = sessionRef.current;
-          if (!current || current.status !== 'OPEN') return null;
-          return sanitizeAssessmentAnswers(current.questions, draft);
-        },
-        send: async (payload, revision, signal) => {
-          setSaveState('saving');
-          setSaveError(null);
-          return saveAssessmentAnswers(client, initialSession.id, { revision, answers: payload }, signal);
-        },
-        onRevisionAdvanced: (nextRevision, updatedView) => {
-          setSession(updatedView);
-          queryClient.setQueryData(queryKeys.assessment.session(updatedView.id), updatedView);
-          const stillDirty = !sameAnswers(answersRef.current, updatedView.answers ?? {});
-          dirtyRef.current = stillDirty;
-          setSaveState(stillDirty ? 'saving' : 'saved');
-          setSaveError(null);
-          persistLocalDraft(updatedView.id, answersRef.current, flaggedRef.current, stillDirty);
-          queue.setRevision(nextRevision);
-        },
-        onStaleRevision: async () => {
-          const fresh = await getAssessmentSession(client, initialSession.id);
+    if (initialSession.status !== 'OPEN') {
+      if (initialSession.status === 'EXPIRED' || initialSession.domain !== 'toeic') {
+        void clearAssessmentDraft(baseUrl, learnerId, initialSession.id).catch(() => undefined);
+      }
+      return () => { cancelled = true; };
+    }
+
+    const queue = createRevisionQueue<Record<string, string>, AssessmentSessionView>({
+      initialRevision: initialSession.revision,
+      debounceMs,
+      purgeKey: `assessment-session-${initialSession.id}`,
+      transformPayload: (draft) => {
+        const current = sessionRef.current;
+        if (!current || current.status !== 'OPEN') return null;
+        return sanitizeAssessmentAnswers(current.questions, draft);
+      },
+      send: async (payload, revision, signal) => {
+        setSaveState('saving');
+        setSaveError(null);
+        return saveAssessmentAnswers(client, initialSession.id, { revision, answers: payload }, signal);
+      },
+      onRevisionAdvanced: (nextRevision, updatedView) => {
+        if (cancelled || sessionRef.current?.status !== 'OPEN') return;
+        sessionRef.current = updatedView;
+        setSession(updatedView);
+        queryClient.setQueryData(queryKeys.assessment.session(updatedView.id), updatedView);
+        const stillDirty = !sameAnswers(answersRef.current, updatedView.answers ?? {});
+        dirtyRef.current = stillDirty;
+        setSaveState(stillDirty ? 'saving' : 'saved');
+        setSaveError(null);
+        persistLocalDraft(updatedView.id, answersRef.current, flaggedRef.current, stillDirty);
+        queue.setRevision(nextRevision);
+      },
+      onStaleRevision: async () => {
+        const fresh = await getAssessmentSession(client, initialSession.id);
+        if (cancelled || sessionRef.current?.status !== 'OPEN') return undefined;
+        sessionRef.current = fresh;
+        setSession(fresh);
+        queryClient.setQueryData(queryKeys.assessment.session(fresh.id), fresh);
+        if (fresh.status !== 'OPEN') {
+          dirtyRef.current = false;
+          setAnswers(sanitizeAssessmentAnswers(fresh.questions, fresh.answers ?? {}));
+          void clearAssessmentDraft(baseUrl, learnerId, fresh.id);
+          return undefined;
+        }
+        return fresh.revision;
+      },
+      onStateConflict: (error) => {
+        if (cancelled || sessionRef.current?.status !== 'OPEN') return;
+        if (error.code === 'SESSION_EXPIRED') {
+          dirtyRef.current = false;
+          setSaveState('error');
+          setSaveError(error);
+          setSession((prev) => (prev ? { ...prev, status: 'EXPIRED' } : prev));
+          void clearAssessmentDraft(baseUrl, learnerId, initialSession.id);
+          return;
+        }
+        void getAssessmentSession(client, initialSession.id).then((fresh) => {
+          if (cancelled || sessionRef.current?.status !== 'OPEN') return;
+          sessionRef.current = fresh;
           setSession(fresh);
           queryClient.setQueryData(queryKeys.assessment.session(fresh.id), fresh);
           if (fresh.status !== 'OPEN') {
             dirtyRef.current = false;
-            setAnswers(sanitizeAssessmentAnswers(fresh.questions, fresh.answers ?? {}));
             void clearAssessmentDraft(baseUrl, learnerId, fresh.id);
-            return undefined;
           }
-          return fresh.revision;
-        },
-        onStateConflict: (error) => {
-          if (error.code === 'SESSION_EXPIRED') {
+        }).catch(() => undefined);
+      },
+      onError: (error) => {
+        if (cancelled || sessionRef.current?.status !== 'OPEN') return;
+        if (error instanceof ApiError) {
+          if (error.code === 'SESSION_EXPIRED' || error.status === 410) {
             dirtyRef.current = false;
-            setSaveState('error');
-            setSaveError(error);
-            setSession((prev) => (prev ? { ...prev, status: 'EXPIRED' } : prev));
-            void clearAssessmentDraft(baseUrl, learnerId, initialSession.id);
+            setSession((previous) => previous ? { ...previous, status: 'EXPIRED' } : previous);
+            void clearAssessmentDraft(baseUrl, learnerId, initialSession.id).catch(() => undefined);
             return;
           }
-          void getAssessmentSession(client, initialSession.id).then((fresh) => {
-            setSession(fresh);
-            queryClient.setQueryData(queryKeys.assessment.session(fresh.id), fresh);
-            if (fresh.status !== 'OPEN') {
-              dirtyRef.current = false;
-              void clearAssessmentDraft(baseUrl, learnerId, fresh.id);
-            }
-          }).catch(() => undefined);
-        },
-        onError: (error) => {
-          if (error instanceof ApiError) {
-            if (error.kind === 'aborted') return;
-            if (error.kind === 'network' || error.kind === 'timeout') {
-              setSaveState('offline');
-              setSaveError(error);
-              return;
-            }
-            if (error.kind === 'rateLimited') {
-              setSaveState('rateLimited');
-              setSaveError(error);
-              return;
-            }
-            setSaveState('error');
+          if (error.kind === 'aborted') return;
+          if (error.kind === 'network' || error.kind === 'timeout') {
+            setSaveState('offline');
+            setSaveError(error);
+            return;
+          }
+          if (error.kind === 'rateLimited') {
+            setSaveState('rateLimited');
             setSaveError(error);
             return;
           }
           setSaveState('error');
-        },
-      });
-      queueRef.current = queue;
-
-      return () => {
-        cancelled = true;
-        queue.dispose();
-        if (queueRef.current === queue) {
-          queueRef.current = null;
+          setSaveError(error);
+          return;
         }
-      };
-    }
+        setSaveState('error');
+      },
+    });
+    queueRef.current = queue;
 
-    queueRef.current?.setRevision(initialSession.revision);
-  }, [baseUrl, client, debounceMs, initialSession, learnerId, persistLocalDraft, queryClient]);
+    return () => {
+      cancelled = true;
+      const latest = sessionRef.current;
+      const dirtyBeforeDispose = dirtyRef.current;
+      const pendingPayload = dirtyBeforeDispose && latest?.status === 'OPEN'
+        ? sanitizeAssessmentAnswers(latest.questions, answersRef.current)
+        : null;
+      const revisionAtDispose = queue.getRevision();
+      queue.dispose();
+      if (queueRef.current === queue) queueRef.current = null;
+      if (pendingPayload && latest) {
+        void saveAssessmentAnswers(client, initialSession.id, {
+          revision: revisionAtDispose,
+          answers: pendingPayload,
+        })
+          .then((saved) => {
+            if (!dirtyRef.current || answersRef.current === pendingPayload) {
+              void persistLocalDraft(saved.id, pendingPayload, flaggedRef.current, false);
+            }
+            queryClient.setQueryData(queryKeys.assessment.session(saved.id), saved);
+            return Promise.all([
+              queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions(latest.domain) }),
+              ...(latest.domain === 'toeic'
+                ? [queryClient.invalidateQueries({ queryKey: queryKeys.toeic.all() })]
+                : []),
+            ]);
+          })
+          .catch(() => undefined);
+      }
+    };
+  }, [baseUrl, client, debounceMs, initialId, learnerId, persistLocalDraft, queryClient]);
+
+  useEffect(() => {
+    const current = sessionRef.current;
+    if (!initialSession || current?.id !== initialSession.id || initialSession.revision < current.revision) return;
+    sessionRef.current = initialSession;
+    setSession(initialSession);
+    if (initialSession.status !== 'OPEN') queueRef.current?.cancel();
+    else queueRef.current?.setRevision(initialSession.revision);
+    if (!dirtyRef.current || initialSession.status !== 'OPEN') {
+      answersRef.current = sanitizeAssessmentAnswers(initialSession.questions, initialSession.answers ?? {});
+      setAnswers(answersRef.current);
+      setCheckedFeedbackById(feedbackMapFromSession(initialSession));
+    }
+  }, [initialSession]);
+
+  const updateDraftMeta = useCallback((meta: AssessmentDraftMeta) => {
+    const current = sessionRef.current;
+    if (current?.status !== 'OPEN') return;
+    metaRef.current = { ...metaRef.current, ...meta };
+    setDraftMeta(metaRef.current);
+    return persistLocalDraft(current.id, answersRef.current, flaggedRef.current, dirtyRef.current);
+  }, [persistLocalDraft]);
 
   // Re-sync local dirty answers when connectivity returns.
   useEffect(() => {
     const unsubscribe = onlineManager.subscribe((isOnline) => {
       const current = sessionRef.current;
-      if (!current || current.status !== 'OPEN') return;
+      if (!current || current.status !== 'OPEN' || submittingRef.current) return;
       if (!isOnline) {
         setSaveState('offline');
         return;
@@ -312,7 +364,8 @@ export function useAssessmentSessionController(
   const selectAnswer = useCallback(
     (questionId: string, optionKey: string) => {
       const current = sessionRef.current;
-      if (!current || current.status !== 'OPEN') return;
+      if (!current || current.status !== 'OPEN' || submittingRef.current) return;
+      if (answersRef.current[questionId] === optionKey) return;
       const question = current.questions.find((q) => q.id === questionId);
       if (!question || !question.options.some((opt) => opt.key === optionKey)) return;
 
@@ -339,20 +392,13 @@ export function useAssessmentSessionController(
   const toggleFlag = useCallback(
     (questionId: string) => {
       const current = sessionRef.current;
-      if (!current) return;
-      setFlaggedIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(questionId)) {
-          next.delete(questionId);
-        } else {
-          next.add(questionId);
-        }
-        flaggedRef.current = next;
-        if (current.status === 'OPEN') {
-          persistLocalDraft(current.id, answersRef.current, next, dirtyRef.current);
-        }
-        return next;
-      });
+      if (!current || !current.questions.some((question) => question.id === questionId)) return;
+      const next = new Set(flaggedRef.current);
+      if (next.has(questionId)) next.delete(questionId);
+      else next.add(questionId);
+      flaggedRef.current = next;
+      setFlaggedIds(next);
+      if (current.status === 'OPEN') void persistLocalDraft(current.id, answersRef.current, next, dirtyRef.current);
     },
     [persistLocalDraft],
   );
@@ -369,7 +415,7 @@ export function useAssessmentSessionController(
 
   const retrySave = useCallback(() => {
     const current = sessionRef.current;
-    if (!current || current.status !== 'OPEN' || !queueRef.current) return;
+    if (!current || current.status !== 'OPEN' || !queueRef.current || submittingRef.current || !dirtyRef.current || !onlineManager.isOnline()) return;
     setSaveState('saving');
     setSaveError(null);
     queueRef.current.enqueue(answersRef.current);
@@ -404,6 +450,9 @@ export function useAssessmentSessionController(
               const fresh = await getAssessmentSession(client, current.id);
               const freshAnswers = sanitizeAssessmentAnswers(fresh.questions, fresh.answers ?? {});
               const freshChecked = feedbackMapFromSession(fresh);
+              sessionRef.current = fresh;
+              answersRef.current = freshAnswers;
+              checkedFeedbackRef.current = freshChecked;
               setSession(fresh);
               setAnswers(freshAnswers);
               setCheckedFeedbackById(freshChecked);
@@ -425,7 +474,8 @@ export function useAssessmentSessionController(
             }
           }
 
-          const nextAnswers = sanitizeAssessmentAnswers(current.questions, {
+          const latestSession = sessionRef.current ?? current;
+          const nextAnswers = sanitizeAssessmentAnswers(latestSession.questions, {
             ...answersRef.current,
             [questionId]: optionKey,
           });
@@ -441,16 +491,15 @@ export function useAssessmentSessionController(
           setSaveState('saved');
           setSaveError(null);
           queueRef.current?.setRevision(response.revision);
-          setSession((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  revision: response.revision,
-                  answers: nextAnswers,
-                  checkedFeedback: Object.values(nextChecked),
-                }
-              : prev,
-          );
+          const nextSession: AssessmentSessionView = {
+            ...latestSession,
+            revision: response.revision,
+            answers: nextAnswers,
+            checkedFeedback: Object.values(nextChecked),
+          };
+          sessionRef.current = nextSession;
+          setSession(nextSession);
+          queryClient.setQueryData(queryKeys.assessment.session(nextSession.id), nextSession);
           persistLocalDraft(current.id, nextAnswers, flaggedRef.current, false);
           return response.feedback;
         } catch (error) {
@@ -472,10 +521,12 @@ export function useAssessmentSessionController(
     [baseUrl, client, learnerId, persistLocalDraft, queryClient],
   );
 
-  const submit = useCallback(async (): Promise<AssessmentSessionView | null> => {
+  const submit = useCallback(async (options?: { atomicOnly?: boolean }): Promise<AssessmentSessionView | null> => {
     const current = sessionRef.current;
-    if (!current) return null;
-    if (current.status === 'SUBMITTED') return current;
+    if (!current || submittingRef.current) return null;
+    if (current.status !== 'OPEN') return current;
+    submittingRef.current = true;
+    const atomic = current.domain === 'toeic';
 
     setIsSubmitting(true);
     setSubmitError(null);
@@ -485,10 +536,13 @@ export function useAssessmentSessionController(
         await checkInFlightRef.current;
       }
       const latestSession = sessionRef.current ?? current;
-      if (latestSession.status === 'SUBMITTED') return latestSession;
+      if (latestSession.status !== 'OPEN') return latestSession;
 
       let revision = queueRef.current?.getRevision() ?? latestSession.revision;
-      if (queueRef.current && (queueRef.current.isPending() || queueRef.current.isInFlight())) {
+      if (atomic && options?.atomicOnly) {
+        // A save already committed by Core is reconciled through STALE_REVISION below.
+        queueRef.current?.cancel();
+      } else if (queueRef.current && (queueRef.current.isPending() || queueRef.current.isInFlight())) {
         const flushed = await queueRef.current.flush();
         revision = flushed.revision;
       } else if (dirtyRef.current && queueRef.current) {
@@ -499,7 +553,10 @@ export function useAssessmentSessionController(
 
       let submitted: AssessmentSessionView;
       try {
-        submitted = await submitAssessmentSession(client, current.id, { revision });
+        submitted = await submitAssessmentSession(client, current.id, {
+          revision,
+          ...(atomic ? { answers: sanitizeAssessmentAnswers(latestSession.questions, answersRef.current) } : {}),
+        });
       } catch (err) {
         if (err instanceof ApiError && err.status === 409 && err.code === 'STALE_REVISION') {
           const fresh = await getAssessmentSession(client, current.id);
@@ -510,6 +567,12 @@ export function useAssessmentSessionController(
             queryClient.setQueryData(queryKeys.assessment.session(fresh.id), fresh);
             void clearAssessmentDraft(baseUrl, learnerId, fresh.id);
             return fresh;
+          } else if (atomic) {
+            queueRef.current?.setRevision(fresh.revision);
+            submitted = await submitAssessmentSession(client, current.id, {
+              revision: fresh.revision,
+              answers: sanitizeAssessmentAnswers(fresh.questions, dirtyRef.current ? answersRef.current : fresh.answers),
+            });
           } else {
             const saved = await saveAssessmentAnswers(client, current.id, {
               revision: fresh.revision,
@@ -526,9 +589,14 @@ export function useAssessmentSessionController(
 
       dirtyRef.current = false;
       setSaveState('saved');
+      sessionRef.current = submitted;
       setSession(submitted);
       queryClient.setQueryData(queryKeys.assessment.session(submitted.id), submitted);
-      await clearAssessmentDraft(baseUrl, learnerId, submitted.id);
+      if (atomic && (flaggedRef.current.size > 0 || metaRef.current.curriculumContext)) {
+        await persistLocalDraft(submitted.id, {}, flaggedRef.current, false);
+      } else {
+        await clearAssessmentDraft(baseUrl, learnerId, submitted.id).catch(() => undefined);
+      }
       await invalidateAfterAssessmentSubmit(queryClient, submitted.domain);
       return submitted;
     } catch (error) {
@@ -539,9 +607,10 @@ export function useAssessmentSessionController(
       setSubmitError(error);
       return null;
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
-  }, [baseUrl, client, learnerId, queryClient]);
+  }, [baseUrl, client, learnerId, persistLocalDraft, queryClient]);
 
   return {
     session,
@@ -550,6 +619,9 @@ export function useAssessmentSessionController(
     checkingQuestionId,
     checkError,
     flaggedIds,
+    draftMeta,
+    draftReady: session != null && hydratedId === session.id,
+    updateDraftMeta,
     saveState,
     saveError,
     isSubmitting,

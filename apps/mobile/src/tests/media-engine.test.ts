@@ -9,6 +9,7 @@ import {
   type AudioDownloadResponse,
   buildAudioCacheKeyInput,
   createAudioCache,
+  isLocalFileUri,
   SHADOWING_AUDIO_CACHE_TTL_MS,
 } from '../media/audio-cache';
 import {
@@ -486,4 +487,76 @@ test('pronunciation opts into a bounded native download without changing existin
   assert.ok(uri.startsWith('file://'));
   await cache.getCachedAudioUri('http://localhost:8080/api/v1/lessons/fixture/audio', auth);
   assert.equal(seenTimeout, undefined);
+});
+
+test('treats file:// and blob: URIs as local without triggering downloads', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/mpeg' }));
+  const cache = createAudioCache({ driver: harness.driver });
+  const auth = { getValidAccessToken: async () => 'fixture-token', refreshSession: async () => null };
+  assert.equal(isLocalFileUri('file:///tmp/sample.mp3'), true);
+  assert.equal(isLocalFileUri('blob:https://app.lyreo.test/sample-blob'), true);
+  assert.equal(isLocalFileUri('https://core.lyreo.test/audio.mp3'), false);
+  assert.equal(
+    await cache.getCachedAudioUri('blob:https://app.lyreo.test/sample-blob', auth),
+    'blob:https://app.lyreo.test/sample-blob',
+  );
+  assert.equal(harness.getDownloadCalls(), 0);
+});
+
+test('audio cache aborts single-subscriber downloads on AbortSignal without breaking shared subscribers', async () => {
+  let abortedSignals = 0;
+  let releaseDownload!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    releaseDownload = resolve;
+  });
+
+  const harness = createMemoryAudioCacheDriver(async () => ({
+    status: 200,
+    headers: {},
+    mimeType: 'audio/mpeg',
+    bytes: 512,
+  }));
+  const baseDownload = harness.driver.downloadToFile;
+  harness.driver.downloadToFile = async (url, partFileName, headers, timeoutMs, signal) => {
+    if (signal) {
+      signal.addEventListener('abort', () => {
+        abortedSignals += 1;
+      }, { once: true });
+    }
+    await gate;
+    if (signal?.aborted) {
+      throw new AudioCacheError({ kind: 'cancelled' });
+    }
+    return baseDownload(url, partFileName, headers, timeoutMs, signal);
+  };
+
+  const cache = createAudioCache({ driver: harness.driver });
+  const auth = { getValidAccessToken: async () => 'token-1', refreshSession: async () => null };
+
+  // Shared download: subscriber 1 aborts, subscriber 2 stays active -> underlying signal must NOT abort
+  const c1 = new AbortController();
+  const c2 = new AbortController();
+  const shared1 = cache.getCachedAudioUri('https://core.lyreo.test/shared.mp3', auth, { signal: c1.signal });
+  const shared2 = cache.getCachedAudioUri('https://core.lyreo.test/shared.mp3', auth, { signal: c2.signal });
+  c1.abort();
+  await assert.rejects(() => shared1, (err) => err instanceof AudioCacheError && err.kind === 'cancelled');
+  assert.equal(abortedSignals, 0);
+  releaseDownload();
+  const okUri = await shared2;
+  assert.ok(okUri.endsWith('.mp3'));
+
+  // Sole subscriber aborts -> underlying signal aborts immediately
+  let soleAborted = false;
+  harness.driver.downloadToFile = async (_url, _part, _headers, _timeout, signal) => {
+    signal?.addEventListener('abort', () => { soleAborted = true; }, { once: true });
+    await new Promise(() => undefined);
+    throw new Error('unreachable');
+  };
+  const sole = new AbortController();
+  const solePromise = cache.getCachedAudioUri('https://core.lyreo.test/sole.mp3', auth, { signal: sole.signal });
+  // Allow microtask to start performDownload
+  await new Promise((r) => setTimeout(r, 10));
+  sole.abort();
+  await assert.rejects(() => solePromise, (err) => err instanceof AudioCacheError && err.kind === 'cancelled');
+  assert.equal(soleAborted, true);
 });

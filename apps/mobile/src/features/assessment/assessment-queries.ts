@@ -25,6 +25,7 @@ export function useAssessmentSessions(
       size: params.size ?? 20,
     }),
     queryFn: ({ signal }) => listAssessmentSessions(client, params, signal),
+    refetchOnMount: params.status === 'OPEN' ? 'always' : true,
     enabled: options?.enabled ?? true,
   });
 }
@@ -54,6 +55,7 @@ export function useAssessmentSession(sessionId: string | undefined, enabled = tr
   return useQuery({
     queryKey: queryKeys.assessment.session(sessionId ?? 'none'),
     queryFn: ({ signal }) => getAssessmentSession(client, sessionId!, signal),
+    refetchOnMount: 'always',
     enabled: Boolean(sessionId && enabled),
   });
 }
@@ -64,6 +66,7 @@ export async function invalidateAfterAssessmentSubmit(
 ): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions(domain) }),
+    ...(domain === 'toeic' ? [queryClient.invalidateQueries({ queryKey: queryKeys.toeic.all() })] : []),
     queryClient.invalidateQueries({ queryKey: queryKeys.curriculum.all() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.gamification.all() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all() }),

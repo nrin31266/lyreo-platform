@@ -10,12 +10,12 @@ type StudySessionHeaderProps = { backLabel: string; title?: string; onBack: () =
 export function StudySessionHeader({ backLabel, title, onBack, rightAction }: StudySessionHeaderProps) {
   return (
     <View className="min-h-12 flex-row items-center gap-2">
-      <Button variant="ghost" size="sm" className="min-h-12 shrink" labelClassName="shrink"
+      <Button variant="ghost" size="sm" className="min-h-12 shrink-0" labelClassName="shrink-0"
         leftIcon={<Icon icon={ArrowLeft} tone="primary" />} onPress={onBack}>
         {backLabel}
       </Button>
       {title ? <Text variant="caption" numberOfLines={1} className="min-w-0 flex-1 text-right">{title}</Text> : <View className="flex-1" />}
-      {rightAction ? <View className="flex-row items-center gap-1.5">{rightAction}</View> : null}
+      {rightAction ? <View className="shrink-0 flex-row items-center gap-1.5">{rightAction}</View> : null}
     </View>
   );
 }

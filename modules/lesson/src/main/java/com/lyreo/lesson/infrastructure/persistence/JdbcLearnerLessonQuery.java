@@ -24,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 /** JDBC query adapter for learner-facing Lesson catalog, details, activities, audio, and attempts. */
 public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
+    private static final TypeReference<List<ActivityQuickItem>> ACTIVITY_QUICK_LIST = new TypeReference<>() {};
     private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {};
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -38,6 +39,21 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
     public CatalogPage listPublishedCatalog(
         UUID learnerId,
         UUID categoryId,
+        String cefr,
+        String sourceType,
+        String activity,
+        String query,
+        int page,
+        int size
+    ) {
+        return listPublishedCatalog(learnerId, categoryId, null, cefr, sourceType, activity, query, page, size);
+    }
+
+    @Override
+    public CatalogPage listPublishedCatalog(
+        UUID learnerId,
+        UUID categoryId,
+        String channelId,
         String cefr,
         String sourceType,
         String activity,
@@ -67,13 +83,21 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
             from.append(" AND EXISTS (SELECT 1 FROM lesson_category_membership cm WHERE cm.lesson_id = l.id AND cm.category_id = :categoryId)");
             args.addValue("categoryId", categoryId);
         }
+        if (channelId != null && !channelId.isEmpty()) {
+            from.append(" AND s.channel_id = :channelId");
+            args.addValue("channelId", channelId);
+        }
         if (cefr != null && !cefr.isEmpty()) {
             from.append(" AND COALESCE(a.content_profile->>'cefr', 'UNKNOWN') = :cefr");
             args.addValue("cefr", cefr);
         }
         if (sourceType != null && !sourceType.isEmpty()) {
-            from.append(" AND l.source_type = :sourceType");
-            args.addValue("sourceType", sourceType);
+            if ("AUDIO_TEXT".equals(sourceType)) {
+                from.append(" AND l.source_type IN ('TEXT', 'AUDIO')");
+            } else {
+                from.append(" AND l.source_type = :sourceType");
+                args.addValue("sourceType", sourceType);
+            }
         }
         if (activity != null && !activity.isEmpty()) {
             from.append(" AND EXISTS (SELECT 1 FROM lesson_activity la WHERE la.lesson_id = l.id AND la.enabled = TRUE AND la.activity_type = :activity)");
@@ -128,7 +152,28 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                           FROM lesson_activity la
                          WHERE la.lesson_id = l.id AND la.enabled = TRUE),
                        '[]'
-                   ) AS activities_json
+                   ) AS activities_json,
+                   COALESCE(
+                       (SELECT jsonb_agg(
+                           jsonb_build_object(
+                               'id', la.id,
+                               'activityType', la.activity_type,
+                               'status', COALESCE(lap.status, 'NOT_STARTED'),
+                               'completedItems', COALESCE(lap.completed_items, 0),
+                               'totalItems', COALESCE(
+                                   lap.total_items,
+                                   NULLIF((SELECT count(*)::int FROM lesson_activity_sentence las WHERE las.activity_id = la.id), 0),
+                                   (SELECT count(*)::int FROM lesson_sentence ls WHERE ls.lesson_id = l.id)
+                               )
+                           )
+                           ORDER BY la.position, la.id
+                       )::text
+                          FROM lesson_activity la
+                          LEFT JOIN lesson_activity_progress lap
+                            ON lap.activity_id = la.id AND lap.learner_id = :learnerId
+                         WHERE la.lesson_id = l.id AND la.enabled = TRUE),
+                       '[]'
+                   ) AS activity_items_json
             """ + from + " ORDER BY GREATEST(m.updated_at, COALESCE(l.updated_at, m.updated_at)) DESC, l.id LIMIT :limit OFFSET :offset",
             args,
             (rs, rowNum) -> new CatalogRow(
@@ -155,6 +200,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                 ),
                 rs.getInt("sentence_count"),
                 readStringList(rs.getString("activities_json")),
+                readActivityQuickItems(rs.getString("activity_items_json")),
                 rs.getString("access_mode"),
                 rs.getString("required_feature_key")
             ));
@@ -188,7 +234,8 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                 row.updatedAt(),
                 row.accessMode(),
                 row.requiredFeatureKey(),
-                false
+                false,
+                row.activityItems()
             ))
             .toList();
 
@@ -925,6 +972,11 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
         return mapper.readValue(json, STRING_LIST);
     }
 
+    private List<ActivityQuickItem> readActivityQuickItems(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        return mapper.readValue(json, ACTIVITY_QUICK_LIST);
+    }
+
     private Map<String, String> readStringMap(String json) {
         if (json == null || json.isBlank()) return Map.of();
         return mapper.readValue(json, STRING_MAP);
@@ -956,6 +1008,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
         ProgressSummary progress,
         int sentenceCount,
         List<String> activities,
+        List<ActivityQuickItem> activityItems,
         String accessMode,
         String requiredFeatureKey
     ) {}
@@ -1021,6 +1074,37 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
             rs.getObject("id", UUID.class),
             rs.getString("name"),
             parseStringMap(rs.getString("translations_json")),
+            rs.getLong("lesson_count")
+        ));
+    }
+
+    @Override
+    public List<ChannelFilterItem> listVisibleChannels() {
+        return jdbc.query("""
+            SELECT s.channel_id,
+                   COALESCE(
+                       NULLIF(MAX(ch.title), ''),
+                       NULLIF(MAX(s.channel_title), ''),
+                       s.channel_id
+                   ) AS title,
+                   MAX(ch.avatar_url) AS avatar_url,
+                   count(DISTINCT l.id)::bigint AS lesson_count
+            FROM lesson l
+            JOIN lesson_availability v ON v.lesson_id = l.id AND v.available = TRUE
+            JOIN lesson_metadata m ON m.lesson_id = l.id AND m.deleted_at IS NULL
+            JOIN lesson_authoring a ON a.lesson_id = l.id
+            JOIN lesson_youtube_source s ON s.video_id = a.video_id
+            LEFT JOIN lesson_youtube_channel ch ON ch.channel_id = s.channel_id
+            WHERE l.source_type = 'YOUTUBE'
+              AND s.channel_id IS NOT NULL
+              AND s.channel_id <> ''
+              AND COALESCE(ch.visible, TRUE) = TRUE
+            GROUP BY s.channel_id
+            ORDER BY lesson_count DESC, title ASC
+            """, Map.of(), (rs, n) -> new ChannelFilterItem(
+            rs.getString("channel_id"),
+            rs.getString("title"),
+            rs.getString("avatar_url"),
             rs.getLong("lesson_count")
         ));
     }

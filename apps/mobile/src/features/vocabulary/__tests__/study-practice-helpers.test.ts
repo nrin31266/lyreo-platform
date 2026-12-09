@@ -146,3 +146,16 @@ test('validateEntrySliceCoverage and formatSessionTimeLeft report accurate statu
   assert.deepEqual(formatSessionTimeLeft('2026-12-08T10:25:00Z', now), { kind: 'minutes', value: 25 });
   assert.deepEqual(formatSessionTimeLeft('2026-12-08T09:59:00Z', now), { kind: 'expired', value: 0 });
 });
+
+test('displays the label of a selected option and keeps a cloze inflection as the answer', async () => {
+  const { resolveOptionDisplay, resolvePracticeMeaning } = await import('../study-practice-helpers');
+  const choice = { mode: 'CHOOSE_MEANING', options: [{ key: 'B', text: 'quả táo' }],
+    secondaryPrompt: 'a kind of fruit' } as import('../study-practice-types').StandardPracticeQuestion;
+  const feedback = { correctAnswer: 'B', meaningVi: 'quả táo' } as import('../practice-types').PracticeFeedback;
+  assert.equal(resolveOptionDisplay(choice, feedback.correctAnswer), 'B · quả táo');
+  assert.equal(resolvePracticeMeaning(choice, feedback), 'quả táo');
+  const cloze = { ...choice, options: null, mode: 'CONTEXT_CLOZE' as const, secondaryPrompt: 'đi' };
+  const verb = { ...feedback, correctAnswer: 'went', baseTerm: 'go', meaningVi: undefined };
+  assert.equal(resolveOptionDisplay(cloze, verb.correctAnswer), 'went');
+  assert.equal(resolvePracticeMeaning(cloze, verb), 'đi');
+});

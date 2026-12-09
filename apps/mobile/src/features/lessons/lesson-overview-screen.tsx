@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CircleCheck, Headphones, Lock, Mic2, PlayCircle } from 'lucide-react-native';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
@@ -9,6 +10,7 @@ import { queryKeys } from '@/api/query-keys';
 import { BackButton } from '@/components/navigation/back-button';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
+import { CefrBadge } from '@/components/study/study-badges';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
@@ -37,14 +39,25 @@ function ActivityCard({
   const { t } = useTranslation('mobile');
   const IconComponent = activityIcons[activity.activityType];
   const progress = activity.totalItems > 0 ? (activity.completedItems / activity.totalItems) * 100 : 0;
+  const unavailable = !activity.enabled || activity.activityType === 'SHADOWING';
   return (
-    <Card onPress={activity.enabled && activity.activityType !== 'SHADOWING' ? onPress : undefined} haptic className="gap-3" padding="lg">
+    <Card
+      onPress={unavailable ? undefined : onPress}
+      haptic={!unavailable}
+      className={unavailable ? 'gap-3 opacity-60' : 'gap-3'}
+      padding="lg"
+    >
       <View className="flex-row items-center gap-3">
         <View className="h-11 w-11 items-center justify-center rounded-xl bg-primary-subtle">
-          <Icon icon={IconComponent} tone="primary" size={22} />
+          <Icon icon={IconComponent} tone={unavailable ? 'muted' : 'primary'} size={22} />
         </View>
         <View className="min-w-0 flex-1 gap-0.5">
-          <Text variant="h3">{t(`lessons.activities.${activity.activityType}`)}</Text>
+          <View className="flex-row items-center gap-2">
+            <Text variant="h3" className="shrink">{t(`lessons.activities.${activity.activityType}`)}</Text>
+            {activity.activityType === 'SHADOWING' ? (
+              <Badge tone="outline" label={t('lessons.comingSoon')} />
+            ) : null}
+          </View>
           <Text variant="caption">{t(`lessons.activityDescriptions.${activity.activityType}`)}</Text>
           {activity.activityType === 'SHADOWING' ? <Text variant="caption">{t('lessons.shadowingUnavailable')}</Text> : null}
         </View>
@@ -68,6 +81,7 @@ export function LessonOverviewScreen() {
   const curriculumContext = parsedContext?.contentType === 'LESSON' ? parsedContext : undefined;
   const client = useApiClient();
   const router = useRouter();
+  const [upgradeOpen, setUpgradeOpen] = useState(true);
   const lesson = useQuery({
     queryKey: queryKeys.lessons.detail(lessonId),
     queryFn: ({ signal }) => getLessonDetail(client, lessonId, signal),
@@ -90,7 +104,15 @@ export function LessonOverviewScreen() {
             <Text className="text-center text-muted-foreground">{t('lessons.lockedMessage')}</Text>
           </Card>
           <View className="flex-1" />
-          <UpgradePromptSheet open onClose={() => router.replace(APP_ROUTES.tabs.learn)} error={error} />
+          <UpgradePromptSheet
+            open={upgradeOpen}
+            onClose={() => {
+              setUpgradeOpen(false);
+              if (router.canGoBack()) router.back();
+              else router.replace(APP_ROUTES.tabs.learn);
+            }}
+            error={error}
+          />
         </Screen>
       );
     }
@@ -135,7 +157,7 @@ export function LessonOverviewScreen() {
       </View>
 
       <View className="flex-row flex-wrap gap-2">
-        {data.cefr ? <Badge tone="primary" label={data.cefr} /> : null}
+        <CefrBadge level={data.cefr} />
         <Badge tone="outline" label={t(`lessons.sources.${data.sourceType}`)} />
         {data.accent ? <Badge tone="outline" label={data.accent} /> : null}
         <Badge tone="outline" label={t('lessons.sentenceCount', { count: data.sentences.length })} />

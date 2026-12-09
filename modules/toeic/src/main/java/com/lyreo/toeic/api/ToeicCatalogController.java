@@ -24,7 +24,7 @@ public class ToeicCatalogController {
     private final PublishedToeicTests tests;private final AppUserProvisioningService users;
     public ToeicCatalogController(PublishedToeicTests tests,AppUserProvisioningService users) {this.tests=tests;this.users=users;}
     public record Start(
-        @NotBlank @Pattern(regexp = "FULL_TEST|DRILL") String mode,
+        @NotBlank @Pattern(regexp = "FULL_TEST|DRILL|STUDY") String mode,
         @Size(max = 200) List<@NotNull UUID> placementIds,
         @Size(max = 7) List<@NotNull @Min(1) @Max(7) Integer> parts
     ) {
@@ -32,7 +32,20 @@ public class ToeicCatalogController {
     }
     private UUID learner(Jwt jwt) {return users.provision(jwt.getSubject(),jwt.getClaimAsString("email")).id();}
     @GetMapping public List<PublishedToeicTests.Catalog> list(@AuthenticationPrincipal Jwt jwt,@RequestParam(defaultValue="0") @Min(0) @Max(100000) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {return tests.list(learner(jwt),page,size);}
-    @GetMapping("/page") public CatalogPage<PublishedToeicTests.Catalog> page(@AuthenticationPrincipal Jwt jwt,@RequestParam(defaultValue="0") @Min(0) @Max(100000) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size) {return tests.page(learner(jwt),page,size);}
+    @GetMapping("/filters") public PublishedToeicTests.CatalogFilters filters(@AuthenticationPrincipal Jwt jwt) {learner(jwt); return tests.filters();}
+    public CatalogPage<PublishedToeicTests.Catalog> page(Jwt jwt, int page, int size) {
+        return page(jwt, page, size, null, null);
+    }
+
+    @GetMapping("/page") public CatalogPage<PublishedToeicTests.Catalog> page(
+        @AuthenticationPrincipal Jwt jwt,
+        @RequestParam(defaultValue="0") @Min(0) @Max(100000) int page,
+        @RequestParam(defaultValue="20") @Min(1) @Max(100) int size,
+        @RequestParam(required=false) @Min(2000) @Max(2100) Integer year,
+        @RequestParam(required=false) String accessMode
+    ) {
+        return tests.page(learner(jwt), page, size, year, accessMode);
+    }
     @GetMapping("/{id}") public PublishedToeicTests.Catalog detail(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) {return tests.detail(learner(jwt),id);}
     @PostMapping("/{id}/sessions")
     public ResponseEntity<AssessmentSessions.View> start(

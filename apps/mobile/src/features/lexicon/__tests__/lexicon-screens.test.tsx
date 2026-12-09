@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { PortalHost } from '@rn-primitives/portal';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
@@ -15,6 +16,11 @@ import { enSense, entry, entryId, hit, viSense } from './fixtures';
 const mockPush = jest.fn();
 const mockToggleRecording = jest.fn();
 const mockLocale = { resolvedLanguage: 'vi', language: 'vi' };
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async () => null),
+  setItem: jest.fn(async () => undefined),
+  removeItem: jest.fn(async () => undefined),
+}));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/features/vocabulary/use-saved-vocabulary-status', () => ({ useSavedVocabularyStatus: () => ({ savedLexiconSenseIds: new Set(), isLoading: false, isError: false }) }));
 jest.mock('../use-pronunciation-playback', () => ({ usePronunciationPlayback: () => ({ currentId: null, isLoading: false, isPlaying: false, error: null, selected: null, toggle: mockToggleRecording }) }));
@@ -36,7 +42,11 @@ function harness(client = new QueryClient({ defaultOptions: { queries: { retry: 
   }
   return { Wrapper, client };
 }
-beforeEach(() => { jest.clearAllMocks(); mockLocale.resolvedLanguage = 'vi'; });
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(AsyncStorage.getItem).mockResolvedValue(null);
+  mockLocale.resolvedLanguage = 'vi';
+});
 afterEach(() => { clients.splice(0).forEach(client => client.clear()); jest.useRealTimers(); });
 
 it('debounces new input, aborts the previous search, keeps server ranking, and opens the entry route', async () => {
@@ -231,5 +241,33 @@ it('labels notation-only extras without suggesting zero additional recordings', 
   const view = await render(<Wrapper><LexiconEntryScreen target={{ entryId }} /></Wrapper>);
   await waitFor(() => expect(view.getByRole('button', { name: 'lexicon.otherReadings' })).toBeTruthy());
   expect(view.queryByRole('button', { name: 'lexicon.additionalRecordings' })).toBeNull();
+  await view.unmount();
+});
+
+it('shows starter TOEIC chips on empty search, hides exact headword match line, and tracks recent searches', async () => {
+  const request = jest.fn().mockResolvedValue({
+    results: [
+      hit({ entryId: 'exact-hit', headword: 'quarterly', matchedText: 'quarterly', matchType: 'EXACT_HEADWORD' }),
+      hit({ entryId: 'inflected-hit', headword: 'go', matchedText: 'went', matchType: 'EXACT_FORM' }),
+    ],
+    hasMore: false,
+    licenseText: null,
+    sourceMetadataJson: null,
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><LexiconSearchScreen /></Wrapper>);
+  await waitFor(() => expect(view.getByText('lexicon.trySuggestions')).toBeTruthy());
+  await fireEvent.press(view.getByRole('button', { name: 'quarterly' }));
+  await waitFor(() => expect(view.getByText('quarterly')).toBeTruthy());
+  expect(view.queryByText(/lexicon\.matches\.EXACT_HEADWORD/)).toBeNull();
+  expect(view.getByText(/lexicon\.matches\.EXACT_FORM/)).toBeTruthy();
+  const buttons = view.getAllByRole('button', { name: 'lexicon.openEntry' });
+  await fireEvent.press(buttons[0]);
+  await fireEvent.press(view.getByLabelText('lexicon.clear'));
+  await waitFor(() => expect(view.getByText('lexicon.recentSearches')).toBeTruthy());
+  expect(AsyncStorage.setItem).toHaveBeenCalledWith('lyreo:lexicon:recent-searches', JSON.stringify(['quarterly']));
+  await fireEvent.press(view.getByRole('button', { name: 'lexicon.clearRecent' }));
+  expect(view.queryByText('lexicon.recentSearches')).toBeNull();
   await view.unmount();
 });

@@ -1,4 +1,4 @@
-import type { PropsWithChildren } from 'react';
+import { useState, type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -6,6 +6,8 @@ import { PortalHost } from '@rn-primitives/portal';
 import { useApiClient } from '@/api/api-provider';
 import { VocabularyPracticeScreen } from '../vocabulary-practice-screen';
 import { VocabularyHistoryScreen } from '../vocabulary-history-screen';
+import { PracticeQuestionCard } from '../components/practice-question-card';
+import { PracticeModeStrip } from '../components/practice-mode-strip';
 import { PracticeResumeBanner } from '../components/practice-resume-banner';
 import { unit, unitId, packId, entryId, availability } from './study-fixtures';
 import type { StandardPracticeSession } from '../study-practice-types';
@@ -111,7 +113,7 @@ function makeSession(overrides?: Partial<StandardPracticeSession>): StandardPrac
         unitId,
         mode: 'CHOOSE_MEANING',
         prompt: 'apple',
-        secondaryPrompt: '/ˈæp.əl/',
+        secondaryPrompt: 'An English definition that gives away the answer',
         pos: 'noun',
         ipaUk: '/ˈæp.əl/',
         ipaUs: null,
@@ -226,7 +228,10 @@ it('creates a MIXED session, lets learner answer MCQ and check, then submits to 
         prompt: 'apple',
         baseTerm: 'apple',
         learnerAnswer: 'A',
-        correctAnswer: 'quả táo',
+        correctAnswer: 'A',
+        meaningVi: 'quả táo',
+        definitionEn: 'An English definition that gives away the answer',
+        example: 'I put an apple in my bag.',
         correct: true,
         hintsUsed: 0,
         gaveUp: false,
@@ -283,10 +288,18 @@ it('creates a MIXED session, lets learner answer MCQ and check, then submits to 
   await fireEvent.press(view.getByRole('button', { name: 'vocabularyPractice.start' }));
 
   await waitFor(() => expect(view.getByText('apple')).toBeTruthy());
+  expect(view.queryByText('An English definition that gives away the answer')).toBeNull();
   await fireEvent.press(view.getByText('quả táo'));
-  await fireEvent.press(view.getByRole('button', { name: 'vocabularyPractice.checkNow' }));
 
   await waitFor(() => expect(view.getByText('vocabularyPractice.correctBadge')).toBeTruthy());
+  expect(view.getByRole('radio', { name: 'A. quả táo', checked: true, disabled: true })).toBeTruthy();
+  expect(view.getAllByText('quả táo')).toHaveLength(1);
+  expect(view.getByText('An English definition that gives away the answer')).toBeTruthy();
+  expect(view.getByText('I put an apple in my bag.')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.save' }));
+  await waitFor(() => expect(request.mock.calls.some(([path]) => path.endsWith('/saved-items'))).toBe(true));
+  const [, save] = request.mock.calls.find(([path]) => path.endsWith('/saved-items'))!;
+  expect(JSON.parse(save!.body as string)).toMatchObject({ term: 'apple', meaningVi: 'quả táo' });
 
   // Advance to question 2 and finish session (triggers unanswered confirmation dialog since Q2 is unanswered)
   await fireEvent.press(view.getByRole('button', { name: 'vocabularyPractice.next' }));
@@ -297,6 +310,7 @@ it('creates a MIXED session, lets learner answer MCQ and check, then submits to 
 
   await waitFor(() => expect(view.getByText('vocabularyPractice.summaryTitle')).toBeTruthy());
   expect(view.getByText('vocabularyPractice.retryWrongWords(count=1)')).toBeTruthy();
+  expect(view.getByText('vocabularyPractice.modeBreakdown')).toBeTruthy();
 
   await fireEvent.press(view.getByRole('button', { name: 'vocabularyPractice.retryWrongWords(count=1)' }));
   expect(mockReplace).toHaveBeenCalledWith(
@@ -363,4 +377,134 @@ it('renders PracticeResumeBanner for open sessions and VocabularyHistoryScreen l
   );
   await waitFor(() => expect(history.getByText(/A1 · 01/)).toBeTruthy());
   await history.unmount();
+});
+
+it('can edit a later missing-letter slot first and then paste the whole word', async () => {
+  const request = jest.fn(async () => unit());
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const question = { ...makeSession().questions[0], mode: 'MISSING_LETTERS' as const,
+    prompt: 'quả táo', options: null, maskedTerm: 'a_p_e', blankPositions: [1, 3] };
+  function EditableQuestion() {
+    const [answer, onChangeAnswer] = useState('');
+    return <PracticeQuestionCard question={question} answer={answer} disabled={false} onChangeAnswer={onChangeAnswer} />;
+  }
+  const screen = await render(<Wrapper><EditableQuestion /></Wrapper>);
+  const label = 'vocabularyPractice.missingOnly(count=2)';
+  await fireEvent.press(screen.getByLabelText('vocabularyPractice.missingSlot(number=2)'));
+  expect(screen.getByLabelText(label)).toHaveProp('selection', { start: 1, end: 2 });
+  expect(screen.getByLabelText(label)).toHaveProp('maxLength', 2);
+  await fireEvent.changeText(screen.getByLabelText(label), '_l');
+  expect(screen.getByLabelText(label)).toHaveProp('value', '_l');
+  await fireEvent.press(screen.getByRole('button', { name: 'vocabularyPractice.pasteWholeWord(count=2)' }));
+  await fireEvent.changeText(screen.getByLabelText('vocabularyPractice.pasteWholeWord(count=2)'), 'apple');
+  expect(screen.getByLabelText(label)).toHaveProp('value', 'pl');
+  await screen.unmount();
+});
+
+it('switches mode in-place inside active OPEN session via PUT /mode without creating duplicate sessions', async () => {
+  const initialSession = makeSession();
+  const switchedSession = makeSession({
+    mode: 'CHOOSE_MEANING',
+    revision: 2,
+    questions: [initialSession.questions[0]!],
+  });
+  const request = jest.fn(async (path: string, init?: RequestInit) => {
+    if (path.endsWith(`/sessions/${SESSION_ID}/mode`) && init?.method === 'PUT') {
+      return switchedSession;
+    }
+    if (path.endsWith(`/sessions/${SESSION_ID}`)) return initialSession;
+    if (path.startsWith('/api/v1/vocabulary/units/')) return unit();
+    throw new Error(`Unexpected request: ${init?.method ?? 'GET'} ${path}`);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+  const { Wrapper } = harness();
+  const screen = await render(
+    <Wrapper>
+      <VocabularyPracticeScreen launch={{ kind: 'RESUME', sessionId: SESSION_ID }} />
+    </Wrapper>,
+  );
+
+  await waitFor(() => expect(screen.getByText('apple')).toBeTruthy());
+  await fireEvent.press(screen.getByLabelText('vocabularyHub.switchModeTitle'));
+  await waitFor(() => expect(screen.getByText('vocabularyStudy.modes.CHOOSE_MEANING')).toBeTruthy());
+  await fireEvent.press(screen.getByText('vocabularyStudy.modes.CHOOSE_MEANING'));
+
+  await waitFor(() => {
+    expect(
+      request.mock.calls.some(
+        ([path, init]) =>
+          path === `/api/v1/vocabulary/sessions/${SESSION_ID}/mode` &&
+          (init as RequestInit | undefined)?.method === 'PUT',
+      ),
+    ).toBe(true);
+  });
+  expect(request.mock.calls.filter(([path, init]) => path.endsWith('/sessions') && (init as RequestInit | undefined)?.method === 'POST')).toHaveLength(0);
+  expect(mockReplace).not.toHaveBeenCalled();
+  await screen.unmount();
+});
+
+it('PracticeModeStrip on PACK ignores unit OPEN sessions and PracticeResumeBanner can discard drafts', async () => {
+  const unitOpenSummary = {
+    id: SESSION_ID,
+    packId,
+    unitId,
+    unitTitle: 'A1 · 01',
+    mode: 'CHOOSE_WORD' as const,
+    status: 'OPEN' as const,
+    questionCount: 5,
+    answeredCount: 0,
+    correctCount: 0,
+    accuracyPercent: 0,
+    expiresAt: new Date(Date.now() + 7200_000).toISOString(),
+    createdAt: new Date().toISOString(),
+    submittedAt: null,
+  };
+  let items = [unitOpenSummary];
+  const request = jest.fn(async (path: string, init?: RequestInit) => {
+    if (path === `/api/v1/vocabulary/sessions/${SESSION_ID}` && init?.method === 'DELETE') {
+      items = [];
+      return undefined;
+    }
+    if (path.startsWith('/api/v1/vocabulary/sessions')) {
+      return { items, page: 0, size: 3, total: items.length, hasMore: false };
+    }
+    return {};
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+  const { Wrapper } = harness();
+  const strip = await render(
+    <Wrapper>
+      <PracticeModeStrip scope={{ type: 'PACK', id: packId }} availability={availability} />
+    </Wrapper>,
+  );
+  await waitFor(() =>
+    expect(request.mock.calls.some(([path]) => path.startsWith('/api/v1/vocabulary/sessions'))).toBe(true),
+  );
+  await fireEvent.press(strip.getByRole('button', { name: 'vocabularyHub.instantPractice' }));
+  expect(request.mock.calls.some(([path, init]) => path.includes('/mode') && (init as RequestInit | undefined)?.method === 'PUT')).toBe(false);
+  expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ pathname: '/(app)/vocabulary-practice' }));
+  await strip.unmount();
+
+  const banner = await render(
+    <Wrapper>
+      <PracticeResumeBanner unitId={unitId} />
+    </Wrapper>,
+  );
+  await waitFor(() => expect(banner.getByLabelText('assessment.discardSession')).toBeTruthy());
+  await fireEvent.press(banner.getByLabelText('assessment.discardSession'));
+  await waitFor(() => expect(banner.getByText('assessment.discardConfirmTitle')).toBeTruthy());
+  await fireEvent.press(banner.getByRole('button', { name: 'assessment.discardConfirmCta' }));
+  await waitFor(() =>
+    expect(
+      request.mock.calls.some(
+        ([path, init]) =>
+          path === `/api/v1/vocabulary/sessions/${SESSION_ID}` &&
+          (init as RequestInit | undefined)?.method === 'DELETE',
+      ),
+    ).toBe(true),
+  );
+  await banner.unmount();
 });

@@ -91,7 +91,7 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
         ) : null}
 
         <View className="flex-row flex-wrap items-center gap-2">
-          {isPlus ? <PlanBadge plan="PLUS" /> : null}
+          {isPlus ? <PlanBadge plan="PLUS" locked={locked} /> : null}
           {item.questionCount > 0 ? (
             <Text variant="caption" numeric className="text-muted-foreground">
               {t('grammar.questionCount', { count: item.questionCount })}

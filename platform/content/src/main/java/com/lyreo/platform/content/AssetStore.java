@@ -1,7 +1,9 @@
 package com.lyreo.platform.content;
 
 import com.lyreo.platform.storage.ObjectStoragePort;
+import com.lyreo.platform.storage.StorageUnavailableException;
 import com.lyreo.contracts.errors.*;
+import java.io.InputStream;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
@@ -75,6 +77,26 @@ public class AssetStore {
         } finally {executor.shutdownNow();}
     }
     public byte[] bytes(UUID id) {try(var input=storage.get(key(id))){return input.readAllBytes();}catch(java.io.IOException|IllegalStateException failure){throw new ResourceNotFoundException("Media file unavailable");}}
+
+    public InputStream openStream(UUID id) {
+        try {
+            return storage.openStream(key(id));
+        } catch (IllegalStateException | IllegalArgumentException failure) {
+            throw new ResourceNotFoundException("Media file unavailable");
+        } catch (StorageUnavailableException failure) {
+            throw new ServiceUnavailableException("MEDIA_STORAGE_UNAVAILABLE", "Media storage temporarily unavailable", failure);
+        }
+    }
+
+    public InputStream openRange(UUID id, long startInclusive, long endInclusive) {
+        try {
+            return storage.openRange(key(id), startInclusive, endInclusive);
+        } catch (IllegalStateException | IllegalArgumentException failure) {
+            throw new ResourceNotFoundException("Media file unavailable");
+        } catch (StorageUnavailableException failure) {
+            throw new ServiceUnavailableException("MEDIA_STORAGE_UNAVAILABLE", "Media storage temporarily unavailable", failure);
+        }
+    }
     private String key(UUID id) {var rows=jdbc.query("SELECT storage_key FROM content_asset WHERE id=:id",Map.of("id",id),(rs,n)->rs.getString(1));if(rows.isEmpty()) throw new ResourceNotFoundException("Media not found");return rows.getFirst();}
     public Asset upload(String filename,byte[] bytes,boolean synthetic,String actor) {
         if(bytes.length==0 || bytes.length>30*1024*1024) throw new RequestValidationException("Choose a file up to 30 MiB");

@@ -139,6 +139,10 @@ hint đã được ghi nhận không tiêu thêm hint. Tải lại phiên giữ 
 feedback tương ứng, không chấm lại hay tạo thêm tiến độ. Hợp đồng cụ thể nằm tại
 [Guess Word session recovery](../architecture/http-api-contract.md#guess-word-session-recovery-mob-12).
 
+Luyện chọn nghĩa giữ định nghĩa tiếng Anh trong phần chữa bài. Phản hồi sau chấm hiển thị nội
+dung lựa chọn hoặc dạng từ đúng trong câu và giữ nghĩa tiếng Việt khi lưu từ. Thẻ Học và Ôn đến hạn
+hiển thị trạng thái SRS và giữ nút phát âm sau khi lật nếu có bản ghi.
+
 ### FR-VOC-001 — Save and review card
 
 Learner tạo, đổi tên và quản lý bộ từ cá nhân. Khi lưu từ Lesson, Lexicon hoặc bộ học, learner chọn bộ đích và giữ nghĩa, ngữ cảnh, tham chiếu nguồn. Màn hình bộ cá nhân phục vụ xem, tìm và sắp xếp từ đã lưu. Thao tác lưu hoặc gỡ từ chỉ thay đổi thư viện cá nhân. Phiên học và lịch SRS thuộc luồng Học.

@@ -57,6 +57,12 @@ export const APP_ROUTES = {
     session: '/(app)/grammar-session',
     history: '/(app)/grammar-history',
   },
+  toeic: {
+    collection: '/(app)/toeic-collection',
+    detail: '/(app)/toeic-test',
+    session: '/(app)/toeic-session',
+    history: '/(app)/toeic-history',
+  },
   profile: '/(app)/profile',
   progress: '/(app)/progress',
   settings: '/(app)/settings',

@@ -317,6 +317,18 @@ public class VocabularyStudyService {
         Integer expectedReviewCount,
         String idempotencyKey
     ) {
+        return reviewFlashcard(learnerId, entryId, rating, expectedReviewCount, idempotencyKey, false);
+    }
+
+    @Transactional
+    public FlashcardReviewResponse reviewFlashcard(
+        UUID learnerId,
+        UUID entryId,
+        SpacedRepetitionScheduler.Rating rating,
+        Integer expectedReviewCount,
+        String idempotencyKey,
+        boolean mastered
+    ) {
         if (rating == null) {
             throw new RequestValidationException("rating is required");
         }
@@ -324,7 +336,10 @@ public class VocabularyStudyService {
             throw new RequestValidationException("expectedReviewCount must be >= 0");
         }
 
-        String fingerprint = entryId + "|" + rating.name() + "|" + expectedReviewCount;
+        SpacedRepetitionScheduler.Rating effectiveRating = mastered
+            ? SpacedRepetitionScheduler.Rating.EASY
+            : rating;
+        String fingerprint = entryId + "|" + effectiveRating.name() + "|" + expectedReviewCount + "|" + mastered;
         return executeIdempotent(
             learnerId,
             "vocabulary.flashcard.review",
@@ -354,14 +369,16 @@ public class VocabularyStudyService {
                 if (scheduler == null) {
                     throw new IllegalStateException("SpacedRepetitionScheduler is not configured");
                 }
-                var result = scheduler.schedule(
-                    locked.stability(),
-                    locked.difficulty(),
-                    locked.reviewCount(),
-                    locked.lapseCount(),
-                    rating,
-                    now
-                );
+                var result = mastered
+                    ? new SpacedRepetitionScheduler.ScheduleResult(now.plus(Duration.ofDays(180)), 180.0, 1.0)
+                    : scheduler.schedule(
+                        locked.stability(),
+                        locked.difficulty(),
+                        locked.reviewCount(),
+                        locked.lapseCount(),
+                        effectiveRating,
+                        now
+                    );
                 boolean eligibleForMissionCredit = locked.reviewCount() == 0
                     || locked.nextReviewAt() == null
                     || !locked.nextReviewAt().isAfter(now);
@@ -371,7 +388,7 @@ public class VocabularyStudyService {
                     entry.entryId(),
                     entry.unitId(),
                     entry.packId(),
-                    rating,
+                    effectiveRating,
                     result,
                     now
                 );
@@ -382,14 +399,14 @@ public class VocabularyStudyService {
                         learnerId,
                         entry.entryId(),
                         null,
-                        rating.name(),
-                        rating != SpacedRepetitionScheduler.Rating.AGAIN,
+                        effectiveRating.name(),
+                        effectiveRating != SpacedRepetitionScheduler.Rating.AGAIN,
                         now
                     ));
                 }
 
                 int newReviewCount = locked.reviewCount() + 1;
-                int newLapseCount = locked.lapseCount() + (rating == SpacedRepetitionScheduler.Rating.AGAIN ? 1 : 0);
+                int newLapseCount = locked.lapseCount() + (effectiveRating == SpacedRepetitionScheduler.Rating.AGAIN ? 1 : 0);
                 String srsState = classifySrsState(newReviewCount, result.nextReviewAt(), result.stability(), now);
                 Map<SpacedRepetitionScheduler.Rating, IntervalPreview> previews = computeIntervalPreviews(
                     result.stability(),
@@ -517,7 +534,8 @@ public class VocabularyStudyService {
                     unit.level(),
                     unit.revision(),
                     selection.sessionMode(),
-                    questions, interactionVersion
+                    questions, interactionVersion,
+                    normalizedEntryIds.isEmpty() ? null : normalizedEntryIds
                 );
                 Instant now = Instant.now();
                 Instant expiresAt = now.plusSeconds(SESSION_TTL_SECONDS);
@@ -632,7 +650,8 @@ public class VocabularyStudyService {
                     null,
                     0L,
                     selection.sessionMode(),
-                    questions, interactionVersion
+                    questions, interactionVersion,
+                    normalizedEntryIds.isEmpty() ? null : normalizedEntryIds
                 );
                 Instant now = Instant.now();
                 Instant expiresAt = now.plusSeconds(SESSION_TTL_SECONDS);
@@ -754,6 +773,148 @@ public class VocabularyStudyService {
         SessionRow row = repository.findSession(sessionId, learnerId, false)
             .orElseThrow(() -> new ResourceNotFoundException("Vocabulary study session not found"));
         return toView(row);
+    }
+
+    @Transactional
+    public void discardSession(UUID learnerId, UUID sessionId) {
+        SessionRow row = repository.findSession(sessionId, learnerId, true)
+            .orElseThrow(() -> new ResourceNotFoundException("Vocabulary study session not found"));
+        if (row.submittedAt() != null) {
+            throw new StateConflictException("Submitted vocabulary study session cannot be discarded");
+        }
+        repository.deleteOpenSession(sessionId, learnerId);
+    }
+
+    @Transactional
+    public SessionView switchSessionMode(
+        UUID learnerId,
+        UUID sessionId,
+        PracticeMode mode,
+        List<PracticeMode> modes,
+        Integer limit,
+        Integer interactionVersion,
+        String idempotencyKey
+    ) {
+        return switchSessionMode(learnerId, sessionId, mode, modes, limit, interactionVersion, null, idempotencyKey);
+    }
+
+    @Transactional
+    public SessionView switchSessionMode(
+        UUID learnerId,
+        UUID sessionId,
+        PracticeMode mode,
+        List<PracticeMode> modes,
+        Integer limit,
+        Integer interactionVersion,
+        Long expectedRevision,
+        String idempotencyKey
+    ) {
+        ModeSelection selection = resolveModeSelection(mode, modes);
+        validateInteractionVersion(selection.sessionMode(), interactionVersion);
+        if (limit != null && (limit < 1 || limit > 100)) {
+            throw new RequestValidationException("limit must be between 1 and 100");
+        }
+        String fingerprint = sessionId + "|" + selection.fingerprint() + "|" + limit
+            + (expectedRevision != null ? "|rev=" + expectedRevision : "")
+            + (Integer.valueOf(2).equals(interactionVersion) ? "|interactionVersion=2" : "");
+        return executeIdempotent(
+            learnerId,
+            "vocabulary.study.switchMode",
+            idempotencyKey,
+            fingerprint,
+            SessionView.class,
+            () -> {
+                SessionRow row = repository.findSession(sessionId, learnerId, true)
+                    .orElseThrow(() -> new ResourceNotFoundException("Vocabulary study session not found"));
+                requireOpen(row);
+                if (expectedRevision != null && row.revision() != expectedRevision) {
+                    throw new StaleRevisionException("Vocabulary study session revision changed", row.revision());
+                }
+                SessionSnapshot previousSnapshot = readSnapshot(row);
+                List<UUID> preservedEntryIds = normalizeRequestedEntryIds(previousSnapshot.selectedEntryIds());
+
+                List<StudyEntrySource> allSources;
+                String title;
+                String level;
+                long unitRevision;
+                int defaultLimit;
+                if (row.unitId() != null) {
+                    UnitWithPackRow unit = repository.findVisibleUnit(row.unitId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Vocabulary unit not found"));
+                    requirePackEntitlement(learnerId, unit.packAccessMode(), unit.packRequiredFeatureKey());
+                    allSources = repository.findVisibleEntries(row.unitId(), learnerId).stream()
+                        .map(VocabularyStudyService::toSource)
+                        .toList();
+                    title = unit.title();
+                    level = unit.level();
+                    unitRevision = unit.revision();
+                    defaultLimit = Math.max(1, preservedEntryIds.isEmpty() ? allSources.size() : preservedEntryIds.size());
+                } else {
+                    PackRow pack = repository.findVisiblePack(row.packId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Vocabulary pack not found"));
+                    requirePackEntitlement(learnerId, pack.accessMode(), pack.requiredFeatureKey());
+                    allSources = repository.findVisibleEntriesByPack(row.packId(), learnerId).stream()
+                        .map(VocabularyStudyService::toSource)
+                        .toList();
+                    title = pack.titleVi() != null && !pack.titleVi().isBlank() ? pack.titleVi() : pack.titleEn();
+                    level = null;
+                    unitRevision = 0L;
+                    defaultLimit = Math.min(30, Math.max(1, preservedEntryIds.isEmpty() ? allSources.size() : preservedEntryIds.size()));
+                }
+
+                List<StudyEntrySource> targetSources = preservedEntryIds.isEmpty()
+                    ? allSources
+                    : filterSourcesByEntryIds(allSources, preservedEntryIds);
+
+                long seed = sessionId.getMostSignificantBits() ^ sessionId.getLeastSignificantBits()
+                    ^ (row.revision() + 1L) ^ selection.sessionMode().ordinal();
+                int requestedLimit = limit != null ? limit : defaultLimit;
+                List<SnapshotQuestion> questions;
+                if (selection.multiMode()) {
+                    questions = generator.generateMixedQuestions(
+                        targetSources, allSources, selection.concreteModes(), requestedLimit, seed
+                    );
+                } else if (row.unitId() == null) {
+                    List<StudyEntrySource> shuffled = new ArrayList<>(targetSources);
+                    Collections.shuffle(shuffled, new Random(seed));
+                    questions = generator.generateQuestions(
+                        shuffled, allSources, selection.sessionMode(), requestedLimit, seed
+                    );
+                } else {
+                    questions = generator.generateQuestions(
+                        targetSources, allSources, selection.sessionMode(), requestedLimit, seed
+                    );
+                }
+                if (questions.isEmpty()) {
+                    throw new RequestValidationException(
+                        "No eligible questions available for mode " + selection.sessionMode()
+                    );
+                }
+
+                SessionSnapshot snapshot = new SessionSnapshot(
+                    row.packId(),
+                    row.unitId(),
+                    title,
+                    level,
+                    unitRevision,
+                    selection.sessionMode(),
+                    questions,
+                    interactionVersion,
+                    preservedEntryIds.isEmpty() ? null : preservedEntryIds
+                );
+                int updatedRows = repository.updateSessionMode(
+                    sessionId,
+                    row.revision(),
+                    selection.sessionMode(),
+                    json.writeValueAsString(snapshot),
+                    Instant.now().plusSeconds(SESSION_TTL_SECONDS)
+                );
+                if (updatedRows != 1) {
+                    throw new StaleRevisionException("Vocabulary study session revision changed");
+                }
+                return getSession(learnerId, sessionId);
+            }
+        );
     }
 
     @Transactional
@@ -881,15 +1042,16 @@ public class VocabularyStudyService {
                 correct,
                 hintsUsed,
                 currentState.gaveUp(),
-                q.unitId() != null ? q.unitId() : row.unitId()
+                q.unitId() != null ? q.unitId() : row.unitId(),
+                null, null, null, null, null, null, q.revealOrEmpty()
             );
         }
 
         if (!giveUp && answer == null) {
             throw new RequestValidationException("answer is required unless giveUp is true");
         }
-        if (!giveUp && (q.mode() == PracticeMode.CHOOSE_MEANING || q.mode() == PracticeMode.CHOOSE_WORD)
-            && q.options() != null
+        if (!giveUp && (q.mode() == PracticeMode.CHOOSE_MEANING || q.mode() == PracticeMode.CHOOSE_WORD || q.mode() == PracticeMode.CONTEXT_CLOZE)
+            && q.options() != null && !q.options().isEmpty()
             && q.options().stream().noneMatch(o -> o.key().equals(answer))) {
             throw new RequestValidationException("Answer must match a valid option key for question " + q.id());
         }
@@ -931,7 +1093,8 @@ public class VocabularyStudyService {
             reveal ? q.baseTerm() : null, recordedAnswer, reveal ? q.correctAnswer() : null,
             correct, hintsUsed, giveUp, q.unitId() != null ? q.unitId() : row.unitId(),
             retry ? !nextState.checked() : null, nextState.attemptCount(), nextState.wrongAttemptCount(),
-            nextState.firstAttemptCorrect(), nextState.firstAttemptHints(), retry ? idempotencyKey : null
+            nextState.firstAttemptCorrect(), nextState.firstAttemptHints(), retry ? idempotencyKey : null,
+            reveal ? q.revealOrEmpty() : Reveal.EMPTY
         );
     }
 
@@ -1021,7 +1184,8 @@ public class VocabularyStudyService {
                         correct,
                         hintsUsed,
                         gaveUp,
-                        q.unitId() != null ? q.unitId() : row.unitId()
+                        q.unitId() != null ? q.unitId() : row.unitId(),
+                        q.revealOrEmpty()
                     ));
                     UUID entryUnitId = q.unitId() != null ? q.unitId() : row.unitId();
                     if (entryUnitId != null) {
@@ -1137,8 +1301,10 @@ public class VocabularyStudyService {
         Map<SpacedRepetitionScheduler.Rating, IntervalPreview> previews = new EnumMap<>(SpacedRepetitionScheduler.Rating.class);
         for (SpacedRepetitionScheduler.Rating rating : SpacedRepetitionScheduler.Rating.values()) {
             var res = scheduler.schedule(stability, difficulty, reviewCount, lapseCount, rating, now);
-            long days = Math.max(1L, Duration.between(now, res.nextReviewAt()).toDays());
-            previews.put(rating, new IntervalPreview(res.nextReviewAt(), days));
+            Duration delta = Duration.between(now, res.nextReviewAt());
+            long days = Math.max(0L, delta.toDays());
+            long minutes = Math.max(1L, delta.toMinutes());
+            previews.put(rating, new IntervalPreview(res.nextReviewAt(), days, minutes));
         }
         return previews;
     }
@@ -1220,8 +1386,8 @@ public class VocabularyStudyService {
             if (q == null || entry.getValue() == null) {
                 throw new RequestValidationException("Answers must reference questions in this session");
             }
-            if ((q.mode() == PracticeMode.CHOOSE_MEANING || q.mode() == PracticeMode.CHOOSE_WORD)
-                && q.options() != null
+            if ((q.mode() == PracticeMode.CHOOSE_MEANING || q.mode() == PracticeMode.CHOOSE_WORD || q.mode() == PracticeMode.CONTEXT_CLOZE)
+                && q.options() != null && !q.options().isEmpty()
                 && q.options().stream().noneMatch(o -> o.key().equals(entry.getValue()))) {
                 throw new RequestValidationException("Answer must match a valid option key for question " + q.id());
             }
@@ -1257,7 +1423,7 @@ public class VocabularyStudyService {
                 return new QuestionFeedback(q.id(), q.entryId(), q.prompt(), q.baseTerm(), answer,
                     q.correctAnswer(), !state.gaveUp() && grader.isCorrect(q, answer),
                     state.revealedPositions() == null ? 0 : state.revealedPositions().size(), state.gaveUp(),
-                    q.unitId() != null ? q.unitId() : row.unitId());
+                    q.unitId() != null ? q.unitId() : row.unitId(), q.revealOrEmpty());
             }).toList();
         return new SessionView(
             row.id(),

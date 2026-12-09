@@ -3,6 +3,7 @@ package com.lyreo.toeic.infrastructure.persistence;
 import com.lyreo.assessment.domain.QuestionContent;
 import com.lyreo.toeic.application.port.ToeicEditorSource;
 import com.lyreo.toeic.domain.ToeicDraft;
+import java.sql.Types;
 import java.util.*;
 import org.springframework.jdbc.core.namedparam.*;
 import org.springframework.stereotype.Repository;
@@ -77,9 +78,20 @@ public class JdbcToeicEditorSource implements ToeicEditorSource {
 
     @Override
     public List<PublishedSummary> listPublished(int page, int size) {
+        return listPublished(page, size, null, null);
+    }
+
+    @Override
+    public List<PublishedSummary> listPublished(int page, int size, Integer year, String accessMode) {
+        String normalizedAccess = (accessMode == null || accessMode.isBlank()) ? null : accessMode;
+        var params = new MapSqlParameterSource()
+            .addValue("size", size)
+            .addValue("offset", page * size)
+            .addValue("year", year, Types.INTEGER)
+            .addValue("accessMode", normalizedAccess, Types.VARCHAR);
         return jdbc.query(
             publishedQuery(false),
-            Map.of("size", size, "offset", page * size),
+            params,
             (rs, n) -> new PublishedSummary(
                 rs.getObject("id", UUID.class),
                 rs.getString("title"),
@@ -96,13 +108,124 @@ public class JdbcToeicEditorSource implements ToeicEditorSource {
 
     @Override
     public long countPublished() {
-        Long count = jdbc.queryForObject(publishedQuery(true), Map.of(), Long.class);
+        return countPublished(null, null);
+    }
+
+    @Override
+    public long countPublished(Integer year, String accessMode) {
+        String normalizedAccess = (accessMode == null || accessMode.isBlank()) ? null : accessMode;
+        var params = new MapSqlParameterSource()
+            .addValue("year", year, Types.INTEGER)
+            .addValue("accessMode", normalizedAccess, Types.VARCHAR);
+        Long count = jdbc.queryForObject(publishedQuery(true), params, Long.class);
         return count == null ? 0L : count;
     }
 
-    private String publishedQuery(boolean count) {
-        String selectClause = count ? "count(*)" : "*";
-        String orderClause = count ? "" : "ORDER BY year DESC NULLS LAST, test_number NULLS LAST, title, id LIMIT :size OFFSET :offset";
+    @Override
+    public List<Integer> listPublishedYears() {
+        return jdbc.query(
+            publishedCte() + """
+                SELECT DISTINCT year
+                FROM tests
+                WHERE type = 'FULL_TEST'
+                  AND question_count = 200
+                  AND year IS NOT NULL
+                ORDER BY year DESC
+                """,
+            Map.of(),
+            (rs, n) -> rs.getInt("year")
+        );
+    }
+
+    @Override
+    public List<PublishedCollection> listPublishedCollections() {
+        return jdbc.query(
+            publishedCte() + """
+                SELECT year,
+                       count(*) AS test_count,
+                       count(*) FILTER (WHERE COALESCE(access_mode, 'PUBLIC') <> 'FEATURE') AS free_count,
+                       count(*) FILTER (WHERE access_mode = 'FEATURE') AS plus_count
+                FROM tests
+                WHERE type = 'FULL_TEST'
+                  AND question_count = 200
+                GROUP BY year
+                ORDER BY year DESC NULLS LAST
+                """,
+            Map.of(),
+            (rs, n) -> new PublishedCollection(
+                rs.getObject("year", Integer.class),
+                rs.getLong("test_count"),
+                rs.getLong("free_count"),
+                rs.getLong("plus_count")
+            )
+        );
+    }
+
+    @Override
+    public Optional<FullListeningAudio> findFullListeningAudio(UUID catalogId) {
+        return jdbc.query(
+            """
+            SELECT asset_id, duration_seconds, cue_sheet
+            FROM toeic_full_listening_audio
+            WHERE catalog_id = :catalogId
+            """,
+            Map.of("catalogId", catalogId),
+            (rs, n) -> {
+                String rawCues = rs.getString("cue_sheet");
+                List<FullListeningCue> cues = (rawCues == null || rawCues.isBlank())
+                    ? List.of()
+                    : JSON.readValue(rawCues, new tools.jackson.core.type.TypeReference<List<FullListeningCue>>() {});
+                return new FullListeningAudio(
+                    rs.getObject("asset_id", UUID.class),
+                    rs.getInt("duration_seconds"),
+                    cues
+                );
+            }
+        ).stream().findFirst();
+    }
+
+    @Override
+    public List<SharedDirection> listSharedDirections() {
+        return jdbc.query(
+            """
+            SELECT code, sort_order, title, body_en, body_vi,
+                   audio_asset_id, duration_seconds, sample_image_asset_id,
+                   sample_caption_en, sample_caption_vi
+              FROM toeic_shared_direction
+             WHERE audio_asset_id IS NOT NULL
+               AND duration_seconds IS NOT NULL
+             ORDER BY sort_order
+            """,
+            Map.of(),
+            (rs, n) -> {
+                String code = rs.getString("code");
+                String titleEn = rs.getString("title");
+                String titleVi = switch (code) {
+                    case "LISTENING_INTRO" -> "Giới thiệu phần Nghe";
+                    case "PART_1" -> "Phần 1 · Mô tả tranh";
+                    case "PART_2" -> "Phần 2 · Hỏi đáp";
+                    case "PART_3" -> "Phần 3 · Hội thoại";
+                    case "PART_4" -> "Phần 4 · Bài nói";
+                    default -> titleEn;
+                };
+                return new SharedDirection(
+                    code,
+                    rs.getInt("sort_order"),
+                    titleEn,
+                    titleVi,
+                    rs.getString("body_en"),
+                    rs.getString("body_vi"),
+                    rs.getObject("audio_asset_id", UUID.class),
+                    rs.getInt("duration_seconds"),
+                    rs.getObject("sample_image_asset_id", UUID.class),
+                    rs.getString("sample_caption_en"),
+                    rs.getString("sample_caption_vi")
+                );
+            }
+        );
+    }
+
+    private String publishedCte() {
         return """
             WITH tests AS (
                 SELECT c.id,
@@ -148,10 +271,19 @@ public class JdbcToeicEditorSource implements ToeicEditorSource {
                   AND NOT EXISTS(SELECT 1 FROM toeic_test_version v JOIN dataset_active_release a ON a.release_id = v.release_id WHERE a.domain = 'grammar-toeic' AND v.catalog_id = d.id)
                   AND NOT EXISTS(SELECT 1 FROM content_source_binding off WHERE off.namespace = d.namespace AND off.document_id = d.id AND NOT off.enabled)
             )
+            """;
+    }
+
+    private String publishedQuery(boolean count) {
+        String selectClause = count ? "count(*)" : "*";
+        String orderClause = count ? "" : "ORDER BY year DESC NULLS LAST, test_number NULLS LAST, title, id LIMIT :size OFFSET :offset";
+        return publishedCte() + """
             SELECT %s
             FROM tests
             WHERE type = 'FULL_TEST'
               AND question_count = 200
+              AND (CAST(:year AS integer) IS NULL OR year = :year)
+              AND (CAST(:accessMode AS text) IS NULL OR access_mode = :accessMode)
             %s
             """.formatted(selectClause, orderClause);
     }

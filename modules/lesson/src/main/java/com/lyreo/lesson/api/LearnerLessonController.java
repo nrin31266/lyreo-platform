@@ -44,6 +44,7 @@ public class LearnerLessonController {
     public LearnerLessonQuery.CatalogPage list(
         @AuthenticationPrincipal Jwt jwt,
         @RequestParam(required = false) UUID categoryId,
+        @RequestParam(required = false) @Size(max = 128) String channelId,
         @RequestParam(required = false) String cefr,
         @RequestParam(required = false) String sourceType,
         @RequestParam(required = false) String activity,
@@ -52,12 +53,17 @@ public class LearnerLessonController {
         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size
     ) {
         UUID learnerId = provision(jwt);
-        return lessons.listCatalog(learnerId, categoryId, cefr, sourceType, activity, q, page, size);
+        return lessons.listCatalog(learnerId, categoryId, channelId, cefr, sourceType, activity, q, page, size);
     }
 
     @GetMapping("/categories")
     public List<LearnerLessonQuery.CategoryFilterItem> categories() {
         return lessons.listCategories();
+    }
+
+    @GetMapping("/channels")
+    public List<LearnerLessonQuery.ChannelFilterItem> channels() {
+        return lessons.listChannels();
     }
 
     @GetMapping("/{lessonId}")

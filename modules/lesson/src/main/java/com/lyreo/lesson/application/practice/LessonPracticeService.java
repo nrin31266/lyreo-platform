@@ -8,6 +8,7 @@ import com.lyreo.contracts.lesson.LessonSentenceProgressEvent;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureKey;
 import com.lyreo.lesson.application.port.LessonPracticeRepository;
+import com.lyreo.lesson.domain.practice.DictationProgressiveMatcher;
 import com.lyreo.platform.config.application.OperationIdempotencyService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -37,6 +38,7 @@ public class LessonPracticeService {
     private final ObjectMapper mapper;
     private final OperationIdempotencyService idempotency;
     private final EntitlementService entitlements;
+    private final DictationProgressiveMatcher progressiveMatcher = new DictationProgressiveMatcher();
 
     public LessonPracticeService(
         LessonPracticeRepository repository,
@@ -107,6 +109,77 @@ public class LessonPracticeService {
             fingerprint,
             DictationAttemptResult.class,
             () -> executeDictation(learnerId, lessonId, activityId, sentenceId, answer)
+        );
+    }
+
+    @Transactional
+    public DictationProgressResult checkDictationProgress(
+        UUID learnerId,
+        UUID lessonId,
+        UUID activityId,
+        UUID sentenceId,
+        String answer,
+        boolean revealFull,
+        String idempotencyKey
+    ) {
+        validateIdempotencyKey(idempotencyKey);
+        enforceLessonAccess(learnerId, lessonId);
+        if (answer == null) {
+            throw new RequestValidationException("answer is required");
+        }
+
+        var target = repository.findDictationTarget(lessonId, activityId, sentenceId)
+            .orElseThrow(() -> new ResourceNotFoundException(
+                "Dictation activity/sentence does not belong to this lesson"
+            ));
+
+        var match = progressiveMatcher.match(target.expectedText(), answer);
+        if (match.matched()) {
+            DictationAttemptResult attemptResult = submitDictation(
+                learnerId,
+                lessonId,
+                activityId,
+                sentenceId,
+                answer,
+                idempotencyKey
+            );
+            String translation = repository.findSentenceTranslation(lessonId, sentenceId).orElse(null);
+            return new DictationProgressResult(
+                true,
+                true,
+                match.matchedWords(),
+                match.totalWords(),
+                match.matchedPrefix(),
+                null,
+                "",
+                null,
+                target.expectedText(),
+                translation,
+                attemptResult.completedItems(),
+                attemptResult.totalItems(),
+                attemptResult.activityCompleted(),
+                attemptResult.lessonCompleted()
+            );
+        }
+
+        String translation = revealFull
+            ? repository.findSentenceTranslation(lessonId, sentenceId).orElse(null)
+            : null;
+        return new DictationProgressResult(
+            false,
+            revealFull,
+            match.matchedWords(),
+            match.totalWords(),
+            match.matchedPrefix(),
+            match.nextHintWord(),
+            match.maskedTail(),
+            match.firstWrongWordIndex(),
+            revealFull ? target.expectedText() : null,
+            translation,
+            null,
+            null,
+            false,
+            false
         );
     }
 
@@ -333,6 +406,23 @@ public class LessonPracticeService {
         String status,
         int completedItems,
         int totalItems,
+        boolean activityCompleted,
+        boolean lessonCompleted
+    ) {}
+
+    public record DictationProgressResult(
+        boolean matched,
+        boolean revealed,
+        int matchedWords,
+        int totalWords,
+        String matchedPrefix,
+        String nextHintWord,
+        String maskedTail,
+        Integer firstWrongWordIndex,
+        String expectedText,
+        String translation,
+        Integer completedItems,
+        Integer totalItems,
         boolean activityCompleted,
         boolean lessonCompleted
     ) {}

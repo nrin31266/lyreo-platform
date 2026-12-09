@@ -3,7 +3,7 @@
         android-check emu-create emu android android-emulator-create android-emulator mobile-android-install \
         ai-local clean \
         test-java verify-java test-ai test-data-import test-tooling test-frontend typecheck build-web validate-docs validate-repo validate check prod-config verify-prod-env down-v \
-        import-clean-lexicon import-clean-grammar-toeic import-clean-vocabulary migrate setup-data data-storage-check data-ai-pilot
+        import-clean-lexicon import-clean-grammar-toeic import-clean-vocabulary import-toeic-full-audio import-toeic-directions migrate setup-data data-storage-check data-ai-pilot
 
 help:
 	@printf '%s\n' \
@@ -106,6 +106,12 @@ import-clean-grammar-toeic:
 
 import-clean-vocabulary:
 	./tools/data-import/scripts/import-clean-vocabulary.sh $(ARGS)
+
+import-toeic-full-audio:
+	./tools/data-import/scripts/import-toeic-full-audio.sh $(ARGS)
+
+import-toeic-directions:
+	./tools/data-import/scripts/import-toeic-directions.sh $(ARGS)
 
 data-ai-pilot:
 	./scripts/data-ai-pilot.sh $(ARGS)

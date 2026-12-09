@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { ChevronDown, RotateCcw, Shuffle, SlidersHorizontal } from 'lucide-react-native';
+import { ChevronDown, RotateCcw, Shuffle, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react-native';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
@@ -33,7 +33,10 @@ import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { useRetryCooldown } from '@/features/lexicon/use-retry-cooldown';
 import { cn } from '@/lib/utils';
 import { APP_ROUTES, buildVocabularyEntryRoute, buildVocabularyPackRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
-import { buildVocabularyModeRoute } from '@/navigation/vocabulary-practice-route';
+import { buildVocabularyGuessRoute } from '@/navigation/vocabulary-guess-route';
+import { buildVocabularyModeRoute, buildVocabularyPracticeRoute } from '@/navigation/vocabulary-practice-route';
+import { generateIdempotencyKey } from '@/api/client';
+import { getPracticeSession, listPracticeSessions, switchPracticeSessionMode } from './study-practice-api';
 import { getFlashcards, postFlashcardReview } from './flashcard-api';
 import { invalidateFlashcardProgress } from './flashcard-invalidation';
 import { getFlashcardCoordinator } from './flashcard-pending-store';
@@ -44,7 +47,7 @@ import { useVocabularyPack, useVocabularyUnit } from './study-queries';
 import type { PracticeMode } from './study-types';
 import { useStudyAccess } from './use-study-access';
 import { useVocabularyAudio } from './use-vocabulary-audio';
-import { FlashcardAnswer, FlashcardWord } from './components/flashcard-content';
+import { FlashcardAnswer, FlashcardWord, SrsStateBadge } from './components/flashcard-content';
 import { SrsRatingBar } from './components/srs-rating-bar';
 import { StudyAccessBlocked, StudyFailure, StudyLoading } from './components/study-shared';
 import { SwitchModeSheet } from './components/switch-mode-sheet';
@@ -84,8 +87,10 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
   const [recoveryNotice, setRecoveryNotice] = useState<'receiptAccepted' | 'rejectionCleared' | null>(null);
   const [restoreFailed, setRestoreFailed] = useState(false);
   const [modeSheetOpen, setModeSheetOpen] = useState(false);
+  const [autoPlayArrival, setAutoPlayArrival] = useState(false);
   const [pendingModeRoute, setPendingModeRoute] = useState<Href | null>(null);
   const didAutoStartRef = useRef(false);
+  const skippedOnceRef = useRef(new Set<string>());
   const busyRef = useRef(false), mounted = useRef(true), consumed = useRef(new Set<string>()), leaveAction = useRef<(() => void) | null>(null);
   const cooldown = useRetryCooldown(error), remainingCooldown = Math.max(cooldown, Math.ceil(((pending?.retryAt ?? 0) - now) / 1000));
   const input = { ...(unitId ? { unitId } : { packId: packId! }), scope, limit };
@@ -99,7 +104,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     setFlipped(false);
   }, [access.blocked, pending, remaining]);
   const fallback = unitId ? buildVocabularyUnitRoute(unitId) : packId ? buildVocabularyPackRoute(packId) : APP_ROUTES.tabs.vocabulary;
-  usePreventRemove(unfinished && !allowLeave, ({ data }) => { setStopSignal(value => value + 1); leaveAction.current = () => navigation.dispatch(data.action); setShowLeave(true); });
+  usePreventRemove((busy || Boolean(pending)) && !allowLeave, ({ data }) => { setStopSignal(value => value + 1); leaveAction.current = () => navigation.dispatch(data.action); setShowLeave(true); });
   useEffect(() => {
     if (!allowLeave) return;
     if (pendingModeRoute) {
@@ -163,6 +168,29 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     if (!current || !flipped || pending || !coordinator || !restored || access.blocked) return;
     void run(async () => { const result = await coordinator.submit(current, snapshot!.packId, rating, (intent, signal) => postFlashcardReview(client, intent, signal)); await consume(result); });
   };
+  const markMastered = () => {
+    if (!current || !flipped || pending || !coordinator || !restored || access.blocked) return;
+    void run(async () => { const result = await coordinator.submit(current, snapshot!.packId, 'EASY', (intent, signal) => postFlashcardReview(client, intent, signal), true); await consume(result); });
+  };
+  const skipCard = () => {
+    if (!current || busy || pending || access.blocked) return;
+    if (remaining > 1 && !skippedOnceRef.current.has(current.entryId)) {
+      skippedOnceRef.current.add(current.entryId);
+      setSnapshot(previous => {
+        if (!previous || index + offset >= previous.items.length) return previous;
+        const items = [...previous.items];
+        const [skipped] = items.splice(index + offset, 1);
+        items.push(skipped);
+        return { ...previous, items };
+      });
+      setOffset(0);
+      setFlipped(false);
+      return;
+    }
+    setIndex(previous => previous + 1);
+    setOffset(0);
+    setFlipped(false);
+  };
   const retry = () => { if (!coordinator || remainingCooldown > 0 || access.blocked) return; void run(async () => consume(await coordinator.retry((intent, signal) => postFlashcardReview(client, intent, signal)))); };
   // A known outcome does not require the old content to remain visible or accessible.
   // An uncertain outcome can never be discarded through this path.
@@ -217,19 +245,66 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
       setPending(value); setRestored(true); setRestoreFailed(false);
     });
   };
-  function startNew() { setSnapshot(null); setIndex(0); setOffset(0); setFlipped(false); setRatings({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 }); setError(null); setNotice(false); setRecoveryNotice(null); void deck.refetch(); }
+  function startNew() { skippedOnceRef.current.clear(); setSnapshot(null); setIndex(0); setOffset(0); setFlipped(false); setRatings({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 }); setError(null); setNotice(false); setRecoveryNotice(null); void deck.refetch(); }
   const back = () => { if (router.canGoBack()) router.back(); else router.replace(fallback); };
-  const switchToMode = (mode: PracticeMode, custom = false) => {
+  const switchToMode = async (mode: PracticeMode, custom = false) => {
     const scopeTarget = unitId ? ({ type: 'UNIT', id: unitId } as const) : packId ? ({ type: 'PACK', id: packId } as const) : null;
     if (!scopeTarget) return;
     const count = availability?.[mode] ?? 0;
     if (count <= 0) return;
-    const targetRoute = buildVocabularyModeRoute({
+    const scopeParams = unitId ? { unitId } : { packId: packId! };
+    const limit = Math.min(15, count);
+    let targetRoute: Href | null = null;
+
+    if (!custom && mode !== 'GUESS_WORD') {
+      try {
+        const list = await listPracticeSessions(client, { ...scopeParams, status: 'OPEN', page: 0, size: 5 });
+        const openSession = list.items.find(
+          (item) =>
+            item.status === 'OPEN'
+            && item.mode !== 'GUESS_WORD'
+            && Date.parse(item.expiresAt) > Date.now()
+            && (unitId ? item.unitId === unitId : !item.unitId),
+        );
+        if (openSession) {
+          if (openSession.mode === mode) {
+            targetRoute = buildVocabularyPracticeRoute({
+              kind: 'RESUME',
+              sessionId: openSession.id,
+              ...scopeParams,
+            }) as unknown as Href;
+          } else {
+            const full = await getPracticeSession(client, openSession.id);
+            const hasProgress =
+              Object.keys(full.answers ?? {}).length > 0
+              || (full.checkedFeedback?.length ?? 0) > 0
+              || full.questions.some((q) => Boolean(q.checked || q.gaveUp));
+            if (!hasProgress) {
+              const updated = await switchPracticeSessionMode(
+                client,
+                full.id,
+                { mode, limit, revision: full.revision },
+                generateIdempotencyKey(),
+              );
+              void cache.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
+              targetRoute = (updated.mode === 'GUESS_WORD'
+                ? buildVocabularyGuessRoute({ kind: 'RESUME', sessionId: updated.id, ...scopeParams })
+                : buildVocabularyPracticeRoute({ kind: 'RESUME', sessionId: updated.id, ...scopeParams })) as unknown as Href;
+            }
+          }
+        }
+      } catch {
+        // Fall through cleanly to creating a new session.
+      }
+    }
+
+    targetRoute ??= buildVocabularyModeRoute({
       scope: scopeTarget,
       mode,
-      limit: Math.min(15, count),
+      limit,
       autoStart: !custom,
     }) as unknown as Href;
+
     setStopSignal(value => value + 1);
     if (unfinished && !allowLeave) {
       setPendingModeRoute(targetRoute);
@@ -261,7 +336,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     !pending &&
     !deck.isError &&
     limitConfirmed &&
-    (!deck.data || deck.isFetching),
+    (!restored || !deck.data || deck.isFetching || deck.data.items.length > 0),
   );
 
   return <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
@@ -270,27 +345,34 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
       title={title}
       onBack={back}
       rightAction={
-        <View className="flex-row items-center gap-1">
+        <View className="shrink-0 flex-row items-center gap-1">
           {(unitId || packId) && availability ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('vocabularyHub.switchModeTitle')}
               disabled={busy || Boolean(pending)}
               onPress={() => setModeSheetOpen(true)}
-              className="min-h-10 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-80 disabled:opacity-50"
+              className="min-h-10 shrink-0 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-80 disabled:opacity-50"
             >
-              <Text variant="caption" className="font-semibold text-primary">
+              <Text variant="caption" numberOfLines={1} className="font-semibold text-primary">
                 {t('vocabularyFlashcards.title')}
               </Text>
               <Icon icon={ChevronDown} size="inline" tone="primary" />
             </Pressable>
           ) : null}
           {current && !pending && !busy ? (
-            <IconButton
-              accessibilityLabel={t('vocabularyHub.setupTitle')}
-              icon={<Icon icon={SlidersHorizontal} size="inline" tone="muted" />}
-              onPress={startNew}
-            />
+            <>
+              <IconButton
+                accessibilityLabel={t(autoPlayArrival ? 'vocabularyFlashcards.autoPlayOn' : 'vocabularyFlashcards.autoPlayOff')}
+                icon={<Icon icon={autoPlayArrival ? Volume2 : VolumeX} size="inline" tone={autoPlayArrival ? 'primary' : 'muted'} />}
+                onPress={() => setAutoPlayArrival(v => !v)}
+              />
+              <IconButton
+                accessibilityLabel={t('vocabularyHub.setupTitle')}
+                icon={<Icon icon={SlidersHorizontal} size="inline" tone="muted" />}
+                onPress={startNew}
+              />
+            </>
           ) : null}
         </View>
       }
@@ -330,9 +412,12 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
             label={t('vocabularyFlashcards.sessionProgress', { completed: index, total: snapshot!.items.length })} />
           {notice ? <Text variant="caption" accessibilityLiveRegion="polite">{t('vocabularyFlashcards.reloaded')}</Text> : null}
           {error || pending ? <View className="gap-2"><AlertBanner message={t(errorKey)} />{pending ? <Button variant="outline" size="sm" labelClassName="shrink" loading={busy} disabled={remainingCooldown > 0} onPress={pending.blocked ? reloadRejected : retry}>{pending.blocked ? t('vocabularyFlashcards.reload') : remainingCooldown > 0 ? t('lexicon.retryIn', { seconds: remainingCooldown }) : t('vocabularyFlashcards.retrySame')}</Button> : null}{rejectedExit}</View> : null}
-          <FlashcardFace key={`${current.entryId}:${current.reviewCount}`} item={current} position={index + offset + 1} total={snapshot!.items.length} flipped={flipped} onFlip={toggleFlipped} onSwipe={browse} allowed={!access.blocked} disabled={busy || Boolean(pending)} stopSignal={stopSignal} flowing={flowingStudy} />
-          <View className={flowingStudy ? undefined : 'min-h-[124px] justify-center'}>
-          {flipped ? <SrsRatingBar previews={current.intervalPreviews} disabled={busy || Boolean(pending) || !restored} flowing={flowingStudy} onRate={rate} /> : <Text className="text-center" variant="caption">{t('vocabularyFlashcards.recallFirst')}</Text>}
+          <FlashcardFace key={`${current.entryId}:${current.reviewCount}`} item={current} position={index + offset + 1} total={snapshot!.items.length} flipped={flipped} onFlip={toggleFlipped} allowed={!access.blocked} disabled={busy || Boolean(pending)} stopSignal={stopSignal} flowing={flowingStudy} autoPlayArrival={autoPlayArrival} />
+          <View
+            className={flowingStudy ? '' : 'min-h-[82px] justify-center'}
+            style={{ paddingBottom: Math.max(insets.bottom, 12) }}
+          >
+          {flipped ? <SrsRatingBar previews={current.intervalPreviews} disabled={busy || Boolean(pending) || !restored} flowing={flowingStudy} onRate={rate} onSkip={skipCard} onMarkMastered={markMastered} /> : <Text className="text-center" variant="caption">{t('vocabularyFlashcards.recallFirst')}</Text>}
           </View>
         </StudyLayout> : <KeyboardAwareScrollView bottomOffset={20} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 20 }}>
           <View className="flex-row items-center gap-3"><Text variant="h2" className="flex-1" accessibilityRole="header">{t('vocabularyFlashcards.title')}</Text><Mascot mood="flashcards" size="sm" /></View>
@@ -415,8 +500,8 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
         onClose={() => setModeSheetOpen(false)}
         currentMode="FLASHCARDS"
         availability={availability}
-        onSelectPracticeMode={(mode) => switchToMode(mode)}
-        onCustomize={() => switchToMode('MIXED', true)}
+        onSelectPracticeMode={(mode) => { void switchToMode(mode); }}
+        onCustomize={() => { void switchToMode('MIXED', true); }}
       />
     ) : null}
     <Dialog open={showLeave} onClose={() => setShowLeave(false)} title={t('vocabularyFlashcards.leaveTitle')} footer={<View className="gap-2"><Button onPress={() => setShowLeave(false)}>{t('vocabularyFlashcards.keepStudying')}</Button><Button variant="outline" onPress={() => { setShowLeave(false); setAllowLeave(true); }}>{t('vocabularyFlashcards.leave')}</Button></View>}>
@@ -434,8 +519,8 @@ function StudyLayout({ flowing, resetKey, children }: import('react').PropsWithC
   return flowing ? <ScrollView ref={scroll} contentContainerStyle={{ gap: 8, paddingBottom: 16 }}>{children}</ScrollView> : <>{children}</>;
 }
 
-function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowed, disabled, stopSignal, flowing }: {
-  item: FlashcardItem; position: number; total: number; flipped: boolean; onFlip: () => void; onSwipe: (direction: -1 | 1) => void; allowed: boolean; disabled: boolean; stopSignal: number; flowing: boolean;
+function FlashcardFace({ item, position, total, flipped, onFlip, allowed, disabled, stopSignal, flowing, autoPlayArrival }: {
+  item: FlashcardItem; position: number; total: number; flipped: boolean; onFlip: () => void; allowed: boolean; disabled: boolean; stopSignal: number; flowing: boolean; autoPlayArrival: boolean;
 }) {
   const { t, i18n } = useTranslation('mobile'), entry = useMemo(() => asStudyEntry(item), [item]), audio = useVocabularyAudio(entry, allowed);
   const router = useRouter();
@@ -445,6 +530,13 @@ function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowe
   const cooldown = useRetryCooldown(audio.error);
   const [revealed, setRevealed] = useState(flipped);
   const flipAutoplay = useRef(false);
+  const arrivalPlayedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const identity = `${item.entryId}:${position}`;
+    if (!autoPlayArrival || flipped || disabled || !audio.canPlay || arrivalPlayedRef.current === identity) return;
+    arrivalPlayedRef.current = identity;
+    void audio.playPronunciation();
+  }, [audio.canPlay, audio.playPronunciation, autoPlayArrival, disabled, flipped, item.entryId, position]);
   useEffect(() => {
     if (flipped && !disabled && audio.canPlay && flipAutoplay.current) {
       flipAutoplay.current = false;
@@ -487,16 +579,12 @@ function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowe
       <View className={flowing ? 'py-1' : 'min-h-0 flex-1 justify-center py-1'}>
         <FlipCard
           cardKey={`${item.entryId}:${position}`}
-          canSwipePrev={position > 1}
-          canSwipeNext={position < total}
           className={flowing ? 'h-96' : 'h-auto min-h-0 flex-1 max-h-[480px]'}
           flipped={flipped}
-          disabled={locked}
-          onFlip={flip}
-          onSwipe={onSwipe}
           front={(
             <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
               <Pressable testID="flashcard-front-surface" accessible={false} disabled={locked} onPress={flip} className="flex-1 justify-center px-4 py-3">
+                <SrsStateBadge state={item.srsState} />
                 <FlashcardWord {...wordProps} flipped={false} />
               </Pressable>
             </ScrollView>
@@ -504,6 +592,7 @@ function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowe
           back={revealed ? (
             <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
               <Pressable testID="flashcard-back-surface" accessible={false} disabled={locked} onPress={flip} className="flex-1 justify-center gap-2 p-4">
+                <SrsStateBadge state={item.srsState} />
                 <FlashcardWord {...wordProps} flipped />
                 <FlashcardAnswer entry={entry} unitId={item.unitId} senseIndex={senseIndex} audio={audio}
                   audioDisabled={wordProps.audioDisabled} disabled={locked} onFlip={flip}
@@ -513,7 +602,12 @@ function FlashcardFace({ item, position, total, flipped, onFlip, onSwipe, allowe
           ) : null}
         />
       </View>
-    <Button variant="ghost" size="sm" className="min-h-12 self-center" disabled={locked}
-      leftIcon={<Icon icon={RotateCcw} size="inline" />} onPress={flip}>{t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}</Button>
+    <Button variant="ghost" size="sm" fullWidth className="min-h-11" disabled={locked}
+      accessibilityLabel={t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}
+      leftIcon={<Icon icon={RotateCcw} size="inline" tone="muted" />} onPress={flip}>
+      <Text className="px-1 text-sm font-medium text-muted-foreground" numberOfLines={1}>
+        {t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}
+      </Text>
+    </Button>
   </View>;
 }

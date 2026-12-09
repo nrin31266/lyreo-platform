@@ -36,7 +36,9 @@ Content/media được import từ external dataset, không commit vào Git.
 ### BR-TOE-001 — Server scoring
 
 Server load answer key và tính raw Listening/Reading correct counts; client chỉ
-gửi answers. Scaled score chỉ có khi conversion table được duyệt/provenance rõ; hiện để null theo
+gửi answers. Full Test có 100 câu Nghe và 100 câu Đọc trả điểm quy đổi **ước tính** (5–495 mỗi phần,
+10–990 tổng); Drill Nghe đủ 100 câu hoặc Đọc đủ 100 câu trả điểm quy đổi ước tính phần tương ứng (5–495). Mobile hiển thị nhãn ước tính cạnh điểm quy đổi và số câu đúng mỗi phần. Drill từng phần nhỏ hơn và Study mode giữ
+scaled score là `null`. Nguồn bảng quy đổi chính thức vẫn mở tại
 [OQ-004](open-questions.md#oq-004--toeic-scaled-score-conversion).
 
 ### FR-TOE-002 — Attempt completion fact
@@ -107,8 +109,9 @@ publication, đáp án và media lúc bắt đầu; thay đáp án, đổi relea
 đã mở. Không bắt đầu mới từ nội dung không còn khả dụng. Phiên được tiếp tục trong 24 giờ; đây
 không phải chế độ thi có giám sát. Ownership được kiểm tra trên mọi thao tác/media; discovery không
 lộ đáp án hoặc storage key. Submit idempotent, bỏ trống tính sai, completion fact chỉ phát một lần.
-Raw score do server tính; scaled score vẫn null. Lịch sử cũ được giữ nguyên trong đợt cutover API
-trước sản xuất. Không xây Mobile UI trong đợt Admin này.
+Full Test trên Mobile dùng một đồng hồ tổng theo thời gian bắt đầu và thời lượng ghim trong phiên.
+Learner có thể chuyển Part và sửa đáp án trong thời gian làm bài. Hết giờ, Mobile nộp đáp án cuối
+qua API trong một yêu cầu nếu phiên còn hiệu lực. Hạn nháp 24 giờ vẫn do server kiểm soát.
 
 ## User Stories & Acceptance Criteria
 
@@ -139,5 +142,6 @@ tính raw correct counts và publish a TOEIC completion fact; missing answers đ
 
 #### AC-TOE-002 — Scaled score honesty
 
-Given chưa có conversion table được duyệt, when trả score, then scaled Listening/Reading fields là
-null và UI không diễn giải raw counts thành official scaled score (xem [OQ-004](open-questions.md#oq-004--toeic-scaled-score-conversion)).
+Given Full Test đủ 100 câu mỗi phần, when learner mở kết quả, then điểm quy đổi xuất hiện với nhãn
+ước tính và số câu đúng Nghe/Đọc. Điểm ETS chính thức cần nguồn đã duyệt theo
+[OQ-004](open-questions.md#oq-004--toeic-scaled-score-conversion).

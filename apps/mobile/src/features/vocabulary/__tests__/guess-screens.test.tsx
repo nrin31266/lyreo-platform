@@ -118,7 +118,7 @@ it('uses real create scope/limit and exposes no answer, source detail or pronunc
   expect(h.request.mock.calls.filter(([p]) => p === `/api/v1/vocabulary/units/${ids.unit}`)).toHaveLength(before);
   await view.unmount();
 });
-it('hint preserves the draft and check locks the input only after confirmed server feedback', async () => {
+it('hint preserves the draft and confirmed feedback replaces the input', async () => {
   const h = apiHarness(), { view } = await start();
   await fireEvent.changeText(view.getByLabelText('Your answer'), 'apple');
   await fireEvent.press(view.getByRole('button', { name: 'Reveal a letter' }));
@@ -126,16 +126,34 @@ it('hint preserves the draft and check locks the input only after confirmed serv
   expect(view.getByDisplayValue('apple')).toBeTruthy(); expect(h.server().revision).toBe(1);
   await fireEvent.press(view.getByRole('button', { name: 'Check answer' }));
   await waitFor(() => expect(view.getByText('Answer: apple')).toBeTruthy());
-  expect(view.getByLabelText('Your answer')).toHaveProp('editable', false);
+  expect(view.queryByLabelText('Your answer')).toBeNull();
   expect(view.queryByRole('button', { name: 'Reveal a letter' })).toBeNull();
   await waitFor(() => expect(mockPronunciation).toHaveBeenCalledTimes(1));
   await view.unmount();
 });
-it('asks before give-up and displays the server answer as given up, never correct', async () => {
-  apiHarness(); const { view } = await start(); await fireEvent.press(view.getByRole('button', { name: 'Give up' }));
-  expect(view.queryByText('Answer: apple')).toBeNull();
-  await fireEvent.press(view.getAllByRole('button', { name: 'Give up' }).at(-1)!);
-  await waitFor(() => expect(view.getByText('Given up')).toBeTruthy()); expect(view.getByText('Answer: apple')).toBeTruthy(); await waitFor(() => expect(mockPronunciation).toHaveBeenCalledTimes(1)); await view.unmount();
+it('gives up immediately without blocking dialog and renders inline SRS rating bar that posts review', async () => {
+  const h = apiHarness();
+  const base = h.request.getMockImplementation()!;
+  h.request.mockImplementation(async (...args) => {
+    if (args[0].includes('/flashcard-review')) {
+      return { id: ids.entry, reviewCount: 1 };
+    }
+    return base(...args);
+  });
+  const { view } = await start();
+  await waitFor(() => expect(h.request.mock.calls.some(([p]) => p === `/api/v1/vocabulary/packs/${ids.pack}`)).toBe(true));
+  await fireEvent.press(view.getByRole('button', { name: 'Give up' }));
+  await waitFor(() => expect(view.getByText('Given up')).toBeTruthy());
+  expect(view.getByText('Answer: apple')).toBeTruthy();
+  await waitFor(() => expect(mockPronunciation).toHaveBeenCalledTimes(1));
+  expect(view.getByRole('button', { name: 'Again, 1m' })).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Hard, 6h' })).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Good, 1d' })).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Easy, 3d' })).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'Good, 1d' }));
+  await waitFor(() => expect(h.request.mock.calls.some(([p]) => p.includes('/flashcard-review'))).toBe(true));
+  expect(view.getByText(mockT('vocabularyFlashcards.srsRatingRecorded'))).toBeTruthy();
+  await view.unmount();
 });
 it('lost hint response stays pending and recovery reuses the same key without revealing or consuming twice', async () => {
   const h = apiHarness(), base = h.request.getMockImplementation()!; let lost = true;
@@ -155,7 +173,11 @@ it('selects the real second sense, saves ENTRY_SENSE and reopens with server Sav
   await fireEvent.changeText(view.getByLabelText('Your answer'), 'wrong'); await fireEvent.press(view.getByRole('button', { name: 'Check answer' }));
   await waitFor(() => expect(view.getByText('Answer: apple')).toBeTruthy());
   await fireEvent.press(view.getByRole('button', { name: mockT('guessWord.chooseSense') }));
-  await waitFor(() => expect(view.getAllByRole('button', { name: 'Save word' })).toHaveLength(2));
+  await waitFor(() => {
+    const actions = view.getAllByRole('button', { name: 'Save word' });
+    expect(actions).toHaveLength(2);
+    expect(actions[1]).toBeEnabled();
+  });
   await fireEvent.press(view.getAllByRole('button', { name: 'Save word' })[1]);
   await waitFor(() => expect(view.getAllByRole('button', { name: 'Saved' }).length).toBeGreaterThan(0));
   const saves = h.request.mock.calls.filter(([p]) => p.endsWith('/saved-items')); expect(saves).toHaveLength(1);
@@ -174,6 +196,17 @@ it('confirms unanswered submission and renders only the actual server summary', 
   await waitFor(() => expect(view.getByText('Session complete')).toBeTruthy());
   expect(view.getByText('0% accuracy')).toBeTruthy(); expect(view.getAllByText('Unanswered').length).toBeGreaterThan(0);
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['curriculum'] }); await view.unmount();
+});
+
+it('can move past an unchecked guess without creating a check request', async () => {
+  const h = apiHarness(true);
+  h.server().questions.push({ ...h.server().questions[0], id: ids.other, prompt: 'quả lê' });
+  const { view } = await open({ kind: 'RESUME', sessionId: ids.session, unitId: ids.unit }, false);
+  await fireEvent.press(await view.findByRole('button', { name: mockT('guessWord.next') }));
+  expect(await view.findByText('quả lê')).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Finish session' })).toBeTruthy();
+  expect(h.request.mock.calls.some(([path]) => path.endsWith('/check'))).toBe(false);
+  await view.unmount();
 });
 it('blocks new Plus creation after access is revoked while retaining the pending journal', async () => {
   const h = apiHarness(), base = h.request.getMockImplementation()!;
@@ -226,7 +259,7 @@ it('reopens checked feedback through GET without another Check or replayed autop
   h.request.mockClear();
   const { view } = await open({ kind: 'RESUME', sessionId: ids.session, unitId: ids.unit }, false);
   await waitFor(() => expect(view.getByText('Answer: apple')).toBeTruthy());
-  expect(view.getByLabelText('Your answer')).toHaveProp('editable', false);
+  expect(view.queryByLabelText('Your answer')).toBeNull();
   expect(h.request.mock.calls.some(([p]) => p.endsWith('/check'))).toBe(false);
   expect(mockPronunciation).toHaveBeenCalledTimes(1); await view.unmount();
 });
@@ -238,7 +271,7 @@ it('an incomplete resumed Curriculum session never renders gameplay or claims co
   expect(view.queryByLabelText('Your answer')).toBeNull(); await view.unmount();
 });
 
-it('a remote confirmed check replaces the locked display with the server answer after explicit conflict recovery', async () => {
+it('a remote confirmed check replaces the draft with the server answer after explicit conflict recovery', async () => {
   const h = apiHarness(), { view } = await start();
   await fireEvent.changeText(view.getByLabelText('Your answer'), 'my old draft');
   h.server().questions[0].checked = true; h.server().revision++;
@@ -247,8 +280,8 @@ it('a remote confirmed check replaces the locked display with the server answer 
   await waitFor(() => expect(view.getByRole('button', { name: 'Reload and acknowledge rejection' })).toBeTruthy());
   await fireEvent.press(view.getByRole('button', { name: 'Reload and acknowledge rejection' }));
   await waitFor(() => expect(view.getByText('Answer: apple')).toBeTruthy());
-  expect(view.getByLabelText('Your answer')).toHaveProp('value', 'apple');
-  expect(view.getByLabelText('Your answer')).toHaveProp('editable', false);
+  expect(view.queryByLabelText('Your answer')).toBeNull();
+  expect(view.queryByText('my old draft')).toBeNull();
   await view.unmount();
 });
 
@@ -368,5 +401,15 @@ it('retry summary separates first versus eventual accuracy and keeps secondary c
   expect(view.getByText('First try, no hints')).toBeTruthy();
   expect(mockPronunciation).not.toHaveBeenCalled();
   await fireEvent.press(view.getByRole('button', { name: 'New session' })); expect(onNew).toHaveBeenCalledTimes(1);
+  await view.unmount();
+});
+
+it('shows typed letters and warns about length while keeping Check available', async () => {
+  apiHarness();
+  const { view } = await start();
+  await fireEvent.changeText(view.getByLabelText('Your answer'), 'abcdef');
+  expect(view.getByText('This word has 5 letters or digits.')).toBeTruthy();
+  expect(view.getByText('a')).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Check answer' })).toBeEnabled();
   await view.unmount();
 });

@@ -15,6 +15,7 @@ export type AudioCacheErrorKind =
   | 'network'
   | 'server'
   | 'purged'
+  | 'cancelled'
   | 'unknown';
 
 export type AudioCacheErrorOptions = {
@@ -80,6 +81,7 @@ export type AudioCacheDriver = {
     partFileName: string,
     headers: Record<string, string>,
     timeoutMs?: number,
+    signal?: AbortSignal,
   ) => Promise<AudioDownloadResponse>;
   digestSha256: (input: string) => Promise<string>;
 };
@@ -95,6 +97,7 @@ export type GetCachedAudioOptions = {
   cacheKey?: string;
   ttlMs?: number;
   downloadTimeoutMs?: number;
+  signal?: AbortSignal;
 };
 
 export type AudioCacheStats = {
@@ -131,7 +134,7 @@ export function buildAudioCacheKeyInput(url: string, cacheKey?: string): string 
 }
 
 export function isLocalFileUri(uri: string): boolean {
-  return uri.startsWith('file://');
+  return uri.startsWith('file://') || uri.startsWith('blob:');
 }
 
 function getHeaderCaseInsensitive(
@@ -303,31 +306,49 @@ export function createExpoAudioCacheDriver(): AudioCacheDriver {
         dir.delete();
       }
     },
-    async downloadToFile(url: string, partFileName: string, headers: Record<string, string>, timeoutMs?: number) {
+    async downloadToFile(url: string, partFileName: string, headers: Record<string, string>, timeoutMs?: number, signal?: AbortSignal) {
+      if (signal?.aborted) {
+        throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' });
+      }
       const legacyFs = loadLegacyFs();
       const partFile = getFileHandle(partFileName);
-      if (timeoutMs === undefined) {
+      if (timeoutMs === undefined && !signal) {
         const result = await legacyFs.downloadAsync(url, partFile.uri, { headers });
         return { status: result.status, headers: result.headers ?? {}, mimeType: result.mimeType ?? null };
       }
-      // Opt-in deadline for short pronunciation clips. Other MOB-04 callers keep their defaults.
+      // Opt-in deadline or AbortSignal cancellation using resumable task.
       const task = legacyFs.createDownloadResumable(url, partFile.uri, { headers });
       const downloading = task.downloadAsync();
-      let expired = false;
+      let stopped = false;
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          expired = true;
+      let detachAbort: (() => void) | undefined;
+      const interruptPromise = new Promise<never>((_, reject) => {
+        const abortTask = (reason: AudioCacheError) => {
+          if (stopped) return;
+          stopped = true;
           void task.cancelAsync().catch(() => undefined);
-          reject(new AudioCacheError({ kind: 'network', message: 'Audio download timed out' }));
-        }, Math.max(1, Math.min(60_000, timeoutMs)));
+          reject(reason);
+        };
+        if (timeoutMs !== undefined) {
+          timer = setTimeout(() => {
+            abortTask(new AudioCacheError({ kind: 'network', message: 'Audio download timed out' }));
+          }, Math.max(1, Math.min(60_000, timeoutMs)));
+        }
+        if (signal) {
+          const onAbort = () => abortTask(new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' }));
+          signal.addEventListener('abort', onAbort, { once: true });
+          detachAbort = () => signal.removeEventListener('abort', onAbort);
+        }
       });
       void downloading.finally(() => {
-        if (expired && partFile.exists) partFile.delete();
+        if (stopped && partFile.exists) partFile.delete();
       }).catch(() => undefined);
       let result;
-      try { result = await Promise.race([downloading, timeout]); }
-      finally { if (timer !== undefined) clearTimeout(timer); }
+      try { result = await Promise.race([downloading, interruptPromise]); }
+      finally {
+        if (timer !== undefined) clearTimeout(timer);
+        detachAbort?.();
+      }
       if (!result) throw new AudioCacheError({ kind: 'network' });
       return {
         status: result.status,
@@ -349,19 +370,147 @@ function resolveExpoFileUri(fileName: string): string {
   return new fs.File(dir, fileName).uri;
 }
 
+function fallbackHexDigest(input: string): string {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ code, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (code + i), 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+export function createWebAudioCacheDriver(): AudioCacheDriver {
+  let indexText: string | null = null;
+  const staged = new Map<string, { blob: Blob; sizeBytes: number }>();
+  const stored = new Map<string, { blobUrl: string; sizeBytes: number }>();
+
+  return {
+    async ensureCacheDir() {},
+    getFileUri(fileName: string) {
+      return stored.get(fileName)?.blobUrl ?? '';
+    },
+    async fileExists(fileName: string) {
+      return stored.has(fileName) || staged.has(fileName);
+    },
+    async getFileSize(fileName: string) {
+      return stored.get(fileName)?.sizeBytes ?? staged.get(fileName)?.sizeBytes ?? 0;
+    },
+    async deleteFile(fileName: string) {
+      staged.delete(fileName);
+      const entry = stored.get(fileName);
+      if (entry) {
+        URL.revokeObjectURL(entry.blobUrl);
+        stored.delete(fileName);
+      }
+    },
+    async moveFile(fromFileName: string, toFileName: string) {
+      const stagedEntry = staged.get(fromFileName);
+      if (!stagedEntry) {
+        throw new Error(`Missing staged web audio file: ${fromFileName}`);
+      }
+      staged.delete(fromFileName);
+      const previous = stored.get(toFileName);
+      if (previous) {
+        URL.revokeObjectURL(previous.blobUrl);
+      }
+      stored.set(toFileName, {
+        blobUrl: URL.createObjectURL(stagedEntry.blob),
+        sizeBytes: stagedEntry.sizeBytes,
+      });
+    },
+    async readIndexText() {
+      return indexText;
+    },
+    async writeIndexText(text: string) {
+      indexText = text;
+    },
+    async purgeCacheDir() {
+      staged.clear();
+      for (const entry of stored.values()) {
+        URL.revokeObjectURL(entry.blobUrl);
+      }
+      stored.clear();
+      indexText = null;
+    },
+    async downloadToFile(url: string, partFileName: string, headers: Record<string, string>, timeoutMs?: number, signal?: AbortSignal) {
+      if (signal?.aborted) {
+        throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' });
+      }
+      const controller = (timeoutMs !== undefined || signal) ? new AbortController() : null;
+      const onExternalAbort = () => controller?.abort();
+      if (signal && controller) {
+        signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+      const timer = (controller && timeoutMs !== undefined)
+        ? setTimeout(() => controller.abort(), Math.max(1, Math.min(60_000, timeoutMs)))
+        : undefined;
+      try {
+        const res = await fetch(url, { headers, signal: controller?.signal });
+        const responseHeaders: Record<string, string> = {};
+        res.headers.forEach((value, key) => {
+          responseHeaders[key] = value;
+        });
+        const mimeType = res.headers.get('content-type');
+        if (res.ok) {
+          const blob = await res.blob();
+          staged.set(partFileName, { blob, sizeBytes: blob.size });
+        }
+        return { status: res.status, headers: responseHeaders, mimeType };
+      } catch (error) {
+        if (signal?.aborted) {
+          throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled', cause: error });
+        }
+        throw error;
+      } finally {
+        if (timer !== undefined) clearTimeout(timer);
+        if (signal && controller) {
+          signal.removeEventListener('abort', onExternalAbort);
+        }
+      }
+    },
+    async digestSha256(input: string) {
+      const subtle = globalThis.crypto?.subtle;
+      if (subtle && typeof TextEncoder !== 'undefined') {
+        const digest = await subtle.digest('SHA-256', new TextEncoder().encode(input));
+        return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      return fallbackHexDigest(input);
+    },
+  };
+}
+
+function isWebRuntime(): boolean {
+  return typeof document !== 'undefined' && typeof URL?.createObjectURL === 'function';
+}
+
 export function createAudioCache(options: AudioCacheOptions = {}) {
   const maxBytes = options.maxBytes ?? AUDIO_CACHE_MAX_BYTES;
   const now = options.now ?? (() => Date.now());
 
   let customDriver = options.driver;
   let expoDriver: AudioCacheDriver | null = null;
+  let webDriver: AudioCacheDriver | null = null;
   let loadedIndex: AudioCacheIndex | null = null;
   let metadataQueue: Promise<void> = Promise.resolve();
   let generation = 0;
-  const inFlightDownloads = new Map<string, Promise<string>>();
+  let partNonceSeq = 0;
+  type InFlightDownload = {
+    promise: Promise<string>;
+    controller: AbortController;
+    subscribers: number;
+  };
+  const inFlightDownloads = new Map<string, InFlightDownload>();
 
   function getDriver(): AudioCacheDriver {
     if (customDriver) return customDriver;
+    if (isWebRuntime()) {
+      if (!webDriver) {
+        webDriver = createWebAudioCacheDriver();
+      }
+      return webDriver;
+    }
     if (!expoDriver) {
       expoDriver = createExpoAudioCacheDriver();
     }
@@ -371,6 +520,9 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
   async function resolveUri(fileName: string): Promise<string> {
     if (customDriver) {
       return customDriver.getFileUri(fileName);
+    }
+    if (isWebRuntime()) {
+      return getDriver().getFileUri(fileName);
     }
     return resolveExpoFileUri(fileName);
   }
@@ -427,6 +579,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     ttlMs: number | undefined,
     partNonce: number,
     timeoutMs?: number,
+    signal?: AbortSignal,
   ): Promise<string> {
     const startGeneration = generation;
     const driver = getDriver();
@@ -439,12 +592,21 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     };
 
     const runDownloadAttempt = async (token: string): Promise<AudioDownloadResponse> => {
+      if (signal?.aborted) {
+        throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' });
+      }
       try {
         return await driver.downloadToFile(url, partFileName, {
           Authorization: `Bearer ${token}`,
-        }, timeoutMs);
+        }, timeoutMs, signal);
       } catch (error) {
         await cleanupPart();
+        if (error instanceof AudioCacheError && error.kind === 'cancelled') {
+          throw error;
+        }
+        if (signal?.aborted) {
+          throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled', cause: error });
+        }
         throw new AudioCacheError({ kind: 'network', cause: error });
       }
     };
@@ -621,12 +783,54 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       return existingUri;
     }
 
-    const existingFlight = inFlightDownloads.get(key);
-    if (existingFlight) {
-      return existingFlight;
+    if (requestOptions.signal?.aborted) {
+      throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' });
     }
 
-    const partNonce = now();
+    const awaitFlight = (flight: InFlightDownload) => {
+      const callerSignal = requestOptions.signal;
+      flight.subscribers += 1;
+      if (!callerSignal) {
+        return flight.promise.finally(() => {
+          flight.subscribers = Math.max(0, flight.subscribers - 1);
+        });
+      }
+      let settled = false;
+      return new Promise<string>((resolve, reject) => {
+        const releaseSubscriber = () => {
+          if (settled) return;
+          settled = true;
+          callerSignal.removeEventListener('abort', onAbort);
+          flight.subscribers = Math.max(0, flight.subscribers - 1);
+          if (flight.subscribers === 0) {
+            flight.controller.abort();
+          }
+        };
+        const onAbort = () => {
+          releaseSubscriber();
+          reject(new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' }));
+        };
+        callerSignal.addEventListener('abort', onAbort, { once: true });
+        flight.promise.then(
+          (value) => {
+            releaseSubscriber();
+            resolve(value);
+          },
+          (error) => {
+            releaseSubscriber();
+            reject(error);
+          },
+        );
+      });
+    };
+
+    const existingFlight = inFlightDownloads.get(key);
+    if (existingFlight) {
+      return awaitFlight(existingFlight);
+    }
+
+    const partNonce = ++partNonceSeq;
+    const flightController = new AbortController();
     const downloadPromise = performDownload(
       normalizedUrl,
       key,
@@ -634,20 +838,29 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       requestOptions.ttlMs,
       partNonce,
       requestOptions.downloadTimeoutMs,
+      flightController.signal,
     );
-    inFlightDownloads.set(key, downloadPromise);
-
-    try {
-      return await downloadPromise;
-    } finally {
-      if (inFlightDownloads.get(key) === downloadPromise) {
+    const flight: InFlightDownload = {
+      promise: downloadPromise,
+      controller: flightController,
+      subscribers: 0,
+    };
+    inFlightDownloads.set(key, flight);
+    const cleanupFlight = () => {
+      if (inFlightDownloads.get(key) === flight) {
         inFlightDownloads.delete(key);
       }
-    }
+    };
+    void downloadPromise.then(cleanupFlight, cleanupFlight);
+
+    return awaitFlight(flight);
   }
 
   async function purgeAudioCache(): Promise<void> {
     generation += 1;
+    for (const flight of inFlightDownloads.values()) {
+      flight.controller.abort();
+    }
     inFlightDownloads.clear();
     await serializeMetadata(async () => {
       loadedIndex = createEmptyIndex();

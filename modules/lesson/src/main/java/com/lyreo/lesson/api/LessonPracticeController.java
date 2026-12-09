@@ -79,6 +79,44 @@ public class LessonPracticeController {
         return DictationAttemptResponse.from(result, sentence);
     }
 
+    @PostMapping("/{lessonId}/activities/{activityId}/dictation/check-progress")
+    public DictationCheckProgressResponse checkDictationProgress(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable UUID lessonId,
+        @PathVariable UUID activityId,
+        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+        @Valid @RequestBody DictationCheckProgressRequest request
+    ) {
+        UUID learnerId = users.provision(
+            jwt.getSubject(),
+            jwt.getClaimAsString("email")
+        ).id();
+
+        var result = practice.checkDictationProgress(
+            learnerId,
+            lessonId,
+            activityId,
+            request.sentenceId(),
+            request.answer(),
+            request.revealFull(),
+            idempotencyKey
+        );
+
+        LearnerLessonService.SentenceView sentence = result.matched()
+            ? lessons.getActivity(
+                learnerId,
+                lessonId,
+                activityId,
+                "NONE",
+                null,
+                java.util.List.of(request.sentenceId()),
+                false
+            ).sentences().getFirst()
+            : null;
+
+        return DictationCheckProgressResponse.from(result, sentence);
+    }
+
     public record DictationAttemptRequest(
         @NotNull(message = "sentenceId is required")
         UUID sentenceId,
@@ -107,6 +145,56 @@ public class LessonPracticeController {
                 result.serverScore(),
                 result.expectedText(),
                 result.diff(),
+                sentence,
+                result.completedItems(),
+                result.totalItems(),
+                result.activityCompleted(),
+                result.lessonCompleted()
+            );
+        }
+    }
+
+    public record DictationCheckProgressRequest(
+        @NotNull(message = "sentenceId is required")
+        UUID sentenceId,
+        @NotNull(message = "answer is required")
+        @Size(max = 1000)
+        String answer,
+        boolean revealFull
+    ) {}
+
+    public record DictationCheckProgressResponse(
+        boolean matched,
+        boolean revealed,
+        int matchedWords,
+        int totalWords,
+        String matchedPrefix,
+        String nextHintWord,
+        String maskedTail,
+        Integer firstWrongWordIndex,
+        String expectedText,
+        String translation,
+        LearnerLessonService.SentenceView sentence,
+        Integer completedItems,
+        Integer totalItems,
+        boolean activityCompleted,
+        boolean lessonCompleted
+    ) {
+        public static DictationCheckProgressResponse from(
+            LessonPracticeService.DictationProgressResult result,
+            LearnerLessonService.SentenceView sentence
+        ) {
+            return new DictationCheckProgressResponse(
+                result.matched(),
+                result.revealed(),
+                result.matchedWords(),
+                result.totalWords(),
+                result.matchedPrefix(),
+                result.nextHintWord(),
+                result.maskedTail(),
+                result.firstWrongWordIndex(),
+                result.expectedText(),
+                result.translation(),
                 sentence,
                 result.completedItems(),
                 result.totalItems(),

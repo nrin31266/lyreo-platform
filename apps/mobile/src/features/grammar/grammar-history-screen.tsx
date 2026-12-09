@@ -1,5 +1,5 @@
-import { useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, ScrollView, View } from 'react-native';
 import { EmptyState } from '@/components/states/empty-state';
@@ -31,6 +31,17 @@ export function GrammarHistoryScreen() {
     status: filter === 'ALL' ? undefined : filter,
     size: 20,
   });
+  const { refetch: refetchHistory } = historyQuery;
+  const didMountRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!didMountRef.current) {
+        didMountRef.current = true;
+        return;
+      }
+      void refetchHistory();
+    }, [refetchHistory]),
+  );
 
   const handleManualRefresh = useCallback(async () => {
     setManualRefreshing(true);

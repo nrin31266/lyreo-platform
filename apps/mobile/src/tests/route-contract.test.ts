@@ -4,6 +4,7 @@ import test from 'node:test';
 import { getRoutes } from 'expo-router/build/getRoutes';
 import type { RouteNode } from 'expo-router/build/Route';
 import requireContext from 'expo-router/build/testing-library/require-context-ponyfill';
+import { buildToeicSessionRoute, parseToeicDetailParams, parseToeicSessionLaunch } from '@/navigation/toeic-route';
 import { resolveRootRoute } from '@/navigation/root-route';
 import {
   APP_ROUTES,
@@ -71,6 +72,10 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/grammar-catalog.tsx',
     './(app)/grammar-session.tsx',
     './(app)/grammar-history.tsx',
+    './(app)/toeic-collection.tsx',
+    './(app)/toeic-test.tsx',
+    './(app)/toeic-session.tsx',
+    './(app)/toeic-history.tsx',
     './(app)/progress.tsx',
     './(app)/settings.tsx',
     './(app)/sources.tsx',
@@ -265,4 +270,20 @@ test('grammar-route validates topic/subtopic/bank/difficulty and rejects invalid
     parseGrammarQuizLaunch({ kind: 'difficulty', level: '4', limit: '20', mode: 'BAD_MODE' }),
     null,
   );
+});
+
+test('TOEIC routes reject incompatible selectors and enforce the curriculum slice', () => {
+  const id = '10000000-0000-4000-8000-000000000001';
+  const context = { pathId: id, itemId: id, contentType: 'TOEIC_DRILL' as const, config: { parts: [3, 4], questionCount: 12 } };
+  const route = buildToeicSessionRoute({ kind: 'CREATE_DRILL', testId: id, curriculumContext: context });
+  assert.equal(route.pathname, APP_ROUTES.toeic.session);
+  const drill = parseToeicSessionLaunch(route.params);
+  assert.ok(drill?.kind === 'CREATE_DRILL');
+  assert.deepEqual(drill.parts, [3, 4]);
+  assert.equal(parseToeicSessionLaunch({ ...route.params, parts: '[3]' }), null);
+  assert.equal(parseToeicSessionLaunch({ ...route.params, parts: '[3,4]', placementIds: JSON.stringify([id]) }), null);
+  assert.equal(parseToeicSessionLaunch({ kind: 'CREATE_FULL_TEST', testId: id, parts: '[1]' }), null);
+  assert.equal(parseToeicSessionLaunch({ kind: 'CREATE_DRILL', testId: id, parts: '[3,3]' }), null);
+  assert.equal(parseToeicDetailParams({ testId: id, curriculumContext: JSON.stringify({ ...context, contentType: 'LESSON' }) }), null);
+  assert.equal(parseToeicSessionLaunch({ sessionId: id, timedMinutes: '20' }), null);
 });

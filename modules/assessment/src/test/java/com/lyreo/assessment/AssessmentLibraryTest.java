@@ -76,4 +76,130 @@ class AssessmentLibraryTest {
             .isInstanceOf(RequestValidationException.class)
             .hasMessage("Invalid session group");
     }
+
+    @Test void authorizesAndExposesFullListeningAudioAssetAndCues() {
+        var repo = mock(SessionRepository.class);
+        var assetStore = mock(AssetStore.class);
+        var json = new ObjectMapper();
+        var sessions = new AssessmentSessions(repo, json, mock(ApplicationEventPublisher.class), assetStore);
+        UUID learnerId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID fullAudioId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        var item = new AssessmentSessions.Item(itemId, itemId, null, 1, 1, null, null, null, question("A"), null);
+        var cues = List.of(new AssessmentSessions.FullAudioCue(1, 1, 1, 0L, 12_000L));
+        var snapshot = new AssessmentSessions.Snapshot("ETS 2024 Test 1", null, List.of(item), List.of(),
+            2700, 4500, fullAudioId, 2580, cues);
+        var row = new SessionRepository.Row(sessionId, learnerId, "toeic", UUID.randomUUID(), "FULL_TEST",
+            json.writeValueAsString(snapshot), "{}", null, 1L, Instant.now(), Instant.now().plusSeconds(3600), null);
+        var expectedAsset = new AssetStore.Asset(fullAudioId, "audio/mpeg", 1024L, "full.mp3", false);
+        when(repo.find(sessionId, learnerId, false)).thenReturn(Optional.of(row));
+        when(assetStore.get(fullAudioId)).thenReturn(expectedAsset);
+
+        assertThat(sessions.media(learnerId, sessionId, fullAudioId)).isEqualTo(expectedAsset);
+        var view = sessions.get(learnerId, sessionId);
+        assertThat(view.fullListeningAudioAssetId()).isEqualTo(fullAudioId);
+        assertThat(view.fullListeningAudioDurationSeconds()).isEqualTo(2580);
+        assertThat(view.fullListeningAudioCues()).containsExactlyElementsOf(cues);
+    }
+
+    @Test void authorizesDirectionMediaAndScoresPartialListeningOrReading495() {
+        var repo = mock(SessionRepository.class);
+        var assetStore = mock(AssetStore.class);
+        var json = new ObjectMapper();
+        var sessions = new AssessmentSessions(repo, json, mock(ApplicationEventPublisher.class), assetStore);
+        UUID learnerId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        UUID dirAudioId = UUID.randomUUID();
+        UUID sampleImgId = UUID.randomUUID();
+
+        var items = new ArrayList<AssessmentSessions.Item>();
+        for (int n = 1; n <= 100; n++) {
+            UUID id = UUID.randomUUID();
+            int part = n <= 6 ? 1 : n <= 31 ? 2 : n <= 70 ? 3 : 4;
+            items.add(new AssessmentSessions.Item(id, id, null, part, n, null, null, null, question("A"), null));
+        }
+        var direction = new AssessmentSessions.DirectionView(
+            "PART_1", 2, "Part 1", "Phần 1", "Look at the picture.", "Nhìn vào tranh.",
+            dirAudioId, 63, sampleImgId, "Sample caption", "Ví dụ mẫu");
+        var snapshot = new AssessmentSessions.Snapshot("Listening 100", null, items, List.of(),
+            2700, 4500, null, null, null, List.of(direction));
+        var row = new SessionRepository.Row(sessionId, learnerId, "toeic", UUID.randomUUID(), "DRILL",
+            json.writeValueAsString(snapshot), "{}", null, 1L, Instant.now(), Instant.now().plusSeconds(3600), null);
+        var dirAudioAsset = new AssetStore.Asset(dirAudioId, "audio/mpeg", 1024L, "dir.mp3", false);
+        var sampleImgAsset = new AssetStore.Asset(sampleImgId, "image/jpeg", 2048L, "sample.jpg", false);
+        var currentRow = new java.util.concurrent.atomic.AtomicReference<>(row);
+        when(repo.find(eq(sessionId), eq(learnerId), anyBoolean())).thenAnswer(inv -> Optional.of(currentRow.get()));
+        org.mockito.Mockito.doAnswer(inv -> {
+            String resultJson = inv.getArgument(1, String.class);
+            var prev = currentRow.get();
+            currentRow.set(new SessionRepository.Row(prev.id(), prev.learnerId(), prev.domain(), prev.catalogId(),
+                prev.mode(), prev.snapshot(), prev.answers(), resultJson, prev.revision() + 1,
+                prev.createdAt(), prev.expiresAt(), Instant.now()));
+            return null;
+        }).when(repo).submit(eq(sessionId), anyString());
+        when(assetStore.get(dirAudioId)).thenReturn(dirAudioAsset);
+        when(assetStore.get(sampleImgId)).thenReturn(sampleImgAsset);
+
+        assertThat(sessions.media(learnerId, sessionId, dirAudioId)).isEqualTo(dirAudioAsset);
+        assertThat(sessions.media(learnerId, sessionId, sampleImgId)).isEqualTo(sampleImgAsset);
+
+        var answers = new LinkedHashMap<UUID, String>();
+        items.forEach(item -> answers.put(item.id(), "A"));
+        var submitted = sessions.submit(learnerId, sessionId, 1L, answers);
+        assertThat(submitted.result().listeningScaledScore()).isEqualTo(495);
+        assertThat(submitted.result().readingScaledScore()).isNull();
+        assertThat(submitted.result().totalScaledScore()).isNull();
+
+        UUID catalogId = UUID.randomUUID();
+        UUID openId = UUID.randomUUID();
+        when(repo.catalogStats(learnerId, "toeic")).thenReturn(Map.of(
+            catalogId, new SessionRepository.CatalogAttemptStatsRow(catalogId, 2, 745, 79, openId)
+        ));
+        var stats = sessions.catalogStats(learnerId, "toeic").get(catalogId);
+        assertThat(stats.attemptCount()).isEqualTo(2);
+        assertThat(stats.bestTotalScaledScore()).isEqualTo(745);
+        assertThat(stats.bestAccuracyPercent()).isEqualTo(79);
+        assertThat(stats.openSessionId()).isEqualTo(openId);
+    }
+
+    @Test
+    void studyModeBlocksCheckedOverwriteAndKeepsScaledScoresNull() {
+        var repo = mock(SessionRepository.class);
+        var assetStore = mock(AssetStore.class);
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var sessions = new AssessmentSessions(repo, json, mock(org.springframework.context.ApplicationEventPublisher.class), assetStore);
+        UUID learnerId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+
+        var items = new java.util.ArrayList<AssessmentSessions.Item>();
+        for (int i = 0; i < 100; i++) {
+            UUID id = UUID.randomUUID();
+            items.add(new AssessmentSessions.Item(id, id, null, 1, i + 1, null, null, null, question("A"), null));
+        }
+        UUID q1Id = items.getFirst().id();
+        var snapshot = new AssessmentSessions.Snapshot("Study 100", null, items, List.of());
+        var currentRow = new java.util.concurrent.atomic.AtomicReference<>(new SessionRepository.Row(
+            sessionId, learnerId, "toeic", UUID.randomUUID(), "STUDY",
+            json.writeValueAsString(snapshot), json.writeValueAsString(Map.of(q1Id, "B")),
+            null, 2L, Instant.now(), Instant.now().plusSeconds(3600), null
+        ));
+        when(repo.find(eq(sessionId), eq(learnerId), anyBoolean())).thenAnswer(inv -> Optional.of(currentRow.get()));
+        org.mockito.Mockito.doAnswer(inv -> {
+            String resultJson = inv.getArgument(1, String.class);
+            var prev = currentRow.get();
+            currentRow.set(new SessionRepository.Row(prev.id(), prev.learnerId(), prev.domain(), prev.catalogId(),
+                prev.mode(), prev.snapshot(), prev.answers(), resultJson, prev.revision() + 1,
+                prev.createdAt(), prev.expiresAt(), Instant.now()));
+            return null;
+        }).when(repo).submit(eq(sessionId), anyString());
+
+        assertThatThrownBy(() -> sessions.save(learnerId, sessionId, 2L, Map.of(q1Id, "A")))
+            .isInstanceOf(com.lyreo.contracts.errors.StateConflictException.class);
+
+        var submitted = sessions.submit(learnerId, sessionId, 2L);
+        assertThat(submitted.result().listeningScaledScore()).isNull();
+        assertThat(submitted.result().readingScaledScore()).isNull();
+        assertThat(submitted.result().totalScaledScore()).isNull();
+    }
 }

@@ -1,10 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { registerPurgeHandler } from '@/api/purge-registry';
+import type { CurriculumContext } from '@/navigation/routes';
+
+export type AssessmentTimerRecord = {
+  mode: 'FULL_TEST' | 'DRILL_TIMED' | 'DRILL_UNTIMED';
+  startedAtEpochMs: number;
+  totalDurationSeconds: number | null;
+  listeningRefSeconds: number | null;
+  readingRefSeconds: number | null;
+};
+
+export type AssessmentDraftMeta = {
+  currentStepIndex?: number;
+  currentQuestionId?: string;
+  timerState?: AssessmentTimerRecord;
+  curriculumContext?: CurriculumContext;
+};
 
 const PREFIX = 'lyreo.assessment-draft.v1:';
-const MAX_DRAFT_LENGTH = 32_768;
+const MAX_DRAFT_LENGTH = 65_536;
 
-export type AssessmentDraftRecord = {
+export type AssessmentDraftRecord = AssessmentDraftMeta & {
   sessionId: string;
   answers: Record<string, string>;
   flaggedIds: string[];
@@ -47,6 +63,25 @@ function isValidDraft(value: unknown, sessionId: string): value is AssessmentDra
   );
 }
 
+function validatedMeta(draft: AssessmentDraftRecord): AssessmentDraftMeta {
+  const clock = draft.timerState;
+  const positive = (value: unknown): value is number =>
+    typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+  const duration = (value: unknown) => positive(value) && value <= 86_400;
+  const validClock = clock && positive(clock.startedAtEpochMs) && (
+    clock.mode === 'FULL_TEST' && duration(clock.totalDurationSeconds)
+      && duration(clock.listeningRefSeconds) && duration(clock.readingRefSeconds)
+    || clock.mode === 'DRILL_TIMED' && duration(clock.totalDurationSeconds)
+    || clock.mode === 'DRILL_UNTIMED' && clock.totalDurationSeconds === null
+  );
+  return {
+    ...(Number.isInteger(draft.currentStepIndex) && draft.currentStepIndex! >= 0 ? { currentStepIndex: draft.currentStepIndex } : {}),
+    ...(typeof draft.currentQuestionId === 'string' ? { currentQuestionId: draft.currentQuestionId } : {}),
+    ...(validClock ? { timerState: clock } : {}),
+    ...(draft.curriculumContext ? { curriculumContext: draft.curriculumContext } : {}),
+  };
+}
+
 export function readAssessmentDraft(
   baseUrl: string,
   learnerId: string,
@@ -62,7 +97,9 @@ export function readAssessmentDraft(
     }
     try {
       const parsed: unknown = JSON.parse(raw);
-      return isValidDraft(parsed, sessionId) ? parsed : null;
+      if (!isValidDraft(parsed, sessionId)) return null;
+      const { sessionId: id, answers, flaggedIds, dirty, updatedAt } = parsed;
+      return { sessionId: id, answers, flaggedIds, dirty, updatedAt, ...validatedMeta(parsed) };
     } catch {
       return null;
     }

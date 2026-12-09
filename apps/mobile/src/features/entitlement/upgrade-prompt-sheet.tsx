@@ -2,6 +2,7 @@ import { Crown, Lock, ShieldAlert } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import type { ApiError } from '@/api/errors';
+import { AccessBadge } from '@/components/study/study-badges';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -49,11 +50,15 @@ export function UpgradePromptSheet({
     >
       <View className="gap-4 pb-2">
         <View className="flex-row flex-wrap items-center gap-2">
-          <Badge
-            tone={copy.badgeTone}
-            label={t(copy.badgeKey)}
-            icon={<Icon icon={copy.icon} size="inline" tone={copy.iconTone} />}
-          />
+          {copy.badgeKey === 'entitlement.badges.plus' ? (
+            <AccessBadge plan="PLUS" />
+          ) : (
+            <Badge
+              tone={copy.badgeTone}
+              label={t(copy.badgeKey)}
+              icon={<Icon icon={copy.icon} size="inline" tone={copy.iconTone} />}
+            />
+          )}
           {featureLabel ? <Badge tone="outline" label={featureLabel} /> : null}
         </View>
 

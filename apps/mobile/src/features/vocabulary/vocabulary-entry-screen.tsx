@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { BookOpen, Pause, Volume2 } from 'lucide-react-native';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Card } from '@/components/ui/card';
-import { PartOfSpeechBadge } from '@/components/study/study-badges';
+import { CefrBadge, PartOfSpeechBadge } from '@/components/study/study-badges';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -96,7 +96,7 @@ function VocabularyEntryDetails({ entry, unitId, level, audio }: {
           <Text variant="display" selectable accessibilityRole="header" className="flex-1 text-primary-subtle-foreground">
             {entry.term}
           </Text>
-          <Badge label={level} tone="primary" className="border border-primary/20 bg-surface" />
+          <CefrBadge level={level} />
         </View>
         <View className="flex-row flex-wrap items-center gap-2">
           {(['ukAudio', 'usAudio'] as const).map((slot) => {

@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '@/api/api-provider';
+import { queryKeys } from '@/api/query-keys';
 import { getMobileEnv } from '@/config/env';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import type { GuessLaunch } from '@/navigation/vocabulary-guess-route';
@@ -75,7 +76,11 @@ export function useGuessSession(launch: GuessLaunch) {
   useEffect(() => { if (submitted) void invalidatePracticeProgress(cache, submitted).catch(() => undefined); }, [cache, submitted]);
   const scopedRecord = owner === learnerId ? record : null, pending = scopedRecord?.pending ?? null;
   return { session: owner === learnerId ? session : null, record: scopedRecord, pending, busy, ready: owner === learnerId && ready, error: owner === learnerId ? error : null, refresh,
-    start: (limit: number) => launch.kind === 'CREATE' ? schedule(async c => c.start({ ...launch.input, limit })) : Promise.resolve(),
+    start: async (limit: number) => {
+      if (launch.kind !== 'CREATE') return;
+      await schedule(async c => c.start({ ...launch.input, limit }));
+      void cache.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
+    },
     hint: (id: string) => schedule(c => c.hint(id)),
     check: (id: string, answer: string) => schedule(c => c.check(id, answer)),
     giveUp: (id: string) => schedule(c => c.giveUp(id)),
@@ -84,6 +89,7 @@ export function useGuessSession(launch: GuessLaunch) {
     acknowledge: () => schedule(c => c.acknowledgeRejection()),
     abandon: () => schedule(c => c.abandonExpiredCreate()),
     resumeLast: () => schedule(async c => record?.sessionId ? c.load(record.sessionId) : null),
+    clearSessionId: (sessionId: string) => schedule(c => c.clearSessionId(sessionId)),
     newSession: () => { if (!lock.current && !pending) { wanted.current = null; setSession(null); setError(null); } },
     suspend: () => coordinator?.suspend(),
   };

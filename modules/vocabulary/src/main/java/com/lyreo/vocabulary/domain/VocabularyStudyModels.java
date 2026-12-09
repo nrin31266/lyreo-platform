@@ -58,6 +58,11 @@ public final class VocabularyStudyModels {
 
     public record QuestionOption(String key, String text) {}
 
+    public record Reveal(String ipaUk, String ipaUs, String ukAudioUrl, String usAudioUrl,
+                         String meaningVi, String definitionEn, String example, String exampleVi) {
+        public static final Reveal EMPTY = new Reveal(null, null, null, null, null, null, null, null);
+    }
+
     /** Server-side locked question stored inside session snapshot JSON (includes correctAnswer). */
     public record SnapshotQuestion(
         UUID id,
@@ -84,8 +89,23 @@ public final class VocabularyStudyModels {
         String correctAnswer,
         String baseTerm,
         UUID unitId,
-        Integer maxHints
+        Integer maxHints,
+        Reveal reveal
     ) {
+        public Reveal revealOrEmpty() {
+            return reveal != null ? reveal : Reveal.EMPTY;
+        }
+
+        public SnapshotQuestion(UUID id, UUID entryId, PracticeMode mode, String prompt, String secondaryPrompt,
+            String pos, String ipaUk, String ipaUs, UUID audioId, UUID ukAudioId, UUID usAudioId, UUID imageId,
+            List<QuestionOption> options, List<String> scrambledLetters, List<Integer> wordLengths, String maskedTerm,
+            List<Integer> blankPositions, String clozeSentence, Integer spanStart, Integer spanEnd, String exampleVi,
+            String correctAnswer, String baseTerm, UUID unitId, Integer maxHints) {
+            this(id, entryId, mode, prompt, secondaryPrompt, pos, ipaUk, ipaUs, audioId, ukAudioId, usAudioId, imageId,
+                options, scrambledLetters, wordLengths, maskedTerm, blankPositions, clozeSentence, spanStart, spanEnd,
+                exampleVi, correctAnswer, baseTerm, unitId, maxHints, null);
+        }
+
         public SnapshotQuestion(
             UUID id,
             UUID entryId,
@@ -115,7 +135,7 @@ public final class VocabularyStudyModels {
                 id, entryId, mode, prompt, secondaryPrompt, pos, ipaUk, ipaUs,
                 audioId, ukAudioId, usAudioId, imageId, options, scrambledLetters, wordLengths,
                 maskedTerm, blankPositions, clozeSentence, spanStart, spanEnd, exampleVi,
-                correctAnswer, baseTerm, null, null
+                correctAnswer, baseTerm, null, null, null
             );
         }
     }
@@ -138,11 +158,16 @@ public final class VocabularyStudyModels {
 
     public record SessionSnapshot(
         UUID packId, UUID unitId, String unitTitle, String unitLevel, long unitRevision,
-        PracticeMode mode, List<SnapshotQuestion> questions, Integer interactionVersion
+        PracticeMode mode, List<SnapshotQuestion> questions, Integer interactionVersion,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<UUID> selectedEntryIds
     ) {
         public SessionSnapshot(UUID packId, UUID unitId, String unitTitle, String unitLevel, long unitRevision,
             PracticeMode mode, List<SnapshotQuestion> questions) {
-            this(packId, unitId, unitTitle, unitLevel, unitRevision, mode, questions, null);
+            this(packId, unitId, unitTitle, unitLevel, unitRevision, mode, questions, null, null);
+        }
+        public SessionSnapshot(UUID packId, UUID unitId, String unitTitle, String unitLevel, long unitRevision,
+            PracticeMode mode, List<SnapshotQuestion> questions, Integer interactionVersion) {
+            this(packId, unitId, unitTitle, unitLevel, unitRevision, mode, questions, interactionVersion, null);
         }
         public boolean retryEnabled() { return mode == PracticeMode.GUESS_WORD && Integer.valueOf(2).equals(interactionVersion); }
         public int effectiveVersion() { return retryEnabled() ? 2 : 1; }
@@ -194,6 +219,11 @@ public final class VocabularyStudyModels {
         }
         public static QuestionView from(SnapshotQuestion q, QuestionState state, UUID sessionUnitId, boolean retry) {
             boolean isGuess = q.mode() == PracticeMode.GUESS_WORD;
+            String secondary = switch (q.mode()) {
+                case CHOOSE_MEANING -> null;
+                case GUESS_WORD, CHOOSE_WORD -> VocabularyExerciseGenerator.redactGuessText(q.secondaryPrompt(), q.baseTerm());
+                default -> q.secondaryPrompt();
+            };
             List<Integer> revealed = state != null && state.revealedPositions() != null
                 ? List.copyOf(state.revealedPositions())
                 : List.of();
@@ -215,7 +245,7 @@ public final class VocabularyStudyModels {
                 q.entryId(),
                 q.mode(),
                 isGuess ? VocabularyExerciseGenerator.redactGuessText(q.prompt(), q.baseTerm()) : q.prompt(),
-                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.secondaryPrompt(), q.baseTerm()) : q.secondaryPrompt(),
+                secondary,
                 isGuess ? VocabularyExerciseGenerator.redactGuessText(q.pos(), q.baseTerm()) : q.pos(),
                 isGuess ? null : q.ipaUk(),
                 isGuess ? null : q.ipaUs(),
@@ -298,8 +328,34 @@ public final class VocabularyStudyModels {
         boolean gaveUp,
         UUID unitId,
         Boolean retryAllowed, Integer attemptCount, Integer wrongAttemptCount,
-        Boolean firstAttemptCorrect, Integer firstAttemptHints, String attemptId
+        Boolean firstAttemptCorrect, Integer firstAttemptHints, String attemptId,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String ipaUk,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String ipaUs,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String ukAudioUrl,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String usAudioUrl,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String meaningVi,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String definitionEn,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String example,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String exampleVi
     ) {
+        public CheckQuestionResponse(long revision, UUID questionId, UUID entryId, String prompt, String baseTerm,
+            String learnerAnswer, String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp, UUID unitId,
+            Boolean retryAllowed, Integer attemptCount, Integer wrongAttemptCount, Boolean firstAttemptCorrect,
+            Integer firstAttemptHints, String attemptId, Reveal reveal) {
+            this(revision, questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp,
+                unitId, retryAllowed, attemptCount, wrongAttemptCount, firstAttemptCorrect, firstAttemptHints, attemptId,
+                reveal.ipaUk(), reveal.ipaUs(), reveal.ukAudioUrl(), reveal.usAudioUrl(),
+                reveal.meaningVi(), reveal.definitionEn(), reveal.example(), reveal.exampleVi());
+        }
+
+        public CheckQuestionResponse(long revision, UUID questionId, UUID entryId, String prompt, String baseTerm,
+            String learnerAnswer, String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp, UUID unitId,
+            Boolean retryAllowed, Integer attemptCount, Integer wrongAttemptCount, Boolean firstAttemptCorrect,
+            Integer firstAttemptHints, String attemptId) {
+            this(revision, questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp,
+                unitId, retryAllowed, attemptCount, wrongAttemptCount, firstAttemptCorrect, firstAttemptHints, attemptId, Reveal.EMPTY);
+        }
+
         public CheckQuestionResponse(long revision, UUID questionId, UUID entryId, String prompt, String baseTerm,
             String learnerAnswer, String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp, UUID unitId) {
             this(revision, questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp,
@@ -321,8 +377,26 @@ public final class VocabularyStudyModels {
         boolean correct,
         int hintsUsed,
         boolean gaveUp,
-        UUID unitId
+        UUID unitId,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String ipaUk,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String ipaUs,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String ukAudioUrl,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String usAudioUrl,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String meaningVi,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String definitionEn,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String example,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String exampleVi
     ) {
+        public QuestionFeedback(UUID questionId, UUID entryId, String prompt, String baseTerm, String learnerAnswer,
+            String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp, UUID unitId, Reveal reveal) {
+            this(questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp, unitId,
+                reveal.ipaUk(), reveal.ipaUs(), reveal.ukAudioUrl(), reveal.usAudioUrl(),
+                reveal.meaningVi(), reveal.definitionEn(), reveal.example(), reveal.exampleVi());
+        }
+        public QuestionFeedback(UUID questionId, UUID entryId, String prompt, String baseTerm, String learnerAnswer,
+            String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp, UUID unitId) {
+            this(questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp, unitId, Reveal.EMPTY);
+        }
         public QuestionFeedback(UUID questionId, UUID entryId, String prompt, String baseTerm, String learnerAnswer,
             String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp) {
             this(questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp, null);
@@ -424,8 +498,13 @@ public final class VocabularyStudyModels {
 
     public record IntervalPreview(
         Instant nextReviewAt,
-        long intervalDays
-    ) {}
+        long intervalDays,
+        long intervalMinutes
+    ) {
+        public IntervalPreview(Instant nextReviewAt, long intervalDays) {
+            this(nextReviewAt, intervalDays, Math.max(1L, intervalDays * 24L * 60L));
+        }
+    }
 
     public record FlashcardCounts(
         Integer dueAndNewUnit,

@@ -4,11 +4,11 @@ import { type ReactNode, useEffect, useId, useMemo } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { cn } from '@/lib/utils';
-import { layout, motion, spacing } from '@/theme';
+import { layout, spacing } from '@/theme';
 import { screenGutter } from '@/theme/layout';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
@@ -21,12 +21,14 @@ export type SheetProps = {
   title?: string;
   closeLabel?: string;
   children: ReactNode;
+  footer?: ReactNode;
+  scrollable?: boolean;
   className?: string;
   portalName?: string;
 };
 
 export function Sheet({
-  open, onClose, title, closeLabel = 'Close', children, className, portalName,
+  open, onClose, title, closeLabel = 'Close', children, footer, scrollable = true, className, portalName,
 }: SheetProps) {
   const id = useId();
   const insets = useSafeAreaInsets();
@@ -49,11 +51,11 @@ export function Sheet({
       if (event.translationY >= 84 || (event.translationY >= 20 && event.velocityY > 750)) {
         scheduleOnRN(close);
       } else {
-        drag.set(withTiming(0, { duration: motion.fast }));
+        drag.set(withSpring(0, { duration: 300, dampingRatio: 0.85, velocity: event.velocityY }));
       }
     })
     .onFinalize((_event, success) => {
-      if (!success) drag.set(withTiming(0, { duration: motion.fast }));
+      if (!success) drag.set(withSpring(0, { duration: 300, dampingRatio: 0.85 }));
     }), [close, drag, interactive]);
 
   const panel = useAnimatedStyle(() => ({
@@ -112,14 +114,21 @@ export function Sheet({
                 </View>
               </View>
             </GestureDetector>
-            <KeyboardAwareScrollView
-              className="shrink"
-              showsVerticalScrollIndicator={false}
-              bottomOffset={16}
-              keyboardShouldPersistTaps="handled"
-            >
-              {children}
-            </KeyboardAwareScrollView>
+            {scrollable ? (
+              <KeyboardAwareScrollView
+                className="shrink"
+                showsVerticalScrollIndicator={false}
+                bottomOffset={16}
+                keyboardShouldPersistTaps="handled"
+              >
+                {children}
+              </KeyboardAwareScrollView>
+            ) : (
+              <View className="shrink">
+                {children}
+              </View>
+            )}
+            {footer ? <View className="pt-3">{footer}</View> : null}
           </Animated.View>
         </KeyboardAvoidingView>
       </View>

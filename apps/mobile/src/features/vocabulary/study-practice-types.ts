@@ -1,5 +1,5 @@
 import type { PracticeMode } from './study-types';
-import type { PracticeFeedback } from './practice-types';
+import type { PracticeFeedback, PracticeReveal } from './practice-types';
 
 export type PracticeSaveState =
   | 'idle'
@@ -65,7 +65,7 @@ export type StandardPracticeSession = {
   interactionVersion?: number;
 };
 
-export type PracticeCheckResult = {
+export type PracticeCheckResult = PracticeReveal & {
   revision: number;
   questionId: string;
   entryId: string;

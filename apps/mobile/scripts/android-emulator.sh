@@ -324,10 +324,23 @@ cmd_start() {
 
   check_kvm
   local gpu_mode="${ANDROID_EMULATOR_GPU:-auto}"
+  if [ "$(uname -s)" = "Linux" ]; then
+    export PIPEWIRE_LATENCY="${PIPEWIRE_LATENCY:-1024/48000}"
+    export PIPEWIRE_QUANTUM="${PIPEWIRE_QUANTUM:-1024/48000}"
+    export PULSE_LATENCY_MSEC="${PULSE_LATENCY_MSEC:-100}"
+    local pw_core_rule="${HOME}/.config/pipewire/pipewire.conf.d/99-android-emulator.conf"
+    local pw_pulse_rule="${HOME}/.config/pipewire/pipewire-pulse.conf.d/99-android-emulator.conf"
+    if pgrep -x pipewire-pulse >/dev/null 2>&1 && { [ ! -f "${pw_core_rule}" ] || [ ! -f "${pw_pulse_rule}" ]; }; then
+      echo "TIP: Create ${pw_core_rule} and ${pw_pulse_rule} to force PipeWire min-quantum >= 1024/48000 for qemu-system-x86_64 if emulator audio crackles."
+    fi
+  fi
   echo ""
   echo "Starting emulator: ${AVD_NAME}"
   echo "  Graphics : ${gpu_mode} (override with ANDROID_EMULATOR_GPU=software if needed)"
   echo "  KVM      : enabled when /dev/kvm is accessible"
+  if [ "$(uname -s)" = "Linux" ]; then
+    echo "  Audio    : PIPEWIRE_LATENCY=${PIPEWIRE_LATENCY}, PIPEWIRE_QUANTUM=${PIPEWIRE_QUANTUM}, PULSE_LATENCY_MSEC=${PULSE_LATENCY_MSEC}"
+  fi
   echo "  Press Ctrl-C to stop."
   echo ""
 
@@ -339,6 +352,9 @@ cmd_start() {
   local -a extra_flags=()
   if [ "${ANDROID_EMULATOR_COLD:-0}" = "1" ]; then
     extra_flags+=("-no-snapshot-load")
+  fi
+  if [ -n "${ANDROID_EMULATOR_AUDIO:-}" ]; then
+    extra_flags+=("-audio" "${ANDROID_EMULATOR_AUDIO}")
   fi
 
   exec emulator \

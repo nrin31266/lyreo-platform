@@ -45,7 +45,9 @@ public final class DictationScoringPolicy {
         if (value == null || value.isBlank()) return List.of();
 
         String normalized = Normalizer.normalize(value, Normalizer.Form.NFKC)
-            .replace('’', '\'');
+            .replace('\u2018', '\'')
+            .replace('\u2019', '\'')
+            .replace('\u02BC', '\'');
 
         String[] raw = normalized.split("[^\\p{L}\\p{N}']+");
         List<Token> result = new ArrayList<>(raw.length);

@@ -277,8 +277,10 @@ public class VocabularyCommandService {
             new EnumMap<>(SpacedRepetitionScheduler.Rating.class);
         for (SpacedRepetitionScheduler.Rating rating : SpacedRepetitionScheduler.Rating.values()) {
             var res = scheduler.schedule(stability, difficulty, reviewCount, lapseCount, rating, now);
-            long days = Math.max(1L, Duration.between(now, res.nextReviewAt()).toDays());
-            previews.put(rating, new VocabularyStudyModels.IntervalPreview(res.nextReviewAt(), days));
+            Duration delta = Duration.between(now, res.nextReviewAt());
+            long days = Math.max(0L, delta.toDays());
+            long minutes = Math.max(1L, delta.toMinutes());
+            previews.put(rating, new VocabularyStudyModels.IntervalPreview(res.nextReviewAt(), days, minutes));
         }
         return previews;
     }
@@ -336,10 +338,28 @@ public class VocabularyCommandService {
         Integer expectedReviewCount,
         String idempotencyKey
     ) {
+        return reviewWithDetails(learnerId, cardId, rating, expectedReviewCount, idempotencyKey, false);
+    }
+
+    @Transactional
+    public CardReviewOutcome reviewWithDetails(
+        UUID learnerId,
+        UUID cardId,
+        SpacedRepetitionScheduler.Rating rating,
+        Integer expectedReviewCount,
+        String idempotencyKey,
+        boolean mastered
+    ) {
         if (expectedReviewCount != null && expectedReviewCount < 0) {
             throw new RequestValidationException("expectedReviewCount must be >= 0");
         }
-        String fingerprint = cardId + "|" + rating.name() + "|" + expectedReviewCount;
+        SpacedRepetitionScheduler.Rating effectiveRating = mastered
+            ? SpacedRepetitionScheduler.Rating.EASY
+            : rating;
+        if (effectiveRating == null) {
+            throw new RequestValidationException("rating is required");
+        }
+        String fingerprint = cardId + "|" + effectiveRating.name() + "|" + expectedReviewCount + "|" + mastered;
         return executeIdempotent(
             learnerId,
             "vocabulary.card.review",
@@ -359,21 +379,23 @@ public class VocabularyCommandService {
                 boolean eligibleForMissionCredit = card.reviewCount() == 0
                     || card.nextReviewAt() == null
                     || !card.nextReviewAt().isAfter(at);
-                var result = scheduler.schedule(card, rating, at);
-                UUID reviewId = repository.applyReviewWithId(card.id(), rating, result, at);
+                var result = mastered
+                    ? new SpacedRepetitionScheduler.ScheduleResult(at.plus(Duration.ofDays(180)), 180.0, 1.0)
+                    : scheduler.schedule(card, effectiveRating, at);
+                UUID reviewId = repository.applyReviewWithId(card.id(), effectiveRating, result, at);
                 if (eligibleForMissionCredit) {
                     events.publishEvent(new VocabularyReviewCompletedEvent(
                         reviewId,
                         learnerId,
                         card.id(),
                         card.headwordId(),
-                        rating.name(),
-                        rating != SpacedRepetitionScheduler.Rating.AGAIN,
+                        effectiveRating.name(),
+                        effectiveRating != SpacedRepetitionScheduler.Rating.AGAIN,
                         at
                     ));
                 }
                 int newReviewCount = card.reviewCount() + 1;
-                int newLapseCount = card.lapseCount() + (rating == SpacedRepetitionScheduler.Rating.AGAIN ? 1 : 0);
+                int newLapseCount = card.lapseCount() + (effectiveRating == SpacedRepetitionScheduler.Rating.AGAIN ? 1 : 0);
                 String srsState = VocabularyStudyModels.classifySrsState(
                     newReviewCount,
                     result.nextReviewAt(),

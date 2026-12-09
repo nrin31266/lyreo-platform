@@ -60,8 +60,8 @@ export function Avatar({ name, uri, preset, size = 'md', plus = false }: AvatarP
         )}
       </View>
       {plus ? (
-        <View className="absolute -bottom-1 -right-1 rounded-full border border-surface bg-accent-subtle p-0.5">
-          <Icon icon={Crown} tone="accent" size="inline" />
+        <View className="absolute -bottom-1 -right-1 rounded-full border border-surface bg-warning-subtle p-0.5">
+          <Icon icon={Crown} tone="warning" size="inline" />
         </View>
       ) : null}
     </View>

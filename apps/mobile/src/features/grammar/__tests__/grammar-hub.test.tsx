@@ -22,9 +22,17 @@ const mockT = (key: string, args?: Record<string, unknown>): string => {
     : key;
 };
 
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async () => null),
+  setItem: jest.fn(async () => undefined),
+  removeItem: jest.fn(async () => undefined),
+  getAllKeys: jest.fn(async () => []),
+  multiRemove: jest.fn(async () => undefined),
+}));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush, back: mockBack, replace: mockReplace }),
+  useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
 }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }),
@@ -97,6 +105,9 @@ afterEach(() => {
 
 it('PracticeHubScreen renders Resume banner, Topic/Part 5 Difficulty/Bank modes, and opens UpgradePromptSheet on locked topic', async () => {
   const request = jest.fn(async (path: string) => {
+    if (path.startsWith('/api/v1/toeic/catalog/page') || path.startsWith('/api/v1/assessment-sessions?domain=toeic')) {
+      return { items: [], total: 0, page: 0, size: 20, hasMore: false };
+    }
     if (path.startsWith('/api/v1/assessment-sessions?domain=grammar&status=OPEN')) {
       return {
         items: [
@@ -106,7 +117,7 @@ it('PracticeHubScreen renders Resume banner, Topic/Part 5 Difficulty/Bank modes,
             title: 'Present Tenses Quiz',
             mode: 'PRACTICE',
             status: 'OPEN',
-            createdAt: '2026-12-08T00:00:00Z',
+            createdAt: new Date(Date.now() - 30 * 60_000).toISOString(),
             submittedAt: null,
             result: null,
           },
@@ -223,11 +234,11 @@ it('PracticeHubScreen renders Resume banner, Topic/Part 5 Difficulty/Bank modes,
   });
   mockPush.mockClear();
 
-  // Switch to TOEIC top tab -> renders live Part 5 levels + next-wave roadmap.
+  // The TOEIC catalog retains the Part 5 difficulty entry point.
   await fireEvent.press(screen.getByText('TOEIC'));
   await waitFor(() => {
-    expect(screen.getByText('TOEIC Part 5 by Difficulty')).toBeTruthy();
-    expect(screen.getByText('Full TOEIC L&R Simulator on the roadmap')).toBeTruthy();
+    expect(screen.getByText('TOEIC collections')).toBeTruthy();
+    expect(screen.getByText('Part 5 by difficulty')).toBeTruthy();
   });
 });
 

@@ -31,8 +31,8 @@ export function ActionFooter({
         paddingBottom: bottom + 12,
       }
     : {
-        paddingHorizontal: 16,
-        paddingBottom: 12,
+        paddingHorizontal: 12,
+        paddingBottom: bottom + 12,
       };
 
   const content = (

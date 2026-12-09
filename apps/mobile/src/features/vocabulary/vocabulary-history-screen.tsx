@@ -1,7 +1,7 @@
 import { ChevronRight, Play } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,6 +67,17 @@ export function VocabularyHistoryScreen({
     staleTime: 15_000,
     refetchOnMount: true,
   });
+  const { refetch: refetchHistory } = query;
+  const didMountRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!didMountRef.current) {
+        didMountRef.current = true;
+        return;
+      }
+      void refetchHistory();
+    }, [refetchHistory]),
+  );
 
   const handleManualRefresh = useCallback(async () => {
     setManualRefreshing(true);

@@ -191,6 +191,7 @@ export function buildVocabularyModeRoute(input: {
         scope: input.scope,
         limit: input.limit,
         ...(input.entryIds ? { entryIds: input.entryIds } : {}),
+        ...(input.autoStart ? { autoStart: true } : {}),
       },
       ...(input.curriculumContext ? { curriculumContext: input.curriculumContext } : {}),
     });

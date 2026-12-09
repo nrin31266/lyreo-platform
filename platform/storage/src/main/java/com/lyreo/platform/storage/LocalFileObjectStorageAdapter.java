@@ -3,11 +3,15 @@ package com.lyreo.platform.storage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.HexFormat;
+import java.util.Objects;
 import java.security.MessageDigest;
 
 /**
@@ -46,6 +50,53 @@ public final class LocalFileObjectStorageAdapter implements ObjectStoragePort {
             return Files.newInputStream(resolve(objectKey));
         } catch (IOException failure) {
             throw new IllegalStateException("Unable to read local object " + objectKey, failure);
+        }
+    }
+
+    @Override
+    public InputStream openRange(String objectKey, long startInclusive, long endInclusive) {
+        if (startInclusive < 0 || endInclusive < startInclusive) {
+            throw new IllegalArgumentException("Invalid byte range");
+        }
+        Path path = resolve(objectKey);
+        try {
+            FileChannel channel = FileChannel.open(path, StandardOpenOption.READ);
+            try {
+                channel.position(startInclusive);
+                long maxBytes = endInclusive - startInclusive + 1;
+                return new InputStream() {
+                    private long remaining = maxBytes;
+
+                    @Override
+                    public int read() throws IOException {
+                        if (remaining <= 0) return -1;
+                        byte[] single = new byte[1];
+                        int count = read(single, 0, 1);
+                        return count < 0 ? -1 : (single[0] & 0xFF);
+                    }
+
+                    @Override
+                    public int read(byte[] b, int off, int len) throws IOException {
+                        Objects.checkFromIndexSize(off, len, b.length);
+                        if (len == 0) return 0;
+                        if (remaining <= 0) return -1;
+                        int toRead = (int) Math.min(len, remaining);
+                        int count = channel.read(ByteBuffer.wrap(b, off, toRead));
+                        if (count > 0) remaining -= count;
+                        return count;
+                    }
+
+                    @Override
+                    public void close() throws IOException {
+                        channel.close();
+                    }
+                };
+            } catch (IOException | RuntimeException failure) {
+                channel.close();
+                throw failure;
+            }
+        } catch (IOException failure) {
+            throw new IllegalStateException("Unable to read local object range " + objectKey, failure);
         }
     }
 

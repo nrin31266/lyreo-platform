@@ -52,13 +52,51 @@ public class AssessmentSessions {
     @NamedInterface(value="api",propagate=false)
     public record Item(UUID id,UUID itemId,UUID publicationId,int part,int number,UUID topicId,UUID subtopicId,UUID groupId,QuestionContent content,Integer gapNumber) {}
     @NamedInterface(value="api",propagate=false)
-    public record Group(UUID id,int part,List<String> documents,List<QuestionContent.Media> media,String transcriptEn,String translationVi) {
-        public Group(UUID id,int part,List<String> documents,List<QuestionContent.Media> media) {this(id,part,documents,media,null,null);}
+    public record Group(UUID id,int part,List<String> documents,List<QuestionContent.Media> media,String transcriptEn,String translationVi,String vocabularyNoteVi) {
+        public Group(UUID id,int part,List<String> documents,List<QuestionContent.Media> media,String transcriptEn,String translationVi) {
+            this(id,part,documents,media,transcriptEn,translationVi,null);
+        }
+        public Group(UUID id,int part,List<String> documents,List<QuestionContent.Media> media) {this(id,part,documents,media,null,null,null);}
     }
     @NamedInterface(value="api",propagate=false)
     public record GroupView(UUID id,int part,List<String> documents,List<QuestionContent.Media> media) {}
     @NamedInterface(value="api",propagate=false)
-    public record Snapshot(String title,UUID publicationId,List<Item> items,List<Group> groups) {}
+    public record FullAudioCue(int part,int firstQuestion,int lastQuestion,long startMs,long endMs) {}
+    @NamedInterface(value="api",propagate=false)
+    public record DirectionView(
+        String code,
+        int sortOrder,
+        String titleEn,
+        String titleVi,
+        String bodyEn,
+        String bodyVi,
+        UUID audioAssetId,
+        int durationSeconds,
+        UUID sampleImageAssetId,
+        String sampleCaptionEn,
+        String sampleCaptionVi
+    ) {}
+    @NamedInterface(value="api",propagate=false)
+    public record Snapshot(String title,UUID publicationId,List<Item> items,List<Group> groups,
+                           Integer listeningDurationSeconds,Integer readingDurationSeconds,
+                           UUID fullListeningAudioAssetId,Integer fullListeningAudioDurationSeconds,
+                           List<FullAudioCue> fullListeningAudioCues,
+                           List<DirectionView> directions) {
+        public Snapshot(String title,UUID publicationId,List<Item> items,List<Group> groups,
+                        Integer listeningDurationSeconds,Integer readingDurationSeconds,
+                        UUID fullListeningAudioAssetId,Integer fullListeningAudioDurationSeconds,
+                        List<FullAudioCue> fullListeningAudioCues) {
+            this(title,publicationId,items,groups,listeningDurationSeconds,readingDurationSeconds,
+                fullListeningAudioAssetId,fullListeningAudioDurationSeconds,fullListeningAudioCues,List.of());
+        }
+        public Snapshot(String title,UUID publicationId,List<Item> items,List<Group> groups) {
+            this(title,publicationId,items,groups,null,null,null,null,null,List.of());
+        }
+        public Snapshot(String title,UUID publicationId,List<Item> items,List<Group> groups,
+                        Integer listeningDurationSeconds,Integer readingDurationSeconds) {
+            this(title,publicationId,items,groups,listeningDurationSeconds,readingDurationSeconds,null,null,null,List.of());
+        }
+    }
     @NamedInterface(value="api",propagate=false)
     public record QuestionView(
         UUID id,
@@ -112,7 +150,26 @@ public class AssessmentSessions {
     @NamedInterface(value="api",propagate=false)
     public record CheckResponse(long revision, Feedback feedback) {}
     @NamedInterface(value="api",propagate=false)
-    public record View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result,List<Feedback> checkedFeedback) {
+    public record CatalogStats(UUID catalogId, int attemptCount, Integer bestTotalScaledScore, Integer bestAccuracyPercent, UUID openSessionId) {}
+    @NamedInterface(value="api",propagate=false)
+    public record View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result,List<Feedback> checkedFeedback,
+                       Integer listeningDurationSeconds,Integer readingDurationSeconds,
+                       UUID fullListeningAudioAssetId,Integer fullListeningAudioDurationSeconds,
+                       List<FullAudioCue> fullListeningAudioCues,
+                       List<DirectionView> directions) {
+        public View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result,List<Feedback> checkedFeedback,
+                    Integer listeningDurationSeconds,Integer readingDurationSeconds,
+                    UUID fullListeningAudioAssetId,Integer fullListeningAudioDurationSeconds,
+                    List<FullAudioCue> fullListeningAudioCues) {
+            this(id,domain,catalogId,mode,revision,status,createdAt,expiresAt,title,questions,groups,answers,result,checkedFeedback,listeningDurationSeconds,readingDurationSeconds,fullListeningAudioAssetId,fullListeningAudioDurationSeconds,fullListeningAudioCues,List.of());
+        }
+        public View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result,List<Feedback> checkedFeedback,
+                    Integer listeningDurationSeconds,Integer readingDurationSeconds) {
+            this(id,domain,catalogId,mode,revision,status,createdAt,expiresAt,title,questions,groups,answers,result,checkedFeedback,listeningDurationSeconds,readingDurationSeconds,null,null,null,List.of());
+        }
+        public View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result,List<Feedback> checkedFeedback) {
+            this(id,domain,catalogId,mode,revision,status,createdAt,expiresAt,title,questions,groups,answers,result,checkedFeedback,null,null,null,null,null,List.of());
+        }
         public View(UUID id,String domain,UUID catalogId,String mode,long revision,String status,Instant createdAt,Instant expiresAt,String title,List<QuestionView> questions,List<GroupView> groups,Map<UUID,String> answers,Result result) {
             this(id,domain,catalogId,mode,revision,status,createdAt,expiresAt,title,questions,groups,answers,result,List.of());
         }
@@ -178,9 +235,24 @@ public class AssessmentSessions {
     public View get(UUID learnerId,UUID id) {return view(owned(learnerId,id,false));}
 
     @Transactional
+    public void discard(UUID learnerId, UUID id) {
+        var row = owned(learnerId, id, true);
+        if (row.submittedAt() != null) {
+            throw new StateConflictException("Submitted session cannot be discarded");
+        }
+        repository.deleteOpen(id, learnerId);
+    }
+
+    @Transactional
     public View save(UUID learnerId,UUID id,long revision,Map<UUID,String> answers) {
         var row=owned(learnerId,id,true);open(row,revision);
         var snapshot=snapshot(row);validateAnswers(snapshot,answers);
+        if ("STUDY".equalsIgnoreCase(row.mode())) {
+            var existing = answers(row);
+            if (!answers.entrySet().containsAll(existing.entrySet())) {
+                throw new StateConflictException("Checked answers cannot be changed");
+            }
+        }
         repository.answers(id,revision,json.writeValueAsString(answers));
         return get(learnerId,id);
     }
@@ -214,10 +286,25 @@ public class AssessmentSessions {
 
     @Transactional
     public View submit(UUID learnerId,UUID id,long revision) {
+        return submit(learnerId,id,revision,null);
+    }
+
+    @Transactional
+    public View submit(UUID learnerId,UUID id,long revision,Map<UUID,String> finalAnswers) {
         var row=owned(learnerId,id,true);
         if(row.submittedAt()!=null) return view(row);
         open(row,revision);
         var snapshot=snapshot(row);Map<UUID,String> answers=answers(row);
+        if (finalAnswers != null) {
+            validateAnswers(snapshot, finalAnswers);
+            if (!answers.equals(finalAnswers)) {
+                if ("STUDY".equalsIgnoreCase(row.mode()) && !finalAnswers.entrySet().containsAll(answers.entrySet())) {
+                    throw new StateConflictException("Checked answers cannot be changed");
+                }
+                repository.answers(id, revision, json.writeValueAsString(finalAnswers));
+                answers = finalAnswers;
+            }
+        }
         var feedback=new ArrayList<Feedback>();int listening=0,listeningTotal=0,reading=0,readingTotal=0,correctTotal=0;
         for(var item:snapshot.items()) {
             String answer=answers.get(item.id());
@@ -229,9 +316,13 @@ public class AssessmentSessions {
         }
         Integer listeningScaled = null;
         Integer readingScaled = null;
-        if("toeic".equals(row.domain()) && "FULL_TEST".equalsIgnoreCase(row.mode()) && listeningTotal == 100 && readingTotal == 100) {
-            listeningScaled = ToeicScoreConverter.listeningScaled(listening);
-            readingScaled = ToeicScoreConverter.readingScaled(reading);
+        if("toeic".equals(row.domain()) && !"STUDY".equalsIgnoreCase(row.mode())) {
+            if (listeningTotal == 100) {
+                listeningScaled = ToeicScoreConverter.listeningScaled(listening);
+            }
+            if (readingTotal == 100) {
+                readingScaled = ToeicScoreConverter.readingScaled(reading);
+            }
         }
         var result=new Result(listening,listeningTotal,reading,readingTotal,correctTotal,feedback.size(),listeningScaled,readingScaled,feedback,snapshot.groups());
         repository.submit(id,json.writeValueAsString(result));
@@ -314,9 +405,28 @@ public class AssessmentSessions {
         return normalizedStatus;
     }
 
+    public Map<UUID, CatalogStats> catalogStats(UUID learnerId, String domain) {
+        if (domain == null || !Set.of("grammar", "toeic").contains(domain)) {
+            throw new RequestValidationException("Invalid assessment domain");
+        }
+        var raw = repository.catalogStats(learnerId, domain);
+        if (raw == null || raw.isEmpty()) {
+            return Map.of();
+        }
+        var mapped = new LinkedHashMap<UUID, CatalogStats>(raw.size());
+        for (var entry : raw.entrySet()) {
+            var r = entry.getValue();
+            mapped.put(entry.getKey(), new CatalogStats(r.catalogId(), r.attemptCount(), r.bestTotalScaledScore(), r.bestAccuracyPercent(), r.openSessionId()));
+        }
+        return mapped;
+    }
+
     public AssetStore.Asset media(UUID learnerId,UUID sessionId,UUID assetId) {
         var snapshot=snapshot(owned(learnerId,sessionId,false));
-        boolean present=snapshot.items().stream().flatMap(item->item.content().media().stream())
+        boolean present=(snapshot.fullListeningAudioAssetId()!=null && snapshot.fullListeningAudioAssetId().equals(assetId))
+            || (snapshot.directions()!=null && snapshot.directions().stream()
+                .anyMatch(d -> d != null && (assetId.equals(d.audioAssetId()) || assetId.equals(d.sampleImageAssetId()))))
+            || snapshot.items().stream().flatMap(item->item.content().media().stream())
             .anyMatch(media->media!=null && media.assetId()!=null && media.assetId().equals(assetId))
             || snapshot.groups().stream().flatMap(group->group.media().stream())
             .anyMatch(media->media!=null && media.assetId()!=null && media.assetId().equals(assetId));
@@ -374,6 +484,9 @@ public class AssessmentSessions {
                 .map(item -> feedbackFor(item, currentAnswers.get(item.id())))
                 .toList()
             : List.of();
-        return new View(row.id(),row.domain(),row.catalogId(),row.mode(),row.revision(),status(row),row.createdAt(),row.expiresAt(),snapshot.title(),questions,snapshot.groups().stream().map(group->new GroupView(group.id(),group.part(),group.documents(),group.media())).toList(),currentAnswers,result(row),checkedFeedback);
+        return new View(row.id(),row.domain(),row.catalogId(),row.mode(),row.revision(),status(row),row.createdAt(),row.expiresAt(),snapshot.title(),questions,snapshot.groups().stream().map(group->new GroupView(group.id(),group.part(),group.documents(),group.media())).toList(),currentAnswers,result(row),checkedFeedback,
+            snapshot.listeningDurationSeconds(),snapshot.readingDurationSeconds(),
+            snapshot.fullListeningAudioAssetId(),snapshot.fullListeningAudioDurationSeconds(),snapshot.fullListeningAudioCues(),
+            snapshot.directions() == null ? List.of() : snapshot.directions());
     }
 }

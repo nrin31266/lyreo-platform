@@ -1,5 +1,6 @@
 import type { ApiClient } from '@/api/client';
 import type { PracticeStartInput } from '@/navigation/vocabulary-practice-route';
+import type { PracticeMode } from './study-types';
 import type {
   PracticeCheckResult,
   PracticeSessionPage,
@@ -102,6 +103,44 @@ export function submitPracticeSession(
     method: 'POST',
     idempotencyKey,
     body: JSON.stringify({ revision }),
+    signal,
+  });
+}
+
+export function switchPracticeSessionMode(
+  client: ApiClient,
+  sessionId: string,
+  input: {
+    mode: PracticeMode;
+    modes?: PracticeStartInput['modes'];
+    limit?: number;
+    interactionVersion?: number;
+    revision?: number;
+  },
+  idempotencyKey: string,
+  signal?: AbortSignal,
+): Promise<StandardPracticeSession> {
+  return client.request<StandardPracticeSession>(`${ROOT}/sessions/${sessionId}/mode`, {
+    method: 'PUT',
+    idempotencyKey,
+    body: JSON.stringify({
+      mode: input.mode,
+      ...(input.modes?.length ? { modes: input.modes } : {}),
+      ...(input.limit !== undefined ? { limit: input.limit } : {}),
+      ...(input.interactionVersion !== undefined ? { interactionVersion: input.interactionVersion } : {}),
+      ...(input.revision !== undefined ? { revision: input.revision } : {}),
+    }),
+    signal,
+  });
+}
+
+export function discardPracticeSession(
+  client: ApiClient,
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  return client.request<void>(`${ROOT}/sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
     signal,
   });
 }

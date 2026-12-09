@@ -566,6 +566,31 @@ public class JdbcVocabularyStudyRepository implements VocabularyStudyRepository 
     }
 
     @Override
+    public int updateSessionMode(
+        UUID id,
+        long expectedRevision,
+        PracticeMode mode,
+        String snapshotJson,
+        Instant expiresAt
+    ) {
+        return jdbc.update("""
+            UPDATE vocabulary_study_session
+            SET mode = :mode,
+                snapshot = CAST(:snapshot AS jsonb),
+                answers = '{}'::jsonb,
+                question_state = '{}'::jsonb,
+                revision = revision + 1,
+                expires_at = :expiresAt
+            WHERE id = :id AND revision = :revision AND submitted_at IS NULL
+            """, new MapSqlParameterSource()
+            .addValue("id", id)
+            .addValue("revision", expectedRevision)
+            .addValue("mode", mode.name())
+            .addValue("snapshot", snapshotJson)
+            .addValue("expiresAt", Timestamp.from(expiresAt)));
+    }
+
+    @Override
     public int markSubmitted(UUID id, long expectedRevision, String resultJson, Instant submittedAt) {
         return jdbc.update("""
             UPDATE vocabulary_study_session
@@ -576,6 +601,14 @@ public class JdbcVocabularyStudyRepository implements VocabularyStudyRepository 
             .addValue("revision", expectedRevision)
             .addValue("result", resultJson)
             .addValue("submittedAt", Timestamp.from(submittedAt)));
+    }
+
+    @Override
+    public int deleteOpenSession(UUID id, UUID learnerId) {
+        return jdbc.update("""
+            DELETE FROM vocabulary_study_session
+            WHERE id = :id AND learner_id = :learnerId AND submitted_at IS NULL
+            """, Map.of("id", id, "learnerId", learnerId));
     }
 
     private static SessionRow mapSession(ResultSet rs) throws SQLException {

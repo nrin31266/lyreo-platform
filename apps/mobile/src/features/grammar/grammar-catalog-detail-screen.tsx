@@ -1,22 +1,32 @@
-import { useRouter } from 'expo-router';
-import { Check, ChevronRight, Play, SlidersHorizontal, X } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Check, ChevronRight, Play, SlidersHorizontal, Trash2, X } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useApiClient } from '@/api/api-provider';
+import { queryKeys } from '@/api/query-keys';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { StudySessionHeader } from '@/components/study/study-session-header';
 import { ActionFooter } from '@/components/ui/action-footer';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
+import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
+import { IconButton } from '@/components/ui/icon-button';
 import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
 import { SectionHeader } from '@/components/ui/section-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Text } from '@/components/ui/text';
+import { getMobileEnv } from '@/config/env';
+import { useOptionalLearnerGate } from '@/features/account/learner-gate';
+import { discardAssessmentSession } from '@/features/assessment/assessment-api';
+import { clearAssessmentDraft } from '@/features/assessment/assessment-draft-store';
 import {
   AssessmentSessionCard,
   resolveSessionRemainingWindow,
@@ -59,9 +69,21 @@ import {
 } from './grammar-queries';
 import type { GrammarCatalogItem } from './grammar-types';
 
+function resolveBaseUrl(): string {
+  try {
+    return getMobileEnv().coreApiUrl;
+  } catch {
+    return 'default';
+  }
+}
+
 export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRoute }) {
-  const { t, i18n } = useTranslation('mobile');
+  const { t, i18n } = useTranslation(['mobile', 'common']);
   const router = useRouter();
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  const gate = useOptionalLearnerGate();
+  const learnerId = gate?.status === 'ready' ? gate.me.id : 'anonymous';
   const entitlements = useEntitlements();
 
   const isDifficulty = route.kind === 'difficulty';
@@ -88,12 +110,27 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
     : route.catalogId;
 
   const openSessionQuery = useAssessmentSessions(
-    { domain: 'grammar', status: 'OPEN', catalogId: resolvedCatalogId, size: 1 },
+    { domain: 'grammar', status: 'OPEN', catalogId: resolvedCatalogId, size: 5 },
     { enabled: Boolean(resolvedCatalogId) },
   );
   const recentSubmittedQuery = useAssessmentSessions(
     { domain: 'grammar', status: 'SUBMITTED', catalogId: resolvedCatalogId, size: 3 },
     { enabled: Boolean(resolvedCatalogId) },
+  );
+  const { refetch: refetchOpenSession } = openSessionQuery;
+  const { refetch: refetchRecentSubmitted } = recentSubmittedQuery;
+  const didMountRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!didMountRef.current) {
+        didMountRef.current = true;
+        return;
+      }
+      if (resolvedCatalogId) {
+        void refetchOpenSession();
+        void refetchRecentSubmitted();
+      }
+    }, [refetchOpenSession, refetchRecentSubmitted, resolvedCatalogId]),
   );
 
   const initialSubtopicIds = useMemo(
@@ -108,6 +145,10 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
   const [studyMode, setStudyMode] = useState<GrammarQuizMode>('STUDY');
   const [selectedLimit, setSelectedLimit] = useState<number>(10);
   const [lockedSubtopic, setLockedSubtopic] = useState<GrammarCatalogItem | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [startGuardOpen, setStartGuardOpen] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState<unknown>(null);
 
   const subtopics = useMemo(
     () => subtopicsQuery.data?.pages.flatMap((page) => page.items) ?? [],
@@ -259,7 +300,10 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
     ? difficultyData!.descriptionVi?.trim() || fallbackDifficultyDesc || t('grammar.part5Description')
     : grammarDescription(catalogData!, i18n.language);
   const catalogLocked = !isDifficulty && isGrammarCatalogLocked(catalogData!, entitlements);
-  const openSession = openSessionQuery.data?.items[0] ?? null;
+  const openSession =
+    (openSessionQuery.data?.items ?? []).find(
+      (item) => !resolveSessionRemainingWindow(item).expired,
+    ) ?? null;
   const recentSessions = recentSubmittedQuery.data?.items ?? [];
 
   const openWindow = openSession ? resolveSessionRemainingWindow(openSession) : null;
@@ -270,13 +314,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
         : t('grammar.remainingTimeMinutes', { minutes: Math.max(1, openWindow.minutes) })
       : null;
 
-  const handleStart = () => {
-    if (catalogLocked && catalogData) {
-      setLockedSubtopic(catalogData);
-      return;
-    }
-    if (selectedLimit <= 0) return;
-
+  const pushCreateQuiz = () => {
     if (isDifficulty && difficultyData) {
       router.push(
         buildGrammarQuizRoute({
@@ -306,6 +344,36 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
         }),
       );
     }
+  };
+
+  const discardOpenSession = async () => {
+    if (!openSession || discarding) return false;
+    setDiscarding(true);
+    setDiscardError(null);
+    try {
+      await discardAssessmentSession(client, openSession.id);
+      await clearAssessmentDraft(resolveBaseUrl(), learnerId, openSession.id).catch(() => undefined);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions('grammar') });
+      return true;
+    } catch (failure) {
+      setDiscardError(failure);
+      return false;
+    } finally {
+      setDiscarding(false);
+    }
+  };
+
+  const handleStart = () => {
+    if (catalogLocked && catalogData) {
+      setLockedSubtopic(catalogData);
+      return;
+    }
+    if (selectedLimit <= 0) return;
+    if (openSession) {
+      setStartGuardOpen(true);
+      return;
+    }
+    pushCreateQuiz();
   };
 
   const listHeader = (
@@ -345,7 +413,9 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
             <Text className="leading-6 text-muted-foreground">{description}</Text>
           ) : null}
           <View className="flex-row flex-wrap items-center gap-2 pt-0.5">
-            {!isDifficulty && catalogData?.accessMode === 'FEATURE' ? <PlanBadge plan="PLUS" /> : null}
+            {!isDifficulty && catalogData?.accessMode === 'FEATURE' ? (
+              <PlanBadge plan="PLUS" locked={catalogLocked} />
+            ) : null}
             {isDifficulty ? <DifficultyLevelBadge level={difficultyData!.level} showBars={false} /> : null}
             {!isDifficulty && catalogData?.difficultyLevel ? (
               <DifficultyLevelBadge level={catalogData.difficultyLevel} />
@@ -360,37 +430,15 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
         </View>
       </View>
 
+      {discardError ? (
+        <AlertBanner tone="error" message={t(grammarErrorKey(discardError))} />
+      ) : null}
+
       {openSession ? (
-        <AnimatedPressable
-          accessibilityRole="button"
-          onPress={() =>
-            router.push(
-              buildGrammarQuizRoute({
-                kind: 'RESUME',
-                sessionId: openSession.id,
-                ...(route.kind !== 'difficulty' && route.curriculumContext
-                  ? { curriculumContext: route.curriculumContext }
-                  : {}),
-              }),
-            )
-          }
-          className="flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5"
-        >
-          <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
-            <Icon icon={Play} size="control" tone="primary" accessible={false} importantForAccessibility="no" />
-          </View>
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text variant="body" className="font-bold text-primary-subtle-foreground" numberOfLines={1}>
-              {t('grammar.resumeBannerTitle')}
-            </Text>
-            <Text variant="caption" className="text-primary-subtle-foreground/80" numberOfLines={1}>
-              {openRemainingLabel ? `${openRemainingLabel} · ` : ''}
-              {t('grammar.resumeBannerAction')}
-            </Text>
-          </View>
-          <Button
-            size="sm"
-            leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+        <View className="flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('grammar.resumeBannerTitle')}
             onPress={() =>
               router.push(
                 buildGrammarQuizRoute({
@@ -402,10 +450,50 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
                 }),
               )
             }
+            className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-80"
           >
-            {t('vocabularyPractice.resumeBannerCta')}
-          </Button>
-        </AnimatedPressable>
+            <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
+              <Icon icon={Play} size="control" tone="primary" accessible={false} importantForAccessibility="no" />
+            </View>
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text variant="body" className="font-bold text-primary-subtle-foreground" numberOfLines={1}>
+                {t('grammar.resumeBannerTitle')}
+              </Text>
+              <Text variant="caption" className="text-primary-subtle-foreground/80" numberOfLines={1}>
+                {openRemainingLabel ? `${openRemainingLabel} · ` : ''}
+                {t('grammar.resumeBannerAction')}
+              </Text>
+            </View>
+          </Pressable>
+          <View className="flex-row items-center gap-1">
+            <IconButton
+              size="sm"
+              variant="ghost"
+              disabled={discarding}
+              accessibilityLabel={t('assessment.discardSession')}
+              icon={<Icon icon={Trash2} size="inline" tone="muted" />}
+              onPress={() => setConfirmDiscard(true)}
+            />
+            <Button
+              size="sm"
+              disabled={discarding}
+              leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+              onPress={() =>
+                router.push(
+                  buildGrammarQuizRoute({
+                    kind: 'RESUME',
+                    sessionId: openSession.id,
+                    ...(route.kind !== 'difficulty' && route.curriculumContext
+                      ? { curriculumContext: route.curriculumContext }
+                      : {}),
+                  }),
+                )
+              }
+            >
+              {t('vocabularyPractice.resumeBannerCta')}
+            </Button>
+          </View>
+        </View>
       ) : null}
 
       {countPresets.length > 0 ? (
@@ -574,7 +662,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
                   {subTitle}
                 </Text>
                 <View className="flex-row flex-wrap items-center gap-2">
-                  {isPlus ? <PlanBadge plan="PLUS" /> : null}
+                  {isPlus ? <PlanBadge plan="PLUS" locked={subLocked} /> : null}
                   {item.questionCount > 0 ? (
                     <Text variant="caption" numeric className="text-muted-foreground">
                       {t('grammar.questionCount', { count: item.questionCount })}
@@ -648,6 +736,74 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
         featureAccess={lockedFeature}
         featureLabel={lockedSubtopic ? grammarTitle(lockedSubtopic, i18n.language) : undefined}
       />
+
+      <Dialog
+        open={confirmDiscard}
+        onClose={() => setConfirmDiscard(false)}
+        title={t('assessment.discardConfirmTitle')}
+        footer={
+          <View className="flex-row gap-2 pt-2">
+            <Button variant="outline" className="flex-1" disabled={discarding} onPress={() => setConfirmDiscard(false)}>
+              {t('common:actions.cancel')}
+            </Button>
+            <Button
+              className="flex-1"
+              loading={discarding}
+              onPress={() => void discardOpenSession().then((ok) => {
+                if (ok) setConfirmDiscard(false);
+              })}
+            >
+              {t('assessment.discardConfirmCta')}
+            </Button>
+          </View>
+        }
+      >
+        <Text className="leading-6 text-muted-foreground">
+          {t('assessment.discardConfirmBody')}
+        </Text>
+      </Dialog>
+
+      <Dialog
+        open={startGuardOpen}
+        onClose={() => setStartGuardOpen(false)}
+        title={t('assessment.openSessionExistsTitle')}
+        footer={
+          <View className="gap-2 pt-2">
+            <Button
+              disabled={discarding}
+              onPress={() => {
+                if (!openSession) return;
+                setStartGuardOpen(false);
+                router.push(
+                  buildGrammarQuizRoute({
+                    kind: 'RESUME',
+                    sessionId: openSession.id,
+                    ...(route.kind !== 'difficulty' && route.curriculumContext
+                      ? { curriculumContext: route.curriculumContext }
+                      : {}),
+                  }),
+                );
+              }}
+            >
+              {t('assessment.continueExisting')}
+            </Button>
+            <Button
+              variant="outline"
+              loading={discarding}
+              onPress={() => void discardOpenSession().then((ok) => {
+                setStartGuardOpen(false);
+                if (ok) pushCreateQuiz();
+              })}
+            >
+              {t('assessment.discardAndStartNew')}
+            </Button>
+          </View>
+        }
+      >
+        <Text className="leading-6 text-muted-foreground">
+          {t('assessment.openSessionExistsBody')}
+        </Text>
+      </Dialog>
     </Screen>
   );
 }

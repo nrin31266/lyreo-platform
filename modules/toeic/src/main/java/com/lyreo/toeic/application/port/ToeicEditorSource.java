@@ -16,6 +16,22 @@ public interface ToeicEditorSource {
         String accessMode,
         String requiredFeatureKey
     ) {}
+    record PublishedCollection(Integer year, long testCount, long freeCount, long plusCount) {}
+    record FullListeningCue(int part, int firstQuestion, int lastQuestion, long startMs, long endMs) {}
+    record FullListeningAudio(UUID assetId, int durationSeconds, List<FullListeningCue> cues) {}
+    record SharedDirection(
+        String code,
+        int sortOrder,
+        String titleEn,
+        String titleVi,
+        String bodyEn,
+        String bodyVi,
+        UUID audioAssetId,
+        int durationSeconds,
+        UUID sampleImageAssetId,
+        String sampleCaptionEn,
+        String sampleCaptionVi
+    ) {}
     record Metadata(ToeicDraft content, int questionCount, boolean sourceBlocked) {
         public Metadata(ToeicDraft content, int questionCount) {
             this(content, questionCount, false);
@@ -39,8 +55,37 @@ public interface ToeicEditorSource {
             ))
             .toList();
     }
+    default List<PublishedSummary> listPublished(int page, int size, Integer year, String accessMode) {
+        return listPublished(page, size).stream()
+            .filter(s -> year == null || year.equals(s.year()))
+            .filter(s -> accessMode == null || accessMode.isBlank() || accessMode.equals(s.accessMode()))
+            .toList();
+    }
     default long countPublished() {
         return count("",null,"PUBLISHED","FULL_TEST","","");
+    }
+    default long countPublished(Integer year, String accessMode) {
+        if (year == null && (accessMode == null || accessMode.isBlank())) {
+            return countPublished();
+        }
+        return listPublished(0, 100, year, accessMode).size();
+    }
+    default List<Integer> listPublishedYears() {
+        return listPublished(0, 100).stream()
+            .map(PublishedSummary::year)
+            .filter(Objects::nonNull)
+            .distinct()
+            .sorted(Comparator.reverseOrder())
+            .toList();
+    }
+    default List<PublishedCollection> listPublishedCollections() {
+        return List.of();
+    }
+    default Optional<FullListeningAudio> findFullListeningAudio(UUID catalogId) {
+        return Optional.empty();
+    }
+    default List<SharedDirection> listSharedDirections() {
+        return List.of();
     }
     long count(String query,Integer year,String status,String type,String access,String quality);
     String status(UUID id);

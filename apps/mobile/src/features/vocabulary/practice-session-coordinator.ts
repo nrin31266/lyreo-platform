@@ -58,6 +58,17 @@ export class PracticeSessionCoordinator {
   invalidate() { this.disposed = true; this.controller?.abort(); this.session = null; }
   /** Navigation/background cancellation is not proof that a server transaction was cancelled. */
   suspend() { this.controller?.abort(); this.session = null; }
+  /** Clear a stored sessionId after the session was discarded or switched away from GUESS_WORD. */
+  clearSessionId(sessionId: string) {
+    return this.exclusive(async () => {
+      const record = await this.read();
+      if (!record || record.sessionId !== sessionId) return;
+      await this.write({ ...record, sessionId: null, pending: null });
+      if (this.session?.id === sessionId) {
+        this.session = null;
+      }
+    });
+  }
 
   restore() {
     return this.exclusive(async signal => {

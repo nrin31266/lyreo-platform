@@ -56,13 +56,32 @@ public class LearnerLessonService {
         int page,
         int size
     ) {
+        return listCatalog(learnerId, categoryId, null, cefr, sourceType, activity, q, page, size);
+    }
+
+    public LearnerLessonQuery.CatalogPage listCatalog(
+        UUID learnerId,
+        UUID categoryId,
+        String channelId,
+        String cefr,
+        String sourceType,
+        String activity,
+        String q,
+        int page,
+        int size
+    ) {
         validatePage(page, size);
         if (q != null && q.length() > 200) {
             throw new RequestValidationException("Search query must be at most 200 characters");
         }
+        String normalizedChannelId = channelId == null ? "" : channelId.trim();
+        if (normalizedChannelId.length() > 128) {
+            throw new RequestValidationException("Channel ID must be at most 128 characters");
+        }
         var result = query.listPublishedCatalog(
             learnerId,
             categoryId,
+            normalizedChannelId,
             normalizeFilter(cefr),
             normalizeFilter(sourceType),
             normalizeFilter(activity),
@@ -91,6 +110,10 @@ public class LearnerLessonService {
 
     public List<LearnerLessonQuery.CategoryFilterItem> listCategories() {
         return query.listVisibleCategories();
+    }
+
+    public List<LearnerLessonQuery.ChannelFilterItem> listChannels() {
+        return query.listVisibleChannels();
     }
 
     public LearnerLessonQuery.LessonDetail getLessonDetail(UUID learnerId, UUID lessonId) {

@@ -14,12 +14,19 @@ import { entry, entryId, pack, packId, unit, unitId, availability } from './stud
 const mockPush = jest.fn(), mockStop = jest.fn(), mockToggle = jest.fn(), mockImage = jest.fn();
 const mockLocale = { language: 'vi', resolvedLanguage: 'vi' };
 let mockGranted = true;
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async () => null),
+  setItem: jest.fn(async () => undefined),
+  removeItem: jest.fn(async () => undefined),
+  getAllKeys: jest.fn(async () => []),
+  multiRemove: jest.fn(async () => undefined),
+}));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('react-native-reanimated', () => ({ ...jest.requireActual('react-native-reanimated/mock'), useReducedMotion: () => true }));
 jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://10.0.2.2:8080' }) }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn() }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, args?: Record<string, unknown>) => {
- const translated = key.startsWith('vocabularyStudy.a11y.') || key.startsWith('lexicon.pos.') || ['tabs.planFree', 'entitlement.badges.plus', 'vocabularyStudy.progress', 'vocabularyStudy.progressShort', 'vocabularyStudy.completed'].includes(key);
+ const translated = key.startsWith('vocabularyStudy.a11y.') || key.startsWith('lexicon.pos.') || ['tabs.planFree', 'lessons.plus', 'entitlement.badges.plus', 'vocabularyStudy.progress', 'vocabularyStudy.progressShort', 'vocabularyStudy.completed'].includes(key);
  if (!translated) return key;
  const resources = require('@lyreo/i18n').mobileI18nResources;
  const value = key.split('.').reduce((node: any, part: string) => node?.[part], resources[mockLocale.language].mobile) ?? key;

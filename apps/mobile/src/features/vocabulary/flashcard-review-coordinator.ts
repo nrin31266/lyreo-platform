@@ -3,7 +3,7 @@ import type { FlashcardItem, FlashcardRating, FlashcardReview } from './flashcar
 /** Only review identity is durable. Never persist auth headers, tokens or learning content. */
 export type PendingReview = {
   version: 1; learnerId: string; backend: string; key: string; entryId: string; unitId: string; packId: string;
-  rating: FlashcardRating; expectedReviewCount: number; createdAt: number;
+  rating: FlashcardRating; expectedReviewCount: number; createdAt: number; mastered?: boolean;
   retryAt?: number; blocked?: 'STALE_REVISION' | 'IDEMPOTENCY_CONFLICT' | 'REJECTED'; receipt?: FlashcardReview;
 };
 export type ReviewStorage = { read(): Promise<PendingReview | null>; write(value: PendingReview): Promise<void>; remove(): Promise<void> };
@@ -19,11 +19,15 @@ export class FlashcardReviewCoordinator {
   constructor(readonly learnerId: string, readonly backend: string, private storage: ReviewStorage, private key: () => string, private now = Date.now) {}
   restore() { return this.storage.read(); }
   invalidate() { this.epoch += 1; this.controller?.abort(); }
-  submit(item: FlashcardItem, packId: string, rating: FlashcardRating, send: Send) {
+  submit(item: FlashcardItem, packId: string, rating: FlashcardRating, send: Send, mastered?: boolean) {
     return this.exclusive(async epoch => {
       if (await this.storage.read()) throw new ReviewRecoveryError('Resolve the previous review first');
       this.assertActive(epoch);
-      const intent: PendingReview = { version: 1, learnerId: this.learnerId, backend: this.backend, key: this.key(), entryId: item.entryId, unitId: item.unitId, packId, rating, expectedReviewCount: item.reviewCount, createdAt: this.now() };
+      const intent: PendingReview = {
+        version: 1, learnerId: this.learnerId, backend: this.backend, key: this.key(),
+        entryId: item.entryId, unitId: item.unitId, packId, rating, expectedReviewCount: item.reviewCount, createdAt: this.now(),
+        ...(mastered ? { mastered: true } : {}),
+      };
       await this.storage.write(intent); // Fail closed: no network request without a durable key.
       return this.send(intent, send, epoch);
     });

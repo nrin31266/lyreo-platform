@@ -17,7 +17,7 @@ export function LexiconEntryPoint({ compact = false }: { compact?: boolean }) {
         accessibilityRole="button"
         accessibilityLabel={t('lexicon.open')}
         onPress={() => router.push(buildLexiconSearchRoute())}
-        className="h-11 flex-row items-center gap-2.5 rounded-full bg-muted/65 px-3.5"
+        className="h-11 flex-row items-center gap-2.5 rounded-full border border-border/70 bg-surface px-3.5"
       >
         <Icon icon={Search} tone="muted" size="inline" />
         <Text className="min-w-0 flex-1 text-muted-foreground" numberOfLines={1}>

@@ -20,6 +20,7 @@ import type {
   AssessmentFeedback,
   AssessmentQuestionView,
 } from '@/features/assessment/assessment-types';
+import { formatStudyText } from '@/lib/format-study-text';
 import { GrammarStemText } from './grammar-stem-text';
 
 export type GrammarQuestionCardProps = {
@@ -63,9 +64,9 @@ export function GrammarQuestionCard({
   const stemFill = isChecked ? correctOptionText : selectedOptionText;
 
   const explanationVi =
-    checkedFeedback?.explanationVi ?? checkedFeedback?.content.explanationVi ?? null;
+    formatStudyText(checkedFeedback?.explanationVi ?? checkedFeedback?.content.explanationVi) || null;
   const translationVi =
-    checkedFeedback?.translationVi ?? checkedFeedback?.content.translationVi ?? null;
+    formatStudyText(checkedFeedback?.translationVi ?? checkedFeedback?.content.translationVi) || null;
   const combinedTranslationVi = checkedFeedback?.content.combinedTranslationVi ?? null;
   const answerTranslationVi = checkedFeedback?.content.answerTranslationVi ?? null;
   const vocabularyNote = checkedFeedback?.content.vocabularyNote ?? null;

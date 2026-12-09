@@ -9,6 +9,7 @@ export type PendingDueReview = {
   cardId: string;
   rating: FlashcardRating;
   expectedReviewCount: number;
+  mastered?: boolean;
   createdAt: number;
   retryAt?: number;
   blocked?: 'STALE_REVISION' | 'IDEMPOTENCY_CONFLICT' | 'REJECTED';
@@ -48,7 +49,7 @@ export class DueReviewCoordinator {
     this.controller?.abort();
   }
 
-  submit(card: Pick<DueCard, 'id' | 'reviewCount'>, rating: FlashcardRating, send: SendDueReview) {
+  submit(card: Pick<DueCard, 'id' | 'reviewCount'>, rating: FlashcardRating, send: SendDueReview, mastered?: boolean) {
     return this.exclusive(async (epoch) => {
       if (await this.storage.read()) throw new DueReviewRecoveryError('Resolve the previous review first');
       this.assertActive(epoch);
@@ -60,6 +61,7 @@ export class DueReviewCoordinator {
         cardId: card.id,
         rating,
         expectedReviewCount: card.reviewCount,
+        ...(mastered ? { mastered: true } : {}),
         createdAt: this.now(),
       };
       await this.storage.write(intent);

@@ -11,6 +11,7 @@
       "bundleIdentifier": "com.lyreo.mobile",
       "supportsTablet": true,
       "infoPlist": {
+        "CADisableMinimumFrameDurationOnPhone": true,
         "NSMicrophoneUsageDescription": "Lyreo uses the microphone to record pronunciation and shadowing practice.",
         "NSCameraUsageDescription": "Lyreo uses the camera to capture a profile photo.",
         "NSPhotoLibraryUsageDescription": "Lyreo accesses your photo library so you can choose a profile photo.",

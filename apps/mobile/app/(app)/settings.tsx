@@ -2,7 +2,7 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Linking, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/errors';
 import { BackButton } from '@/components/navigation/back-button';
@@ -43,6 +43,7 @@ export default function SettingsScreen() {
   const { preferences, isFallback, isError, refetch, updatePreferences } = useLearnerPreferences();
   const [picker, setPicker] = useState<{ field: AudioField; open: boolean }>({ field: 'preferredAccent', open: false });
   const [confirmation, setConfirmation] = useState<{ action: DataAction; open: boolean }>({ action: 'clearCache', open: false });
+  const [attributionOpen, setAttributionOpen] = useState(false);
   const [dataActionPending, setDataActionPending] = useState(false);
   const loadFailed = isError || offline;
   const canEdit = !isFallback && !isError && !offline;
@@ -149,7 +150,42 @@ export default function SettingsScreen() {
 
       <ListSection title={t('settings.about')}>
         <ListItem title={t('settings.appVersion')} right={<RowValue>{Constants.expoConfig?.version ?? '0.1.0'}</RowValue>} />
+        <Divider className="mx-4" />
+        <ListItem
+          title={t('settings.dataSources')}
+          showChevron
+          onPress={() => setAttributionOpen(true)}
+        />
       </ListSection>
+
+      <Sheet
+        open={attributionOpen}
+        onClose={() => setAttributionOpen(false)}
+        title={t('settings.dataSourcesTitle')}
+        closeLabel={t('common:actions.close')}
+      >
+        <View className="gap-3 pb-4">
+          <Text variant="caption" selectable className="leading-5 text-muted-foreground">
+            {t('settings.dataSourcesBody')}
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => void Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/').catch(() => undefined)}
+            >
+              CC BY-SA 4.0
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onPress={() => void Linking.openURL('https://kaikki.org/').catch(() => undefined)}
+            >
+              Kaikki.org
+            </Button>
+          </View>
+        </View>
+      </Sheet>
 
       <Sheet open={picker.open} onClose={closePicker} title={pickerLabel} closeLabel={t('common:actions.close')}>
         <RadioGroup
