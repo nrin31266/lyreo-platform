@@ -124,72 +124,79 @@ export function ToeicPassageDocuments({
   };
 
   const activeHtml = group.documents[documentIndex] ?? '';
+  const floatToolsOverSingleDoc = flex && group.documents.length <= 1;
 
-  return <View className={flex ? 'min-h-0 flex-1 gap-1.5' : 'gap-1.5'}>
-    <View className={largeText ? 'gap-1.5' : 'flex-row flex-wrap items-center justify-between gap-x-1.5 gap-y-1'}>
-      {group.documents.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false}
-        className={largeText ? undefined : 'min-w-28 flex-1'} contentContainerClassName="items-center gap-1.5">
-        {group.documents.map((_html, index) => <Chip key={index}
-          label={t('toeic.document', { number: index + 1 })} selected={index === documentIndex}
-          onPress={() => {
-            setHighlightAnchor(null);
-            setDocumentIndex(index);
-          }} />)}
-      </ScrollView>}
-      <View className="ml-auto flex-row items-center gap-1.5">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('toeic.highlightToggle')}
-          accessibilityState={{ selected: highlightActive }}
-          onPress={() => {
-            setHighlightActive((prev) => !prev);
-            setHighlightAnchor(null);
-          }}
-          className="min-h-9 flex-row items-center gap-1 rounded-full border px-2.5"
-          style={{
-            borderColor: highlightActive ? colors.warning : colors.border,
-            backgroundColor: highlightActive ? colors.warningSubtle : colors.surface,
-          }}
-        >
-          <Icon icon={Highlighter} size={14} tone={highlightActive ? 'warning' : 'muted'} accessible={false} />
-          {currentHighlights.length > 0 ? (
-            <Text variant="micro" numeric className="font-bold text-foreground">
-              {currentHighlights.length}
-            </Text>
-          ) : null}
-        </Pressable>
+  const toolsCluster = (
+    <View className="flex-row items-center gap-1.5">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('toeic.highlightToggle')}
+        accessibilityState={{ selected: highlightActive }}
+        onPress={() => {
+          setHighlightActive((prev) => !prev);
+          setHighlightAnchor(null);
+        }}
+        className="min-h-9 flex-row items-center gap-1 rounded-full border px-2.5"
+        style={{
+          borderColor: highlightActive ? colors.warning : colors.border,
+          backgroundColor: highlightActive ? colors.warningSubtle : colors.surface,
+        }}
+      >
+        <Icon icon={Highlighter} size={14} tone={highlightActive ? 'warning' : 'muted'} accessible={false} />
         {currentHighlights.length > 0 ? (
-          <IconButton
-            accessibilityLabel={t('toeic.highlightClear')}
-            variant="outline"
-            size="sm"
-            className="h-9 w-9 rounded-full"
-            icon={<Icon icon={Eraser} size={14} tone="muted" />}
-            onPress={() => {
-              setHighlightAnchor(null);
-              updateDocHighlights(currentDocKey, []);
-            }}
-          />
-        ) : null}
-        <View className="flex-row items-center rounded-full border border-border bg-surface px-1">
-          <Button variant="ghost" size="sm" className="min-h-9 min-w-9 px-1.5" hitSlop={4}
-            accessibilityLabel={t('toeic.fontSmaller')}
-            disabled={fontStep === 0} onPress={() => setFontStep((value) => Math.max(0, value - 1))}>A−</Button>
-          <Text
-            variant="micro"
-            numeric
-            accessibilityLabel={t('toeic.fontScaleStatus', { step: fontStep + 1, total: PASSAGE_FONT_SIZES.length })}
-            className="min-w-7 text-center font-semibold text-muted-foreground"
-          >
-            {`${fontStep + 1}/${PASSAGE_FONT_SIZES.length}`}
+          <Text variant="micro" numeric className="font-bold text-foreground">
+            {currentHighlights.length}
           </Text>
-          <Button variant="ghost" size="sm" className="min-h-9 min-w-9 px-1.5" hitSlop={4}
-            accessibilityLabel={t('toeic.fontLarger')}
-            disabled={fontStep === PASSAGE_FONT_SIZES.length - 1}
-            onPress={() => setFontStep((value) => Math.min(PASSAGE_FONT_SIZES.length - 1, value + 1))}>A+</Button>
-        </View>
+        ) : null}
+      </Pressable>
+      {currentHighlights.length > 0 ? (
+        <IconButton
+          accessibilityLabel={t('toeic.highlightClear')}
+          variant="outline"
+          size="sm"
+          className="h-9 w-9 rounded-full bg-surface"
+          icon={<Icon icon={Eraser} size={14} tone="muted" />}
+          onPress={() => {
+            setHighlightAnchor(null);
+            updateDocHighlights(currentDocKey, []);
+          }}
+        />
+      ) : null}
+      <View className="flex-row items-center rounded-full border border-border bg-surface px-1">
+        <Button variant="ghost" size="sm" className="min-h-9 min-w-9 px-1.5" hitSlop={4}
+          accessibilityLabel={t('toeic.fontSmaller')}
+          disabled={fontStep === 0} onPress={() => setFontStep((value) => Math.max(0, value - 1))}>A−</Button>
+        <Text
+          variant="micro"
+          numeric
+          accessibilityLabel={t('toeic.fontScaleStatus', { step: fontStep + 1, total: PASSAGE_FONT_SIZES.length })}
+          className="min-w-7 text-center font-semibold text-muted-foreground"
+        >
+          {`${fontStep + 1}/${PASSAGE_FONT_SIZES.length}`}
+        </Text>
+        <Button variant="ghost" size="sm" className="min-h-9 min-w-9 px-1.5" hitSlop={4}
+          accessibilityLabel={t('toeic.fontLarger')}
+          disabled={fontStep === PASSAGE_FONT_SIZES.length - 1}
+          onPress={() => setFontStep((value) => Math.min(PASSAGE_FONT_SIZES.length - 1, value + 1))}>A+</Button>
       </View>
     </View>
+  );
+
+  return <View className={flex ? 'min-h-0 flex-1 gap-1.5' : 'gap-1.5'}>
+    {!floatToolsOverSingleDoc ? (
+      <View className={largeText ? 'gap-1.5' : 'flex-row flex-wrap items-center justify-between gap-x-1.5 gap-y-1'}>
+        {group.documents.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false}
+          className={largeText ? undefined : 'min-w-28 flex-1'} contentContainerClassName="items-center gap-1.5">
+          {group.documents.map((_html, index) => <Chip key={index}
+            label={t('toeic.document', { number: index + 1 })} selected={index === documentIndex}
+            onPress={() => {
+              setHighlightAnchor(null);
+              setDocumentIndex(index);
+            }} />)}
+        </ScrollView>}
+        <View className="ml-auto">{toolsCluster}</View>
+      </View>
+    ) : null}
     {flex ? (
       group.documents.length > 1 ? (
         <View className="relative min-h-0 flex-1">
@@ -217,13 +224,21 @@ export function ToeicPassageDocuments({
           })}
         </View>
       ) : useDirectFlexWebView ? (
-        <View className="min-h-0 flex-1">
+        <View className="relative min-h-0 flex-1">
           {renderDocumentBody(activeHtml, documentIndex, true)}
+          <View pointerEvents="box-none" className="absolute bottom-2 right-2 z-10" style={{ elevation: 4 }}>
+            {toolsCluster}
+          </View>
         </View>
       ) : (
-        <ScrollView className="min-h-0 flex-1" contentContainerClassName="gap-3 pb-4" nestedScrollEnabled>
-          {renderDocumentBody(activeHtml, documentIndex, false)}
-        </ScrollView>
+        <View className="relative min-h-0 flex-1">
+          <ScrollView className="min-h-0 flex-1" contentContainerClassName="gap-3 pb-14" nestedScrollEnabled>
+            {renderDocumentBody(activeHtml, documentIndex, false)}
+          </ScrollView>
+          <View pointerEvents="box-none" className="absolute bottom-2 right-2 z-10" style={{ elevation: 4 }}>
+            {toolsCluster}
+          </View>
+        </View>
       )
     ) : <View className="gap-3 pb-4">{renderDocumentBody(activeHtml, documentIndex, false)}</View>}
   </View>;

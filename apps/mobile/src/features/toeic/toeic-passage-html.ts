@@ -175,7 +175,7 @@ export function buildToeicPassageHtmlDocument({
     -webkit-user-select: text;
     user-select: text;
   }
-  #root { padding: 2px 2px 16px 2px; }
+  #root { padding: 2px 2px 58px 2px; }
   p, div { margin: 0 0 0.65em 0; }
   p:last-child, div:last-child { margin-bottom: 0; }
   h1, h2, h3, h4 { margin: 0.4em 0 0.45em 0; font-weight: 700; line-height: 1.3; }

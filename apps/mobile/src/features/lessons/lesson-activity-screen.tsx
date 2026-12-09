@@ -923,7 +923,6 @@ export function LessonActivityScreen() {
   );
 
   const libraryBack = curriculumContext ? goBack : APP_ROUTES.tabs.learn;
-  const activeModeIcon = activityType === 'WATCH' ? PlayCircle : activityType === 'DICTATION' ? Headphones : Mic2;
   const isYouTube = detail.data.sourceType === 'YOUTUBE' && Boolean(detail.data.videoId);
   const videoHeight = Math.min(248, Math.max(196, Math.round((windowWidth * 9) / 16)));
   const currentRate = controller?.playbackRate ?? 1;
@@ -974,7 +973,7 @@ export function LessonActivityScreen() {
     : null;
 
   return (
-    <Screen scroll={false} edges={['top', 'bottom']} contentClassName="flex-1 gap-1 px-0">
+    <Screen scroll={false} edges={['top', 'bottom']} padded={false} contentWidth="full" contentClassName="flex-1 gap-1">
       {isYouTube ? (
         <>
           <LessonMediaPlayer
@@ -987,7 +986,7 @@ export function LessonActivityScreen() {
             topOverlay={youtubeTopOverlay}
             subtitleOverlay={liveSubtitleOverlay}
           />
-          <View className="flex-row items-center justify-between gap-2 px-3 pt-1">
+          <View className="flex-row items-center justify-between gap-2 px-2.5 pt-1">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('lessons.switchModeTitle')}
@@ -1010,44 +1009,44 @@ export function LessonActivityScreen() {
         </>
       ) : (
         <>
-          <View className="flex-row items-center justify-between gap-2 px-3 pt-0.5">
-            <BackButton
-              label={t(curriculumContext ? 'lessons.backToOverview' : 'lessons.backToLibrary')}
-              fallbackHref={libraryBack}
-            />
+          <View className="flex-row items-center gap-2 px-2.5 pt-1">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t('lessons.switchModeTitle')}
-              onPress={() => setModeSheetOpen(true)}
-              className="min-h-8 flex-row items-center gap-1 rounded-full border border-primary/25 bg-primary-subtle px-2.5 py-1"
+              accessibilityLabel={t(curriculumContext ? 'lessons.backToOverview' : 'lessons.backToLibrary')}
+              hitSlop={8}
+              onPress={navigateBack}
+              className="h-9 w-9 shrink-0 items-center justify-center rounded-full active:bg-muted"
             >
-              <Icon icon={activeModeIcon} size="inline" tone="primary" accessible={false} />
-              <Text numberOfLines={1} className="px-0.5 text-xs font-semibold text-primary">
-                {t(`lessons.activities.${activityType}`)}
-              </Text>
-              <Icon icon={ChevronDown} size={13} tone="primary" accessible={false} />
+              <Icon icon={ArrowLeft} size={20} tone="foreground" accessible={false} />
             </Pressable>
+            <View className="min-w-0 flex-1">
+              {curriculumContext?.sectionTitle ? (
+                <Text variant="micro" numberOfLines={1} className="text-muted-foreground">
+                  {curriculumContext.sectionTitle}
+                </Text>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('lessons.switchModeTitle')}
+                onPress={() => setModeSheetOpen(true)}
+                className="min-w-0 flex-row items-center gap-1"
+              >
+                <Text variant="subtitle" numberOfLines={1} accessibilityRole="header" className="shrink text-foreground">
+                  {detail.data.title}
+                </Text>
+                <Icon icon={ChevronDown} size={15} tone="muted" accessible={false} />
+              </Pressable>
+            </View>
             <IconButton
               accessibilityLabel={t('lessons.display.title')}
-              variant="outline"
+              variant="ghost"
               size="sm"
-              icon={<Icon icon={Settings2} size={17} />}
+              icon={<Icon icon={Settings2} size={18} />}
               onPress={() => setDisplayOpen(true)}
             />
           </View>
 
-          <View className="gap-0.5 px-3">
-            {curriculumContext?.sectionTitle ? (
-              <Text variant="micro" numberOfLines={1} className="text-muted-foreground">
-                {curriculumContext.sectionTitle}
-              </Text>
-            ) : null}
-            <Text variant="h3" numberOfLines={1} accessibilityRole="header">
-              {detail.data.title}
-            </Text>
-          </View>
-
-          <View className="px-3">
+          <View className="px-2.5">
             <LessonMediaPlayer
               lesson={detail.data}
               defaultPlaybackSpeed={preferences.preferences.defaultPlaybackSpeed}
@@ -1063,7 +1062,7 @@ export function LessonActivityScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         className="grow-0"
-        contentContainerClassName="flex-row items-center gap-1.5 px-3 py-0.5"
+        contentContainerClassName="flex-row items-center gap-1.5 px-2.5 py-0.5"
       >
         {detail.data.activities
           .filter((item) => item.enabled)
@@ -1121,7 +1120,7 @@ export function LessonActivityScreen() {
           className="flex-1"
           bottomOffset={120}
           keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: Math.max(insets.bottom, 24) + 16, gap: 12 }}
+          contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: Math.max(insets.bottom, 24) + 16, gap: 12 }}
         >
           <DictationPractice
             key={activityId}

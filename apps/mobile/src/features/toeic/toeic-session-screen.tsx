@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, ChevronUp, Clock, Headphones, LayoutGrid, Link2, Play, Unlink2 } from 'lucide-react-native';
+import { ArrowLeft, ChevronDown, ChevronUp, Clock, Headphones, LayoutGrid, Link2, Play, Unlink2 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -305,27 +305,48 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
   const lastQuestion = index === questions.length - 1;
   const submitButton = <Button size="sm" variant={lastQuestion ? 'default' : 'ghost'}
     className="min-h-12" loading={isSubmitting} disabled={timeUp} onPress={() => setConfirm(true)}>{t('toeic.submit')}</Button>;
+  const headerSubmitButton = <Button size="sm" variant="ghost"
+    className="min-h-9 px-2" loading={isSubmitting} disabled={timeUp} onPress={() => setConfirm(true)}>{t('toeic.submit')}</Button>;
   const statusCounts = { unanswered: questions.length - Object.keys(answers).length, flagged: flaggedIds.size };
   const readyMinutes = clock?.totalDurationSeconds != null
     ? Math.max(1, Math.round(clock.totalDurationSeconds / 60))
     : 120;
-  return <Screen scroll={false} edges={['top']} contentWidth="catalog">
-    <StudySessionHeader backLabel={t('settings.back')} title={session.title} onBack={() => {
-      void flushBeforeExit().finally(() => {
-        void cache.invalidateQueries({ queryKey: queryKeys.assessment.sessions('toeic') }).catch(() => undefined);
-        router.back();
-      });
-    }} />
-    {!step || !clock ? <LoadingState /> : <View className="min-h-0 flex-1 gap-2">
-      <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-2 border-b border-border">
-        <Text variant="subtitle" numberOfLines={1} className="min-w-32 flex-1">
-          {showDirectionScreen && queue.activeTrack?.kind === 'direction'
-            ? queue.activeTrack.direction.titleVi
-            : t(toeicPartKey(step.part))}
-        </Text>
-        <View className="ml-auto flex-row items-center gap-1.5">
+  const handleExit = () => {
+    void flushBeforeExit().finally(() => {
+      void cache.invalidateQueries({ queryKey: queryKeys.assessment.sessions('toeic') }).catch(() => undefined);
+      router.back();
+    });
+  };
+  return <Screen scroll={false} edges={['top']} padded={false} contentWidth="full" contentClassName="flex-1">
+    {!step || !clock ? (
+      <View className="min-h-0 flex-1 px-3 pt-2">
+        <StudySessionHeader backLabel={t('settings.back')} title={session.title} onBack={handleExit} />
+        <LoadingState />
+      </View>
+    ) : <View className="min-h-0 flex-1">
+      <View className="min-h-12 flex-row items-center gap-1.5 border-b border-border px-2.5 py-1">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('settings.back')}
+          hitSlop={8}
+          onPress={handleExit}
+          className="h-9 w-9 shrink-0 items-center justify-center rounded-full active:bg-muted"
+        >
+          <Icon icon={ArrowLeft} size={20} tone="foreground" accessible={false} />
+        </Pressable>
+        <View className="min-w-0 flex-1">
+          <Text variant="body" numberOfLines={1} className="font-bold text-foreground">
+            {showDirectionScreen && queue.activeTrack?.kind === 'direction'
+              ? queue.activeTrack.direction.titleVi
+              : t(toeicPartKey(step.part))}
+          </Text>
+          <Text variant="micro" numberOfLines={1} className="text-muted-foreground">
+            {session.title}
+          </Text>
+        </View>
+        <View className="shrink-0 flex-row items-center gap-1">
           {isIntroDirectionHold ? (
-            <View className="min-h-9 flex-row items-center gap-1.5 rounded-full border border-border bg-surface px-3">
+            <View className="min-h-9 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5">
               <Icon icon={Clock} size="inline" tone="muted" />
               <Text variant="caption" numeric className="font-semibold text-foreground">
                 {t('toeic.directionReady', { minutes: readyMinutes })}
@@ -334,9 +355,10 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
           ) : (
             <ToeicTimerPill state={clock} expiresAt={expiresAt} onTimeUp={onTimeUp} onExpired={onExpired} />
           )}
-          {!lastQuestion && submitButton}
+          {!lastQuestion && headerSubmitButton}
         </View>
       </View>
+      <View className="min-h-0 flex-1 gap-1.5 px-2.5 pt-1.5">
       {timeUp && !submitError && <AlertBanner tone="warning" message={t('toeic.timeUp')} />}
       {submitError ? <View className="gap-1.5">
         <AlertBanner tone="error" message={t(toeicErrorKey(submitError), { seconds: submitError instanceof ApiError ? submitError.retryAfterSeconds ?? 30 : 30 })} />
@@ -445,8 +467,9 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
               : <ToeicScrollableQuestions key={step.id} questions={step.questions} controls={controls} />}
         </>
       )}
+      </View>
     </View>}
-    <ActionFooter>
+    <ActionFooter fullBleed={false}>
       <View className="flex-row flex-wrap items-center justify-between gap-2">
         <Button size="sm" variant="ghost" className="min-h-12" disabled={index <= 0} onPress={() => {
           const prev = questions[index - 1]!;
