@@ -394,3 +394,13 @@ requests by IP and checks signed token claims, the learner role and account acce
 Keycloak rotates refresh tokens with zero reuse. See the
 [Mobile auth contract](architecture/http-api-contract.md#mobile-native-authentication) and
 [Keycloak deployment setup](../infra/keycloak/README.md#6-productionself-host-path).
+
+## D-042 — Mobile TOEIC full-test time and score display (2026-12-09)
+
+Mobile uses a single wall-clock countdown for the pinned Listening and Reading durations. Learners
+can switch parts and edit any answer until time runs out. Full Test audio exposes playback and
+progress. Drill and review also offer seeking, playback speed and A–B looping.
+
+The result shows the server's estimated scaled score with the raw section counts. Provenance and
+versioning for an official conversion table remain open. See
+[TOEIC scoring requirements](requirements/grammar-toeic.md#br-toe-001--server-scoring).

@@ -31,7 +31,7 @@ The [PRD](../product/prd.md) and [non-functional requirements](non-functional.md
 - **Status**: open
 - **Type**: decision-needed
 
-[TOEIC requirements](grammar-toeic.md#toeic) require an approved, versioned conversion source before presenting scaled scores. Select its provenance and versioning policy; raw counts must not be presented as official scaled scores meanwhile.
+[TOEIC requirements](grammar-toeic.md#toeic) allow explicitly labeled estimates for complete Full Tests. Select the provenance and versioning policy for any official conversion table.
 
 <a id="gap-011--ingestion-portable-lesson-source"></a>
 ## OQ-005 — Portable Lesson source ingestion policy
