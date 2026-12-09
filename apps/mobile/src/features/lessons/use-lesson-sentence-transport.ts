@@ -58,7 +58,7 @@ export function useLessonSentenceTransport({
 
   const intentRef = useRef<'idle' | 'playing'>('idle');
   const intentIdRef = useRef(0);
-  const pendingSeekPlayRef = useRef(false);
+  const pendingSeekIntentRef = useRef<number | null>(null);
   const targetRangeRef = useRef<{ sentenceId: string; startMs: number; endMs: number } | null>(null);
 
   const syncTargetRange = useCallback((sentence: LessonSentence | null) => {
@@ -75,6 +75,7 @@ export function useLessonSentenceTransport({
   useEffect(() => {
     intentIdRef.current += 1;
     intentRef.current = 'idle';
+    pendingSeekIntentRef.current = null;
     targetRangeRef.current = null;
     controllerRef.current?.clearLoopRange();
   }, [resetKey]);
@@ -92,15 +93,17 @@ export function useLessonSentenceTransport({
 
   // Sync external playback triggers and external pauses (e.g. tapping YouTube iframe controls).
   useEffect(() => {
-    if (controller?.isPlaying && intentRef.current === 'idle') {
-      intentRef.current = 'playing';
-      if (modeRef.current === 'pauseAfterSentence' && !targetRangeRef.current && currentSentenceRef.current) {
-        syncTargetRange(currentSentenceRef.current);
+    if (controller?.isPlaying) {
+      pendingSeekIntentRef.current = null;
+      if (intentRef.current === 'idle') {
+        intentRef.current = 'playing';
+        if (modeRef.current === 'pauseAfterSentence' && !targetRangeRef.current && currentSentenceRef.current) {
+          syncTargetRange(currentSentenceRef.current);
+        }
       }
     } else if (
-      !controller?.isPlaying
-      && intentRef.current === 'playing'
-      && !pendingSeekPlayRef.current
+      intentRef.current === 'playing'
+      && pendingSeekIntentRef.current !== intentIdRef.current
       && modeRef.current !== 'loopSentence'
     ) {
       intentRef.current = 'idle';
@@ -119,6 +122,7 @@ export function useLessonSentenceTransport({
       if (posMs >= target.endMs - 25) {
         intentRef.current = 'idle';
         intentIdRef.current += 1;
+        pendingSeekIntentRef.current = null;
         void controllerRef.current?.pause();
       }
     });
@@ -128,7 +132,7 @@ export function useLessonSentenceTransport({
     (seekMs: number, myIntent: number) => {
       const activeCtrl = controllerRef.current;
       if (!activeCtrl) return;
-      pendingSeekPlayRef.current = true;
+      pendingSeekIntentRef.current = myIntent;
       void Promise.resolve(activeCtrl.seekTo(seekMs))
         .then(() => {
           if (intentIdRef.current !== myIntent || intentRef.current !== 'playing') return;
@@ -136,8 +140,8 @@ export function useLessonSentenceTransport({
         })
         .catch(() => undefined)
         .finally(() => {
-          if (intentIdRef.current === myIntent) {
-            pendingSeekPlayRef.current = false;
+          if (pendingSeekIntentRef.current === myIntent) {
+            pendingSeekIntentRef.current = null;
           }
         });
     },
@@ -147,6 +151,7 @@ export function useLessonSentenceTransport({
   const pause = useCallback(() => {
     intentIdRef.current += 1;
     intentRef.current = 'idle';
+    pendingSeekIntentRef.current = null;
     void controllerRef.current?.pause();
   }, []);
 

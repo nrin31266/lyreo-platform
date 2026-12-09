@@ -38,7 +38,8 @@ export function localizedCategoryName(category: LessonCategoryFilter, language: 
 }
 
 function ChannelAvatar({ uri }: { uri: string | null }) {
-  const [failed, setFailed] = useState(false);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const failed = uri != null && failedUri === uri;
 
   if (uri && !failed) {
     return (
@@ -47,7 +48,7 @@ function ChannelAvatar({ uri }: { uri: string | null }) {
         contentFit="cover"
         cachePolicy="memory-disk"
         recyclingKey={uri}
-        onError={() => setFailed(true)}
+        onError={() => setFailedUri(uri)}
         style={{ width: 28, height: 28, borderRadius: 14 }}
       />
     );
