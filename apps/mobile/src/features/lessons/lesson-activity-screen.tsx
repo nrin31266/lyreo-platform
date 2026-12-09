@@ -1,3 +1,4 @@
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -15,7 +16,7 @@ import {
   Volume2,
 } from 'lucide-react-native';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text as RNText, View, useWindowDimensions } from 'react-native';
+import { FlatList, Pressable, ScrollView, Text as RNText, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -100,7 +101,7 @@ function ContextSection({
         const visible = shouldShowContext(layer.timing, { attempted: sentence.attempted, tapped: tapped.has(layer.key) });
         return visible ? (
           <Card key={layer.key} variant="subtle" className="gap-1">
-            <Text variant="micro" className="font-bold uppercase tracking-wider">{layer.label}</Text>
+            <Text variant="caption" className="font-semibold text-muted-foreground">{layer.label}</Text>
             <Text>{layer.value}</Text>
           </Card>
         ) : layer.timing === 'TAP_TO_SHOW' ? (
@@ -113,7 +114,7 @@ function ContextSection({
       {sentence.vocabulary.length > 0 && display.vocabularyNotes !== 'OFF' ? (
         shouldShowContext(display.vocabularyNotes, { attempted: sentence.attempted, tapped: tapped.has('vocabulary') }) ? (
           <Card variant="subtle" className="gap-2">
-            <Text variant="micro" className="font-bold uppercase tracking-wider">{t('lessons.context.vocabulary')}</Text>
+            <Text variant="caption" className="font-semibold text-muted-foreground">{t('lessons.context.vocabulary')}</Text>
             <View className="flex-row flex-wrap gap-2">
               {sentence.vocabulary.map((annotation, index) => (
                 <Chip key={`${annotation.tokenStart}-${index}`} label={annotation.surface || annotation.label} onPress={() => onAnnotation(annotation)} />
@@ -130,7 +131,7 @@ function ContextSection({
       {sentence.grammar.length + sentence.notes.length > 0 && display.grammarNotes !== 'OFF' ? (
         shouldShowContext(display.grammarNotes, { attempted: sentence.attempted, tapped: tapped.has('grammar') }) ? (
           <Card variant="subtle" className="gap-2">
-            <Text variant="micro" className="font-bold uppercase tracking-wider">{t('lessons.context.grammar')}</Text>
+            <Text variant="caption" className="font-semibold text-muted-foreground">{t('lessons.context.grammar')}</Text>
             {sentence.grammar.map((annotation, index) => (
               <View key={`${annotation.tokenStart}-${index}`} className="gap-0.5">
                 <Text className="font-semibold">{annotation.label}</Text>
@@ -161,7 +162,6 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
   showTranslation,
   onSentence,
   onWord,
-  onLayoutY,
 }: {
   sentence: LessonSentence;
   isCurrent: boolean;
@@ -172,7 +172,6 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
   showTranslation: boolean;
   onSentence: (sentence: LessonSentence) => void;
   onWord: (sentence: LessonSentence, word: LessonWord) => void;
-  onLayoutY: (sentenceId: string, y: number) => void;
 }) {
   const { t } = useTranslation('mobile');
   const colors = useSafeThemeColors();
@@ -185,7 +184,6 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
 
   return (
     <View
-      onLayout={(event) => onLayoutY(sentence.id, event.nativeEvent.layout.y)}
       className="flex-row items-start gap-2.5 px-3 py-2"
       style={
         isHighlighted
@@ -223,7 +221,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
         {sentence.words.length > 0 ? (
           <Text
             className="w-full text-[15px] leading-[23px] text-foreground"
-            style={{ fontWeight: isHighlighted ? '600' : '400' }}
+            style={{ fontWeight: '400' }}
           >
             {sentence.words.map((word, wordIdx) => {
               const isWordActive = isHighlighted && activeWordPos === word.position;
@@ -257,7 +255,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
           <Text
             onPress={() => onSentence(sentence)}
             className="w-full text-[15px] leading-[23px] text-foreground"
-            style={{ fontWeight: isHighlighted ? '600' : '400' }}
+            style={{ fontWeight: '400' }}
           >
             {sentence.text}
           </Text>
@@ -310,6 +308,7 @@ function DictationPractice({
     const firstUnattempted = data.sentences.findIndex((item) => !item.attempted);
     return Math.max(0, firstUnattempted);
   });
+  const [sentencePickerOpen, setSentencePickerOpen] = useState(false);
   const [playbackMode, setPlaybackMode] = useState<LessonTransportMode>('pauseAfterSentence');
   const [answer, setAnswer] = useState('');
   const [progressResult, setProgressResult] = useState<DictationProgressResult | null>(null);
@@ -487,7 +486,7 @@ function DictationPractice({
 
         {data.properNounHints && !isUpdating && sentence.properNounHints.length > 0 ? (
           <View className="flex-row flex-wrap items-center gap-1.5 rounded-xl bg-muted/60 px-3 py-2">
-            <Text variant="micro" className="font-bold uppercase tracking-wider text-muted-foreground">
+            <Text variant="caption" className="font-semibold text-muted-foreground">
               {t('lessons.dictation.properNouns')}:
             </Text>
             <Text variant="caption" className="font-semibold text-foreground">
@@ -605,7 +604,7 @@ function DictationPractice({
         {progressResult && !progressResult.matched && !hasRevealedContent ? (
           <View className="gap-1.5 rounded-xl border border-primary/25 bg-primary-subtle/50 p-3">
             <View className="flex-row items-center justify-between gap-2">
-              <Text variant="micro" className="font-bold uppercase tracking-wider text-primary">
+              <Text variant="caption" className="font-semibold text-primary">
                 {t('lessons.dictation.hintTitle')}
               </Text>
               <Text variant="micro" className="font-semibold text-muted-foreground">
@@ -634,7 +633,7 @@ function DictationPractice({
             {(progressResult?.matched || currentSentence.attempted) ? (
               <View className="flex-row items-center gap-1.5">
                 <Icon icon={Check} size={14} tone="success" accessible={false} />
-                <Text variant="micro" className="font-bold uppercase tracking-wider text-success">
+                <Text variant="caption" className="font-semibold text-success">
                   {t('lessons.dictation.matchedBadge')}
                 </Text>
               </View>
@@ -665,52 +664,83 @@ function DictationPractice({
         <Badge tone="success" label={t('lessons.dictation.activityComplete')} />
       ) : null}
 
-      <View className="gap-2">
-        <Text variant="caption" className="font-semibold text-muted-foreground">
-          {t('lessons.dictation.sentenceListLabel')}
-        </Text>
-        {data.sentences.map((item, rowIndex) => {
-          const isActiveRow = rowIndex === index;
-          const rowRevealed = item.attempted || Boolean(revealedMap[item.id]);
-          const rowText = revealedMap[item.id]?.text ?? item.expectedText ?? (item.attempted ? item.text : null);
-          return (
-            <Pressable
-              key={item.id}
-              accessibilityRole="button"
-              accessibilityLabel={t('lessons.seekSentence', { number: item.position + 1 })}
-              onPress={() => changeSentence(rowIndex, true)}
-              className="gap-1.5 rounded-xl border p-3"
-              style={
-                isActiveRow
-                  ? { borderColor: colors.primary, backgroundColor: colors.primarySubtle }
-                  : { borderColor: colors.border, backgroundColor: colors.surface }
-              }
-            >
-              <View className="flex-row items-center justify-between gap-2">
-                <Text
-                  variant="micro"
-                  className={isActiveRow ? 'font-bold text-primary' : 'font-medium text-muted-foreground'}
-                >
-                  {formatTimeMs(item.audioStartMs ?? 0)}
-                </Text>
-                {item.attempted ? (
-                  <Icon icon={Check} size={14} tone="success" accessible={false} />
-                ) : null}
-              </View>
-              {rowRevealed && rowText ? (
-                <Text variant="caption" className="text-foreground">
-                  {rowText}
-                </Text>
-              ) : (
-                <View className="gap-1.5 pt-0.5">
-                  <View className="h-2.5 w-4/5 rounded-full bg-muted" />
-                  <View className="h-2.5 w-1/2 rounded-full bg-muted/70" />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t('lessons.dictation.sentenceListLabel')}
+        onPress={() => setSentencePickerOpen(true)}
+        className="min-h-11 flex-row items-center justify-between gap-2 rounded-xl border border-border/70 bg-surface px-3.5 py-2.5 active:opacity-80"
+      >
+        <View className="flex-row items-center gap-2">
+          <Icon icon={ListVideo} size={16} tone="muted" accessible={false} />
+          <Text variant="caption" className="font-semibold text-foreground">
+            {t('lessons.dictation.sentenceListLabel')}
+          </Text>
+        </View>
+        <View className="flex-row items-center gap-1.5">
+          <Text variant="caption" numeric className="font-semibold text-primary">
+            {`${index + 1} / ${data.sentences.length}`}
+          </Text>
+          <Icon icon={ChevronDown} size="inline" tone="muted" accessible={false} />
+        </View>
+      </Pressable>
+
+      <Sheet
+        open={sentencePickerOpen}
+        onClose={() => setSentencePickerOpen(false)}
+        scrollable={false}
+        title={t('lessons.dictation.sentenceListLabel')}
+      >
+        <FlatList
+          data={data.sentences}
+          keyExtractor={(item) => item.id}
+          showsVerticalScrollIndicator={false}
+          style={{ maxHeight: 360 }}
+          contentContainerStyle={{ gap: 8, paddingBottom: 8 }}
+          renderItem={({ item, index: rowIndex }) => {
+            const isActiveRow = rowIndex === index;
+            const rowRevealed = item.attempted || Boolean(revealedMap[item.id]);
+            const rowText = revealedMap[item.id]?.text ?? item.expectedText ?? (item.attempted ? item.text : null);
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('lessons.seekSentence', { number: item.position + 1 })}
+                onPress={() => {
+                  setSentencePickerOpen(false);
+                  changeSentence(rowIndex, true);
+                }}
+                className="gap-1.5 rounded-xl border p-3"
+                style={
+                  isActiveRow
+                    ? { borderColor: colors.primary, backgroundColor: colors.primarySubtle }
+                    : { borderColor: colors.border, backgroundColor: colors.surface }
+                }
+              >
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text
+                    variant="micro"
+                    className={isActiveRow ? 'font-bold text-primary' : 'font-medium text-muted-foreground'}
+                  >
+                    {`${rowIndex + 1}. ${formatTimeMs(item.audioStartMs ?? 0)}`}
+                  </Text>
+                  {item.attempted ? (
+                    <Icon icon={Check} size={14} tone="success" accessible={false} />
+                  ) : null}
                 </View>
-              )}
-            </Pressable>
-          );
-        })}
-      </View>
+                {rowRevealed && rowText ? (
+                  <Text variant="caption" className="text-foreground">
+                    {rowText}
+                  </Text>
+                ) : (
+                  <View className="gap-1.5 pt-0.5">
+                    <View className="h-2.5 w-4/5 rounded-full bg-muted" />
+                    <View className="h-2.5 w-1/2 rounded-full bg-muted/70" />
+                  </View>
+                )}
+              </Pressable>
+            );
+          }}
+        />
+      </Sheet>
     </View>
   );
 }
@@ -752,8 +782,7 @@ export function LessonActivityScreen() {
   const [selectedSentenceId, setSelectedSentenceId] = useState<string>();
   const [wordSelection, setWordSelection] = useState<LessonWordSelection | null>(null);
   const completionKeyRef = useRef(generateIdempotencyKey());
-  const transcriptScrollRef = useRef<ScrollView>(null);
-  const sentenceOffsetsRef = useRef<Record<string, number>>({});
+  const transcriptListRef = useRef<FlashListRef<LessonSentence>>(null);
   const userScrolledAtRef = useRef(0);
   const lastAutoScrolledIdRef = useRef<string | null>(null);
 
@@ -761,7 +790,6 @@ export function LessonActivityScreen() {
     setSelectedSentenceId(undefined);
     setWordSelection(null);
     setPlaybackMode('pauseAfterSentence');
-    sentenceOffsetsRef.current = {};
     lastAutoScrolledIdRef.current = null;
     userScrolledAtRef.current = 0;
   }, [activityId, lessonId]);
@@ -827,15 +855,15 @@ export function LessonActivityScreen() {
     if (activityType !== 'WATCH' || !karaokeCursor.activeSentenceId || !controller?.isPlaying) return;
     if (lastAutoScrolledIdRef.current === karaokeCursor.activeSentenceId) return;
     if (Date.now() - userScrolledAtRef.current < 4000) return;
-    const offset = sentenceOffsetsRef.current[karaokeCursor.activeSentenceId];
-    if (offset == null) return;
+    const activeIdx = stableSentences.findIndex((item) => item.id === karaokeCursor.activeSentenceId);
+    if (activeIdx < 0) return;
     lastAutoScrolledIdRef.current = karaokeCursor.activeSentenceId;
-    transcriptScrollRef.current?.scrollTo({ y: Math.max(0, offset - 28), animated: true });
-  }, [activityType, controller?.isPlaying, karaokeCursor.activeSentenceId]);
-
-  const handleSentenceOffset = useCallback((id: string, y: number) => {
-    sentenceOffsetsRef.current[id] = y;
-  }, []);
+    try {
+      transcriptListRef.current?.scrollToIndex?.({ index: activeIdx, animated: true, viewPosition: 0.25 });
+    } catch {
+      // Ignore layout measurement timing gaps on FlashList mount.
+    }
+  }, [activityType, controller?.isPlaying, karaokeCursor.activeSentenceId, stableSentences]);
 
   const sentences = stableSentences;
   const currentWatchIndex = Math.max(
@@ -1102,43 +1130,50 @@ export function LessonActivityScreen() {
         </KeyboardAwareScrollView>
       ) : (
         <View className="flex-1">
-          <ScrollView
-            ref={transcriptScrollRef}
-            className="flex-1"
+          <FlashList
+            ref={transcriptListRef}
+            data={sentences}
+            keyExtractor={(item) => item.id}
+            extraData={{
+              activeSentenceId: karaokeCursor.activeSentenceId,
+              activeWordPos: karaokeCursor.activeWordPosition,
+              selectedSentenceId,
+              karaoke: display.karaokeHighlighting,
+              thoughtGroups: display.thoughtGroups,
+              showIpa: display.sentenceIpa !== 'OFF',
+              showTranslation: display.translation !== 'OFF',
+            }}
             onScrollBeginDrag={() => { userScrolledAtRef.current = Date.now(); }}
-            contentContainerStyle={{ paddingHorizontal: 0, paddingTop: 2, paddingBottom: 80 }}
-          >
-            <View>
-              {sentences.map((sentence) => {
-                const isCurrent = karaokeCursor.activeSentenceId === sentence.id
-                  || (!karaokeCursor.activeSentenceId && selectedSentenceId === sentence.id);
-                const wordPos = isCurrent ? karaokeCursor.activeWordPosition : null;
-                return (
-                  <TranscriptSentenceRow
-                    key={sentence.id}
-                    sentence={sentence}
-                    isCurrent={isCurrent}
-                    activeWordPos={wordPos}
-                    karaoke={display.karaokeHighlighting}
-                    thoughtGroups={display.thoughtGroups}
-                    showIpa={display.sentenceIpa !== 'OFF'}
-                    showTranslation={display.translation !== 'OFF'}
-                    onSentence={handleTranscriptSentencePress}
-                    onWord={handleTranscriptWordPress}
-                    onLayoutY={handleSentenceOffset}
-                  />
-                );
-              })}
-            </View>
-
-            {activityType === 'WATCH' ? (
-              <View className="px-3 pt-3">
-                <Button loading={complete.isPending} disabled={watchCompleted} onPress={() => complete.mutate()}>
-                  {watchCompleted ? t('lessons.watch.completed') : complete.isError ? t('lessons.watch.retryComplete') : t('lessons.watch.markComplete')}
-                </Button>
-              </View>
-            ) : null}
-          </ScrollView>
+            contentContainerStyle={{ paddingTop: 2, paddingBottom: 96 }}
+            showsVerticalScrollIndicator={false}
+            renderItem={({ item: sentence }) => {
+              const isCurrent = karaokeCursor.activeSentenceId === sentence.id
+                || (!karaokeCursor.activeSentenceId && selectedSentenceId === sentence.id);
+              const wordPos = isCurrent ? karaokeCursor.activeWordPosition : null;
+              return (
+                <TranscriptSentenceRow
+                  sentence={sentence}
+                  isCurrent={isCurrent}
+                  activeWordPos={wordPos}
+                  karaoke={display.karaokeHighlighting}
+                  thoughtGroups={display.thoughtGroups}
+                  showIpa={display.sentenceIpa !== 'OFF'}
+                  showTranslation={display.translation !== 'OFF'}
+                  onSentence={handleTranscriptSentencePress}
+                  onWord={handleTranscriptWordPress}
+                />
+              );
+            }}
+            ListFooterComponent={
+              activityType === 'WATCH' ? (
+                <View className="px-3 pt-3">
+                  <Button loading={complete.isPending} disabled={watchCompleted} onPress={() => complete.mutate()}>
+                    {watchCompleted ? t('lessons.watch.completed') : complete.isError ? t('lessons.watch.retryComplete') : t('lessons.watch.markComplete')}
+                  </Button>
+                </View>
+              ) : null
+            }
+          />
 
           {/* Unified bottom control capsule shared with Dictation/Shadowing */}
           <View

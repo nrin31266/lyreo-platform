@@ -1,8 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Square, SquareCheck } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
@@ -10,10 +9,10 @@ import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { StudySessionHeader } from '@/components/study/study-session-header';
 import { ActionFooter } from '@/components/ui/action-footer';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { Dialog } from '@/components/ui/dialog';
-import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Text } from '@/components/ui/text';
@@ -22,12 +21,12 @@ import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { discardAssessmentSession } from '@/features/assessment/assessment-api';
 import { clearAssessmentDraft } from '@/features/assessment/assessment-draft-store';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
-import { ToeicDetailSkeleton } from './components/toeic-skeleton';
-import { cn } from '@/lib/utils';
 import { APP_ROUTES } from '@/navigation/routes';
 import { buildToeicSessionRoute, type ToeicDetailRoute } from '@/navigation/toeic-route';
 import { ToeicAccessBadge, ToeicResumeBanner } from './components/toeic-hub-tab';
-import { isToeicCatalogLocked, toeicErrorKey, toeicCatalogAccess, toeicMinutes, toeicPartKey } from './toeic-presentation';
+import { ToeicPartPresetBar, ToeicPartSection } from './components/toeic-part-picker';
+import { ToeicDetailSkeleton } from './components/toeic-skeleton';
+import { isToeicCatalogLocked, toeicErrorKey, toeicCatalogAccess, toeicMinutes } from './toeic-presentation';
 import { useOpenToeicSessions, useToeicCatalogDetail } from './toeic-queries';
 import type { ToeicCatalogItem, ToeicSessionMode } from './toeic-types';
 import { LISTENING_SECONDS, READING_SECONDS } from './toeic-wall-clock';
@@ -96,6 +95,7 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [startGuardOpen, setStartGuardOpen] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState<unknown>(null);
 
   const selectedCount = item.parts.filter(({ part }) => parts.includes(part)).reduce((sum, part) => sum + part.questionCount, 0);
   const listeningCount = item.parts.filter(({ part }) => part <= 4).reduce((sum, part) => sum + part.questionCount, 0);
@@ -123,6 +123,7 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
   const discardResume = async () => {
     if (!resume || discarding) return false;
     setDiscarding(true);
+    setDiscardError(null);
     try {
       await discardAssessmentSession(client, resume.id);
       await clearAssessmentDraft(resolveBaseUrl(), learnerId, resume.id).catch(() => undefined);
@@ -131,7 +132,8 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
         queryClient.invalidateQueries({ queryKey: queryKeys.toeic.all() }),
       ]);
       return true;
-    } catch {
+    } catch (failure) {
+      setDiscardError(failure);
       return false;
     } finally {
       setDiscarding(false);
@@ -170,6 +172,9 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
         {context ? (
           <Text className="rounded-md bg-primary-subtle p-3 text-primary">{context.sectionTitle ?? t('toeic.curriculum')}</Text>
         ) : null}
+        {discardError ? (
+          <AlertBanner tone="error" message={t(toeicErrorKey(discardError), { seconds: 30 })} />
+        ) : null}
         {resume ? (
           <ToeicResumeBanner
             session={resume}
@@ -190,95 +195,36 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
           />
         ) : null}
         {mode === 'DRILL' ? (
-          <View className="gap-2">
-            <Text variant="h3">{t('toeic.chooseParts')}</Text>
-            <View className="flex-row flex-wrap gap-2">
-              {([
-                [t('toeic.listening'), (part: number) => part <= 4],
-                [t('toeic.reading'), (part: number) => part >= 5],
-                ['Part 5', (part: number) => part === 5],
-                [t('toeic.all'), () => true],
-              ] as const).map(([label, matches]) => {
-                const selected = item.parts.map(({ part }) => part).filter(matches);
-                return selected.length ? (
-                  <Chip key={label} label={label} onPress={() => setParts([...new Set([...requiredParts, ...selected])])} />
-                ) : null;
-              })}
-            </View>
-          </View>
+          <ToeicPartPresetBar
+            availableParts={item.parts}
+            selectedParts={parts}
+            requiredParts={requiredParts}
+            onSelectParts={setParts}
+          />
         ) : null}
         {[true, false].map((listening) => {
           const rows = item.parts.filter((part) => (part.part <= 4) === listening);
-          if (!rows.length) return null;
+          const headerRight = mode === 'FULL_TEST'
+            ? t('toeic.metadata', {
+                count: listening ? listeningCount : item.questionCount - listeningCount,
+                minutes: Math.round((listening ? listeningDuration : readingDuration) / 60),
+              })
+            : undefined;
           return (
-            <View key={String(listening)} className="gap-2">
-              <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
-                <Text variant="h3">{t(listening ? 'toeic.listening' : 'toeic.reading')}</Text>
-                {mode === 'FULL_TEST' ? (
-                  <Text variant="caption" numeric>
-                    {t('toeic.metadata', {
-                      count: listening ? listeningCount : item.questionCount - listeningCount,
-                      minutes: Math.round((listening ? listeningDuration : readingDuration) / 60),
-                    })}
-                  </Text>
-                ) : null}
-              </View>
-              <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
-                {rows.map(({ part, questionCount, groupCount }, rowIndex) => {
-                  const selected = parts.includes(part);
-                  const isLast = rowIndex === rows.length - 1;
-                  const caption = groupCount
-                    ? t('toeic.partCount', { count: questionCount, groups: groupCount })
-                    : t('toeic.questionCount', { count: questionCount });
-                  const rowContent = (
-                    <>
-                      {mode === 'DRILL' ? (
-                        <Icon icon={selected ? SquareCheck : Square} tone={selected ? 'primary' : 'muted'} />
-                      ) : null}
-                      <View className="h-8 w-8 shrink-0 items-center justify-center rounded-md bg-muted">
-                        <Text variant="caption" numeric className="font-bold text-foreground">
-                          {`P${part}`}
-                        </Text>
-                      </View>
-                      <View className="min-w-0 flex-1 gap-0.5">
-                        <Text variant="body" className="font-semibold text-foreground" numberOfLines={2}>
-                          {t(toeicPartKey(part))}
-                        </Text>
-                        <Text variant="caption" numeric className="text-muted-foreground">
-                          {caption}
-                        </Text>
-                      </View>
-                    </>
-                  );
-                  return mode === 'DRILL' ? (
-                    <Pressable
-                      key={part}
-                      accessibilityRole="checkbox"
-                      accessibilityLabel={t(toeicPartKey(part))}
-                      accessibilityState={{ checked: selected, disabled: requiredParts.includes(part) }}
-                      disabled={requiredParts.includes(part)}
-                      className={cn(
-                        'min-h-14 flex-row items-center gap-3 px-3.5 py-3 active:opacity-80',
-                        !isLast && 'border-b border-border/40',
-                      )}
-                      onPress={() => setParts((previous) => selected ? previous.filter((value) => value !== part) : [...previous, part])}
-                    >
-                      {rowContent}
-                    </Pressable>
-                  ) : (
-                    <View
-                      key={part}
-                      className={cn(
-                        'min-h-14 flex-row items-center gap-3 px-3.5 py-3',
-                        !isLast && 'border-b border-border/40',
-                      )}
-                    >
-                      {rowContent}
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
+            <ToeicPartSection
+              key={String(listening)}
+              listening={listening}
+              rows={rows}
+              mode={mode}
+              selectedParts={parts}
+              requiredParts={requiredParts}
+              headerRight={headerRight}
+              onTogglePart={(part) =>
+                setParts((previous) =>
+                  previous.includes(part) ? previous.filter((value) => value !== part) : [...previous, part],
+                )
+              }
+            />
           );
         })}
         {!item.parts.length ? <EmptyState title={t('toeic.noQuestions')} /> : null}
@@ -286,7 +232,11 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
         {mode === 'DRILL' ? (
           <View className="gap-2">
             <Text variant="subtitle">{t('toeic.drillTimer')}</Text>
-            <View className="flex-row flex-wrap gap-2">
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerClassName="items-center gap-2 pr-2"
+            >
               {[undefined, suggestedDrillMinutes, 15, 30, 45, 60, 90, 120]
                 .filter((val, idx, arr) => arr.indexOf(val) === idx)
                 .map((duration) => (
@@ -303,7 +253,7 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
                   onPress={() => setMinutes(duration)}
                 />
               ))}
-            </View>
+            </ScrollView>
             <Text variant="caption" className="text-muted-foreground">
               {t('toeic.timerDefaultSuggestedHint', { minutes: suggestedDrillMinutes })}
             </Text>

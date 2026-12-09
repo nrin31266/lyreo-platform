@@ -122,6 +122,7 @@
     "filters": {
       "all": "Tất cả",
       "category": "Danh mục",
+      "channel": "Kênh YouTube",
       "level": "Trình độ",
       "source": "Nguồn",
       "activity": "Hoạt động",
@@ -129,9 +130,17 @@
       "filterSheetTitle": "Lọc bài học",
       "filterReset": "Đặt lại",
       "filterApply": "Áp dụng",
+      "applyCount": "Áp dụng ({{count}})",
       "formatLabel": "Định dạng",
       "formatAudioStory": "Bài nghe & đọc",
-      "formatYoutube": "Video YouTube"
+      "formatYoutube": "Video YouTube",
+      "selectCategory": "Chọn danh mục",
+      "selectChannel": "Chọn kênh YouTube",
+      "searchCategoryPlaceholder": "Tìm danh mục…",
+      "searchChannelPlaceholder": "Tìm kênh YouTube…",
+      "noFilterMatches": "Không tìm thấy kết quả phù hợp.",
+      "channelsFailed": "Không tải được danh sách kênh.",
+      "backToFilters": "Quay lại bộ lọc"
     },
     "switchModeTitle": "Chuyển chế độ học",
     "currentMode": "Đang học",

@@ -44,7 +44,7 @@ export function SwitchModeSheet({
 
         {/* Cluster 1: Spaced Repetition (Flashcards & Guess Word) */}
         <View className="gap-1.5">
-          <Text variant="micro" className="font-bold uppercase tracking-wider text-muted-foreground">
+          <Text variant="caption" className="font-semibold text-muted-foreground">
             {t('vocabularyHub.srsClusterTitle')}
           </Text>
           <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
@@ -118,7 +118,7 @@ export function SwitchModeSheet({
 
         {/* Cluster 2: Active Practice (Choose multiple of 6 modes or pick 1) */}
         <View className="gap-1.5">
-          <Text variant="micro" className="font-bold uppercase tracking-wider text-muted-foreground">
+          <Text variant="caption" className="font-semibold text-muted-foreground">
             {t('vocabularyHub.practiceClusterTitle')}
           </Text>
 

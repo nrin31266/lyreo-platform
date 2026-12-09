@@ -6,12 +6,14 @@ import type {
   LessonActivity,
   LessonCatalogPage,
   LessonCategoryFilter,
+  LessonChannelFilter,
   LessonDetail,
 } from './types';
 
 export type LessonCatalogFilters = {
   q?: string;
   categoryId?: string;
+  channelId?: string;
   cefr?: string;
   sourceType?: string;
   activity?: string;
@@ -33,6 +35,7 @@ export function buildLessonCatalogPath(
   const query = filters.q?.trim();
   if (query) params.set('q', query);
   if (filters.categoryId) params.set('categoryId', filters.categoryId);
+  if (filters.channelId) params.set('channelId', filters.channelId);
   if (filters.cefr) params.set('cefr', filters.cefr);
   if (filters.sourceType) params.set('sourceType', filters.sourceType);
   if (filters.activity) params.set('activity', filters.activity);
@@ -74,6 +77,13 @@ export function getLessonCategories(
   signal?: AbortSignal,
 ): Promise<LessonCategoryFilter[]> {
   return client.request('/api/v1/lessons/categories', { signal });
+}
+
+export function getLessonChannels(
+  client: ApiClient,
+  signal?: AbortSignal,
+): Promise<LessonChannelFilter[]> {
+  return client.request('/api/v1/lessons/channels', { signal });
 }
 
 export function getLessonDetail(

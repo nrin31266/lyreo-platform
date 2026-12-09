@@ -46,6 +46,21 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
         int page,
         int size
     ) {
+        return listPublishedCatalog(learnerId, categoryId, null, cefr, sourceType, activity, query, page, size);
+    }
+
+    @Override
+    public CatalogPage listPublishedCatalog(
+        UUID learnerId,
+        UUID categoryId,
+        String channelId,
+        String cefr,
+        String sourceType,
+        String activity,
+        String query,
+        int page,
+        int size
+    ) {
         String escapedQuery = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
         var args = new MapSqlParameterSource()
             .addValue("learnerId", learnerId)
@@ -67,6 +82,10 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
         if (categoryId != null) {
             from.append(" AND EXISTS (SELECT 1 FROM lesson_category_membership cm WHERE cm.lesson_id = l.id AND cm.category_id = :categoryId)");
             args.addValue("categoryId", categoryId);
+        }
+        if (channelId != null && !channelId.isEmpty()) {
+            from.append(" AND s.channel_id = :channelId");
+            args.addValue("channelId", channelId);
         }
         if (cefr != null && !cefr.isEmpty()) {
             from.append(" AND COALESCE(a.content_profile->>'cefr', 'UNKNOWN') = :cefr");
@@ -1055,6 +1074,37 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
             rs.getObject("id", UUID.class),
             rs.getString("name"),
             parseStringMap(rs.getString("translations_json")),
+            rs.getLong("lesson_count")
+        ));
+    }
+
+    @Override
+    public List<ChannelFilterItem> listVisibleChannels() {
+        return jdbc.query("""
+            SELECT s.channel_id,
+                   COALESCE(
+                       NULLIF(MAX(ch.title), ''),
+                       NULLIF(MAX(s.channel_title), ''),
+                       s.channel_id
+                   ) AS title,
+                   MAX(ch.avatar_url) AS avatar_url,
+                   count(DISTINCT l.id)::bigint AS lesson_count
+            FROM lesson l
+            JOIN lesson_availability v ON v.lesson_id = l.id AND v.available = TRUE
+            JOIN lesson_metadata m ON m.lesson_id = l.id AND m.deleted_at IS NULL
+            JOIN lesson_authoring a ON a.lesson_id = l.id
+            JOIN lesson_youtube_source s ON s.video_id = a.video_id
+            LEFT JOIN lesson_youtube_channel ch ON ch.channel_id = s.channel_id
+            WHERE l.source_type = 'YOUTUBE'
+              AND s.channel_id IS NOT NULL
+              AND s.channel_id <> ''
+              AND COALESCE(ch.visible, TRUE) = TRUE
+            GROUP BY s.channel_id
+            ORDER BY lesson_count DESC, title ASC
+            """, Map.of(), (rs, n) -> new ChannelFilterItem(
+            rs.getString("channel_id"),
+            rs.getString("title"),
+            rs.getString("avatar_url"),
             rs.getLong("lesson_count")
         ));
     }

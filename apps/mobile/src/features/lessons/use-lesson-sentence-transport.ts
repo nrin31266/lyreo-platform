@@ -58,6 +58,7 @@ export function useLessonSentenceTransport({
 
   const intentRef = useRef<'idle' | 'playing'>('idle');
   const intentIdRef = useRef(0);
+  const pendingSeekPlayRef = useRef(false);
   const targetRangeRef = useRef<{ sentenceId: string; startMs: number; endMs: number } | null>(null);
 
   const syncTargetRange = useCallback((sentence: LessonSentence | null) => {
@@ -89,15 +90,21 @@ export function useLessonSentenceTransport({
     }
   }, [currentSentence, mode, syncTargetRange]);
 
-  // Sync external playback triggers (e.g. tapping YouTube native iframe play button).
+  // Sync external playback triggers and external pauses (e.g. tapping YouTube iframe controls).
   useEffect(() => {
     if (controller?.isPlaying && intentRef.current === 'idle') {
       intentRef.current = 'playing';
       if (modeRef.current === 'pauseAfterSentence' && !targetRangeRef.current && currentSentenceRef.current) {
         syncTargetRange(currentSentenceRef.current);
       }
-    } else if (!controller?.isPlaying && intentRef.current === 'playing' && modeRef.current !== 'loopSentence') {
-      // Wait only if an async seekAndPlay isn't currently mid-flight? No: Play taps always keep intentIdRef until play().
+    } else if (
+      !controller?.isPlaying
+      && intentRef.current === 'playing'
+      && !pendingSeekPlayRef.current
+      && modeRef.current !== 'loopSentence'
+    ) {
+      intentRef.current = 'idle';
+      intentIdRef.current += 1;
     }
   }, [controller?.isPlaying, syncTargetRange]);
 
@@ -121,10 +128,18 @@ export function useLessonSentenceTransport({
     (seekMs: number, myIntent: number) => {
       const activeCtrl = controllerRef.current;
       if (!activeCtrl) return;
-      void Promise.resolve(activeCtrl.seekTo(seekMs)).then(() => {
-        if (intentIdRef.current !== myIntent || intentRef.current !== 'playing') return;
-        return controllerRef.current?.play();
-      }).catch(() => undefined);
+      pendingSeekPlayRef.current = true;
+      void Promise.resolve(activeCtrl.seekTo(seekMs))
+        .then(() => {
+          if (intentIdRef.current !== myIntent || intentRef.current !== 'playing') return;
+          return controllerRef.current?.play();
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (intentIdRef.current === myIntent) {
+            pendingSeekPlayRef.current = false;
+          }
+        });
     },
     [],
   );

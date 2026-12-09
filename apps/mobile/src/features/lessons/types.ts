@@ -15,6 +15,13 @@ export type LessonCategoryFilter = LessonCategory & {
   lessonCount: number;
 };
 
+export type LessonChannelFilter = {
+  channelId: string;
+  title: string;
+  avatarUrl: string | null;
+  lessonCount: number;
+};
+
 export type LessonProgress = {
   status: LessonProgressStatus;
   startedAt: string | null;

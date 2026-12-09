@@ -165,7 +165,7 @@ export function PracticeModeStrip({
     <View className="gap-2.5">
       {/* Cluster 1: Spaced Repetition (Flashcards & Guess SRS) */}
       <View className="gap-1.5">
-        <Text variant="micro" className="font-bold uppercase tracking-wider text-muted-foreground">
+        <Text variant="caption" className="font-semibold text-muted-foreground">
           {t('vocabularyHub.srsClusterTitle')}
         </Text>
         <View className={fontScale >= layout.largeTextScale ? 'gap-2' : 'flex-row gap-2'}>
@@ -192,7 +192,7 @@ export function PracticeModeStrip({
 
       {/* Cluster 2: Practice (6 modes) + Customize + History */}
       <View className="gap-1.5">
-        <Text variant="micro" className="font-bold uppercase tracking-wider text-muted-foreground">
+        <Text variant="caption" className="font-semibold text-muted-foreground">
           {t('vocabularyHub.practiceClusterTitle')}
         </Text>
         <View className="flex-row items-center gap-2">

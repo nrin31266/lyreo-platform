@@ -122,6 +122,7 @@
     "filters": {
       "all": "All",
       "category": "Category",
+      "channel": "YouTube channel",
       "level": "Level",
       "source": "Source",
       "activity": "Activity",
@@ -129,9 +130,17 @@
       "filterSheetTitle": "Filter lessons",
       "filterReset": "Reset",
       "filterApply": "Apply",
+      "applyCount": "Apply ({{count}})",
       "formatLabel": "Format",
       "formatAudioStory": "Audio & text",
-      "formatYoutube": "YouTube video"
+      "formatYoutube": "YouTube video",
+      "selectCategory": "Select category",
+      "selectChannel": "Select YouTube channel",
+      "searchCategoryPlaceholder": "Search categories…",
+      "searchChannelPlaceholder": "Search YouTube channels…",
+      "noFilterMatches": "No matching items found.",
+      "channelsFailed": "Could not load YouTube channels.",
+      "backToFilters": "Back to filters"
     },
     "switchModeTitle": "Switch study mode",
     "currentMode": "Current",

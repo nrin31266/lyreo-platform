@@ -31,18 +31,21 @@ import { ProgressBar } from '@/components/ui/progress-bar';
 import { Screen } from '@/components/ui/screen';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchInput } from '@/components/ui/search-input';
-import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { cn } from '@/lib/utils';
 import { formatTimeMs } from '@/media/types';
 import { buildLessonActivityRoute, buildLessonRoute } from '@/navigation/routes';
-import { getLessonCatalog, getLessonCategories, type LessonCatalogFilters } from './api';
+import {
+  getLessonCatalog,
+  getLessonCategories,
+  getLessonChannels,
+  type LessonCatalogFilters,
+} from './api';
+import { LessonFilterSheet, localizedCategoryName } from './components/lesson-filter-sheet';
 import type { LessonActivityQuickItem, LessonCatalogItem } from './types';
 
 const PAGE_SIZE = 12;
-const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
-const FORMAT_FILTERS = ['AUDIO_TEXT', 'YOUTUBE'] as const;
 
 function useDebouncedValue(value: string, delayMs: number) {
   const [debounced, setDebounced] = useState(value);
@@ -276,11 +279,15 @@ export function LessonLibraryScreen() {
   const q = useDebouncedValue(search, 300);
   const normalizedFilters = useMemo(() => ({ ...filters, q: q.trim() || undefined }), [filters, q]);
 
-  const activeFilterCount = [filters.sourceType, filters.cefr, filters.categoryId].filter(Boolean).length;
+  const activeFilterCount = [filters.sourceType, filters.cefr, filters.categoryId, filters.channelId].filter(Boolean).length;
 
   const categories = useQuery({
     queryKey: [...queryKeys.lessons.all(), 'categories'],
     queryFn: ({ signal }) => getLessonCategories(client, signal),
+  });
+  const channels = useQuery({
+    queryKey: [...queryKeys.lessons.all(), 'channels'],
+    queryFn: ({ signal }) => getLessonChannels(client, signal),
   });
   const lessons = useInfiniteQuery({
     queryKey: queryKeys.lessons.list(normalizedFilters),
@@ -327,15 +334,19 @@ export function LessonLibraryScreen() {
 
   const categoryLabel = useCallback((id: string) => {
     const category = categories.data?.find((item) => item.id === id);
-    if (!category) return id;
-    return category.translations[i18n.language] ?? category.translations[i18n.language.split('-')[0]] ?? category.name;
+    return category ? localizedCategoryName(category, i18n.language) : id;
   }, [categories.data, i18n.language]);
+
+  const channelLabel = useCallback((channelId: string) => {
+    const found = channels.data?.find((item) => item.channelId === channelId);
+    return found?.title ?? channelId;
+  }, [channels.data]);
 
   const renderLesson = useCallback(({ item }: { item: LessonCatalogItem }) => (
     <LessonCard lesson={item} onOpenLesson={openLesson} onOpenActivity={openActivity} />
   ), [openActivity, openLesson]);
 
-  const header = (
+  const header = useMemo(() => (
     <View className="gap-3 pb-3">
       <ScreenHeader title={t('lessons.libraryTitle')} description={t('lessons.librarySubtitle')} />
       <View className="flex-row items-center gap-2">
@@ -400,6 +411,14 @@ export function LessonLibraryScreen() {
               onPress={() => setFilters((prev) => ({ ...prev, categoryId: undefined }))}
             />
           ) : null}
+          {filters.channelId ? (
+            <Chip
+              selected
+              label={channelLabel(filters.channelId)}
+              icon={<Icon icon={X} size={13} tone="primaryForeground" accessible={false} />}
+              onPress={() => setFilters((prev) => ({ ...prev, channelId: undefined }))}
+            />
+          ) : null}
           <Pressable
             accessibilityRole="button"
             onPress={() => setFilters({})}
@@ -412,7 +431,7 @@ export function LessonLibraryScreen() {
         </View>
       ) : null}
     </View>
-  );
+  ), [activeFilterCount, categoryLabel, channelLabel, filters.categoryId, filters.cefr, filters.channelId, filters.sourceType, openFilterSheet, q, search, t]);
 
   return (
     <Screen edges={['top']} scroll={false} padded={false}>
@@ -434,117 +453,20 @@ export function LessonLibraryScreen() {
         onEndReachedThreshold={0.4}
       />
 
-      <Sheet
+      <LessonFilterSheet
         open={filterSheetOpen}
+        draft={draftFilters}
+        categories={categories.data ?? []}
+        categoriesError={categories.isError}
+        onRetryCategories={() => void categories.refetch()}
+        channels={channels.data ?? []}
+        channelsError={channels.isError}
+        onRetryChannels={() => void channels.refetch()}
+        onChangeDraft={setDraftFilters}
+        onReset={resetFilterSheet}
+        onApply={applyFilterSheet}
         onClose={() => setFilterSheetOpen(false)}
-        title={t('lessons.filters.filterSheetTitle')}
-      >
-        <View className="gap-4 pb-2">
-          <View className="gap-2">
-            <Text variant="caption" className="font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('lessons.filters.formatLabel')}
-            </Text>
-            <View className="flex-row flex-wrap gap-2">
-              <Chip
-                label={t('lessons.filters.all')}
-                selected={!draftFilters.sourceType}
-                onPress={() => setDraftFilters((prev) => ({ ...prev, sourceType: undefined }))}
-              />
-              {FORMAT_FILTERS.map((format) => {
-                const isYoutube = format === 'YOUTUBE';
-                const selected = draftFilters.sourceType === format;
-                return (
-                  <Chip
-                    key={format}
-                    selected={selected}
-                    label={t(isYoutube ? 'lessons.filters.formatYoutube' : 'lessons.filters.formatAudioStory')}
-                    icon={
-                      <Icon
-                        icon={isYoutube ? Play : Headphones}
-                        size="inline"
-                        tone={selected ? 'primaryForeground' : 'muted'}
-                        accessible={false}
-                      />
-                    }
-                    onPress={() => setDraftFilters((prev) => ({
-                      ...prev,
-                      sourceType: prev.sourceType === format ? undefined : format,
-                    }))}
-                  />
-                );
-              })}
-            </View>
-          </View>
-
-          <View className="gap-2">
-            <Text variant="caption" className="font-semibold uppercase tracking-wider text-muted-foreground">
-              {t('lessons.filters.level')}
-            </Text>
-            <View className="flex-row flex-wrap gap-2">
-              <Chip
-                label={t('lessons.filters.all')}
-                selected={!draftFilters.cefr}
-                onPress={() => setDraftFilters((prev) => ({ ...prev, cefr: undefined }))}
-              />
-              {CEFR_LEVELS.map((level) => (
-                <Chip
-                  key={level}
-                  label={level}
-                  selected={draftFilters.cefr === level}
-                  onPress={() => setDraftFilters((prev) => ({
-                    ...prev,
-                    cefr: prev.cefr === level ? undefined : level,
-                  }))}
-                />
-              ))}
-            </View>
-          </View>
-
-          {(categories.data?.length ?? 0) > 0 ? (
-            <View className="gap-2">
-              <Text variant="caption" className="font-semibold uppercase tracking-wider text-muted-foreground">
-                {t('lessons.filters.category')}
-              </Text>
-              <View className="flex-row flex-wrap gap-2">
-                <Chip
-                  label={t('lessons.filters.all')}
-                  selected={!draftFilters.categoryId}
-                  onPress={() => setDraftFilters((prev) => ({ ...prev, categoryId: undefined }))}
-                />
-                {(categories.data ?? []).map((category) => {
-                  const name = category.translations[i18n.language] ?? category.translations[i18n.language.split('-')[0]] ?? category.name;
-                  return (
-                    <Chip
-                      key={category.id}
-                      label={t('lessons.categoryCount', { label: name, count: category.lessonCount })}
-                      selected={draftFilters.categoryId === category.id}
-                      onPress={() => setDraftFilters((prev) => ({
-                        ...prev,
-                        categoryId: prev.categoryId === category.id ? undefined : category.id,
-                      }))}
-                    />
-                  );
-                })}
-              </View>
-            </View>
-          ) : categories.isError ? (
-            <ErrorState message={t('lessons.categoriesFailed')} onRetry={() => void categories.refetch()} />
-          ) : null}
-
-          <View className="flex-row gap-2 pt-2">
-            <Button variant="outline" className="flex-1" onPress={resetFilterSheet}>
-              <Text numberOfLines={1} className="px-0.5 text-sm font-semibold text-foreground">
-                {t('lessons.filters.filterReset')}
-              </Text>
-            </Button>
-            <Button className="flex-1" onPress={applyFilterSheet}>
-              <Text numberOfLines={1} className="px-0.5 text-sm font-semibold text-primary-foreground">
-                {t('lessons.filters.filterApply')}
-              </Text>
-            </Button>
-          </View>
-        </View>
-      </Sheet>
+      />
 
       <UpgradePromptSheet
         open={Boolean(lockedLesson)}

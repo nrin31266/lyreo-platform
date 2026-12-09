@@ -43,11 +43,13 @@ jest.mock('@shopify/flash-list', () => ({
     data,
     renderItem,
     ListHeaderComponent,
+    ListFooterComponent,
     ListEmptyComponent,
   }: {
     data?: unknown[];
     renderItem: (info: { item: unknown; index: number }) => ReactElement;
     ListHeaderComponent?: ReactElement;
+    ListFooterComponent?: ReactElement;
     ListEmptyComponent?: ReactElement;
   }) => {
     const { Fragment } = require('react');
@@ -57,6 +59,7 @@ jest.mock('@shopify/flash-list', () => ({
         {data?.length
           ? data.map((item, index) => <Fragment key={index}>{renderItem({ item, index })}</Fragment>)
           : ListEmptyComponent}
+        {ListFooterComponent}
       </>
     );
   },
@@ -64,9 +67,9 @@ jest.mock('@shopify/flash-list', () => ({
 jest.mock('@/components/navigation/back-button', () => ({ BackButton: () => null }));
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('@/components/ui/sheet', () => ({
-  Sheet: ({ open, title, children }: PropsWithChildren<{ open: boolean; title?: string }>) => {
+  Sheet: ({ open, title, children, footer }: PropsWithChildren<{ open: boolean; title?: string; footer?: ReactElement }>) => {
     const { Text, View } = require('react-native');
-    return open ? <View accessibilityLabel={title}><Text>{title}</Text>{children}</View> : null;
+    return open ? <View accessibilityLabel={title}><Text>{title}</Text>{children}{footer}</View> : null;
   },
 }));
 jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptSheet: () => null }));
@@ -148,9 +151,17 @@ beforeEach(() => {
   mockRouteParams = { lessonId: 'l1', activityId: 'act-watch' };
 });
 
-it('hides raw Source/Activity rows behind filter bottom sheet, distinguishes YouTube thumbnails, and launches activity directly', async () => {
+it('hides raw Source/Activity rows behind filter bottom sheet, supports channel/category drill-down, and launches activity directly', async () => {
   const request = jest.fn(async (path: string) => {
-    if (path === '/api/v1/lessons/categories') return [];
+    if (path === '/api/v1/lessons/categories') {
+      return [{ id: 'cat-1', name: 'Travel', translations: { en: 'Travel', vi: 'Du lịch' }, lessonCount: 3 }];
+    }
+    if (path === '/api/v1/lessons/channels') {
+      return [
+        { channelId: 'ch-1', title: 'TED-Ed', avatarUrl: null, lessonCount: 4 },
+        { channelId: 'ch-2', title: 'BBC Learning English', avatarUrl: null, lessonCount: 2 },
+      ];
+    }
     if (path.startsWith('/api/v1/lessons')) {
       return { items: catalogItems, total: 2, page: 0, size: 12, hasMore: false };
     }
@@ -168,14 +179,48 @@ it('hides raw Source/Activity rows behind filter bottom sheet, distinguishes You
   expect(view.queryByText('lessons.filters.source')).toBeNull();
   expect(view.queryByText('lessons.filters.activity')).toBeNull();
 
-  // Open filter sheet from bottom, choose Audio & text + B1, and Apply.
+  // Open filter sheet, choose YouTube + B2 + Category + YouTube Channel via drill-down pickers, and Apply.
   await fireEvent.press(view.getByRole('button', { name: 'lessons.filters.filterButton' }));
   const sheet = await view.findByLabelText('lessons.filters.filterSheetTitle');
-  await fireEvent.press(within(sheet).getByText('lessons.filters.formatAudioStory'));
-  await fireEvent.press(within(sheet).getByText('B1'));
-  await fireEvent.press(within(sheet).getByText('lessons.filters.filterApply'));
+  await fireEvent.press(within(sheet).getByText('lessons.filters.formatYoutube'));
+  await fireEvent.press(within(sheet).getByText('B2'));
+
+  // Drill into category picker
+  await fireEvent.press(within(sheet).getByRole('button', { name: 'lessons.filters.category' }));
+  await fireEvent.press(await view.findByText('Travel'));
+
+  // Drill into YouTube channel picker and filter locally
+  const updatedSheet = await view.findByLabelText('lessons.filters.filterSheetTitle');
+  await fireEvent.press(within(updatedSheet).getByRole('button', { name: 'lessons.filters.channel' }));
+  const channelSheet = await view.findByLabelText('lessons.filters.selectChannel');
+  await fireEvent.changeText(within(channelSheet).getByPlaceholderText('lessons.filters.searchChannelPlaceholder'), 'TED');
+  await fireEvent.press(await within(channelSheet).findByText('TED-Ed'));
+
+  await fireEvent.press(await view.findByText('lessons.filters.applyCount:4'));
   await waitFor(() => {
-    expect(request.mock.calls.some(([path]) => path.includes('sourceType=AUDIO_TEXT') && path.includes('cefr=B1'))).toBe(true);
+    expect(
+      request.mock.calls.some(
+        ([path]) =>
+          path.includes('sourceType=YOUTUBE')
+          && path.includes('cefr=B2')
+          && path.includes('categoryId=cat-1')
+          && path.includes('channelId=ch-1'),
+      ),
+    ).toBe(true);
+  });
+
+  // Switching to Audio & text clears active YouTube channel filter cleanly
+  await fireEvent.press(view.getByRole('button', { name: 'lessons.filters.filterButton' }));
+  const reopened = await view.findByLabelText('lessons.filters.filterSheetTitle');
+  await fireEvent.press(within(reopened).getByText('lessons.filters.formatAudioStory'));
+  expect(within(reopened).queryByRole('button', { name: 'lessons.filters.channel' })).toBeNull();
+  await fireEvent.press(within(reopened).getByText('lessons.filters.applyCount:3'));
+  await waitFor(() => {
+    expect(
+      request.mock.calls.some(
+        ([path]) => path.includes('sourceType=AUDIO_TEXT') && !path.includes('channelId='),
+      ),
+    ).toBe(true);
   });
 
   // Clicking card activity button navigates straight into activity without overview intermediate screen.

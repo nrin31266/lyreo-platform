@@ -180,7 +180,7 @@ export function FlashcardAnswer({ entry, unitId, senseIndex, audio, audioDisable
       <View className="items-center gap-1.5">
         <View className="flex-row items-center gap-1">
           <Icon icon={BookOpen} size="inline" tone="muted" accessible={false} />
-          <Text variant="micro" className="font-bold uppercase tracking-wider text-muted-foreground">
+          <Text variant="caption" className="font-semibold text-muted-foreground">
             {t('vocabularyFlashcards.sectionMeaning')}
           </Text>
         </View>
@@ -214,7 +214,7 @@ export function FlashcardAnswer({ entry, unitId, senseIndex, audio, audioDisable
         <View className="items-center gap-1">
           <View className="flex-row items-center gap-1">
             <Icon icon={Link2} size="inline" tone="muted" accessible={false} />
-            <Text variant="micro" className="font-bold uppercase tracking-wider text-muted-foreground">
+            <Text variant="caption" className="font-semibold text-muted-foreground">
               {t('vocabularyFlashcards.sectionCollocations')}
             </Text>
           </View>
@@ -235,7 +235,7 @@ export function FlashcardAnswer({ entry, unitId, senseIndex, audio, audioDisable
         <View className="items-center gap-1.5">
           <View className="flex-row items-center gap-1">
             <Icon icon={ArrowLeftRight} size="inline" tone="muted" accessible={false} />
-            <Text variant="micro" className="font-bold uppercase tracking-wider text-muted-foreground">
+            <Text variant="caption" className="font-semibold text-muted-foreground">
               {t('vocabularyFlashcards.sectionSynonyms')}
             </Text>
           </View>

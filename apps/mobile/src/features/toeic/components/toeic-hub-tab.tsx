@@ -20,6 +20,7 @@ import { queryKeys } from '@/api/query-keys';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { AccessBadge } from '@/components/study/study-badges';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -117,40 +118,45 @@ export function ToeicResumeBanner({
   }
 
   return (
-    <AnimatedPressable
-      accessibilityRole="button"
-      onPress={onResume}
+    <View
       className={cn(
-        'flex-row items-center gap-3 rounded-lg border px-3.5 py-2.5 active:opacity-85',
+        'flex-row items-center gap-3 rounded-lg border px-3.5 py-2.5',
         isExamTimeExpired ? 'border-warning/35 bg-warning-subtle' : 'border-primary/20 bg-primary-subtle',
       )}
     >
-      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
-        <Icon
-          icon={Play}
-          size="control"
-          tone={isExamTimeExpired ? 'warning' : 'primary'}
-          accessible={false}
-          importantForAccessibility="no"
-        />
-      </View>
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text
-          variant="body"
-          className={cn('font-bold', isExamTimeExpired ? 'text-warning-subtle-foreground' : 'text-primary-subtle-foreground')}
-          numberOfLines={1}
-        >
-          {titleOverride ?? session.title}
-        </Text>
-        <Text
-          variant="caption"
-          numeric
-          className={isExamTimeExpired ? 'text-warning-subtle-foreground/85' : 'text-primary-subtle-foreground/80'}
-          numberOfLines={2}
-        >
-          {subtitle}
-        </Text>
-      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${titleOverride ?? session.title}: ${subtitle}`}
+        onPress={onResume}
+        className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-80"
+      >
+        <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
+          <Icon
+            icon={Play}
+            size="control"
+            tone={isExamTimeExpired ? 'warning' : 'primary'}
+            accessible={false}
+            importantForAccessibility="no"
+          />
+        </View>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text
+            variant="body"
+            className={cn('font-bold', isExamTimeExpired ? 'text-warning-subtle-foreground' : 'text-primary-subtle-foreground')}
+            numberOfLines={1}
+          >
+            {titleOverride ?? session.title}
+          </Text>
+          <Text
+            variant="caption"
+            numeric
+            className={isExamTimeExpired ? 'text-warning-subtle-foreground/85' : 'text-primary-subtle-foreground/80'}
+            numberOfLines={2}
+          >
+            {subtitle}
+          </Text>
+        </View>
+      </Pressable>
       <View className="flex-row items-center gap-1">
         {onDiscard ? (
           <IconButton
@@ -172,7 +178,7 @@ export function ToeicResumeBanner({
           {isExamTimeExpired ? t('toeic.submit') : t('vocabularyPractice.resumeBannerCta')}
         </Button>
       </View>
-    </AnimatedPressable>
+    </View>
   );
 }
 
@@ -314,6 +320,7 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
   const [paywallItem, setPaywallItem] = useState<ToeicCatalogItem | null>(null);
   const [discardTarget, setDiscardTarget] = useState<AssessmentSessionHistory | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState<unknown>(null);
 
   const filterMetadata = useToeicCatalogFilters();
   const catalogQuery = useToeicCatalogInfinite(
@@ -342,13 +349,15 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
   const confirmDiscard = useCallback(async () => {
     if (!discardTarget || discarding) return;
     setDiscarding(true);
+    setDiscardError(null);
     try {
       await discardAssessmentSession(client, discardTarget.id);
       await clearAssessmentDraft(resolveBaseUrl(), learnerId, discardTarget.id).catch(() => undefined);
       setDiscardTarget(null);
       await queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions('toeic') });
       await queryClient.invalidateQueries({ queryKey: queryKeys.toeic.all() });
-    } catch {
+    } catch (failure) {
+      setDiscardError(failure);
       setDiscardTarget(null);
     } finally {
       setDiscarding(false);
@@ -450,6 +459,9 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
         onEndReachedThreshold={0.4}
         ListHeaderComponent={
           <View className="gap-3 pb-3 pt-1">
+            {discardError ? (
+              <AlertBanner tone="error" message={t(toeicErrorKey(discardError), { seconds: 30 })} />
+            ) : null}
             {resume ? (
               <ToeicResumeBanner
                 session={resume}
