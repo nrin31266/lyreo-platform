@@ -123,12 +123,14 @@ function LessonAudioMedia({
   isFocused,
   onControllerChange,
   compactBar,
+  hideBarForAudio,
 }: {
   lesson: LessonDetail;
   defaultPlaybackSpeed: number;
   isFocused: boolean;
   onControllerChange: (controller: PlaybackController) => void;
   compactBar?: boolean;
+  hideBarForAudio?: boolean;
 }) {
   const onControllerChangeRef = useRef(onControllerChange);
   onControllerChangeRef.current = onControllerChange;
@@ -182,6 +184,8 @@ function LessonAudioMedia({
     onControllerChangeRef.current(audioController);
   }, [audioController]);
 
+  if (hideBarForAudio) return null;
+
   return (
     <AudioPlayerBar
       controller={audioController}
@@ -197,6 +201,7 @@ export const LessonMediaPlayer = memo(function LessonMediaPlayer({
   defaultPlaybackSpeed,
   onControllerChange,
   hideBarForYouTube = true,
+  hideBarForAudio = false,
   fullBleed = false,
   videoHeight,
   subtitleOverlay,
@@ -207,6 +212,7 @@ export const LessonMediaPlayer = memo(function LessonMediaPlayer({
   defaultPlaybackSpeed: number;
   onControllerChange: (controller: PlaybackController) => void;
   hideBarForYouTube?: boolean;
+  hideBarForAudio?: boolean;
   fullBleed?: boolean;
   videoHeight?: number;
   subtitleOverlay?: YouTubeSubtitleOverlay | null;
@@ -239,6 +245,7 @@ export const LessonMediaPlayer = memo(function LessonMediaPlayer({
       onControllerChange={onControllerChange}
       isFocused={isFocused}
       compactBar={compactBar}
+      hideBarForAudio={hideBarForAudio}
     />
   );
 });

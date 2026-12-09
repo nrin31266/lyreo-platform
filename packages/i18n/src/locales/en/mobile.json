@@ -192,6 +192,8 @@
       "replaySentence": "Replay sentence",
       "playPause": "Play or pause",
       "continuousMode": "Continuous playback",
+      "continuousPlayback": "Continuous playback",
+      "pauseAfterSentence": "Pause after each sentence",
       "loopSentenceMode": "Loop sentence",
       "notesButton": "Notes",
       "fullscreen": "Fullscreen"

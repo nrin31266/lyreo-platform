@@ -71,7 +71,7 @@
   },
   "lesson": {
     "back": "← Trang chủ",
-    "previewTitle": "Bài mẫu Shadowing",
+    "previewTitle": "Bài mẫu Nói nhại",
     "previewDescription": "Đọc câu mẫu và xem cách phát âm. Bản xem trước chưa hỗ trợ phát tiếng hoặc ghi âm.",
     "sampleSentence": "Câu mẫu",
     "sampleMeaning": "Bạn có muốn đi uống cà phê sau giờ làm không?",
@@ -112,7 +112,7 @@
     "sentenceList": "Danh sách câu",
     "sentenceNumber": "Câu {{number}}",
     "seekSentence": "Chuyển đến câu {{number}}",
-    "shadowingUnavailable": "Tính năng luyện Shadowing chưa mở.",
+    "shadowingUnavailable": "Tính năng luyện Nói nhại chưa mở.",
     "lookup": {
       "word": "Tra từ {{word}}",
       "loading": "Đang tra từ…",
@@ -145,12 +145,12 @@
     "activities": {
       "WATCH": "Xem & nghe",
       "DICTATION": "Chép chính tả",
-      "SHADOWING": "Shadowing"
+      "SHADOWING": "Nói nhại"
     },
     "tabs": {
       "WATCH": "Phụ đề",
       "DICTATION": "Chính tả",
-      "SHADOWING": "Shadowing"
+      "SHADOWING": "Nói nhại"
     },
     "activityDescriptions": {
       "WATCH": "Theo dõi lời thoại và khám phá ngữ cảnh bài học.",
@@ -192,6 +192,8 @@
       "replaySentence": "Nghe lại câu",
       "playPause": "Phát hoặc tạm dừng",
       "continuousMode": "Phát liên tục",
+      "continuousPlayback": "Phát liên tục",
+      "pauseAfterSentence": "Dừng sau mỗi câu",
       "loopSentenceMode": "Lặp 1 câu",
       "notesButton": "Ghi chú",
       "fullscreen": "Toàn màn hình"
@@ -387,7 +389,7 @@
     "progressIncrease": "+10%",
     "skeletonTitle": "Khung chờ (Skeleton)",
     "listTitle": "Danh sách & Đường phân cách",
-    "listAudioTitle": "Âm thanh Shadowing",
+    "listAudioTitle": "Âm thanh Nói nhại",
     "listAudioSubtitle": "Tốc độ 0.85× · Ngắt nhịp tự nhiên",
     "listSheetTitle": "Xem thử bảng trượt dưới",
     "listSheetSubtitle": "Chạm để mở thành phần Sheet",

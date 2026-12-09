@@ -61,6 +61,9 @@ const POLL_INTERVAL_MS = 150;
 const YOUTUBE_WEBVIEW_PROPS = {
   androidLayerType: 'hardware' as const,
   allowsFullscreenVideo: true,
+  mediaPlaybackRequiresUserAction: false,
+  allowsInlineMediaPlayback: true,
+  domStorageEnabled: true,
 };
 
 export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(

@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowLeft,
-  BookOpen,
   Check,
   ChevronDown,
   Eye,
   EyeOff,
   Headphones,
+  ListVideo,
   Mic2,
   Pause,
   Play,
@@ -168,6 +168,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
   activeWordPos,
   karaoke,
   thoughtGroups,
+  showIpa,
   showTranslation,
   onSentence,
   onWord,
@@ -178,6 +179,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
   activeWordPos: number | null;
   karaoke: boolean;
   thoughtGroups: boolean;
+  showIpa: boolean;
   showTranslation: boolean;
   onSentence: (sentence: LessonSentence) => void;
   onWord: (sentence: LessonSentence, word: LessonWord) => void;
@@ -230,7 +232,10 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
 
       <View className="min-w-0 flex-1 gap-0.5">
         {sentence.words.length > 0 ? (
-          <Text className="text-[15px] leading-[22px] text-foreground">
+          <Text
+            className="text-[15px] leading-[22px] text-foreground"
+            style={{ fontWeight: isHighlighted ? '600' : '400' }}
+          >
             {sentence.words.map((word, wordIdx) => {
               const isWordActive = isHighlighted && activeWordPos === word.position;
               return (
@@ -243,9 +248,9 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
                     style={
                       isWordActive
                         ? {
-                            fontWeight: '700',
                             color: colors.primary,
                             textDecorationLine: 'underline',
+                            textDecorationColor: colors.primary,
                           }
                         : { color: colors.foreground }
                     }
@@ -263,10 +268,17 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
           <Text
             onPress={() => onSentence(sentence)}
             className="text-[15px] leading-[22px] text-foreground"
+            style={{ fontWeight: isHighlighted ? '600' : '400' }}
           >
             {sentence.text}
           </Text>
         )}
+
+        {showIpa && sentence.ipa ? (
+          <Text variant="micro" className="text-[12px] leading-[17px] text-muted-foreground">
+            {sentence.ipa}
+          </Text>
+        ) : null}
 
         {showTranslation && sentence.translation ? (
           <Text variant="caption" className="text-[13px] leading-[18px] text-muted-foreground">
@@ -437,8 +449,8 @@ function DictationPractice({
   const rateLabel = controller ? `${Number(controller.playbackRate.toFixed(2))}x` : '1x';
 
   return (
-    <View className="gap-4">
-      <Card className="gap-3.5 border-border/70 bg-surface" padding="md">
+    <View className="gap-3">
+      <Card className="gap-2.5 border-border/70 bg-surface" padding="sm">
         <View className="flex-row items-center justify-between gap-2">
           <View className="flex-row items-center gap-2">
             <Pressable
@@ -540,7 +552,7 @@ function DictationPractice({
             editable={!checkMutation.isPending}
             maxLength={1000}
             multiline
-            className="min-h-24"
+            className="min-h-20"
             textAlignVertical="top"
             error={checkMutation.isError ? t('lessons.dictation.submitFailed') : undefined}
           />
@@ -749,9 +761,7 @@ export function LessonActivityScreen() {
   const [wordPool, setWordPool] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [modeSheetOpen, setModeSheetOpen] = useState(false);
-  const [notesSheetOpen, setNotesSheetOpen] = useState(false);
-  const [playbackMode, setPlaybackMode] = useState<'continuous' | 'loopSentence'>('continuous');
-  const [tapHintDismissed, setTapHintDismissed] = useState(false);
+  const [playbackMode, setPlaybackMode] = useState<'pauseAfterSentence' | 'continuous' | 'loopSentence'>('pauseAfterSentence');
   const [displayOverride, setDisplay] = useState<StudyDisplayPreferences>();
   const [preferenceError, setPreferenceError] = useState(false);
   const display = displayOverride ?? {
@@ -872,6 +882,74 @@ export function LessonActivityScreen() {
     [controller, openAnnotation],
   );
 
+  const sentences = stableSentences;
+  const selectedSentence = sentences.find((item) => item.id === selectedSentenceId);
+  const currentWatchIndex = Math.max(
+    0,
+    sentences.findIndex((item) => item.id === (activeSentence?.id ?? selectedSentenceId ?? sentences[0]?.id)),
+  );
+  const currentWatchSentence = sentences[currentWatchIndex];
+  const currentWatchRange = currentWatchSentence ? lessonSentencePlayRange(currentWatchSentence) : null;
+  const isLoopSentenceMode = playbackMode === 'loopSentence';
+  const isWatchRepeating = Boolean(
+    isLoopSentenceMode
+    || (controller?.isPlaying
+      && currentWatchRange
+      && controller.loopRange?.startMs === currentWatchRange.startMs),
+  );
+
+  const pauseTargetRef = useRef<{
+    sentenceId: string;
+    startMs: number;
+    endMs: number;
+    pausedSent: boolean;
+  } | null>(null);
+  useEffect(() => {
+    if (
+      activityType !== 'WATCH'
+      || playbackMode !== 'pauseAfterSentence'
+      || !currentWatchSentence
+      || !currentWatchRange
+    ) {
+      pauseTargetRef.current = null;
+      return;
+    }
+    if (pauseTargetRef.current?.sentenceId !== currentWatchSentence.id) {
+      pauseTargetRef.current = {
+        sentenceId: currentWatchSentence.id,
+        startMs: currentWatchRange.startMs,
+        endMs: currentWatchRange.endMs,
+        pausedSent: false,
+      };
+    } else {
+      pauseTargetRef.current.startMs = currentWatchRange.startMs;
+      pauseTargetRef.current.endMs = currentWatchRange.endMs;
+    }
+  }, [activityType, currentWatchRange, currentWatchSentence, playbackMode]);
+
+  useEffect(() => {
+    if (
+      activityType !== 'WATCH'
+      || playbackMode !== 'pauseAfterSentence'
+      || !controller?.isPlaying
+      || !controller.subscribePosition
+    ) {
+      return;
+    }
+    return controller.subscribePosition((posMs) => {
+      const target = pauseTargetRef.current;
+      if (!target) return;
+      if (posMs < target.endMs - 60) {
+        target.pausedSent = false;
+        return;
+      }
+      if (!target.pausedSent && posMs >= target.endMs - 20) {
+        target.pausedSent = true;
+        void controller.pause();
+      }
+    });
+  }, [activityType, controller, playbackMode]);
+
   if (detail.isLoading || activity.isLoading || preferences.isLoading) {
     return <Screen scroll={false} className="justify-center"><LoadingState label={t('lessons.loadingActivity')} /></Screen>;
   }
@@ -893,34 +971,7 @@ export function LessonActivityScreen() {
     );
   }
 
-  const sentences = stableSentences;
-  const selectedSentence = sentences.find((item) => item.id === selectedSentenceId);
-  const contextSentence = (controller?.isPlaying ? activeSentence ?? selectedSentence : selectedSentence ?? activeSentence)
-    ?? sentences[0];
   const watchCompleted = complete.isSuccess || activity.data.activity.status === 'COMPLETED';
-  const currentWatchIndex = Math.max(
-    0,
-    sentences.findIndex((item) => item.id === (activeSentence?.id ?? selectedSentenceId ?? sentences[0]?.id)),
-  );
-  const currentWatchSentence = sentences[currentWatchIndex];
-  const currentWatchRange = currentWatchSentence ? lessonSentencePlayRange(currentWatchSentence) : null;
-  const isLoopSentenceMode = playbackMode === 'loopSentence';
-  const isWatchRepeating = Boolean(
-    isLoopSentenceMode
-    || (controller?.isPlaying
-      && currentWatchRange
-      && controller.loopRange?.startMs === currentWatchRange.startMs),
-  );
-
-  const hasContextNotes = Boolean(
-    contextSentence
-    && (
-      (contextSentence.ipa && display.sentenceIpa !== 'OFF')
-      || (contextSentence.translation && display.translation !== 'OFF')
-      || (contextSentence.vocabulary.length > 0 && display.vocabularyNotes !== 'OFF')
-      || (contextSentence.grammar.length + contextSentence.notes.length > 0 && display.grammarNotes !== 'OFF')
-    ),
-  );
 
   const libraryBack = curriculumContext ? goBack : APP_ROUTES.tabs.learn;
   const isYouTube = detail.data.sourceType === 'YOUTUBE' && Boolean(detail.data.videoId);
@@ -938,6 +989,14 @@ export function LessonActivityScreen() {
     } else {
       controller?.clearLoopRange();
     }
+    if (pauseTargetRef.current) {
+      pauseTargetRef.current = {
+        sentenceId: target.id,
+        startMs: range?.startMs ?? target.audioStartMs ?? 0,
+        endMs: range?.endMs ?? target.audioEndMs ?? 0,
+        pausedSent: false,
+      };
+    }
     const startMs = range?.startMs ?? target.audioStartMs;
     if (startMs != null) {
       void Promise.resolve(controller?.seekTo(startMs)).then(() => controller?.play());
@@ -951,7 +1010,7 @@ export function LessonActivityScreen() {
   };
 
   const youtubeTopOverlay = (
-    <View className="flex-row items-center justify-between gap-2 px-3 pt-2">
+    <View pointerEvents="box-none" className="flex-row items-center justify-between gap-2 px-3 pt-2">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t(curriculumContext ? 'lessons.backToOverview' : 'lessons.backToLibrary')}
@@ -1046,12 +1105,13 @@ export function LessonActivityScreen() {
             />
           </View>
 
-          <View className="px-2.5">
+          <View className={activityType === 'DICTATION' ? undefined : 'px-2.5'}>
             <LessonMediaPlayer
               lesson={detail.data}
               defaultPlaybackSpeed={preferences.preferences.defaultPlaybackSpeed}
               onControllerChange={publishController}
               hideBarForYouTube
+              hideBarForAudio={activityType === 'DICTATION'}
               compactBar={activityType === 'WATCH'}
             />
           </View>
@@ -1155,6 +1215,7 @@ export function LessonActivityScreen() {
                     activeWordPos={wordPos}
                     karaoke={display.karaokeHighlighting}
                     thoughtGroups={display.thoughtGroups}
+                    showIpa={display.sentenceIpa !== 'OFF'}
                     showTranslation={display.translation !== 'OFF'}
                     onSentence={handleTranscriptSentencePress}
                     onWord={handleTranscriptWordPress}
@@ -1200,7 +1261,7 @@ export function LessonActivityScreen() {
                 onPress={() => {
                   if (!controller || !currentWatchRange) return;
                   if (isWatchRepeating) {
-                    setPlaybackMode('continuous');
+                    setPlaybackMode('pauseAfterSentence');
                     controller.clearLoopRange();
                     return;
                   }
@@ -1215,8 +1276,21 @@ export function LessonActivityScreen() {
                 disabled={!controller}
                 onPress={() => {
                   if (!controller) return;
-                  if (controller.isPlaying) void controller.pause();
-                  else void controller.play();
+                  if (controller.isPlaying) {
+                    void controller.pause();
+                    return;
+                  }
+                  if (playbackMode === 'pauseAfterSentence' && currentWatchRange) {
+                    const livePos = controller.getPositionMs?.() ?? controller.positionMs;
+                    if (pauseTargetRef.current) {
+                      pauseTargetRef.current.pausedSent = false;
+                    }
+                    if (livePos < currentWatchRange.startMs - 50 || livePos >= currentWatchRange.endMs - 80) {
+                      void Promise.resolve(controller.seekTo(currentWatchRange.startMs)).then(() => controller.play());
+                      return;
+                    }
+                  }
+                  void controller.play();
                 }}
                 className="h-10 w-10 items-center justify-center rounded-full bg-primary disabled:opacity-40"
               >
@@ -1235,6 +1309,18 @@ export function LessonActivityScreen() {
                 icon={<Icon icon={SkipForward} size={17} />}
                 onPress={() => jumpWatchSentence(currentWatchIndex + 1)}
               />
+              <IconButton
+                accessibilityLabel={t(playbackMode === 'continuous' ? 'lessons.watch.continuousPlayback' : 'lessons.watch.pauseAfterSentence')}
+                accessibilityState={{ selected: playbackMode === 'continuous' }}
+                variant={playbackMode === 'continuous' ? 'default' : 'ghost'}
+                size="sm"
+                disabled={!controller}
+                icon={<Icon icon={ListVideo} size={16} tone={playbackMode === 'continuous' ? 'primaryForeground' : 'muted'} />}
+                onPress={() => {
+                  controller?.clearLoopRange();
+                  setPlaybackMode((prev) => (prev === 'continuous' ? 'pauseAfterSentence' : 'continuous'));
+                }}
+              />
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('media.speedRate', { rate: currentRate })}
@@ -1247,41 +1333,7 @@ export function LessonActivityScreen() {
                 </Text>
               </Pressable>
             </View>
-
-            {hasContextNotes ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('lessons.watch.notesButton')}
-                onPress={() => setNotesSheetOpen(true)}
-                className="h-11 flex-row items-center gap-1.5 rounded-full border border-border px-3"
-                style={{ backgroundColor: colors.surface, elevation: 6 }}
-              >
-                <Icon icon={BookOpen} size={15} tone="primary" accessible={false} />
-                <Text variant="micro" className="font-semibold text-foreground">
-                  {t('lessons.watch.notesButton')}
-                </Text>
-              </Pressable>
-            ) : null}
           </View>
-
-          {contextSentence && hasContextNotes ? (
-            <Sheet
-              open={notesSheetOpen}
-              onClose={() => setNotesSheetOpen(false)}
-              title={t('lessons.watch.notesButton')}
-            >
-              <ContextSection
-                sentence={watchCompleted ? { ...contextSentence, attempted: true } : contextSentence}
-                display={display}
-                tapped={new Set([...tapped].filter((key) => key.startsWith(contextSentence.id + ':')).map((key) => key.slice(contextSentence.id.length + 1)))}
-                onReveal={(key) => setTapped((current) => new Set(current).add(contextSentence.id + ':' + key))}
-                onAnnotation={(item) => {
-                  setNotesSheetOpen(false);
-                  openAnnotation(contextSentence, item);
-                }}
-              />
-            </Sheet>
-          ) : null}
         </View>
       )}
 
