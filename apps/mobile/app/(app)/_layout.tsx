@@ -68,6 +68,10 @@ function AppGateStack() {
       <Stack.Screen name="grammar-catalog" />
       <Stack.Screen name="grammar-session" />
       <Stack.Screen name="grammar-history" />
+      <Stack.Screen name="toeic-collection" />
+      <Stack.Screen name="toeic-test" />
+      <Stack.Screen name="toeic-session" />
+      <Stack.Screen name="toeic-history" />
       <Stack.Screen name="profile" />
       <Stack.Screen name="progress" />
       <Stack.Screen name="settings" />

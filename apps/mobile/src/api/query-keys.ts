@@ -70,6 +70,13 @@ export const queryKeys = {
     ) => (params ? (['assessment', 'sessions', domain, params] as const) : (['assessment', 'sessions', domain] as const)),
     session: (sessionId: string) => ['assessment', 'session', sessionId] as const,
   },
+  toeic: {
+    all: () => ['toeic'] as const,
+    catalogFilters: () => ['toeic', 'catalog', 'filters'] as const,
+    catalogPage: (size: number, filter?: { year?: number; accessMode?: 'PUBLIC' | 'FEATURE' }) =>
+      ['toeic', 'catalog', 'page', size, filter ?? {}] as const,
+    detail: (testId: string) => ['toeic', 'detail', testId] as const,
+  },
   grammar: {
     all: () => ['grammar'] as const,
     catalogs: (kind: 'topic' | 'subtopic' | 'bank', params?: { parentId?: string; page?: number; size?: number }) =>
