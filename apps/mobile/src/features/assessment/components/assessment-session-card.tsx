@@ -117,10 +117,16 @@ export const AssessmentSessionCard = memo(function AssessmentSessionCard({
           {session.title}
         </Text>
         <View className="flex-row flex-wrap items-center gap-2">
-          {session.mode === 'FULL_TEST' || session.mode === 'DRILL' ? (
+          {session.mode === 'FULL_TEST' || session.mode === 'DRILL' || session.mode === 'STUDY' ? (
             <Badge
               tone="outline"
-              label={t(session.mode === 'FULL_TEST' ? 'toeic.fullTest' : 'toeic.drill')}
+              label={t(
+                session.mode === 'FULL_TEST'
+                  ? 'toeic.fullTest'
+                  : session.mode === 'STUDY'
+                    ? 'toeic.studyMode'
+                    : 'toeic.drill',
+              )}
             />
           ) : null}
           <Badge

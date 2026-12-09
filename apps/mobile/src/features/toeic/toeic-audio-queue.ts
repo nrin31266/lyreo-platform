@@ -77,6 +77,9 @@ export function buildToeicListeningQueue(
 
   const emittedPartDirections = new Set<number>();
   for (const { step, stepIndex } of listeningSteps) {
+    const audio = step.media.find((asset) => asset.role === 'audio');
+    if (!audio?.assetId || !step.questions.length) continue;
+
     if (includeDirections && !emittedPartDirections.has(step.part)) {
       emittedPartDirections.add(step.part);
       const code = DIRECTION_CODE_BY_PART[step.part];
@@ -91,9 +94,6 @@ export function buildToeicListeningQueue(
         });
       }
     }
-
-    const audio = step.media.find((asset) => asset.role === 'audio');
-    if (!audio?.assetId || !step.questions.length) continue;
 
     const firstQuestion = step.questions[0]!.number;
     const lastQuestion = step.questions[step.questions.length - 1]!.number;

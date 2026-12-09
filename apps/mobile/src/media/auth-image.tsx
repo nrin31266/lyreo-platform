@@ -70,12 +70,22 @@ export function AuthImage({
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const retriedRef = useRef(false);
+  const mountedRef = useRef(true);
+  const uriRequestIdRef = useRef(0);
   const tokenRef = useRef<string | null>(null);
   tokenRef.current = accessToken;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const isLocal = Boolean(uri && isLocalFileUri(uri));
 
   useEffect(() => {
+    uriRequestIdRef.current += 1;
     retriedRef.current = false;
     setErrorStatus(null);
     setRetryCount(0);
@@ -110,8 +120,10 @@ export function AuthImage({
       const status = parseImageErrorStatus(event.error);
       if (status === 401 && !retriedRef.current) {
         retriedRef.current = true;
+        const reqId = uriRequestIdRef.current;
         void refreshMediaToken(auth.refreshSession, tokenRef.current ?? undefined)
           .then((refreshed) => {
+            if (!mountedRef.current || uriRequestIdRef.current !== reqId) return;
             if (refreshed) {
               setAccessToken(refreshed);
               setErrorStatus(null);
@@ -121,6 +133,7 @@ export function AuthImage({
             }
           })
           .catch(() => {
+            if (!mountedRef.current || uriRequestIdRef.current !== reqId) return;
             setErrorStatus(401);
           });
         return;

@@ -26,6 +26,16 @@ export type PassageThemeTokens = {
   warningSubtle: string;
 };
 
+export function safeJsonForScript(value: unknown): string {
+  const raw = JSON.stringify(value) ?? 'null';
+  return raw
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
 function escapeHtml(raw: string): string {
   return raw
     .replace(/&/g, '&amp;')
@@ -177,10 +187,12 @@ export function buildToeicPassageHtmlDocument({
 
   const docType = detectDocType(nodes, html);
   const docLabel = docType ? DOC_TYPE_LABELS[docType] : null;
+  const hasRootBox = nodes.some((node) => node.kind === 'element' && Boolean(node.boxed));
   const docSheetClass = docType ? `doc-sheet sheet-${docType}` : 'doc-sheet';
+  const docSheetAttrs = hasRootBox ? `class="${docSheetClass}" data-has-box="1"` : `class="${docSheetClass}"`;
   const bodyHtml = nodes.map((node) => renderNode(node, false)).join('');
-  const initialSpansJson = JSON.stringify(highlights);
-  const initialAnchorJson = JSON.stringify(highlightAnchor);
+  const initialSpansJson = safeJsonForScript(highlights);
+  const initialAnchorJson = safeJsonForScript(highlightAnchor);
 
   return `<!DOCTYPE html>
 <html>
@@ -221,35 +233,44 @@ export function buildToeicPassageHtmlDocument({
     -webkit-user-select: text;
     user-select: text;
   }
-  #root { padding: 2px 2px 58px 2px; }
+  #root { padding: 0 0 56px 0; }
   .doc-sheet {
     background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 12px 13px 16px;
+    border: 1px solid var(--fg);
+    border-radius: 2px;
+    padding: 12px 13px 15px;
+  }
+  .doc-sheet[data-has-box="1"] {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: 0;
   }
   .doc-tag {
     display: inline-block;
-    font-size: 0.72em;
+    font-size: 0.7em;
     font-weight: 700;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--muted-fg);
     background: var(--muted);
     border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 1px 7px;
-    margin-bottom: 9px;
+    border-radius: 3px;
+    padding: 1px 6px;
+    margin-bottom: 8px;
   }
   .boxed {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--bg);
-    padding: 10px 12px;
-    margin: 0.4em 0 0.65em 0;
+    border: 1px solid var(--fg);
+    border-radius: 2px;
+    background: var(--surface);
+    padding: 12px 13px;
+    margin: 0 0 10px 0;
+  }
+  .boxed:last-child {
+    margin-bottom: 0;
   }
   .sheet-notice, .sheet-jobad, .sheet-advertisement {
-    border-width: 1.5px;
+    border-width: 1px;
   }
   .sheet-webpage {
     border-style: solid;
@@ -277,7 +298,7 @@ export function buildToeicPassageHtmlDocument({
   blockquote, pre {
     background: var(--muted);
     border-left: 3px solid var(--border);
-    border-radius: 8px;
+    border-radius: 4px;
     padding: 8px 10px;
     margin: 0.4em 0 0.65em 0;
   }
@@ -287,14 +308,12 @@ export function buildToeicPassageHtmlDocument({
     width: 100%;
     overflow-x: auto;
     margin: 0.45em 0 0.75em 0;
-    border: 1px solid var(--border);
-    border-radius: 8px;
+    border: 0;
+    border-radius: 0;
     -webkit-overflow-scrolling: touch;
   }
-  table { border-collapse: collapse; width: 100%; min-width: 280px; background: var(--bg); font-size: 0.94em; }
-  th, td { border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 7px 9px; text-align: left; vertical-align: top; }
-  th:last-child, td:last-child { border-right: 0; }
-  tr:last-child td { border-bottom: 0; }
+  table { border-collapse: collapse; width: 100%; min-width: 260px; background: var(--surface); font-size: 0.94em; }
+  th, td { border: 1px solid var(--fg); padding: 6px 8px; text-align: left; vertical-align: top; }
   th { background: var(--muted); font-weight: 700; }
   .gap {
     display: inline-flex;
@@ -328,7 +347,7 @@ export function buildToeicPassageHtmlDocument({
 </style>
 </head>
 <body class="${highlightActive ? 'hl-mode' : ''}">
-<div id="root"><div class="${docSheetClass}">${docLabel ? `<div class="doc-tag">${escapeHtml(docLabel)}</div>` : ''}${bodyHtml}</div></div>
+<div id="root"><div ${docSheetAttrs}>${docLabel ? `<div class="doc-tag">${escapeHtml(docLabel)}</div>` : ''}${bodyHtml}</div></div>
 <script>
 (function() {
   var hlActive = ${highlightActive ? 'true' : 'false'};
@@ -364,6 +383,20 @@ export function buildToeicPassageHtmlDocument({
 
   function removeAt(idx) {
     spans = spans.filter(function(s) { return idx < s.start || idx > s.end; });
+  }
+
+  function removeSingle(idx) {
+    var next = [];
+    for (var i = 0; i < spans.length; i++) {
+      var s = spans[i];
+      if (idx < s.start || idx > s.end) {
+        next.push(s);
+        continue;
+      }
+      if (s.start < idx) next.push({ start: s.start, end: idx - 1 });
+      if (s.end > idx) next.push({ start: idx + 1, end: s.end });
+    }
+    spans = next;
   }
 
   function paint() {
@@ -441,7 +474,7 @@ export function buildToeicPassageHtmlDocument({
         anchor = idx;
       }
     } else if (anchor === idx) {
-      removeAt(idx);
+      removeSingle(idx);
       anchor = null;
     } else {
       spans = merge(spans.concat([{ start: anchor, end: idx }]));

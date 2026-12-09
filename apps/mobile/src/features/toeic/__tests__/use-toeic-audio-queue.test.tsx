@@ -271,3 +271,41 @@ it('resuming at step-3 jumps queue index directly to step-3 instead of LISTENING
   expect(lastSourceUri).toContain('audio-q3');
   await view.unmount();
 });
+
+it('gates audio loading on draftReady until local draft hydration completes and replays cleanly on play()', async () => {
+  let queue!: UseToeicAudioQueueResult;
+  function Harness({ draftReady }: { draftReady: boolean }) {
+    queue = useToeicAudioQueue({
+      session,
+      steps,
+      enabled: true,
+      draftReady,
+      isResumed: true,
+      currentStepId: 'step-3',
+    });
+    return null;
+  }
+
+  const view = await render(<Harness draftReady={false} />);
+  expect(lastSourceUri).toBeNull();
+  expect(mockGetCachedAudioUri).not.toHaveBeenCalled();
+
+  await view.rerender(<Harness draftReady />);
+  expect(lastSourceUri).toContain('audio-q3');
+  expect(mockGetCachedAudioUri).toHaveBeenCalled();
+
+  mockPlayerState = {
+    ...mockPlayerState,
+    isLoading: false,
+    isPlaying: false,
+    durationMs: 12000,
+    didJustFinish: true,
+  };
+  await view.rerender(<Harness draftReady />);
+  mockPlay.mockClear();
+  await act(async () => {
+    await queue.controller.play();
+  });
+  expect(mockPlay).toHaveBeenCalledTimes(1);
+  await view.unmount();
+});

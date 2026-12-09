@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getSemanticTheme } from '../../../theme';
-import { buildToeicPassageHtmlDocument, type PassageThemeTokens } from '../toeic-passage-html';
+import { buildToeicPassageHtmlDocument, safeJsonForScript, type PassageThemeTokens } from '../toeic-passage-html';
 
 const THEME: PassageThemeTokens = getSemanticTheme('light');
 
@@ -34,7 +34,7 @@ test('preserves TOEIC document type class and boxed border framing', () => {
     theme: THEME,
   });
 
-  assert.match(doc, /class="doc-sheet sheet-jobad"/);
+  assert.match(doc, /class="doc-sheet sheet-jobad" data-has-box="1"/);
   assert.match(doc, /<div class="doc-tag">Job Ad<\/div>/);
   assert.match(doc, /class="doc-jobad boxed"/);
 });
@@ -49,4 +49,13 @@ test('escapes unsafe text inside passage HTML without raw script execution', () 
 
   assert.doesNotMatch(doc, /alert\(1\)/);
   assert.match(doc, /<span class="w" data-i="0">Safe<\/span>/);
+});
+
+test('safeJsonForScript escapes HTML script breakers and JS line terminators', () => {
+  const encoded = safeJsonForScript({ payload: '</script>\u2028\u2029&test' });
+  assert.doesNotMatch(encoded, /<\/script>/);
+  assert.doesNotMatch(encoded, /\u2028|\u2029/);
+  assert.match(encoded, /\\u003c\/script\\u003e/i);
+  assert.match(encoded, /\\u2028/);
+  assert.match(encoded, /\\u2029/);
 });

@@ -397,7 +397,7 @@ export function VocabularyDueScreen({
           <View className="items-center gap-3 rounded-lg border border-border bg-surface p-5">
             <Mascot mood="celebrate" size="sm" />
             <ProgressRing
-              value={Math.round((rememberedCount / Math.max(1, totalConfirmed)) * 100)}
+              value={accuracy}
               size={88}
               tone="success"
               accessibilityLabel={t('vocabularyDue.summaryTitle')}
@@ -467,8 +467,6 @@ export function VocabularyDueScreen({
                 cardKey={current.id}
                 className="h-80"
                 flipped={flipped}
-                disabled={busy || Boolean(pending)}
-                onFlip={toggleFlip}
                 front={
                   <ScrollView
                     style={{ flex: 1 }}
@@ -639,8 +637,6 @@ export function VocabularyDueScreen({
               cardKey={current.id}
               className="h-auto min-h-0 flex-1 max-h-[440px]"
               flipped={flipped}
-              disabled={busy || Boolean(pending)}
-              onFlip={toggleFlip}
               front={
                 <ScrollView
                   style={{ flex: 1 }}

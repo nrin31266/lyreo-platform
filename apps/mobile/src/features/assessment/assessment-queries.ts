@@ -66,6 +66,7 @@ export async function invalidateAfterAssessmentSubmit(
 ): Promise<void> {
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions(domain) }),
+    ...(domain === 'toeic' ? [queryClient.invalidateQueries({ queryKey: queryKeys.toeic.all() })] : []),
     queryClient.invalidateQueries({ queryKey: queryKeys.curriculum.all() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.gamification.all() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all() }),

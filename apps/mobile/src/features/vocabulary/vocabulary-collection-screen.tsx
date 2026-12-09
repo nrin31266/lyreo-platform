@@ -718,7 +718,6 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
               cardKey={quickCard.id}
               className="h-72"
               flipped={quickFlipped}
-              onFlip={() => setQuickFlipped((v) => !v)}
               front={
                 <Pressable
                   onPress={() => setQuickFlipped((v) => !v)}

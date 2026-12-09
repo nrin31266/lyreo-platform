@@ -125,9 +125,11 @@ it('shows DailyDictation progressive hints before completion and unlocks full co
     expect(view.getByText('learn')).toBeTruthy();
     expect(view.queryByText(revealed.translation)).toBeNull();
 
-    // Eye reveal button shows expected text + translation without forcing submission
+    // Eye reveal button shows expected text + translation and can toggle hidden cleanly
     await fireEvent.press(view.getByRole('button', { name: 'lessons.dictation.revealAnswer' }));
     expect(await view.findByText(revealed.translation)).toBeTruthy();
+    await fireEvent.press(view.getByRole('button', { name: 'lessons.dictation.hideAnswer' }));
+    await waitFor(() => expect(view.queryByText(revealed.translation)).toBeNull());
 
     // Typing full sentence marks activity complete
     await fireEvent.changeText(view.getByLabelText('lessons.dictation.answerLabel'), 'We learn today');

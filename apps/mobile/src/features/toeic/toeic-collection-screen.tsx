@@ -15,6 +15,7 @@ import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { ToeicCatalogSkeleton } from './components/toeic-skeleton';
 import { cn } from '@/lib/utils';
+import { APP_ROUTES } from '@/navigation/routes';
 import { buildToeicDetailRoute, type ToeicCollectionRoute } from '@/navigation/toeic-route';
 import { ToeicAccessBadge } from './components/toeic-hub-tab';
 import { toeicErrorKey, toeicMinutes, type ToeicCatalogAccessFilter } from './toeic-presentation';
@@ -137,7 +138,7 @@ export function ToeicCollectionScreen({ route }: { route: ToeicCollectionRoute }
     ? t('toeic.yearGroup', { year: route.year })
     : t('toeic.otherTests');
   const tileLabel = typeof route.year === 'number' ? String(route.year) : 'ETS';
-  const summaryCount = accessFilter === 'open'
+  const summaryCount = accessFilter === 'open' || route.year === 'other'
     ? items.length
     : (catalog.data?.pages[0]?.total ?? items.length);
 
@@ -165,7 +166,7 @@ export function ToeicCollectionScreen({ route }: { route: ToeicCollectionRoute }
       <StudySessionHeader
         backLabel={t('settings.back')}
         title={t('toeic.catalog')}
-        onBack={() => router.back()}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace(APP_ROUTES.tabs.practice))}
       />
       <FlashList
         data={items}
@@ -230,13 +231,13 @@ export function ToeicCollectionScreen({ route }: { route: ToeicCollectionRoute }
         }
         ListEmptyComponent={
           catalog.isPending ? (
-            <ToeicCatalogSkeleton />
+            <ToeicCatalogSkeleton showFilters={false} />
           ) : catalog.isError ? (
             <ErrorState
               message={t(toeicErrorKey(catalog.error), { seconds: 30 })}
               onRetry={() => void catalog.refetch()}
             />
-          ) : accessFilter !== 'all' ? (
+          ) : catalog.hasNextPage ? null : accessFilter !== 'all' ? (
             <EmptyState
               title={t('toeic.emptyFiltered')}
               action={

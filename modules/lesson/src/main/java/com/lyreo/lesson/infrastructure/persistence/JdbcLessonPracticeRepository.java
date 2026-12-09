@@ -101,6 +101,7 @@ public final class JdbcLessonPracticeRepository implements LessonPracticeReposit
     public Optional<String> findSentenceTranslation(UUID lessonId, UUID sentenceId) {
         return jdbc.query("""
             SELECT CASE
+                       WHEN annotation_type = 'CONTENT' THEN NULLIF(payload_json->>'translation', '')
                        WHEN jsonb_typeof(payload_json) = 'string' THEN payload_json #>> '{}'
                        ELSE COALESCE(
                            NULLIF(payload_json->>'translation', ''),

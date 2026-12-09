@@ -193,6 +193,7 @@ public class JdbcToeicEditorSource implements ToeicEditorSource {
                    sample_caption_en, sample_caption_vi
               FROM toeic_shared_direction
              WHERE audio_asset_id IS NOT NULL
+               AND duration_seconds IS NOT NULL
              ORDER BY sort_order
             """,
             Map.of(),

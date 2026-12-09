@@ -22,6 +22,7 @@ export type BadgeProps = {
   tone?: BadgeTone;
   size?: BadgeSize;
   icon?: ReactNode;
+  accessibilityLabel?: string;
   className?: string;
   labelClassName?: string;
 };
@@ -62,6 +63,7 @@ export function Badge({
   tone = 'default',
   size = 'sm',
   icon,
+  accessibilityLabel,
   className,
   labelClassName,
 }: BadgeProps) {
@@ -69,6 +71,8 @@ export function Badge({
   const s = sizeClasses[size];
   return (
     <View
+      accessible={Boolean(accessibilityLabel || hasLabel)}
+      accessibilityLabel={accessibilityLabel}
       className={cn(
         'max-w-full flex-row items-center self-start rounded-full border',
         s.container,

@@ -162,4 +162,44 @@ class AssessmentLibraryTest {
         assertThat(stats.bestAccuracyPercent()).isEqualTo(79);
         assertThat(stats.openSessionId()).isEqualTo(openId);
     }
+
+    @Test
+    void studyModeBlocksCheckedOverwriteAndKeepsScaledScoresNull() {
+        var repo = mock(SessionRepository.class);
+        var assetStore = mock(AssetStore.class);
+        var json = tools.jackson.databind.json.JsonMapper.builder().build();
+        var sessions = new AssessmentSessions(repo, json, mock(org.springframework.context.ApplicationEventPublisher.class), assetStore);
+        UUID learnerId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+
+        var items = new java.util.ArrayList<AssessmentSessions.Item>();
+        for (int i = 0; i < 100; i++) {
+            UUID id = UUID.randomUUID();
+            items.add(new AssessmentSessions.Item(id, id, null, 1, i + 1, null, null, null, question("A"), null));
+        }
+        UUID q1Id = items.getFirst().id();
+        var snapshot = new AssessmentSessions.Snapshot("Study 100", null, items, List.of());
+        var currentRow = new java.util.concurrent.atomic.AtomicReference<>(new SessionRepository.Row(
+            sessionId, learnerId, "toeic", UUID.randomUUID(), "STUDY",
+            json.writeValueAsString(snapshot), json.writeValueAsString(Map.of(q1Id, "B")),
+            null, 2L, Instant.now(), Instant.now().plusSeconds(3600), null
+        ));
+        when(repo.find(eq(sessionId), eq(learnerId), anyBoolean())).thenAnswer(inv -> Optional.of(currentRow.get()));
+        org.mockito.Mockito.doAnswer(inv -> {
+            String resultJson = inv.getArgument(1, String.class);
+            var prev = currentRow.get();
+            currentRow.set(new SessionRepository.Row(prev.id(), prev.learnerId(), prev.domain(), prev.catalogId(),
+                prev.mode(), prev.snapshot(), prev.answers(), resultJson, prev.revision() + 1,
+                prev.createdAt(), prev.expiresAt(), Instant.now()));
+            return null;
+        }).when(repo).submit(eq(sessionId), anyString());
+
+        assertThatThrownBy(() -> sessions.save(learnerId, sessionId, 2L, Map.of(q1Id, "A")))
+            .isInstanceOf(com.lyreo.contracts.errors.StateConflictException.class);
+
+        var submitted = sessions.submit(learnerId, sessionId, 2L);
+        assertThat(submitted.result().listeningScaledScore()).isNull();
+        assertThat(submitted.result().readingScaledScore()).isNull();
+        assertThat(submitted.result().totalScaledScore()).isNull();
+    }
 }

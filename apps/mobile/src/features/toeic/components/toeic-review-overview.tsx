@@ -17,9 +17,10 @@ type MatrixRow = { key: string; part: number; questions?: AssessmentFeedback[] }
 const rowKey = (row: MatrixRow) => row.key;
 const rowType = (row: MatrixRow) => row.questions ? 'questions' : 'part';
 
-export function ToeicReviewOverview({ result, model, target, flags, reviewed, onFocus, onRetry, curriculum }: {
+export function ToeicReviewOverview({ result, model, target, flags, reviewed, canRetry = true, onFocus, onRetry, curriculum }: {
   result: AssessmentResult; model: ReturnType<typeof buildToeicReviewModel>; target?: number | null;
   flags: ReadonlySet<string>; reviewed: ReadonlySet<string>;
+  canRetry?: boolean;
   onFocus: (filter: 'all' | 'missed', part?: number, id?: string) => void;
   onRetry: (selection: 'wrong' | 'weak') => void;
   curriculum?: React.ReactNode;
@@ -101,8 +102,8 @@ export function ToeicReviewOverview({ result, model, target, flags, reviewed, on
         : <Button onPress={() => onFocus('all')}>{t('toeic.reviewAll', { count: result.total })}</Button>}
       {wrong + skipped > 0 && <View className="flex-row flex-wrap gap-x-1">
         <Button size="sm" variant="ghost" className="min-h-12" onPress={() => onFocus('all')}>{t('toeic.reviewAll', { count: result.total })}</Button>
-        <Button size="sm" variant="ghost" className="min-h-12" onPress={() => onRetry('wrong')}>{t('toeic.retryWrong')}</Button>
-        {model.weakParts.length > 0 && <Button size="sm" variant="ghost" className="min-h-12" onPress={() => onRetry('weak')}>{t('toeic.retryWeak')}</Button>}
+        {canRetry ? <Button size="sm" variant="ghost" className="min-h-12" onPress={() => onRetry('wrong')}>{t('toeic.retryWrong')}</Button> : null}
+        {canRetry && model.weakParts.length > 0 && <Button size="sm" variant="ghost" className="min-h-12" onPress={() => onRetry('weak')}>{t('toeic.retryWeak')}</Button>}
       </View>}
       {curriculum}
       <View className="gap-2">

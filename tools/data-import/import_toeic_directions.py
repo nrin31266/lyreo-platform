@@ -261,7 +261,7 @@ def upsert_direction_media(
             ),
         )
 
-    conn.execute(
+    cur = conn.execute(
         """
         UPDATE toeic_shared_direction
         SET audio_asset_id = %s,
@@ -272,6 +272,8 @@ def upsert_direction_media(
         """,
         (audio_asset_id, duration_seconds, sample_image_id, code),
     )
+    if cur.rowcount != 1:
+        raise RuntimeError(f"Expected 1 toeic_shared_direction row for {code}, updated {cur.rowcount}")
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
@@ -296,6 +298,21 @@ def main(argv: list[str] | None = None) -> int:
 
     part_files = find_part_audio_files(args.source_dir)
     storage = full_audio.ObjectStorageBackend.from_env() if args.apply else None
+    connect_kwargs: dict[str, Any] | None = None
+    expected_codes = ("LISTENING_INTRO", "PART_1", "PART_2", "PART_3", "PART_4")
+    if args.apply:
+        import psycopg
+
+        connect_kwargs = full_audio.parse_database_connect_kwargs()
+        with psycopg.connect(**connect_kwargs) as conn:
+            rows = conn.execute(
+                "SELECT code FROM toeic_shared_direction WHERE code = ANY(%s)",
+                (list(expected_codes),),
+            ).fetchall()
+            present = {row[0] for row in rows}
+            missing = [code for code in expected_codes if code not in present]
+            if missing:
+                raise RuntimeError(f"Missing toeic_shared_direction row(s): {', '.join(missing)}")
 
     with tempfile.TemporaryDirectory(prefix="lyreo-toeic-dirs-") as tmp:
         work = Path(tmp)

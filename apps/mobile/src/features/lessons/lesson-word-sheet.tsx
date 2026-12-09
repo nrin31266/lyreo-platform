@@ -38,7 +38,11 @@ export function LessonWordSheet({ selection, lessonId, revision, onClose }: {
   const { t } = useTranslation('mobile');
   const client = useApiClient();
   const { sentence, annotation } = selection;
-  const term = selection.term.trim().slice(0, 120);
+  const term = selection.term
+    .trim()
+    .replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
+    .slice(0, 120)
+    || selection.term.trim().slice(0, 120);
   const headwordId = annotation?.headwordId;
   const search = useQuery({
     queryKey: [...queryKeys.lexicon.search(term), 'lesson'],
@@ -52,8 +56,8 @@ export function LessonWordSheet({ selection, lessonId, revision, onClose }: {
     queryKey: headwordId ? queryKeys.lexicon.byHeadword(headwordId) : queryKeys.lexicon.entry(entryId ?? ''),
     enabled: Boolean(headwordId || entryId),
     queryFn: ({ signal }) => client.request<LexiconDetail>(headwordId
-      ? `/api/v1/lexicon/by-headword/${headwordId}`
-      : `/api/v1/lexicon/${entryId}`, { signal }),
+      ? `/api/v1/lexicon/by-headword/${encodeURIComponent(headwordId)}`
+      : `/api/v1/lexicon/${encodeURIComponent(entryId!)}`, { signal }),
   });
   const entry = detail.data;
   const failure = search.error ?? detail.error;

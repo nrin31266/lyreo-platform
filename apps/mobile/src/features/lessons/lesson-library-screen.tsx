@@ -66,11 +66,11 @@ function defaultActivityForLesson(lesson: LessonCatalogItem): LessonActivityQuic
 
 function LessonThumbnail({ lesson }: { lesson: LessonCatalogItem }) {
   const { t } = useTranslation('mobile');
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
   const isYoutube = lesson.sourceType === 'YOUTUBE';
   const durationLabel = lesson.durationMs != null ? formatTimeMs(lesson.durationMs) : null;
 
-  if (lesson.imageUrl && !imageFailed) {
+  if (lesson.imageUrl && failedUri !== lesson.imageUrl) {
     return (
       <View className="relative h-[86px] w-[118px] shrink-0 overflow-hidden rounded-xl border border-border/50 bg-muted">
         <Image
@@ -79,7 +79,7 @@ function LessonThumbnail({ lesson }: { lesson: LessonCatalogItem }) {
           cachePolicy="memory-disk"
           transition={150}
           recyclingKey={lesson.id}
-          onError={() => setImageFailed(true)}
+          onError={() => setFailedUri(lesson.imageUrl ?? null)}
           style={{ width: '100%', height: '100%' }}
         />
         {isYoutube ? (

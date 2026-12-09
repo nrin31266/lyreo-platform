@@ -71,14 +71,36 @@ function LessonYouTubeMedia({
   const [youtubeController, setYoutubeController] = useState<PlaybackController | null>(null);
   const onControllerChangeRef = useRef(onControllerChange);
   onControllerChangeRef.current = onControllerChange;
+  const rawControllerRef = useRef<PlaybackController | null>(null);
+  rawControllerRef.current = youtubeController;
 
   const sourceStartMs = lesson.sourceStartMs ?? 0;
   const sourceEndMs = lesson.sourceEndMs;
+  const sourceStartMsRef = useRef(sourceStartMs);
+  sourceStartMsRef.current = sourceStartMs;
+
+  const stableGetPositionMs = useCallback(() => {
+    const raw = rawControllerRef.current;
+    if (!raw) return 0;
+    const rawMs = raw.getPositionMs ? raw.getPositionMs() : raw.positionMs;
+    return toLessonPosition(rawMs, sourceStartMsRef.current);
+  }, []);
+
+  const stableSubscribePosition = useCallback((listener: (posMs: number) => void) => {
+    const raw = rawControllerRef.current;
+    if (!raw?.subscribePosition) return () => {};
+    return raw.subscribePosition((rawMs) => listener(toLessonPosition(rawMs, sourceStartMsRef.current)));
+  }, []);
+
   const normalizedYouTube = useMemo(
     () => (youtubeController
-      ? normalizeYouTubeController(youtubeController, sourceStartMs, sourceEndMs)
+      ? {
+          ...normalizeYouTubeController(youtubeController, sourceStartMs, sourceEndMs),
+          getPositionMs: stableGetPositionMs,
+          subscribePosition: stableSubscribePosition,
+        }
       : null),
-    [sourceEndMs, sourceStartMs, youtubeController],
+    [sourceEndMs, sourceStartMs, stableGetPositionMs, stableSubscribePosition, youtubeController],
   );
 
   const publishYouTubeController = useCallback((controller: PlaybackController) => {
@@ -160,6 +182,7 @@ function LessonAudioMedia({
     setRate: audio.setRate,
     setLoopRange: audio.setLoopRange,
     clearLoopRange: audio.clearLoopRange,
+    retry: audio.retry,
     getPositionMs: audio.getPositionMs,
     subscribePosition: audio.subscribePosition,
   }), [
@@ -174,6 +197,7 @@ function LessonAudioMedia({
     audio.play,
     audio.playbackRate,
     audio.positionMs,
+    audio.retry,
     audio.seekTo,
     audio.setLoopRange,
     audio.setRate,

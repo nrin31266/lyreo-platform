@@ -115,6 +115,7 @@ export function switchPracticeSessionMode(
     modes?: PracticeStartInput['modes'];
     limit?: number;
     interactionVersion?: number;
+    revision?: number;
   },
   idempotencyKey: string,
   signal?: AbortSignal,
@@ -127,6 +128,7 @@ export function switchPracticeSessionMode(
       ...(input.modes?.length ? { modes: input.modes } : {}),
       ...(input.limit !== undefined ? { limit: input.limit } : {}),
       ...(input.interactionVersion !== undefined ? { interactionVersion: input.interactionVersion } : {}),
+      ...(input.revision !== undefined ? { revision: input.revision } : {}),
     }),
     signal,
   });

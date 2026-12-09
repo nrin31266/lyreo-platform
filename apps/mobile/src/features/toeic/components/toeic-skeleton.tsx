@@ -3,7 +3,13 @@ import { View } from 'react-native';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /** Placeholder layout matching TOEIC Hub / Collection test cards while catalog data loads. */
-export function ToeicCatalogSkeleton({ cards = 3 }: { cards?: number }) {
+export function ToeicCatalogSkeleton({
+  cards = 3,
+  showFilters = true,
+}: {
+  cards?: number;
+  showFilters?: boolean;
+}) {
   const { t } = useTranslation('mobile');
 
   return (
@@ -12,11 +18,13 @@ export function ToeicCatalogSkeleton({ cards = 3 }: { cards?: number }) {
       accessibilityLabel={t('toeic.catalog')}
       accessibilityRole="progressbar"
     >
-      <View className="flex-row items-center gap-2 border-b border-border/50 pb-2">
-        <Skeleton className="h-6 w-16 rounded-full" />
-        <Skeleton className="h-6 w-20 rounded-full" />
-        <Skeleton className="h-6 w-20 rounded-full" />
-      </View>
+      {showFilters ? (
+        <View className="flex-row items-center gap-2 border-b border-border/50 pb-2">
+          <Skeleton className="h-6 w-16 rounded-full" />
+          <Skeleton className="h-6 w-20 rounded-full" />
+          <Skeleton className="h-6 w-20 rounded-full" />
+        </View>
+      ) : null}
       {Array.from({ length: cards }, (_, idx) => (
         <View
           key={idx}

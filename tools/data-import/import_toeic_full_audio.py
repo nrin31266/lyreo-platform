@@ -27,6 +27,7 @@ DEFAULT_SAMPLE_RATE = 44100
 DEFAULT_BITRATE = "64k"
 FALLBACK_BITRATES = ("56k", "48k")
 DEFAULT_MAX_BYTES = 30 * 1024 * 1024  # Matches Core AssetStore upload limit (30 MiB)
+REPO_ROOT = Path(__file__).resolve().parents[2]
 INTER_CLIP_PAUSE_MS = 600
 INTER_PART_PAUSE_MS = {1: 0, 2: 2000, 3: 3000, 4: 3000}
 IMPORTER_ACTOR = "importer:toeic-full-audio"
@@ -182,8 +183,18 @@ class ObjectStorageBackend:
             if client is None or not bucket:
                 raise SystemExit("STORAGE_MODE=r2 requires R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY")
             return cls(mode="r2", s3=client, bucket=bucket)
-        local_root = Path(os.getenv("LOCAL_STORAGE_ROOT") or ".lyreo-storage").expanduser().resolve()
+        raw_root = Path(os.getenv("LOCAL_STORAGE_ROOT") or ".lyreo-storage").expanduser()
+        local_root = raw_root.resolve() if raw_root.is_absolute() else (REPO_ROOT / raw_root).resolve()
         return cls(mode="local", local_root=local_root)
+
+    def _resolve_local_path(self, key: str) -> Path:
+        if self._local_root is None:
+            raise RuntimeError("Local storage root is not configured")
+        root = self._local_root.resolve()
+        candidate = (root / key).resolve()
+        if not candidate.is_relative_to(root):
+            raise ValueError(f"Storage key escapes local storage root: {key}")
+        return candidate
 
     def exists(self, key: str) -> bool:
         if self.mode == "r2":
@@ -198,14 +209,14 @@ class ObjectStorageBackend:
                 if status == 404 or code in ("404", "NoSuchKey", "NotFound"):
                     return False
                 raise
-        return (self._local_root / key).is_file()
+        return self._resolve_local_path(key).is_file()
 
     def download_to_file(self, key: str, dest: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
         if self.mode == "r2":
             self._s3.download_file(self._bucket, key, str(dest))
             return
-        source = (self._local_root / key).resolve()
+        source = self._resolve_local_path(key)
         if not source.is_file():
             raise FileNotFoundError(f"Missing local object: {key}")
         dest.write_bytes(source.read_bytes())
@@ -221,7 +232,7 @@ class ObjectStorageBackend:
                 ExtraArgs={"ContentType": content_type},
             )
             return True
-        dest = (self._local_root / key).resolve()
+        dest = self._resolve_local_path(key)
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(path.read_bytes())
         return True
@@ -303,23 +314,28 @@ def stitch_clips_to_mp3(
     Returns (size_bytes, cue_sheet, duration_seconds).
     """
     bytes_per_second = sample_rate * 2
-    decoded: list[tuple[ClipSource, bytes]] = []
     durations_ms: list[tuple[ClipSource, int]] = []
-    for clip, clip_path in clips:
-        pcm = decode_clip_to_s16le(clip_path, sample_rate)
-        duration_ms = max(1, round(len(pcm) * 1000 / bytes_per_second))
-        decoded.append((clip, pcm))
-        durations_ms.append((clip, duration_ms))
-
-    cues, gaps_before_ms = compute_cue_sheet(durations_ms)
     pcm_file = output_mp3.with_suffix(".pcm")
     try:
+        previous_part: int | None = None
         with pcm_file.open("wb") as stream:
-            for (clip, pcm), gap_ms in zip(decoded, gaps_before_ms):
+            for index, (clip, clip_path) in enumerate(clips):
+                pcm = decode_clip_to_s16le(clip_path, sample_rate)
+                duration_ms = max(1, round(len(pcm) * 1000 / bytes_per_second))
+                if index == 0:
+                    gap_ms = 0
+                elif previous_part is not None and clip.part != previous_part:
+                    gap_ms = INTER_PART_PAUSE_MS.get(clip.part, INTER_CLIP_PAUSE_MS)
+                else:
+                    gap_ms = INTER_CLIP_PAUSE_MS
                 if gap_ms > 0:
                     silence_samples = (sample_rate * gap_ms) // 1000
                     stream.write(b"\x00\x00" * silence_samples)
                 stream.write(pcm)
+                durations_ms.append((clip, duration_ms))
+                previous_part = clip.part
+
+        cues, _ = compute_cue_sheet(durations_ms)
 
         candidate_bitrates = [bitrate]
         for fallback in FALLBACK_BITRATES:
@@ -394,6 +410,8 @@ def sanitize_external_mp3(
     if size_bytes <= 0 or size_bytes > max_bytes:
         raise ValueError(f"External MP3 size out of range (1..{max_bytes}): {size_bytes} bytes ({source_path})")
     probed = probe_audio_file(output_mp3)
+    if probed.get("codec") != "mp3":
+        raise ValueError(f"Expected MP3 audio codec for {source_path}, got {probed.get('codec')!r}")
     return size_bytes, max(1, round(probed["duration_seconds"]))
 
 
@@ -497,6 +515,8 @@ def fetch_listening_clips(conn, version_id: uuid.UUID) -> list[ClipSource]:
 
 
 def index_external_mp3s(source_dir: Path) -> dict[tuple[int, int], Path]:
+    if not source_dir.exists() or not source_dir.is_dir():
+        raise FileNotFoundError(f"Missing external MP3 directory: {source_dir}")
     mapping: dict[tuple[int, int], Path] = {}
     for path in sorted(source_dir.rglob("*.mp3")):
         if not path.is_file():
@@ -680,26 +700,28 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Found {len(targets)} TOEIC test(s); mode={'APPLY' if args.apply else 'DRY-RUN'}, storage={storage.mode}")
 
     results: list[dict[str, Any]] = []
-    if args.workers <= 1:
-        for target in targets:
-            res = process_target(
-                target,
-                clips_by_test[target.catalog_id],
-                storage,
-                apply=args.apply,
-                force=args.force,
-                source_dir_map=source_dir_map,
-                sample_rate=args.sample_rate,
-                bitrate=args.bitrate,
-                max_bytes=args.max_bytes,
-            )
-            results.append(res)
-            print(f"[{res['status']}] {res['year']} T{res['test_number']:02d} - {res['name']}")
-    else:
-        with ThreadPoolExecutor(max_workers=args.workers) as pool:
-            future_map = {
-                pool.submit(
-                    process_target,
+    target_by_id = {target.catalog_id: target for target in targets}
+
+    def persist_if_imported(res: dict[str, Any], write_conn: Any) -> None:
+        if args.apply and res["status"] == "imported" and write_conn is not None:
+            with write_conn.transaction():
+                upsert_full_listening_audio(
+                    write_conn,
+                    target=target_by_id[res["catalog_id"]],
+                    asset_id=res["asset_id"],
+                    sha256=res["sha256"],
+                    storage_key=res["storage_key"],
+                    size_bytes=res["size_bytes"],
+                    duration_seconds=res["duration_seconds"],
+                    source_kind=res["source_kind"],
+                    cue_sheet=res["cue_sheet"],
+                )
+
+    write_conn = psycopg.connect(**connect_kwargs) if args.apply else None
+    try:
+        if args.workers <= 1:
+            for target in targets:
+                res = process_target(
                     target,
                     clips_by_test[target.catalog_id],
                     storage,
@@ -709,41 +731,47 @@ def main(argv: list[str] | None = None) -> int:
                     sample_rate=args.sample_rate,
                     bitrate=args.bitrate,
                     max_bytes=args.max_bytes,
-                ): target
-                for target in targets
-            }
-            for future in as_completed(future_map):
-                res = future.result()
-                results.append(res)
-                print(
-                    f"[{res['status']}] {res['year']} T{res['test_number']:02d} - {res['name']}"
-                    + (
-                        f" ({res['size_bytes'] / (1024 * 1024):.2f} MiB, {res['duration_seconds']}s, cues={len(res['cue_sheet'])}, uploaded={res['uploaded']})"
-                        if res["status"] == "imported"
-                        else ""
-                    )
                 )
+                persist_if_imported(res, write_conn)
+                results.append(res)
+                print(f"[{res['status']}] {res['year']} T{res['test_number']:02d} - {res['name']}")
+        else:
+            with ThreadPoolExecutor(max_workers=args.workers) as pool:
+                future_map = {
+                    pool.submit(
+                        process_target,
+                        target,
+                        clips_by_test[target.catalog_id],
+                        storage,
+                        apply=args.apply,
+                        force=args.force,
+                        source_dir_map=source_dir_map,
+                        sample_rate=args.sample_rate,
+                        bitrate=args.bitrate,
+                        max_bytes=args.max_bytes,
+                    ): target
+                    for target in targets
+                }
+                for future in as_completed(future_map):
+                    res = future.result()
+                    persist_if_imported(res, write_conn)
+                    results.append(res)
+                    print(
+                        f"[{res['status']}] {res['year']} T{res['test_number']:02d} - {res['name']}"
+                        + (
+                            f" ({res['size_bytes'] / (1024 * 1024):.2f} MiB, {res['duration_seconds']}s, cues={len(res['cue_sheet'])}, uploaded={res['uploaded']})"
+                            if res["status"] == "imported"
+                            else ""
+                        )
+                    )
+    finally:
+        if write_conn is not None:
+            write_conn.close()
 
     if args.apply:
-        imported = [res for res in results if res["status"] == "imported"]
-        if imported:
-            target_by_id = {target.catalog_id: target for target in targets}
-            with psycopg.connect(**connect_kwargs) as conn:
-                with conn.transaction():
-                    for res in imported:
-                        upsert_full_listening_audio(
-                            conn,
-                            target=target_by_id[res["catalog_id"]],
-                            asset_id=res["asset_id"],
-                            sha256=res["sha256"],
-                            storage_key=res["storage_key"],
-                            size_bytes=res["size_bytes"],
-                            duration_seconds=res["duration_seconds"],
-                            source_kind=res["source_kind"],
-                            cue_sheet=res["cue_sheet"],
-                        )
+        imported_count = sum(1 for res in results if res["status"] == "imported")
         skipped_count = sum(1 for res in results if res["status"] == "skipped")
-        print(f"Summary: {len(imported)} imported, {skipped_count} skipped.")
+        print(f"Summary: {imported_count} imported, {skipped_count} skipped.")
     else:
         print(f"Dry-run complete: {len(results)} test(s) inspected. Pass --apply to build & upload.")
     return 0

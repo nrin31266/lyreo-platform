@@ -75,6 +75,26 @@ export function removeHighlightAt(
   return spans.filter((span) => tokenIndex < span.start || tokenIndex > span.end);
 }
 
+function removeSingleToken(
+  spans: readonly HighlightSpan[],
+  tokenIndex: number,
+): HighlightSpan[] {
+  const out: HighlightSpan[] = [];
+  for (const span of spans) {
+    if (tokenIndex < span.start || tokenIndex > span.end) {
+      out.push(span);
+      continue;
+    }
+    if (span.start < tokenIndex) {
+      out.push({ start: span.start, end: tokenIndex - 1 });
+    }
+    if (span.end > tokenIndex) {
+      out.push({ start: tokenIndex + 1, end: span.end });
+    }
+  }
+  return out;
+}
+
 /**
  * Interactive highlighter state transition on word tap:
  * - Tapping a highlighted word (with no active anchor) removes that contiguous highlight span.
@@ -101,7 +121,7 @@ export function handleHighlightTokenTap(
 
   if (state.anchor === tokenIndex) {
     return {
-      spans: removeHighlightAt(state.spans, tokenIndex),
+      spans: removeSingleToken(state.spans, tokenIndex),
       anchor: null,
     };
   }

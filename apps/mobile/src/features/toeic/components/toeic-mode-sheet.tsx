@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { Square, SquareCheck } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,13 +64,25 @@ export function ToeicModeSheet({
   );
   const [selectedParts, setSelectedParts] = useState<number[]>(() => availableParts);
   const [minutes, setMinutes] = useState<number | undefined>(undefined);
+  const initializedForItemRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!item) return;
-    const initial = resolved?.parts.length ? resolved.parts.map((p) => p.part) : [...TOEIC_PARTS];
-    setSelectedParts(initial);
-    setMinutes(undefined);
-  }, [item?.id, resolved?.parts.length]);
+    if (!item?.id) return;
+    if (initializedForItemRef.current !== item.id) {
+      initializedForItemRef.current = item.id;
+      const initial = resolved?.parts.length ? resolved.parts.map((p) => p.part) : [...TOEIC_PARTS];
+      setSelectedParts(initial);
+      setMinutes(undefined);
+      return;
+    }
+    if (resolved?.parts.length) {
+      const validSet = new Set(resolved.parts.map((p) => p.part));
+      setSelectedParts((prev) => {
+        const filtered = prev.filter((p) => validSet.has(p));
+        return filtered.length ? filtered : [...validSet];
+      });
+    }
+  }, [item?.id, resolved?.parts]);
 
   const suggested = useMemo(
     () => computeSuggestedMinutes(selectedParts, resolved?.parts),

@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
  * the full expected transcript before completion or explicit reveal.</p>
  */
 public final class DictationProgressiveMatcher {
-    private static final Pattern WORD_PATTERN = Pattern.compile("[\\p{L}\\p{N}]+(?:'[\\p{L}\\p{N}]+)*");
+    private static final Pattern WORD_PATTERN = Pattern.compile("[\\p{L}\\p{N}](?:[\\p{L}\\p{N}']*[\\p{L}\\p{N}])?");
 
     public MatchResult match(String expected, String answer) {
         String safeExpected = expected == null ? "" : expected;
@@ -87,7 +87,9 @@ public final class DictationProgressiveMatcher {
 
     private static String normalize(String raw) {
         return Normalizer.normalize(raw, Normalizer.Form.NFKC)
-            .replace('\u2019', '\'');
+            .replace('\u2018', '\'')
+            .replace('\u2019', '\'')
+            .replace('\u02BC', '\'');
     }
 
     private static String buildMaskedTail(List<WordToken> tokens, int fromIndex) {

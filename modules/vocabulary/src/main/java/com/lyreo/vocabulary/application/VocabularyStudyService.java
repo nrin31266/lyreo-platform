@@ -534,7 +534,8 @@ public class VocabularyStudyService {
                     unit.level(),
                     unit.revision(),
                     selection.sessionMode(),
-                    questions, interactionVersion
+                    questions, interactionVersion,
+                    normalizedEntryIds.isEmpty() ? null : normalizedEntryIds
                 );
                 Instant now = Instant.now();
                 Instant expiresAt = now.plusSeconds(SESSION_TTL_SECONDS);
@@ -649,7 +650,8 @@ public class VocabularyStudyService {
                     null,
                     0L,
                     selection.sessionMode(),
-                    questions, interactionVersion
+                    questions, interactionVersion,
+                    normalizedEntryIds.isEmpty() ? null : normalizedEntryIds
                 );
                 Instant now = Instant.now();
                 Instant expiresAt = now.plusSeconds(SESSION_TTL_SECONDS);
@@ -793,12 +795,27 @@ public class VocabularyStudyService {
         Integer interactionVersion,
         String idempotencyKey
     ) {
+        return switchSessionMode(learnerId, sessionId, mode, modes, limit, interactionVersion, null, idempotencyKey);
+    }
+
+    @Transactional
+    public SessionView switchSessionMode(
+        UUID learnerId,
+        UUID sessionId,
+        PracticeMode mode,
+        List<PracticeMode> modes,
+        Integer limit,
+        Integer interactionVersion,
+        Long expectedRevision,
+        String idempotencyKey
+    ) {
         ModeSelection selection = resolveModeSelection(mode, modes);
         validateInteractionVersion(selection.sessionMode(), interactionVersion);
         if (limit != null && (limit < 1 || limit > 100)) {
             throw new RequestValidationException("limit must be between 1 and 100");
         }
         String fingerprint = sessionId + "|" + selection.fingerprint() + "|" + limit
+            + (expectedRevision != null ? "|rev=" + expectedRevision : "")
             + (Integer.valueOf(2).equals(interactionVersion) ? "|interactionVersion=2" : "");
         return executeIdempotent(
             learnerId,
@@ -810,6 +827,11 @@ public class VocabularyStudyService {
                 SessionRow row = repository.findSession(sessionId, learnerId, true)
                     .orElseThrow(() -> new ResourceNotFoundException("Vocabulary study session not found"));
                 requireOpen(row);
+                if (expectedRevision != null && row.revision() != expectedRevision) {
+                    throw new StaleRevisionException("Vocabulary study session revision changed", row.revision());
+                }
+                SessionSnapshot previousSnapshot = readSnapshot(row);
+                List<UUID> preservedEntryIds = normalizeRequestedEntryIds(previousSnapshot.selectedEntryIds());
 
                 List<StudyEntrySource> allSources;
                 String title;
@@ -826,7 +848,7 @@ public class VocabularyStudyService {
                     title = unit.title();
                     level = unit.level();
                     unitRevision = unit.revision();
-                    defaultLimit = Math.max(1, allSources.size());
+                    defaultLimit = Math.max(1, preservedEntryIds.isEmpty() ? allSources.size() : preservedEntryIds.size());
                 } else {
                     PackRow pack = repository.findVisiblePack(row.packId())
                         .orElseThrow(() -> new ResourceNotFoundException("Vocabulary pack not found"));
@@ -837,8 +859,12 @@ public class VocabularyStudyService {
                     title = pack.titleVi() != null && !pack.titleVi().isBlank() ? pack.titleVi() : pack.titleEn();
                     level = null;
                     unitRevision = 0L;
-                    defaultLimit = Math.min(30, Math.max(1, allSources.size()));
+                    defaultLimit = Math.min(30, Math.max(1, preservedEntryIds.isEmpty() ? allSources.size() : preservedEntryIds.size()));
                 }
+
+                List<StudyEntrySource> targetSources = preservedEntryIds.isEmpty()
+                    ? allSources
+                    : filterSourcesByEntryIds(allSources, preservedEntryIds);
 
                 long seed = sessionId.getMostSignificantBits() ^ sessionId.getLeastSignificantBits()
                     ^ (row.revision() + 1L) ^ selection.sessionMode().ordinal();
@@ -846,17 +872,17 @@ public class VocabularyStudyService {
                 List<SnapshotQuestion> questions;
                 if (selection.multiMode()) {
                     questions = generator.generateMixedQuestions(
-                        allSources, allSources, selection.concreteModes(), requestedLimit, seed
+                        targetSources, allSources, selection.concreteModes(), requestedLimit, seed
                     );
                 } else if (row.unitId() == null) {
-                    List<StudyEntrySource> shuffled = new ArrayList<>(allSources);
+                    List<StudyEntrySource> shuffled = new ArrayList<>(targetSources);
                     Collections.shuffle(shuffled, new Random(seed));
                     questions = generator.generateQuestions(
                         shuffled, allSources, selection.sessionMode(), requestedLimit, seed
                     );
                 } else {
                     questions = generator.generateQuestions(
-                        allSources, allSources, selection.sessionMode(), requestedLimit, seed
+                        targetSources, allSources, selection.sessionMode(), requestedLimit, seed
                     );
                 }
                 if (questions.isEmpty()) {
@@ -873,7 +899,8 @@ public class VocabularyStudyService {
                     unitRevision,
                     selection.sessionMode(),
                     questions,
-                    interactionVersion
+                    interactionVersion,
+                    preservedEntryIds.isEmpty() ? null : preservedEntryIds
                 );
                 int updatedRows = repository.updateSessionMode(
                     sessionId,

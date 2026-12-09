@@ -242,6 +242,7 @@ public class VocabularyStudyController {
             request.modes(),
             request.limit(),
             request.interactionVersion(),
+            request.revision(),
             idempotencyKey
         );
     }
@@ -360,8 +361,14 @@ public class VocabularyStudyController {
         @Min(1) @Max(100)
         Integer limit,
         @Min(1) @Max(2)
-        Integer interactionVersion
-    ) {}
+        Integer interactionVersion,
+        @Min(0)
+        Long revision
+    ) {
+        public SwitchModeRequest(PracticeMode mode, List<PracticeMode> modes, Integer limit, Integer interactionVersion) {
+            this(mode, modes, limit, interactionVersion, null);
+        }
+    }
 
     public record SubmitSessionRequest(
         @NotNull(message = "revision is required")

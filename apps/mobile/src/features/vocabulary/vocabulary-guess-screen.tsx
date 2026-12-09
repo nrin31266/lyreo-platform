@@ -55,6 +55,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const [switchModeError, setSwitchModeError] = useState<unknown>(null);
   const [ratedIds, setRatedIds] = useState<Record<string, FlashcardRating | 'MASTERED' | 'SKIPPED'>>({});
   const [ratingBusy, setRatingBusy] = useState(false);
+  const [ratingError, setRatingError] = useState<unknown>(null);
   // Ephemeral playback intent, never reconstructed from GET, a remount or recovery storage.
   const pronunciationIntents = useRef(new Set<string>());
   useFocusEffect(useCallback(() => {
@@ -84,6 +85,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   useEffect(() => {
     setIndex(session?.questions.findIndex(q => !q.checked) === -1 ? 0 : Math.max(0, session?.questions.findIndex(q => !q.checked) ?? 0));
     setRatedIds({});
+    setRatingError(null);
   }, [session?.id]);
   useEffect(() => {
     if (session?.status !== 'SUBMITTED') return;
@@ -124,7 +126,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
 
   const handleSrsAction = async (kind: FlashcardRating | 'MASTERED' | 'SKIPPED') => {
     if (!q || !session || ratingBusy) return;
-    setRatedIds((prev) => ({ ...prev, [q.id]: kind }));
+    setRatingError(null);
     if (kind !== 'SKIPPED') {
       setRatingBusy(true);
       try {
@@ -138,12 +140,16 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
           },
           generateIdempotencyKey(),
         );
+        setRatedIds((prev) => ({ ...prev, [q.id]: kind }));
         void invalidateFlashcardProgress(queryClient, session.packId, session.unitId).catch(() => undefined);
-      } catch {
-        // Non-blocking in Guess mode; allow learner to continue smoothly.
+      } catch (failure) {
+        setRatingError(failure);
+        return;
       } finally {
         setRatingBusy(false);
       }
+    } else {
+      setRatedIds((prev) => ({ ...prev, [q.id]: kind }));
     }
     if (index + 1 < session.questions.length) {
       next(index + 1);
@@ -175,16 +181,17 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
     navigateToMode(targetRoute);
   };
   const executeGuessModeSwitch = async (mode: PracticeMode, limit: number) => {
-    if (!session) return;
+    if (!session || switchingMode) return;
     setSwitchModeError(null);
     setSwitchingMode(true);
     try {
       const updated = await switchPracticeSessionMode(
         client,
         session.id,
-        { mode, limit },
+        { mode, limit, revision: session.revision },
         generateIdempotencyKey(),
       );
+      await engine.clearSessionId(session.id).catch(() => undefined);
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
       const targetRoute = buildVocabularyPracticeRoute({
         kind: 'RESUME',
@@ -257,8 +264,10 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('vocabularyHub.switchModeTitle')}
+              accessibilityState={{ disabled: switchingMode || busy || Boolean(pending) }}
+              disabled={switchingMode || busy || Boolean(pending)}
               onPress={() => setModeSheetOpen(true)}
-              className="min-h-10 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-80"
+              className="min-h-10 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-80 disabled:opacity-50"
             >
               <Text variant="caption" className="font-semibold text-primary">
                 {t('guessWord.title')}
@@ -298,6 +307,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
           onGiveUp={() => { Keyboard.dismiss(); intendPronunciation(q.id); void engine.giveUp(q.id); }} />
         {q.checked && feedback ? (
           <Card padding="sm" className="gap-2 rounded-xl border-border/70 bg-surface">
+            {ratingError ? <AlertBanner tone="error" message={t(studyErrorKey(ratingError))} /> : null}
             {ratedIds[q.id] ? (
               <Text variant="caption" className="text-center font-medium text-success">
                 {t('vocabularyFlashcards.srsRatingRecorded')}

@@ -16,6 +16,7 @@ import { useAssessmentSessionsInfinite } from '@/features/assessment/assessment-
 import type { AssessmentSessionHistory, AssessmentSessionStatus } from '@/features/assessment/assessment-types';
 import { AssessmentSessionCard } from '@/features/assessment/components/assessment-session-card';
 import { GrammarListSkeleton } from '@/features/grammar/components/grammar-list-skeleton';
+import { APP_ROUTES } from '@/navigation/routes';
 import { buildToeicSessionRoute } from '@/navigation/toeic-route';
 import { toeicErrorKey, toeicModeKey } from './toeic-presentation';
 import type { ToeicSessionMode } from './toeic-types';
@@ -54,7 +55,10 @@ export function ToeicHistoryScreen() {
 
   return (
     <Screen scroll={false} contentWidth="catalog">
-      <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+      <StudySessionHeader
+        backLabel={t('settings.back')}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace(APP_ROUTES.tabs.practice))}
+      />
       <ScreenHeader title={t('toeic.history')} />
       <ScrollView
         horizontal
@@ -71,7 +75,7 @@ export function ToeicHistoryScreen() {
           />
         ))}
         <View className="mx-1 h-5 w-px bg-border" />
-        {(['FULL_TEST', 'DRILL'] as const).map((value) => (
+        {(['FULL_TEST', 'DRILL', 'STUDY'] as const).map((value) => (
           <Chip
             key={value}
             label={t(toeicModeKey(value))}

@@ -495,6 +495,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
   let loadedIndex: AudioCacheIndex | null = null;
   let metadataQueue: Promise<void> = Promise.resolve();
   let generation = 0;
+  let partNonceSeq = 0;
   type InFlightDownload = {
     promise: Promise<string>;
     controller: AbortController;
@@ -828,7 +829,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       return awaitFlight(existingFlight);
     }
 
-    const partNonce = now();
+    const partNonce = ++partNonceSeq;
     const flightController = new AbortController();
     const downloadPromise = performDownload(
       normalizedUrl,
@@ -845,18 +846,21 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       subscribers: 0,
     };
     inFlightDownloads.set(key, flight);
-
-    try {
-      return await awaitFlight(flight);
-    } finally {
+    const cleanupFlight = () => {
       if (inFlightDownloads.get(key) === flight) {
         inFlightDownloads.delete(key);
       }
-    }
+    };
+    void downloadPromise.then(cleanupFlight, cleanupFlight);
+
+    return awaitFlight(flight);
   }
 
   async function purgeAudioCache(): Promise<void> {
     generation += 1;
+    for (const flight of inFlightDownloads.values()) {
+      flight.controller.abort();
+    }
     inFlightDownloads.clear();
     await serializeMetadata(async () => {
       loadedIndex = createEmptyIndex();

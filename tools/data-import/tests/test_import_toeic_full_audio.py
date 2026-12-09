@@ -166,3 +166,36 @@ def test_process_target_skips_when_already_stored(tmp_path: Path):
         max_bytes=mod.DEFAULT_MAX_BYTES,
     )
     assert res["status"] == "skipped"
+
+
+def test_index_external_mp3s_requires_existing_directory(tmp_path: Path):
+    with pytest.raises(FileNotFoundError):
+        mod.index_external_mp3s(tmp_path / "does-not-exist")
+
+
+def test_local_storage_rejects_path_traversal_and_resolves_relative_root(tmp_path: Path, monkeypatch):
+    storage = mod.ObjectStorageBackend(mode="local", local_root=tmp_path)
+    with pytest.raises(ValueError, match="escapes local storage root"):
+        storage.exists("../outside.mp3")
+    with pytest.raises(ValueError, match="escapes local storage root"):
+        storage.upload_file_if_absent(tmp_path / "src.mp3", "../../evil.mp3")
+
+    monkeypatch.setenv("STORAGE_MODE", "local")
+    monkeypatch.setenv("LOCAL_STORAGE_ROOT", ".lyreo-custom")
+    backend = mod.ObjectStorageBackend.from_env()
+    assert backend._local_root == (mod.REPO_ROOT / ".lyreo-custom").resolve()
+
+
+def test_sanitize_external_mp3_rejects_non_mp3_codec(tmp_path: Path, monkeypatch):
+    src = tmp_path / "fake.mp3"
+    src.write_bytes(b"data")
+    out = tmp_path / "out.mp3"
+
+    def fake_run(cmd, **_kwargs):
+        out.write_bytes(b"audio-bytes")
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(mod.subprocess, "run", fake_run)
+    monkeypatch.setattr(mod, "probe_audio_file", lambda _p: {"duration_seconds": 12.0, "codec": "aac"})
+    with pytest.raises(ValueError, match="Expected MP3 audio codec"):
+        mod.sanitize_external_mp3(src, out)

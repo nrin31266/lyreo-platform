@@ -153,6 +153,7 @@ public class PublishedToeicTests {
         return sessions.start(learnerId,"toeic",id,mode,prepared.snapshot());
     }
 
+    @Transactional(isolation=Isolation.REPEATABLE_READ)
     public AssessmentSessions.View start(UUID learnerId,UUID id,String mode,List<UUID> selected,List<Integer> parts,String idempotencyKey) {
         var prepared = prepareStart(learnerId, id, mode, selected, parts);
         if (idempotencyKey == null || idempotencyKey.isBlank()) {

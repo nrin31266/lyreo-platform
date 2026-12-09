@@ -51,7 +51,7 @@ class DictationProgressiveMatcherTest {
 
     @Test
     void acceptsContractionsCaseAndPunctuationAsFullMatch() {
-        var result = matcher.match("Well, I’ve heard it's ready!", "well i've heard it's ready");
+        var result = matcher.match("Well, I’ve heard it\u2018s ready\u02BC!", "well i've heard it's ready");
 
         assertThat(result.matched()).isTrue();
         assertThat(result.matchedWords()).isEqualTo(5);

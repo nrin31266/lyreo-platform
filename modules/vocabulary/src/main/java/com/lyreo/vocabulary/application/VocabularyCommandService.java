@@ -356,6 +356,9 @@ public class VocabularyCommandService {
         SpacedRepetitionScheduler.Rating effectiveRating = mastered
             ? SpacedRepetitionScheduler.Rating.EASY
             : rating;
+        if (effectiveRating == null) {
+            throw new RequestValidationException("rating is required");
+        }
         String fingerprint = cardId + "|" + effectiveRating.name() + "|" + expectedReviewCount + "|" + mastered;
         return executeIdempotent(
             learnerId,

@@ -34,7 +34,7 @@ public final class ByteRangeResponses {
                 .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.ACCEPT_RANGES, "bytes")
                 .contentLength(totalLength)
-                .body(new InputStreamResource(store.openStream(asset.id())));
+                .body(new InputStreamResource(() -> store.openStream(asset.id())));
         }
 
         List<HttpRange> ranges;
@@ -64,7 +64,7 @@ public final class ByteRangeResponses {
             .header(HttpHeaders.ACCEPT_RANGES, "bytes")
             .header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + inclusiveEnd + "/" + totalLength)
             .contentLength(sliceLength)
-            .body(new InputStreamResource(store.openRange(asset.id(), start, inclusiveEnd)));
+            .body(new InputStreamResource(() -> store.openRange(asset.id(), start, inclusiveEnd)));
     }
 
     public static ResponseEntity<Resource> stream(String rawMimeType, byte[] bytes, String rangeHeader) {

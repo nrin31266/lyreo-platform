@@ -158,11 +158,16 @@ public final class VocabularyStudyModels {
 
     public record SessionSnapshot(
         UUID packId, UUID unitId, String unitTitle, String unitLevel, long unitRevision,
-        PracticeMode mode, List<SnapshotQuestion> questions, Integer interactionVersion
+        PracticeMode mode, List<SnapshotQuestion> questions, Integer interactionVersion,
+        @JsonInclude(JsonInclude.Include.NON_NULL) List<UUID> selectedEntryIds
     ) {
         public SessionSnapshot(UUID packId, UUID unitId, String unitTitle, String unitLevel, long unitRevision,
             PracticeMode mode, List<SnapshotQuestion> questions) {
-            this(packId, unitId, unitTitle, unitLevel, unitRevision, mode, questions, null);
+            this(packId, unitId, unitTitle, unitLevel, unitRevision, mode, questions, null, null);
+        }
+        public SessionSnapshot(UUID packId, UUID unitId, String unitTitle, String unitLevel, long unitRevision,
+            PracticeMode mode, List<SnapshotQuestion> questions, Integer interactionVersion) {
+            this(packId, unitId, unitTitle, unitLevel, unitRevision, mode, questions, interactionVersion, null);
         }
         public boolean retryEnabled() { return mode == PracticeMode.GUESS_WORD && Integer.valueOf(2).equals(interactionVersion); }
         public int effectiveVersion() { return retryEnabled() ? 2 : 1; }

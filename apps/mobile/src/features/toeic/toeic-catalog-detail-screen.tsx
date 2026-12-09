@@ -24,6 +24,7 @@ import { clearAssessmentDraft } from '@/features/assessment/assessment-draft-sto
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { ToeicDetailSkeleton } from './components/toeic-skeleton';
 import { cn } from '@/lib/utils';
+import { APP_ROUTES } from '@/navigation/routes';
 import { buildToeicSessionRoute, type ToeicDetailRoute } from '@/navigation/toeic-route';
 import { ToeicAccessBadge, ToeicResumeBanner } from './components/toeic-hub-tab';
 import { isToeicCatalogLocked, toeicErrorKey, toeicCatalogAccess, toeicMinutes, toeicPartKey } from './toeic-presentation';
@@ -45,7 +46,11 @@ export function ToeicCatalogDetailScreen({ route }: { route: ToeicDetailRoute })
   const detail = useToeicCatalogDetail(route.testId);
   return (
     <Screen scroll={false} edges={detail.data ? ['top'] : ['top', 'bottom']} contentWidth="reading">
-      <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} title={t('toeic.catalog')} />
+      <StudySessionHeader
+        backLabel={t('settings.back')}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace(APP_ROUTES.tabs.practice))}
+        title={t('toeic.catalog')}
+      />
       {detail.data ? (
         <ToeicTestSetup key={route.testId} item={detail.data} route={route} />
       ) : detail.isPending ? (
@@ -121,7 +126,10 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
     try {
       await discardAssessmentSession(client, resume.id);
       await clearAssessmentDraft(resolveBaseUrl(), learnerId, resume.id).catch(() => undefined);
-      await queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions('toeic') });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions('toeic') }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.toeic.all() }),
+      ]);
       return true;
     } catch {
       return false;

@@ -29,4 +29,17 @@ final class BoundedRangeInputStream extends FilterInputStream {
         if (count > 0) remaining -= count;
         return count;
     }
+
+    @Override
+    public long skip(long n) throws IOException {
+        if (n <= 0 || remaining <= 0) return 0L;
+        long skipped = super.skip(Math.min(n, remaining));
+        if (skipped > 0) remaining -= skipped;
+        return skipped;
+    }
+
+    @Override
+    public int available() throws IOException {
+        return (int) Math.min(super.available(), remaining);
+    }
 }

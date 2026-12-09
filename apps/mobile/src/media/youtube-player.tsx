@@ -57,7 +57,9 @@ export type YouTubePlayerProps = {
   className?: string;
 };
 
-const POLL_INTERVAL_MS = 150;
+const POLL_INTERVAL_MS = 90;
+const COMMAND_GRACE_MS = 500;
+const PENDING_SEEK_MS = 600;
 const YOUTUBE_WEBVIEW_PROPS = {
   androidLayerType: 'hardware' as const,
   allowsFullscreenVideo: true,
@@ -120,6 +122,11 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
 
     const hasUserRateOverrideRef = useRef(false);
     const lastLoopSeekAtRef = useRef(0);
+    const loopRangeRef = useRef<LoopRange | null>(loopRange);
+    loopRangeRef.current = loopRange;
+    const desiredPlayingRef = useRef(autoPlay);
+    const lastCommandAtRef = useRef(0);
+    const pendingSeekRef = useRef<{ targetMs: number; expiresAt: number } | null>(null);
 
     const notifyPositionListeners = useCallback((nextMs: number) => {
       for (const listener of positionListenersRef.current) {
@@ -180,6 +187,8 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
 
     useEffect(() => {
       if (!isFocused) {
+        desiredPlayingRef.current = false;
+        lastCommandAtRef.current = Date.now();
         setIsPlaying(false);
       }
     }, [isFocused]);
@@ -187,13 +196,24 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     useEffect(() => {
       setIsReady(false);
       setIframeError(null);
+      desiredPlayingRef.current = autoPlay;
+      lastCommandAtRef.current = 0;
+      pendingSeekRef.current = null;
+      setIsPlaying(autoPlay);
+      setLoopRangeState(null);
+      loopRangeRef.current = null;
+      const initialDur = sourceEndMs != null && sourceStartMs != null
+        ? Math.max(0, sourceEndMs - sourceStartMs)
+        : 0;
+      durationMsRef.current = initialDur;
+      setDurationMs(initialDur);
       const resetPos = sourceStartMs ?? 0;
       positionMsRef.current = resetPos;
       notifyPositionListeners(resetPos);
       if (emitPositionStateRef.current) {
         setPositionMs(resetPos);
       }
-    }, [notifyPositionListeners, sourceStartMs, videoId]);
+    }, [autoPlay, notifyPositionListeners, sourceEndMs, sourceStartMs, videoId]);
 
     const seekTo = useCallback(
       (targetMs: number) => {
@@ -201,6 +221,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         const knownDuration = durationMsRef.current;
         const maxMs = sourceEndMs ?? (knownDuration > 0 ? knownDuration : targetMs);
         const clampedMs = Math.max(minMs, Math.min(maxMs, targetMs));
+        pendingSeekRef.current = { targetMs: clampedMs, expiresAt: Date.now() + PENDING_SEEK_MS };
         positionMsRef.current = clampedMs;
         notifyPositionListeners(clampedMs);
         if (emitPositionStateRef.current) {
@@ -213,6 +234,8 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
 
     const play = useCallback(() => {
       if (offline || iframeError) return;
+      desiredPlayingRef.current = true;
+      lastCommandAtRef.current = Date.now();
       if (sourceStartMs != null && positionMsRef.current < sourceStartMs) {
         seekTo(sourceStartMs);
       }
@@ -220,6 +243,8 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     }, [iframeError, offline, seekTo, sourceStartMs]);
 
     const pause = useCallback(() => {
+      desiredPlayingRef.current = false;
+      lastCommandAtRef.current = Date.now();
       setIsPlaying(false);
     }, []);
 
@@ -235,10 +260,13 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     }, []);
 
     const setLoopRange = useCallback((range: LoopRange | null) => {
-      setLoopRangeState(normalizeLoopRange(range));
+      const normalized = normalizeLoopRange(range);
+      loopRangeRef.current = normalized;
+      setLoopRangeState(normalized);
     }, []);
 
     const clearLoopRange = useCallback(() => {
+      loopRangeRef.current = null;
       setLoopRangeState(null);
     }, []);
 
@@ -257,6 +285,22 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
             if (!active) return;
             const currentMs = Math.max(0, Math.round(currentSec * 1000));
             const totalMs = Math.max(0, Math.round(durationSec * 1000));
+            const boundedTotalMs = sourceEndMs != null && sourceStartMs != null
+              ? Math.max(0, sourceEndMs - sourceStartMs)
+              : totalMs;
+            if (boundedTotalMs > 0 && boundedTotalMs !== durationMsRef.current) {
+              durationMsRef.current = boundedTotalMs;
+              setDurationMs(boundedTotalMs);
+            }
+
+            const pending = pendingSeekRef.current;
+            if (pending) {
+              if (Date.now() < pending.expiresAt && Math.abs(currentMs - pending.targetMs) > 350) {
+                return;
+              }
+              pendingSeekRef.current = null;
+            }
+
             if (currentMs !== positionMsRef.current) {
               positionMsRef.current = currentMs;
               notifyPositionListeners(currentMs);
@@ -264,13 +308,10 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
             if (emitPositionStateRef.current) {
               setPositionMs(currentMs);
             }
-            if (totalMs > 0 && totalMs !== durationMsRef.current) {
-              durationMsRef.current = totalMs;
-              setDurationMs(totalMs);
-            }
 
-            if (loopRange) {
-              const action = computeAbLoopAction(currentMs, loopRange);
+            const activeLoop = loopRangeRef.current;
+            if (activeLoop) {
+              const action = computeAbLoopAction(currentMs, activeLoop);
               if (action.shouldSeek) {
                 const now = Date.now();
                 if (now - lastLoopSeekAtRef.current >= 300) {
@@ -282,6 +323,8 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
             }
 
             if (sourceEndMs != null && currentMs >= sourceEndMs) {
+              desiredPlayingRef.current = false;
+              lastCommandAtRef.current = Date.now();
               setIsPlaying(false);
               if (sourceStartMs != null) {
                 seekTo(sourceStartMs);
@@ -300,7 +343,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       iframeError,
       isPlaying,
       isReady,
-      loopRange,
+      notifyPositionListeners,
       offline,
       seekTo,
       sourceEndMs,
@@ -313,6 +356,15 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       }
       return iframeError;
     }, [iframeError, offline, t]);
+
+    const handleRetry = useCallback(() => {
+      setIframeError(null);
+      setIsReady(false);
+      desiredPlayingRef.current = false;
+      lastCommandAtRef.current = Date.now();
+      setIsPlaying(false);
+      setReloadKey((k) => k + 1);
+    }, []);
 
     const controller = useMemo<PlaybackController>(
       () => ({
@@ -329,6 +381,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         setRate,
         setLoopRange,
         clearLoopRange,
+        retry: handleRetry,
         getPositionMs,
         subscribePosition,
       }),
@@ -337,6 +390,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         clearLoopRange,
         durationMs,
         getPositionMs,
+        handleRetry,
         isPlaying,
         isReady,
         loopRange,
@@ -378,27 +432,42 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         ?.getDuration()
         .then((seconds) => {
           if (Number.isFinite(seconds) && seconds > 0) {
-            const totalMs = Math.round(seconds * 1000);
+            const totalMs = sourceEndMs != null && sourceStartMs != null
+              ? Math.max(0, sourceEndMs - sourceStartMs)
+              : Math.round(seconds * 1000);
             durationMsRef.current = totalMs;
             setDurationMs(totalMs);
           }
         })
         .catch(() => undefined);
-    }, [sourceStartMs]);
+    }, [sourceEndMs, sourceStartMs]);
 
     const handleStateChange = useCallback(
       (state: PLAYER_STATES) => {
+        const withinCommandGrace = Date.now() - lastCommandAtRef.current < COMMAND_GRACE_MS;
         if (state === PLAYER_STATES.PLAYING) {
+          if (withinCommandGrace && !desiredPlayingRef.current) {
+            return;
+          }
+          desiredPlayingRef.current = true;
           setIsPlaying(true);
         } else if (state === PLAYER_STATES.PAUSED || state === PLAYER_STATES.ENDED) {
-          setIsPlaying(false);
-          if (state === PLAYER_STATES.ENDED && loopRange) {
-            seekTo(loopRange.startMs);
-            setIsPlaying(true);
+          if (withinCommandGrace && desiredPlayingRef.current && state !== PLAYER_STATES.ENDED) {
+            return;
           }
+          const activeLoop = loopRangeRef.current;
+          if (state === PLAYER_STATES.ENDED && activeLoop) {
+            desiredPlayingRef.current = true;
+            lastCommandAtRef.current = Date.now();
+            seekTo(activeLoop.startMs);
+            setIsPlaying(true);
+            return;
+          }
+          desiredPlayingRef.current = false;
+          setIsPlaying(false);
         }
       },
-      [loopRange, seekTo],
+      [seekTo],
     );
 
     const handlePlayerError = useCallback(
@@ -407,18 +476,13 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
           code: 'youtube',
           message: errorCode,
         };
+        desiredPlayingRef.current = false;
         setIsPlaying(false);
         setIframeError(nextError);
         onError?.(nextError);
       },
       [onError],
     );
-
-    const handleRetry = useCallback(() => {
-      setIframeError(null);
-      setIsReady(false);
-      setReloadKey((k) => k + 1);
-    }, []);
 
     return (
       <View className={cn(fullBleed ? 'w-full gap-0' : 'gap-3', className)}>

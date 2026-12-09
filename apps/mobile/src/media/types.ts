@@ -43,6 +43,8 @@ export type PlaybackController = {
   setRate: (rate: number) => void | Promise<void>;
   setLoopRange: (range: LoopRange | null) => void;
   clearLoopRange: () => void;
+  /** Retry media download / load after a recoverable playback or network error. */
+  retry?: () => void;
   /** Live current position reader that does not require root React re-renders. */
   getPositionMs?: () => number;
   /** Subscribes to high-frequency position updates; returns unsubscribe callback. */

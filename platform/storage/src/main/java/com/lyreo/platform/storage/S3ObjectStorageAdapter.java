@@ -4,11 +4,14 @@ import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
 import java.time.Duration;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
@@ -40,7 +43,18 @@ public final class S3ObjectStorageAdapter implements ObjectStoragePort {
 
     @Override
     public InputStream openStream(String objectKey) {
-        return client.getObject(GetObjectRequest.builder().bucket(bucket).key(objectKey).build());
+        try {
+            return client.getObject(GetObjectRequest.builder().bucket(bucket).key(objectKey).build());
+        } catch (NoSuchKeyException missing) {
+            throw new IllegalStateException("Missing object: " + objectKey, missing);
+        } catch (S3Exception failure) {
+            if (failure.statusCode() == 404) {
+                throw new IllegalStateException("Missing object: " + objectKey, failure);
+            }
+            throw new StorageUnavailableException("Unable to read object: " + objectKey, failure);
+        } catch (SdkClientException failure) {
+            throw new StorageUnavailableException("Unable to reach object storage: " + objectKey, failure);
+        }
     }
 
     @Override
@@ -48,11 +62,22 @@ public final class S3ObjectStorageAdapter implements ObjectStoragePort {
         if (startInclusive < 0 || endInclusive < startInclusive) {
             throw new IllegalArgumentException("Invalid byte range");
         }
-        return client.getObject(GetObjectRequest.builder()
-            .bucket(bucket)
-            .key(objectKey)
-            .range("bytes=" + startInclusive + "-" + endInclusive)
-            .build());
+        try {
+            return client.getObject(GetObjectRequest.builder()
+                .bucket(bucket)
+                .key(objectKey)
+                .range("bytes=" + startInclusive + "-" + endInclusive)
+                .build());
+        } catch (NoSuchKeyException missing) {
+            throw new IllegalStateException("Missing object: " + objectKey, missing);
+        } catch (S3Exception failure) {
+            if (failure.statusCode() == 404) {
+                throw new IllegalStateException("Missing object: " + objectKey, failure);
+            }
+            throw new StorageUnavailableException("Unable to read object range: " + objectKey, failure);
+        } catch (SdkClientException failure) {
+            throw new StorageUnavailableException("Unable to reach object storage range: " + objectKey, failure);
+        }
     }
 
     @Override

@@ -55,6 +55,7 @@ export function AccessBadge({
     return (
       <Badge
         tone="warning"
+        accessibilityLabel={t('grammar.lockedLabel')}
         icon={<Icon icon={Lock} size={11} tone="warning" accessible={false} />}
         className={className}
       />

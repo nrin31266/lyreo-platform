@@ -5,7 +5,7 @@ import { Text } from '@/components/ui/text';
 import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
 import { isTokenHighlighted, tokenizePassageText, type HighlightSpan } from '../toeic-highlight';
 import { layoutPassageTable, parseToeicPassage, type PassageNode } from '../toeic-html-parser';
-import { buildToeicPassageHtmlDocument, type PassageGapMarker } from '../toeic-passage-html';
+import { buildToeicPassageHtmlDocument, safeJsonForScript, type PassageGapMarker } from '../toeic-passage-html';
 
 type Marker = { label: string; tone?: 'selected' | 'correct' | 'wrong'; onPress?: () => void };
 type Props = {
@@ -111,12 +111,12 @@ function WebViewPassage({
 
   useEffect(() => {
     if (!loadedRef.current) return;
-    webViewRef.current?.injectJavaScript(`window.__setHighlights && window.__setHighlights(${JSON.stringify(highlights)}); true;`);
+    webViewRef.current?.injectJavaScript(`window.__setHighlights && window.__setHighlights(${safeJsonForScript(highlights)}); true;`);
   }, [highlights]);
 
   useEffect(() => {
     if (!loadedRef.current) return;
-    webViewRef.current?.injectJavaScript(`window.__setGaps && window.__setGaps(${JSON.stringify(serializableGaps)}); true;`);
+    webViewRef.current?.injectJavaScript(`window.__setGaps && window.__setGaps(${safeJsonForScript(serializableGaps)}); true;`);
   }, [serializableGaps]);
 
   const syncAll = () => {
@@ -124,8 +124,8 @@ function WebViewPassage({
     webViewRef.current?.injectJavaScript(
       `window.__setFontSize && window.__setFontSize(${fontSizeRef.current});`
       + `window.__setHighlightActive && window.__setHighlightActive(${highlightActiveRef.current ? 'true' : 'false'});`
-      + `window.__setHighlights && window.__setHighlights(${JSON.stringify(highlightsRef.current)});`
-      + `window.__setGaps && window.__setGaps(${JSON.stringify(serializableGaps)}); true;`,
+      + `window.__setHighlights && window.__setHighlights(${safeJsonForScript(highlightsRef.current)});`
+      + `window.__setGaps && window.__setGaps(${safeJsonForScript(serializableGaps)}); true;`,
     );
   };
 
@@ -135,10 +135,26 @@ function WebViewPassage({
         | { type: 'gapPress'; number: number }
         | { type: 'highlightsChange'; spans: HighlightSpan[] }
         | { type: 'height'; height: number };
-      if (payload.type === 'gapPress') {
+      if (payload.type === 'gapPress' && Number.isInteger(payload.number)) {
         gapsRef.current?.[payload.number]?.onPress?.();
-      } else if (payload.type === 'highlightsChange') {
-        onHighlightsChangeRef.current?.(payload.spans);
+      } else if (payload.type === 'highlightsChange' && Array.isArray(payload.spans)) {
+        const sanitized = payload.spans
+          .slice(0, 500)
+          .filter(
+            (span): span is HighlightSpan =>
+              Boolean(span)
+              && typeof span.start === 'number'
+              && typeof span.end === 'number'
+              && Number.isInteger(span.start)
+              && Number.isInteger(span.end)
+              && span.start >= 0
+              && span.end >= 0,
+          )
+          .map((span) => ({
+            start: Math.min(span.start, span.end),
+            end: Math.max(span.start, span.end),
+          }));
+        onHighlightsChangeRef.current?.(sanitized);
       } else if (payload.type === 'height' && !flex && Number.isFinite(payload.height)) {
         setContentHeight(Math.max(120, payload.height));
       }
@@ -153,7 +169,8 @@ function WebViewPassage({
     <View className={flex ? 'min-h-0 flex-1' : undefined} style={flex ? undefined : { height: contentHeight }}>
       <NativeWebView
         ref={webViewRef}
-        originWhitelist={['*']}
+        originWhitelist={['about:*']}
+        onShouldStartLoadWithRequest={(request) => request.url === 'about:blank' || request.url.startsWith('about:')}
         source={source}
         javaScriptEnabled
         domStorageEnabled={false}

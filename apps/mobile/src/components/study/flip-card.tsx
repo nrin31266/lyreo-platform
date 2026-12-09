@@ -13,10 +13,8 @@ type FlipCardProps = {
   front: ReactNode;
   back: ReactNode;
   flipped: boolean;
-  disabled?: boolean;
   className?: string;
   cardKey?: string | number;
-  onFlip: () => void;
 };
 
 const face = 'overflow-hidden rounded-lg border';

@@ -17,6 +17,7 @@ import { SearchInput } from '@/components/ui/search-input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { APP_ROUTES, buildLexiconEntryRoute } from '@/navigation/routes';
+import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { spacing } from '@/theme';
 import { isValidLexiconQuery } from './api';
 import { LexiconErrorState } from './components/lexicon-error-state';
@@ -40,13 +41,19 @@ function mergeRecentQueries(prev: string[], term: string): string[] {
 export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
   const { t } = useTranslation('mobile');
   const router = useRouter();
+  const gate = useOptionalLearnerGate();
+  const recentSearchesKey =
+    gate?.status === 'ready'
+      ? `${RECENT_SEARCHES_KEY}:${encodeURIComponent(gate.me.id)}`
+      : RECENT_SEARCHES_KEY;
   const [input, setInput] = useState(initialQuery);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   useEffect(() => setInput(initialQuery), [initialQuery]);
 
   useEffect(() => {
     let active = true;
-    void AsyncStorage.getItem(RECENT_SEARCHES_KEY)
+    setRecentSearches([]);
+    void AsyncStorage.getItem(recentSearchesKey)
       .then((raw) => {
         if (!active || !raw) return;
         const parsed = JSON.parse(raw);
@@ -56,22 +63,22 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
       })
       .catch(() => undefined);
     return () => { active = false; };
-  }, []);
+  }, [recentSearchesKey]);
 
   const recordRecent = useCallback((term: string) => {
     const trimmed = term.trim();
     if (!trimmed || !isValidLexiconQuery(trimmed)) return;
     setRecentSearches((prev) => {
       const next = mergeRecentQueries(prev, trimmed);
-      void AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(next)).catch(() => undefined);
+      void AsyncStorage.setItem(recentSearchesKey, JSON.stringify(next)).catch(() => undefined);
       return next;
     });
-  }, []);
+  }, [recentSearchesKey]);
 
   const clearRecent = useCallback(() => {
     setRecentSearches([]);
-    void AsyncStorage.removeItem(RECENT_SEARCHES_KEY).catch(() => undefined);
-  }, []);
+    void AsyncStorage.removeItem(recentSearchesKey).catch(() => undefined);
+  }, [recentSearchesKey]);
 
   const query = input.trim();
   const result = useLexiconSearch(query);

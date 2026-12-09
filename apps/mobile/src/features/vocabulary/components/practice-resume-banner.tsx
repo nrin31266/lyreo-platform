@@ -1,11 +1,12 @@
 import { Play, Trash2 } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
@@ -16,9 +17,11 @@ import { getMobileEnv } from '@/config/env';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { buildVocabularyGuessRoute } from '@/navigation/vocabulary-guess-route';
 import { buildVocabularyPracticeRoute } from '@/navigation/vocabulary-practice-route';
+import { getPracticeCoordinator } from '../practice-session-store';
 import { discardPracticeSession, listPracticeSessions } from '../study-practice-api';
 import { clearPracticeDraft } from '../study-practice-draft-store';
 import { formatSessionTimeLeft } from '../study-practice-helpers';
+import { studyErrorKey } from '../study-presentation';
 import { PRACTICE_MODE_META } from './practice-mode-meta';
 
 function resolveBaseUrl(): string {
@@ -44,6 +47,7 @@ export function PracticeResumeBanner({
   const learnerId = gate?.status === 'ready' ? gate.me.id : 'anonymous';
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState<unknown>(null);
 
   const query = useQuery({
     queryKey: queryKeys.vocabulary.sessionList({
@@ -123,12 +127,19 @@ export function PracticeResumeBanner({
   const confirmDiscardSession = async () => {
     if (discarding) return;
     setDiscarding(true);
+    setDiscardError(null);
     try {
       await discardPracticeSession(client, openSession.id);
       await clearPracticeDraft(learnerId, resolveBaseUrl(), openSession.id).catch(() => undefined);
+      if (openSession.mode === 'GUESS_WORD' && gate?.status === 'ready') {
+        await getPracticeCoordinator(gate.me.id, resolveBaseUrl(), client)
+          .clearSessionId(openSession.id)
+          .catch(() => undefined);
+      }
       setConfirmDiscard(false);
       await queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() });
-    } catch {
+    } catch (failure) {
+      setDiscardError(failure);
       setConfirmDiscard(false);
     } finally {
       setDiscarding(false);
@@ -137,27 +148,40 @@ export function PracticeResumeBanner({
 
   return (
     <>
+      {discardError ? (
+        <AlertBanner tone="error" message={t(studyErrorKey(discardError))} />
+      ) : null}
       <Card
         padding="sm"
         className="flex-row items-center gap-2.5 rounded-xl border-primary/20 bg-primary-subtle"
-        onPress={resume}
       >
-        <View className="h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-elevated">
-          <Icon icon={meta.icon} size="control" tone={meta.tone} />
-        </View>
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text className="text-sm font-bold leading-5 text-primary-subtle-foreground" numberOfLines={2}>
-            {t('vocabularyPractice.resumeBannerTitle', {
-              mode: t(`vocabularyStudy.modes.${openSession.mode}`),
-            })}
-          </Text>
-          <Text variant="caption" className="text-primary-subtle-foreground/80" numberOfLines={1}>
-            {openSession.unitTitle ? `${openSession.unitTitle} · ` : ''}
-            {t('vocabularyPractice.historyQuestions', { count: openSession.questionCount })}
-            {' · '}
-            {timeText}
-          </Text>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={
+            openSession.unitTitle
+              ? `${t('vocabularyPractice.resumeBannerTitle', { mode: t(`vocabularyStudy.modes.${openSession.mode}`) })}: ${openSession.unitTitle}`
+              : t('vocabularyPractice.resumeBannerTitle', { mode: t(`vocabularyStudy.modes.${openSession.mode}`) })
+          }
+          onPress={resume}
+          className="min-w-0 flex-1 flex-row items-center gap-2.5 active:opacity-80"
+        >
+          <View className="h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-elevated">
+            <Icon icon={meta.icon} size="control" tone={meta.tone} />
+          </View>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text className="text-sm font-bold leading-5 text-primary-subtle-foreground" numberOfLines={2}>
+              {t('vocabularyPractice.resumeBannerTitle', {
+                mode: t(`vocabularyStudy.modes.${openSession.mode}`),
+              })}
+            </Text>
+            <Text variant="caption" className="text-primary-subtle-foreground/80" numberOfLines={1}>
+              {openSession.unitTitle ? `${openSession.unitTitle} · ` : ''}
+              {t('vocabularyPractice.historyQuestions', { count: openSession.questionCount })}
+              {' · '}
+              {timeText}
+            </Text>
+          </View>
+        </Pressable>
         <View className="shrink-0 flex-row items-center gap-1">
           <IconButton
             size="sm"

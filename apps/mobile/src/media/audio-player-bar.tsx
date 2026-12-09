@@ -8,10 +8,10 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  PanResponder,
   Platform,
   Pressable,
   View,
-  type GestureResponderEvent,
 } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -135,29 +135,57 @@ const WaveformProgress = memo(function WaveformProgress({
 }) {
   const colors = useSafeThemeColors();
   const [waveformWidth, setWaveformWidth] = useState(0);
+  const [scrubRatio, setScrubRatio] = useState<number | null>(null);
   const positionMs = usePlaybackPosition(controller, { minDeltaMs: 80 });
   const durationMs = controller.durationMs;
-  const ratio = durationMs > 0 ? Math.max(0, Math.min(1, positionMs / durationMs)) : 0;
+  const playbackRatio = durationMs > 0 ? Math.max(0, Math.min(1, positionMs / durationMs)) : 0;
+  const displayRatio = scrubRatio ?? playbackRatio;
 
-  const seekFromLocationX = useCallback(
-    (event: GestureResponderEvent) => {
-      if (!interactive || disabled || durationMs <= 0 || waveformWidth <= 0) {
-        return;
-      }
-      const x = Math.max(0, Math.min(waveformWidth, event.nativeEvent.locationX));
-      const targetMs = Math.round((x / waveformWidth) * durationMs);
-      void controller.seekTo(targetMs);
-    },
-    [controller, disabled, durationMs, interactive, waveformWidth],
+  const widthRef = useRef(waveformWidth);
+  widthRef.current = waveformWidth;
+  const durationRef = useRef(durationMs);
+  durationRef.current = durationMs;
+  const interactiveRef = useRef(interactive && !disabled);
+  interactiveRef.current = interactive && !disabled;
+  const seekToRef = useRef(controller.seekTo);
+  seekToRef.current = controller.seekTo;
+
+  const ratioFromLocationX = useCallback((locationX: number) => {
+    const w = widthRef.current;
+    if (w <= 0) return 0;
+    return Math.max(0, Math.min(1, locationX / w));
+  }, []);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => interactiveRef.current && durationRef.current > 0,
+        onMoveShouldSetPanResponder: () => interactiveRef.current && durationRef.current > 0,
+        onPanResponderGrant: (event) => {
+          setScrubRatio(ratioFromLocationX(event.nativeEvent.locationX));
+        },
+        onPanResponderMove: (event) => {
+          setScrubRatio(ratioFromLocationX(event.nativeEvent.locationX));
+        },
+        onPanResponderRelease: (event) => {
+          const nextRatio = ratioFromLocationX(event.nativeEvent.locationX);
+          setScrubRatio(null);
+          if (durationRef.current > 0) {
+            void seekToRef.current(Math.round(nextRatio * durationRef.current));
+          }
+        },
+        onPanResponderTerminate: () => {
+          setScrubRatio(null);
+        },
+      }),
+    [ratioFromLocationX],
   );
 
   return (
-    <Pressable
+    <View
       accessible={interactive}
       accessibilityRole={interactive ? 'adjustable' : undefined}
       accessibilityLabel={accessibilityLabel}
-      onPress={seekFromLocationX}
-      onResponderMove={seekFromLocationX}
       className="h-9 min-w-0 flex-1 justify-center rounded-xl border border-border/50 bg-muted/55 px-2.5"
     >
       <View
@@ -169,6 +197,7 @@ const WaveformProgress = memo(function WaveformProgress({
             setWaveformWidth(nextW);
           }
         }}
+        {...panResponder.panHandlers}
       >
         <WaveformStrip bars={bars} color={colors.border} opacity={0.9} />
         <View
@@ -178,7 +207,7 @@ const WaveformProgress = memo(function WaveformProgress({
             left: 0,
             top: 0,
             bottom: 0,
-            width: `${Math.round(ratio * 1000) / 10}%`,
+            width: `${Math.round(displayRatio * 1000) / 10}%`,
             overflow: 'hidden',
           }}
         >
@@ -187,7 +216,7 @@ const WaveformProgress = memo(function WaveformProgress({
           </View>
         </View>
       </View>
-    </Pressable>
+    </View>
   );
 });
 
@@ -237,6 +266,10 @@ export function AudioPlayerBar({
   const [pendingLoopStartMs, setPendingLoopStartMs] = useState<number | null>(null);
   const controllerRef = useRef(controller);
   controllerRef.current = controller;
+
+  useEffect(() => {
+    setPendingLoopStartMs(null);
+  }, [waveformSeed, title]);
 
   const {
     isPlaying,

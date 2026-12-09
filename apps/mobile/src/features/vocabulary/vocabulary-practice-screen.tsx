@@ -139,6 +139,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
   const currentQuestion = session?.questions[index];
   const currentAnswer = currentQuestion ? answers[currentQuestion.id] ?? '' : '';
   const currentFeedback = currentQuestion ? checkedFeedbackById[currentQuestion.id] : undefined;
+  const checkedFeedbackList = Object.values(checkedFeedbackById);
   const isLocked = currentQuestion
     ? Boolean(currentQuestion.checked || currentQuestion.gaveUp || lockedIds.has(currentQuestion.id))
     : false;
@@ -158,6 +159,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
       : null;
 
   const executeInPlaceModeSwitch = async (mode: PracticeMode, limit: number) => {
+    if (switchingMode) return;
     setSwitchModeError(null);
     setSwitchingMode(true);
     try {
@@ -267,8 +269,10 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('vocabularyHub.switchModeTitle')}
+                accessibilityState={{ disabled: switchingMode || submitting || Boolean(checkingId) }}
+                disabled={switchingMode || submitting || Boolean(checkingId)}
                 onPress={() => setModeSheetOpen(true)}
-                className="min-h-12 flex-row items-center gap-1 rounded-pill border border-border bg-surface px-2.5 py-1 active:opacity-80"
+                className="min-h-12 flex-row items-center gap-1 rounded-pill border border-border bg-surface px-2.5 py-1 active:opacity-80 disabled:opacity-50"
               >
                 <Text variant="caption" className="font-semibold text-primary">
                   {t(`vocabularyStudy.modes.${activeMode}`)}
@@ -276,11 +280,15 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
                 <Icon icon={ChevronDown} size="inline" tone="primary" />
               </Pressable>
             ) : null}
-            {(!session || session.status !== 'OPEN' || expired) && status !== 'ready' ? (
+            {session?.status === 'OPEN' && !expired && activeScope ? (
               <IconButton
                 accessibilityLabel={t('vocabularyHub.customizeSession')}
+                disabled={switchingMode}
                 icon={<Icon icon={SlidersHorizontal} size="inline" tone="muted" />}
-                onPress={() => engine.resetToSetup()}
+                onPress={() => {
+                  if (launch.kind === 'CREATE') engine.resetToSetup();
+                  else void navigateMode(activeMode, undefined, false);
+                }}
               />
             ) : null}
           </View>
@@ -291,7 +299,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
         <StudyLoading variant="card" />
       ) : status === 'error' ? (
         <StudyFailure error={loadError} onRetry={() => void engine.reload()} />
-      ) : status === 'setup' && launch.kind === 'CREATE' ? (
+      ) : status === 'setup' && (launch.kind === 'CREATE' || activeScope) ? (
         <KeyboardAwareScrollView
           ref={scrollRef}
           bottomOffset={24}
@@ -299,7 +307,15 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
           contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
         >
           <PracticeSetup
-            input={launch.input}
+            input={
+              launch.kind === 'CREATE'
+                ? launch.input
+                : {
+                    scope: activeScope!,
+                    mode: activeMode === 'GUESS_WORD' ? 'MIXED' : activeMode,
+                    limit: 10,
+                  }
+            }
             disabled={false}
             onStart={(finalInput) => {
               Keyboard.dismiss();
@@ -360,18 +376,18 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
                 />
               </View>
               <View className="shrink-0 flex-row items-center gap-2">
-                {session.checkedFeedback.length > 0 ? (
+                {checkedFeedbackList.length > 0 ? (
                   <View className="flex-row items-center gap-2">
                     <View className="flex-row items-center gap-0.5">
                       <Icon icon={Check} size="inline" tone="success" accessible={false} />
                       <Text variant="caption" numeric className="font-semibold text-success">
-                        {session.checkedFeedback.filter((f) => f.correct).length}
+                        {checkedFeedbackList.filter((f) => f.correct).length}
                       </Text>
                     </View>
                     <View className="flex-row items-center gap-0.5">
                       <Icon icon={X} size="inline" tone="destructive" accessible={false} />
                       <Text variant="caption" numeric className="font-semibold text-destructive">
-                        {session.checkedFeedback.filter((f) => !f.correct).length}
+                        {checkedFeedbackList.filter((f) => !f.correct).length}
                       </Text>
                     </View>
                   </View>

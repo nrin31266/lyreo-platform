@@ -80,10 +80,15 @@ export function ToeicSessionScreen({ launch }: { launch: ToeicSessionLaunch }) {
     return () => { active = false; };
   }, [attempt, cache, client, intent]);
 
+  const navigateBack = useCallback(() => {
+    if (router.canGoBack()) router.back();
+    else router.replace(APP_ROUTES.tabs.practice);
+  }, [router]);
+
   if (initial?.domain === 'toeic') return <ToeicWorkspace key={initial.id} initial={initial} launch={intent} />;
   const failure = intent.kind === 'RESUME' ? resume.error : error;
   return <Screen scroll={false} contentWidth="reading">
-    <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+    <StudySessionHeader backLabel={t('settings.back')} onBack={navigateBack} />
     {initial ? <ErrorState message={t('toeic.invalidRoute')} /> : failure
       ? <ErrorState message={t(toeicErrorKey(failure), { seconds: failure instanceof ApiError ? failure.retryAfterSeconds ?? 30 : 30 })}
         onRetry={() => intent.kind === 'RESUME' ? void resume.refetch() : setAttempt((value) => value + 1)} />
@@ -134,6 +139,7 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
   const index = effectiveIndex >= 0 ? effectiveIndex : Math.max(0, questions.findIndex((question) => question.id === step?.questions[0]?.id));
   const prefetch = useMemo(() => resolveNextStepMediaAssets(steps, stepIndex), [stepIndex, steps]);
   const initialized = useRef(false);
+  const awaitingIntroExitRef = useRef(false);
   const context = launch.curriculumContext ?? (draftMeta.curriculumContext
     ? parseToeicSessionLaunch({ sessionId: initial.id, curriculumContext: JSON.stringify(draftMeta.curriculumContext) })?.curriculumContext
     : undefined);
@@ -151,7 +157,17 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
       ?? steps[draftMeta.currentStepIndex ?? 0]?.questions[0] ?? questions[0];
     setCurrentId(previous?.id);
     setShowQuestions(Boolean(draftMeta.currentQuestionId));
-    void updateDraftMeta({ timerState: seeded, curriculumContext: context });
+    const freshIntroPending = !draftMeta.timerState
+      && session.mode === 'FULL_TEST'
+      && !session.fullListeningAudioAssetId
+      && steps.some((item) => item.part <= 4)
+      && Boolean(session.directions?.some((d) => d.code === 'LISTENING_INTRO'));
+    awaitingIntroExitRef.current = freshIntroPending;
+    if (!freshIntroPending) {
+      void updateDraftMeta({ timerState: seeded, curriculumContext: context });
+    } else if (context) {
+      void updateDraftMeta({ curriculumContext: context });
+    }
     const snapshot = computeWallClockSnapshot(seeded, expiresAt, Date.now());
     if (!snapshot.isSessionExpired && !snapshot.isTimeUp) retrySave();
   }, [context, draftMeta, draftReady, expiresAt, launch, questions, retrySave, session, steps, updateDraftMeta]);
@@ -246,19 +262,27 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
     jump(id, revealQuestion);
     if (!queueEnabled) return;
     const targetStep = steps.find((item) => item.questions.some((q) => q.id === id));
-    if (targetStep && targetStep.part <= 4) {
+    if (!targetStep) return;
+    if (targetStep.part <= 4) {
       queue.selectTrackForStep(targetStep.id, { autoPlay: queue.hasStarted && queue.controller.isPlaying });
+    } else {
+      queue.setAutoFollow(false);
+      if (queue.activeTrack?.kind === 'direction') {
+        queue.skipCurrentDirection();
+      }
+      void queue.controller.pause();
     }
   }, [jump, queue, queueEnabled, steps]);
 
-  const isIntroDirectionHold = queueEnabled && queue.activeTrack?.kind === 'direction'
+  const showDirectionScreen = queueEnabled && queue.isDirectionActive && queue.activeTrack?.kind === 'direction'
+    && (!step || step.part <= 4);
+  const isIntroDirectionHold = showDirectionScreen && queue.activeTrack?.kind === 'direction'
     && queue.activeTrack.direction.code === 'LISTENING_INTRO';
-  const leftIntroRef = useRef(false);
   useEffect(() => {
     if (!draftReady || !session || session.status !== 'OPEN' || !clock) return;
     if (isIntroDirectionHold) return;
-    if (queueEnabled && !leftIntroRef.current && session.directions?.some((d) => d.code === 'LISTENING_INTRO') && !draftMeta.timerState) {
-      leftIntroRef.current = true;
+    if (queueEnabled && awaitingIntroExitRef.current) {
+      awaitingIntroExitRef.current = false;
       const fresh = {
         ...createToeicClock({
           ...session,
@@ -270,7 +294,7 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
       setClock(fresh);
       void updateDraftMeta({ timerState: fresh });
     }
-  }, [clock, draftMeta.timerState, draftReady, isIntroDirectionHold, launch, queueEnabled, session, updateDraftMeta]);
+  }, [clock, draftReady, isIntroDirectionHold, launch, queueEnabled, session, updateDraftMeta]);
 
   const sessionId = session?.id ?? '';
   const sessionDisabled = timeUp || isSubmitting;
@@ -284,22 +308,24 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
   if (session.status === 'SUBMITTED' && session.result) {
     return <ToeicReview session={session} flags={flaggedIds} context={context} />;
   }
+  const navigateBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace(APP_ROUTES.tabs.practice);
+  };
   if (session.status !== 'OPEN' || expired || Date.now() >= expiresAt) {
     return <Screen>
-      <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} title={session.title} />
+      <StudySessionHeader backLabel={t('settings.back')} onBack={navigateBack} title={session.title} />
       <EmptyState title={t('toeic.expired')} />
     </Screen>;
   }
 
   if (!questions.length) return <Screen>
-    <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} title={session.title} />
+    <StudySessionHeader backLabel={t('settings.back')} onBack={navigateBack} title={session.title} />
     <EmptyState title={t('toeic.noQuestions')} />
   </Screen>;
 
   const isFullTest = session.mode === 'FULL_TEST';
   const fullAudioAssetId = isFullTest ? session.fullListeningAudioAssetId ?? null : null;
-  const showDirectionScreen = queueEnabled && queue.isDirectionActive && queue.activeTrack?.kind === 'direction'
-    && (!step || step.part <= 4);
   const activeListeningAudio = !fullAudioAssetId && !queueEnabled && step && step.part <= 4
     ? step.media.find((asset) => asset.role === 'audio')
     : undefined;
@@ -316,7 +342,7 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
     void flushBeforeExit().finally(() => {
       void cache.invalidateQueries({ queryKey: queryKeys.assessment.sessions('toeic') }).catch(() => undefined);
       void cache.invalidateQueries({ queryKey: queryKeys.toeic.all() }).catch(() => undefined);
-      router.back();
+      navigateBack();
     });
   };
   return <Screen scroll={false} edges={['top']} padded={false} contentWidth="full" contentClassName="flex-1">
@@ -419,7 +445,9 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
                       if (targetId) jump(targetId, true);
                     }}
                   />
-                ) : activeListeningAudio === undefined && step.media.some((m) => m.role === 'audio') ? (
+                ) : activeListeningAudio === undefined
+                  && step.media.some((m) => m.role === 'audio')
+                  && !(queue.activeTrack?.kind === 'step' && queue.activeTrack.stepId === step.id && queue.controller.isPlaying) ? (
                   <Button
                     size="xs"
                     shape="pill"
@@ -473,7 +501,7 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
     </View>}
     <ActionFooter fullBleed={false}>
       <View className="flex-row flex-wrap items-center justify-between gap-2">
-        <Button size="sm" variant="ghost" className="min-h-12" disabled={index <= 0} onPress={() => {
+        <Button size="sm" variant="ghost" className="min-h-12" disabled={showDirectionScreen || index <= 0} onPress={() => {
           const prev = questions[index - 1]!;
           navigateAndSyncAudio(prev.id, prev.groupId === questions[index]?.groupId ? showQuestions : true);
         }}>{t('toeic.prev')}</Button>
@@ -482,6 +510,10 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
           onPress={() => setNavigator(true)}>{`${index + 1}/${questions.length}`}</Button>
         {lastQuestion ? submitButton : <Button size="sm" className="min-h-12" disabled={timeUp || isSubmitting}
           onPress={() => {
+            if (showDirectionScreen) {
+              queue.skipCurrentDirection();
+              return;
+            }
             const next = questions[index + 1]!;
             navigateAndSyncAudio(next.id, next.groupId === questions[index]?.groupId && showQuestions);
           }}>{t('toeic.next')}</Button>}
@@ -518,11 +550,16 @@ function ToeicReview({ session, flags, context }: {
   if (!session.result) return null;
   return <Screen scroll={false} edges={focus ? ['top'] : ['top', 'bottom']} contentWidth="catalog" contentClassName="gap-2">
     <StudySessionHeader title={focus ? t('toeic.review') : session.title} backLabel={t('settings.back')}
-      onBack={() => focus ? setFocus(null) : router.back()} />
+      onBack={() => {
+        if (focus) setFocus(null);
+        else if (router.canGoBack()) router.back();
+        else router.replace(APP_ROUTES.tabs.practice);
+      }} />
     {focus ? <ToeicFocusedReview focus={focus} setFocus={setFocus} session={session} model={model} flags={flags}
       reviewed={progress.ids} reviewReady={progress.ready} onToggle={progress.toggle} autoTranscript={progress.autoTranscript}
       onAutoTranscript={progress.toggleTranscript} />
       : <ToeicReviewOverview result={session.result} model={model} target={target} flags={flags} reviewed={progress.ids}
+        canRetry={Boolean(session.catalogId)}
         onFocus={openFocus} onRetry={retry} curriculum={context ? <View className="gap-2 rounded-md bg-muted p-3">
           <Text variant="subtitle">{context.sectionTitle ?? t('toeic.curriculum')}</Text>
           <Text>{t(resolveToeicCurriculumStatus(context, session) ? 'toeic.curriculumReady' : 'toeic.curriculumPending')}</Text>

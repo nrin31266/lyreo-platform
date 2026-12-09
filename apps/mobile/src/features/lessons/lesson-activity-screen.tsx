@@ -10,15 +10,9 @@ import {
   Headphones,
   ListVideo,
   Mic2,
-  Pause,
-  Play,
   PlayCircle,
-  Repeat,
   Settings2,
-  SkipBack,
-  SkipForward,
   Volume2,
-  X,
 } from 'lucide-react-native';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text as RNText, View, useWindowDimensions } from 'react-native';
@@ -58,11 +52,13 @@ import {
   getLessonDetail,
   type LessonActivityOptions,
 } from './api';
-import { lessonSentencePlayRange, lessonSentenceRange, shouldShowContext } from './lesson-logic';
+import { createDictationSubmission, type DictationSubmission, shouldShowContext } from './lesson-logic';
 import { LessonMediaPlayer } from './lesson-media-player';
+import { LessonTransportBar } from './lesson-transport-bar';
 import { StudyDisplaySheet } from './study-display-sheet';
 import { LessonWordSheet, type LessonWordSelection } from './lesson-word-sheet';
 import { useKaraokeCursor } from './use-karaoke-cursor';
+import { type LessonTransportMode, useLessonSentenceTransport } from './use-lesson-sentence-transport';
 import type {
   DictationHintLevel,
   DictationProgressResult,
@@ -72,8 +68,6 @@ import type {
   LessonWord,
   StudyDisplayPreferences,
 } from './types';
-
-const SPEED_CYCLE = [0.75, 1, 1.25] as const;
 
 function countWords(value: string): number {
   const trimmed = value.trim();
@@ -155,13 +149,6 @@ function ContextSection({
       ) : null}
     </View>
   );
-}
-
-const WATCH_SPEED_CYCLE = [0.75, 1, 1.25, 1.5] as const;
-
-function nextSpeedRate(current: number): number {
-  const idx = WATCH_SPEED_CYCLE.findIndex((r) => Math.abs(r - current) < 0.05);
-  return idx === -1 ? 1 : (WATCH_SPEED_CYCLE[(idx + 1) % WATCH_SPEED_CYCLE.length] ?? 1);
 }
 
 const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
@@ -323,6 +310,7 @@ function DictationPractice({
     const firstUnattempted = data.sentences.findIndex((item) => !item.attempted);
     return Math.max(0, firstUnattempted);
   });
+  const [playbackMode, setPlaybackMode] = useState<LessonTransportMode>('pauseAfterSentence');
   const [answer, setAnswer] = useState('');
   const [progressResult, setProgressResult] = useState<DictationProgressResult | null>(null);
   const [revealedMap, setRevealedMap] = useState<Record<string, { text: string; translation?: string | null }>>({});
@@ -330,31 +318,9 @@ function DictationPractice({
   const [tapped, setTapped] = useState<Set<string>>(new Set());
 
   const sentence = data.sentences[Math.min(index, Math.max(0, data.sentences.length - 1))];
-  const range = sentence ? lessonSentenceRange(sentence) : null;
-  const isRepeating = Boolean(controller?.isPlaying && range && controller.loopRange?.startMs === range.startMs);
-  const pausedAtEndRef = useRef(false);
-  const pauseRangeRef = useRef<{ startMs: number; endMs: number } | null>(null);
-  pauseRangeRef.current = range;
-
-  useEffect(() => {
-    pausedAtEndRef.current = false;
-  }, [sentence?.id]);
-
-  useEffect(() => {
-    if (!controller?.isPlaying || isRepeating || !controller.subscribePosition) return;
-    return controller.subscribePosition((posMs) => {
-      const target = pauseRangeRef.current;
-      if (!target) return;
-      if (posMs < target.endMs - 60) {
-        pausedAtEndRef.current = false;
-        return;
-      }
-      if (!pausedAtEndRef.current && posMs >= target.endMs - 20) {
-        pausedAtEndRef.current = true;
-        void controller.pause();
-      }
-    });
-  }, [controller, isRepeating]);
+  const activeSentenceIdRef = useRef<string | undefined>(sentence?.id);
+  activeSentenceIdRef.current = sentence?.id;
+  const pendingSubmissionRef = useRef<DictationSubmission | null>(null);
 
   const checkMutation = useMutation({
     mutationFn: ({
@@ -369,13 +335,18 @@ function DictationPractice({
       idempotencyKey?: string;
     }) => checkDictationProgress(client, lessonId, activityId, sentenceId, value, revealFull, idempotencyKey),
     onSuccess: async (next, variables) => {
-      setProgressResult(next);
-      setHideReveal(false);
+      if (variables.revealFull === false) {
+        pendingSubmissionRef.current = null;
+      }
       if (next.expectedText) {
         setRevealedMap((prev) => ({
           ...prev,
           [variables.sentenceId]: { text: next.expectedText!, translation: next.translation },
         }));
+      }
+      if (activeSentenceIdRef.current === variables.sentenceId) {
+        setProgressResult(next);
+        setHideReveal(false);
       }
       if (next.matched && next.sentence) {
         queryClient.setQueryData<LessonActivity>(queryKey, (current) => (current ? {
@@ -403,6 +374,26 @@ function DictationPractice({
     },
   });
 
+  const resetSentenceUi = useCallback((nextIndex: number) => {
+    pendingSubmissionRef.current = null;
+    setIndex(nextIndex);
+    setAnswer('');
+    setProgressResult(null);
+    setHideReveal(false);
+    setTapped(new Set());
+    checkMutation.reset();
+  }, [checkMutation]);
+
+  const transport = useLessonSentenceTransport({
+    controller,
+    sentences: data.sentences,
+    activeIndex: index,
+    mode: playbackMode,
+    resetKey: activityId,
+    onModeChange: setPlaybackMode,
+    onSelectIndex: (nextIndex) => resetSentenceUi(nextIndex),
+  });
+
   if (!sentence) return <Text>{t('lessons.dictation.noSentences')}</Text>;
   const currentSentence = (progressResult?.matched && progressResult.sentence)
     ? progressResult.sentence
@@ -413,9 +404,11 @@ function DictationPractice({
     ?? (sentence.words.length > 0 ? sentence.words.length : countWords(sentence.expectedText ?? sentence.text));
   const typedWords = countWords(answer);
   const cachedReveal = revealedMap[sentence.id];
-  const hasRevealedContent = Boolean(
+  const hasRevealedContent = !hideReveal && Boolean(
     currentSentence.attempted
-    || (!hideReveal && (progressResult?.revealed || progressResult?.matched || cachedReveal)),
+    || progressResult?.revealed
+    || progressResult?.matched
+    || cachedReveal,
   );
   const displayExpectedText = progressResult?.expectedText
     ?? cachedReveal?.text
@@ -427,109 +420,32 @@ function DictationPractice({
 
   const changeSentence = (nextIndex: number, autoPlay = false) => {
     if (nextIndex < 0 || nextIndex >= data.sentences.length) return;
-    const targetSentence = data.sentences[nextIndex];
-    const targetRange = targetSentence ? lessonSentenceRange(targetSentence) : null;
-    pausedAtEndRef.current = false;
-    void controller?.pause();
-    controller?.clearLoopRange();
-    setIndex(nextIndex);
-    setAnswer('');
-    setProgressResult(null);
-    setHideReveal(false);
-    setTapped(new Set());
-    checkMutation.reset();
-    if (autoPlay && targetRange && controller) {
-      void Promise.resolve(controller.seekTo(targetRange.startMs)).then(() => controller.play());
-    }
-  };
-
-  const togglePlayCurrent = () => {
-    if (!controller || !range) return;
-    if (controller.isPlaying) {
-      void controller.pause();
-      return;
-    }
-    const livePos = controller.getPositionMs?.() ?? controller.positionMs;
-    if (livePos < range.startMs - 50 || livePos >= range.endMs - 80) {
-      pausedAtEndRef.current = false;
-      void Promise.resolve(controller.seekTo(range.startMs)).then(() => controller.play());
+    const target = data.sentences[nextIndex];
+    if (!target) return;
+    resetSentenceUi(nextIndex);
+    if (autoPlay) {
+      transport.playSentence(target);
     } else {
-      void controller.play();
+      transport.pause();
     }
   };
-
-  const toggleLoopCurrent = () => {
-    if (!range || !controller) return;
-    if (isRepeating) {
-      void controller.pause();
-      controller.clearLoopRange();
-      return;
-    }
-    const padded = lessonSentencePlayRange(sentence) ?? range;
-    controller.setLoopRange(padded);
-    void Promise.resolve(controller.seekTo(padded.startMs)).then(() => controller.play());
-  };
-
-  const cycleRate = () => {
-    if (!controller) return;
-    const currentIdx = SPEED_CYCLE.findIndex((r) => Math.abs(r - controller.playbackRate) < 0.05);
-    const nextRate = SPEED_CYCLE[(currentIdx + 1) % SPEED_CYCLE.length];
-    controller.setRate(nextRate);
-  };
-
-  const rateLabel = controller ? `${Number(controller.playbackRate.toFixed(2))}x` : '1x';
 
   return (
     <View className="gap-3">
-      <Card className="gap-2.5 border-border/70 bg-surface" padding="sm">
-        <View className="flex-row items-center justify-between gap-2">
-          <View className="flex-row items-center gap-2">
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={controller?.isPlaying ? t('media.pause') : t('media.play')}
-              disabled={!range || !controller || controller.isLoading || Boolean(controller.error)}
-              onPress={togglePlayCurrent}
-              className="h-10 w-10 items-center justify-center rounded-full bg-primary disabled:opacity-40 active:opacity-85"
-            >
-              <Icon
-                icon={controller?.isPlaying ? Pause : Play}
-                size={18}
-                tone="primaryForeground"
-                accessible={false}
-              />
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('media.speed')}
-              disabled={!controller}
-              onPress={cycleRate}
-              className="min-h-9 items-center justify-center rounded-full border border-border bg-card px-3 py-1 disabled:opacity-40 active:opacity-80"
-            >
-              <Text numberOfLines={1} className="px-0.5 text-xs font-bold text-foreground">
-                {rateLabel}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={isRepeating ? t('lessons.dictation.stopRepeat') : t('lessons.dictation.repeatSentence')}
-              disabled={!range || !controller || controller.isLoading || Boolean(controller.error)}
-              onPress={toggleLoopCurrent}
-              className={
-                isRepeating
-                  ? 'h-9 w-9 items-center justify-center rounded-full border border-primary bg-primary-subtle'
-                  : 'h-9 w-9 items-center justify-center rounded-full border border-border bg-card'
-              }
-            >
-              <Icon
-                icon={Repeat}
-                size={16}
-                tone={isRepeating ? 'primary' : 'muted'}
-                accessible={false}
-              />
-            </Pressable>
-
+      <LessonTransportBar
+        controller={controller}
+        canPrev={index > 0}
+        canNext={index < data.sentences.length - 1}
+        hasRange={Boolean(transport.currentRange)}
+        isRepeating={transport.isRepeating}
+        onPrev={() => transport.jumpDelta(-1, true)}
+        onNext={() => transport.jumpDelta(1, true)}
+        onTogglePlay={transport.togglePlay}
+        onToggleLoop={transport.toggleLoop}
+        onCycleSpeed={transport.cycleRate}
+        variant="docked"
+        extras={(
+          <>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('lessons.dictation.wordPoolToggle')}
@@ -550,18 +466,17 @@ function DictationPractice({
                 {t('lessons.dictation.wordPoolPill')}
               </Text>
             </Pressable>
-          </View>
-
-          <View className="flex-row items-center gap-2">
             {sentence.bestScore != null ? (
               <Badge tone="success" label={t('lessons.dictation.bestScore', { score: sentence.bestScore })} />
             ) : null}
-            <Text variant="caption" className="font-bold text-foreground">
-              {index + 1} / {data.sentences.length}
+            <Text variant="caption" numeric className="pl-0.5 font-bold text-foreground">
+              {index + 1}/{data.sentences.length}
             </Text>
-          </View>
-        </View>
+          </>
+        )}
+      />
 
+      <Card className="gap-2.5 border-border/70 bg-surface" padding="sm">
         <ProgressBar value={progress} accessibilityLabel={t('lessons.progress')} />
 
         {!currentSentence.attempted && !isUpdating && currentSentence.text ? (
@@ -636,11 +551,18 @@ function DictationPractice({
             loading={checkMutation.isPending}
             disabled={checkMutation.isPending || isUpdating}
             onPress={() => {
+              const sub = createDictationSubmission(
+                pendingSubmissionRef.current,
+                sentence.id,
+                answer,
+                generateIdempotencyKey,
+              );
+              pendingSubmissionRef.current = sub;
               checkMutation.mutate({
                 sentenceId: sentence.id,
                 value: answer,
                 revealFull: false,
-                idempotencyKey: generateIdempotencyKey(),
+                idempotencyKey: sub.idempotencyKey,
               });
             }}
           >
@@ -653,11 +575,11 @@ function DictationPractice({
             disabled={checkMutation.isPending || isUpdating}
             icon={<Icon icon={hasRevealedContent ? EyeOff : Eye} size={18} />}
             onPress={() => {
-              if (hasRevealedContent && !currentSentence.attempted) {
+              if (hasRevealedContent) {
                 setHideReveal(true);
                 return;
               }
-              if (cachedReveal && hideReveal) {
+              if (currentSentence.attempted || cachedReveal || progressResult?.revealed || progressResult?.matched) {
                 setHideReveal(false);
                 return;
               }
@@ -814,7 +736,7 @@ export function LessonActivityScreen() {
   const [wordPool, setWordPool] = useState(false);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [modeSheetOpen, setModeSheetOpen] = useState(false);
-  const [playbackMode, setPlaybackMode] = useState<'pauseAfterSentence' | 'continuous' | 'loopSentence'>('pauseAfterSentence');
+  const [playbackMode, setPlaybackMode] = useState<LessonTransportMode>('pauseAfterSentence');
   const [tapWordMode, setTapWordMode] = useState<'lookup' | 'seek'>('lookup');
   const [displayOverride, setDisplay] = useState<StudyDisplayPreferences>();
   const [preferenceError, setPreferenceError] = useState(false);
@@ -827,7 +749,6 @@ export function LessonActivityScreen() {
     grammarNotes: preferences.preferences.grammarNotes,
   };
   const [controller, setController] = useState<PlaybackController | null>(null);
-  const [tapped, setTapped] = useState<Set<string>>(new Set());
   const [selectedSentenceId, setSelectedSentenceId] = useState<string>();
   const [wordSelection, setWordSelection] = useState<LessonWordSelection | null>(null);
   const completionKeyRef = useRef(generateIdempotencyKey());
@@ -836,13 +757,23 @@ export function LessonActivityScreen() {
   const userScrolledAtRef = useRef(0);
   const lastAutoScrolledIdRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    setSelectedSentenceId(undefined);
+    setWordSelection(null);
+    setPlaybackMode('pauseAfterSentence');
+    sentenceOffsetsRef.current = {};
+    lastAutoScrolledIdRef.current = null;
+    userScrolledAtRef.current = 0;
+  }, [activityId, lessonId]);
+
   const detail = useQuery({
     queryKey: queryKeys.lessons.detail(lessonId),
     queryFn: ({ signal }) => getLessonDetail(client, lessonId, signal),
     enabled: Boolean(lessonId),
   });
-  const activityType = detail.data?.activities.find((item) => item.id === activityId && item.enabled)?.activityType;
-  const supportedActivity = activityType === 'WATCH' || activityType === 'DICTATION';
+  const matchedActivity = detail.data?.activities.find((item) => item.id === activityId);
+  const activityType = matchedActivity?.activityType;
+  const supportedActivity = Boolean(matchedActivity?.enabled) && (activityType === 'WATCH' || activityType === 'DICTATION');
   const activityOptions = useMemo<LessonActivityOptions>(() => ({
     hintLevel: activityType === 'DICTATION' ? hintLevel : undefined,
     properNounHints: activityType === 'DICTATION' ? properNounHints : undefined,
@@ -906,43 +837,37 @@ export function LessonActivityScreen() {
     sentenceOffsetsRef.current[id] = y;
   }, []);
 
+  const sentences = stableSentences;
+  const currentWatchIndex = Math.max(
+    0,
+    sentences.findIndex((item) => item.id === (activeSentence?.id ?? selectedSentenceId ?? sentences[0]?.id)),
+  );
+  const watchTransport = useLessonSentenceTransport({
+    controller: activityType === 'WATCH' ? controller : null,
+    sentences,
+    activeIndex: currentWatchIndex,
+    mode: playbackMode,
+    resetKey: activityId,
+    onModeChange: setPlaybackMode,
+    onSelectIndex: (_, target) => setSelectedSentenceId(target.id),
+  });
+
   const handleTranscriptSentencePress = useCallback(
     (item: LessonSentence) => {
       setSelectedSentenceId(item.id);
-      const range = lessonSentencePlayRange(item);
-      if (playbackMode === 'loopSentence' && range) {
-        controller?.setLoopRange(range);
-      } else {
-        controller?.clearLoopRange();
-      }
-      const targetStart = range?.startMs ?? item.audioStartMs;
-      if (targetStart != null) {
-        void Promise.resolve(controller?.seekTo(targetStart)).then(() => controller?.play());
-      }
+      watchTransport.playSentence(item);
     },
-    [controller, playbackMode],
+    [watchTransport],
   );
 
   const handleTranscriptWordPress = useCallback(
     (item: LessonSentence, word: LessonWord) => {
       if (tapWordMode === 'seek') {
         setSelectedSentenceId(item.id);
-        const range = lessonSentencePlayRange(item);
-        if (pauseTargetRef.current) {
-          pauseTargetRef.current = {
-            sentenceId: item.id,
-            startMs: range?.startMs ?? item.audioStartMs ?? 0,
-            endMs: range?.endMs ?? item.audioEndMs ?? 0,
-            pausedSent: false,
-          };
-        }
-        const wordStartMs = word.startMs ?? item.audioStartMs;
-        if (wordStartMs != null) {
-          void Promise.resolve(controller?.seekTo(wordStartMs)).then(() => controller?.play());
-        }
+        watchTransport.playSentence(item, { seekMs: word.startMs ?? item.audioStartMs ?? undefined });
         return;
       }
-      void controller?.pause();
+      watchTransport.pause();
       setSelectedSentenceId(item.id);
       const annotation = item.vocabulary.find(
         (entry) => entry.tokenStart < word.tokenEnd && word.tokenStart < entry.tokenEnd,
@@ -950,76 +875,8 @@ export function LessonActivityScreen() {
       if (annotation) openAnnotation(item, annotation);
       else setWordSelection({ sentence: item, term: word.surfaceText });
     },
-    [controller, openAnnotation, tapWordMode],
+    [openAnnotation, tapWordMode, watchTransport],
   );
-
-  const sentences = stableSentences;
-  const selectedSentence = sentences.find((item) => item.id === selectedSentenceId);
-  const currentWatchIndex = Math.max(
-    0,
-    sentences.findIndex((item) => item.id === (activeSentence?.id ?? selectedSentenceId ?? sentences[0]?.id)),
-  );
-  const currentWatchSentence = sentences[currentWatchIndex];
-  const currentWatchRange = currentWatchSentence ? lessonSentencePlayRange(currentWatchSentence) : null;
-  const isLoopSentenceMode = playbackMode === 'loopSentence';
-  const isWatchRepeating = Boolean(
-    isLoopSentenceMode
-    || (controller?.isPlaying
-      && currentWatchRange
-      && controller.loopRange?.startMs === currentWatchRange.startMs),
-  );
-
-  const pauseTargetRef = useRef<{
-    sentenceId: string;
-    startMs: number;
-    endMs: number;
-    pausedSent: boolean;
-  } | null>(null);
-  useEffect(() => {
-    if (
-      activityType !== 'WATCH'
-      || playbackMode !== 'pauseAfterSentence'
-      || !currentWatchSentence
-      || !currentWatchRange
-    ) {
-      pauseTargetRef.current = null;
-      return;
-    }
-    if (pauseTargetRef.current?.sentenceId !== currentWatchSentence.id) {
-      pauseTargetRef.current = {
-        sentenceId: currentWatchSentence.id,
-        startMs: currentWatchRange.startMs,
-        endMs: currentWatchRange.endMs,
-        pausedSent: false,
-      };
-    } else {
-      pauseTargetRef.current.startMs = currentWatchRange.startMs;
-      pauseTargetRef.current.endMs = currentWatchRange.endMs;
-    }
-  }, [activityType, currentWatchRange, currentWatchSentence, playbackMode]);
-
-  useEffect(() => {
-    if (
-      activityType !== 'WATCH'
-      || playbackMode !== 'pauseAfterSentence'
-      || !controller?.isPlaying
-      || !controller.subscribePosition
-    ) {
-      return;
-    }
-    return controller.subscribePosition((posMs) => {
-      const target = pauseTargetRef.current;
-      if (!target) return;
-      if (posMs < target.endMs - 60) {
-        target.pausedSent = false;
-        return;
-      }
-      if (!target.pausedSent && posMs >= target.endMs - 20) {
-        target.pausedSent = true;
-        void controller.pause();
-      }
-    });
-  }, [activityType, controller, playbackMode]);
 
   if (detail.isLoading || activity.isLoading || preferences.isLoading) {
     return <Screen scroll={false} className="justify-center"><LoadingState label={t('lessons.loadingActivity')} /></Screen>;
@@ -1046,36 +903,11 @@ export function LessonActivityScreen() {
 
   const libraryBack = curriculumContext ? goBack : APP_ROUTES.tabs.learn;
   const isYouTube = detail.data.sourceType === 'YOUTUBE' && Boolean(detail.data.videoId);
-  const videoHeight = Math.min(248, Math.max(196, Math.round((windowWidth * 9) / 16)));
-  const currentRate = controller?.playbackRate ?? 1;
-  const rateLabel = `${Number(currentRate.toFixed(2))}x`;
-
-  const jumpWatchSentence = (nextIndex: number) => {
-    const target = sentences[nextIndex];
-    if (!target) return;
-    setSelectedSentenceId(target.id);
-    const range = lessonSentencePlayRange(target);
-    if (isLoopSentenceMode && range) {
-      controller?.setLoopRange(range);
-    } else {
-      controller?.clearLoopRange();
-    }
-    if (pauseTargetRef.current) {
-      pauseTargetRef.current = {
-        sentenceId: target.id,
-        startMs: range?.startMs ?? target.audioStartMs ?? 0,
-        endMs: range?.endMs ?? target.audioEndMs ?? 0,
-        pausedSent: false,
-      };
-    }
-    const startMs = range?.startMs ?? target.audioStartMs;
-    if (startMs != null) {
-      void Promise.resolve(controller?.seekTo(startMs)).then(() => controller?.play());
-    }
-  };
+  const baseVideoHeight = Math.min(248, Math.max(196, Math.round((windowWidth * 9) / 16)));
+  const videoHeight = activityType === 'DICTATION' ? Math.min(184, baseVideoHeight) : baseVideoHeight;
 
   const navigateBack = () => {
-    void controller?.pause();
+    watchTransport.pause();
     if (router.canGoBack()) router.back();
     else router.replace(libraryBack);
   };
@@ -1176,14 +1008,14 @@ export function LessonActivityScreen() {
             />
           </View>
 
-          <View className={activityType === 'DICTATION' ? undefined : 'px-2.5'}>
+          <View className="px-2.5">
             <LessonMediaPlayer
               lesson={detail.data}
               defaultPlaybackSpeed={preferences.preferences.defaultPlaybackSpeed}
               onControllerChange={publishController}
               hideBarForYouTube
-              hideBarForAudio={activityType === 'DICTATION'}
-              compactBar={activityType === 'WATCH'}
+              hideBarForAudio
+              compactBar
             />
           </View>
         </>
@@ -1212,6 +1044,7 @@ export function LessonActivityScreen() {
                 disabled={unsupported}
                 onPress={() => {
                   if (unsupported || isCurrent) return;
+                  controller?.clearLoopRange();
                   void controller?.pause();
                   router.replace(
                     buildLessonActivityRoute({
@@ -1307,113 +1140,50 @@ export function LessonActivityScreen() {
             ) : null}
           </ScrollView>
 
-          {/* Floating bottom control capsule ("panel nổi") */}
+          {/* Unified bottom control capsule shared with Dictation/Shadowing */}
           <View
             pointerEvents="box-none"
             style={{ paddingBottom: 8 }}
-            className="absolute bottom-0 left-0 right-0 flex-row items-center justify-center gap-2 px-3"
+            className="absolute bottom-0 left-0 right-0 px-3"
           >
-            <View
-              className="flex-row items-center gap-1 rounded-full border border-border px-2.5 py-1.5"
-              style={{ backgroundColor: colors.surface, elevation: 6 }}
-            >
-              <IconButton
-                accessibilityLabel={t('lessons.watch.prevSentence')}
-                variant="ghost"
-                size="sm"
-                disabled={currentWatchIndex <= 0}
-                icon={<Icon icon={SkipBack} size={17} />}
-                onPress={() => jumpWatchSentence(currentWatchIndex - 1)}
-              />
-              <IconButton
-                accessibilityLabel={t('lessons.watch.replaySentence')}
-                variant={isWatchRepeating ? 'default' : 'ghost'}
-                size="sm"
-                disabled={!currentWatchRange || !controller}
-                icon={<Icon icon={Repeat} size={16} tone={isWatchRepeating ? 'primaryForeground' : 'foreground'} />}
-                onPress={() => {
-                  if (!controller || !currentWatchRange) return;
-                  if (isWatchRepeating) {
-                    setPlaybackMode('pauseAfterSentence');
-                    controller.clearLoopRange();
-                    return;
-                  }
-                  setPlaybackMode('loopSentence');
-                  controller.setLoopRange(currentWatchRange);
-                  void Promise.resolve(controller.seekTo(currentWatchRange.startMs)).then(() => controller.play());
-                }}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('lessons.watch.playPause')}
-                disabled={!controller}
-                onPress={() => {
-                  if (!controller) return;
-                  if (controller.isPlaying) {
-                    void controller.pause();
-                    return;
-                  }
-                  if (playbackMode === 'pauseAfterSentence' && currentWatchRange) {
-                    const livePos = controller.getPositionMs?.() ?? controller.positionMs;
-                    if (pauseTargetRef.current) {
-                      pauseTargetRef.current.pausedSent = false;
-                    }
-                    if (livePos < currentWatchRange.startMs - 50 || livePos >= currentWatchRange.endMs - 80) {
-                      void Promise.resolve(controller.seekTo(currentWatchRange.startMs)).then(() => controller.play());
-                      return;
-                    }
-                  }
-                  void controller.play();
-                }}
-                className="h-10 w-10 items-center justify-center rounded-full bg-primary disabled:opacity-40"
-              >
-                <Icon
-                  icon={controller?.isPlaying ? Pause : Play}
-                  size={18}
-                  tone="primaryForeground"
-                  accessible={false}
-                />
-              </Pressable>
-              <IconButton
-                accessibilityLabel={t('lessons.watch.nextSentence')}
-                variant="ghost"
-                size="sm"
-                disabled={currentWatchIndex >= sentences.length - 1}
-                icon={<Icon icon={SkipForward} size={17} />}
-                onPress={() => jumpWatchSentence(currentWatchIndex + 1)}
-              />
-              <IconButton
-                accessibilityLabel={t(playbackMode === 'continuous' ? 'lessons.watch.continuousPlayback' : 'lessons.watch.pauseAfterSentence')}
-                accessibilityState={{ selected: playbackMode === 'continuous' }}
-                variant={playbackMode === 'continuous' ? 'default' : 'ghost'}
-                size="sm"
-                disabled={!controller}
-                icon={<Icon icon={ListVideo} size={16} tone={playbackMode === 'continuous' ? 'primaryForeground' : 'muted'} />}
-                onPress={() => {
-                  controller?.clearLoopRange();
-                  setPlaybackMode((prev) => (prev === 'continuous' ? 'pauseAfterSentence' : 'continuous'));
-                }}
-              />
-              <IconButton
-                accessibilityLabel={t(tapWordMode === 'seek' ? 'lessons.watch.tapModeSeek' : 'lessons.watch.tapModeLookup')}
-                accessibilityState={{ selected: tapWordMode === 'seek' }}
-                variant={tapWordMode === 'seek' ? 'default' : 'ghost'}
-                size="sm"
-                icon={<Icon icon={tapWordMode === 'seek' ? Volume2 : BookOpen} size={16} tone={tapWordMode === 'seek' ? 'primaryForeground' : 'muted'} />}
-                onPress={() => setTapWordMode((prev) => (prev === 'lookup' ? 'seek' : 'lookup'))}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t('media.speedRate', { rate: currentRate })}
-                disabled={!controller}
-                onPress={() => controller?.setRate(nextSpeedRate(currentRate))}
-                className="min-h-8 min-w-[38px] items-center justify-center rounded-full px-1.5"
-              >
-                <Text variant="micro" numeric className="font-bold text-primary">
-                  {rateLabel}
-                </Text>
-              </Pressable>
-            </View>
+            <LessonTransportBar
+              controller={controller}
+              canPrev={currentWatchIndex > 0}
+              canNext={currentWatchIndex < sentences.length - 1}
+              hasRange={Boolean(watchTransport.currentRange)}
+              isRepeating={watchTransport.isRepeating}
+              onPrev={() => watchTransport.jumpDelta(-1, true)}
+              onNext={() => watchTransport.jumpDelta(1, true)}
+              onTogglePlay={watchTransport.togglePlay}
+              onToggleLoop={watchTransport.toggleLoop}
+              onCycleSpeed={watchTransport.cycleRate}
+              showProgressStrip={!isYouTube}
+              variant="floating"
+              extras={(
+                <>
+                  <IconButton
+                    accessibilityLabel={t(playbackMode === 'continuous' ? 'lessons.watch.continuousPlayback' : 'lessons.watch.pauseAfterSentence')}
+                    accessibilityState={{ selected: playbackMode === 'continuous' }}
+                    variant={playbackMode === 'continuous' ? 'default' : 'ghost'}
+                    size="sm"
+                    disabled={!controller}
+                    icon={<Icon icon={ListVideo} size={16} tone={playbackMode === 'continuous' ? 'primaryForeground' : 'muted'} />}
+                    onPress={() => {
+                      controller?.clearLoopRange();
+                      setPlaybackMode((prev) => (prev === 'continuous' ? 'pauseAfterSentence' : 'continuous'));
+                    }}
+                  />
+                  <IconButton
+                    accessibilityLabel={t(tapWordMode === 'seek' ? 'lessons.watch.tapModeSeek' : 'lessons.watch.tapModeLookup')}
+                    accessibilityState={{ selected: tapWordMode === 'seek' }}
+                    variant={tapWordMode === 'seek' ? 'default' : 'ghost'}
+                    size="sm"
+                    icon={<Icon icon={tapWordMode === 'seek' ? Volume2 : BookOpen} size={16} tone={tapWordMode === 'seek' ? 'primaryForeground' : 'muted'} />}
+                    onPress={() => setTapWordMode((prev) => (prev === 'lookup' ? 'seek' : 'lookup'))}
+                  />
+                </>
+              )}
+            />
           </View>
         </View>
       )}
@@ -1488,6 +1258,7 @@ export function LessonActivityScreen() {
                         ? undefined
                         : () => setModeSheetOpen(false)
                       : () => {
+                          controller?.clearLoopRange();
                           void controller?.pause();
                           setModeSheetOpen(false);
                           router.replace(

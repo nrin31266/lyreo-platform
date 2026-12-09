@@ -36,7 +36,7 @@ import { APP_ROUTES, buildVocabularyEntryRoute, buildVocabularyPackRoute, buildV
 import { buildVocabularyGuessRoute } from '@/navigation/vocabulary-guess-route';
 import { buildVocabularyModeRoute, buildVocabularyPracticeRoute } from '@/navigation/vocabulary-practice-route';
 import { generateIdempotencyKey } from '@/api/client';
-import { listPracticeSessions, switchPracticeSessionMode } from './study-practice-api';
+import { getPracticeSession, listPracticeSessions, switchPracticeSessionMode } from './study-practice-api';
 import { getFlashcards, postFlashcardReview } from './flashcard-api';
 import { invalidateFlashcardProgress } from './flashcard-invalidation';
 import { getFlashcardCoordinator } from './flashcard-pending-store';
@@ -90,6 +90,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
   const [autoPlayArrival, setAutoPlayArrival] = useState(false);
   const [pendingModeRoute, setPendingModeRoute] = useState<Href | null>(null);
   const didAutoStartRef = useRef(false);
+  const skippedOnceRef = useRef(new Set<string>());
   const busyRef = useRef(false), mounted = useRef(true), consumed = useRef(new Set<string>()), leaveAction = useRef<(() => void) | null>(null);
   const cooldown = useRetryCooldown(error), remainingCooldown = Math.max(cooldown, Math.ceil(((pending?.retryAt ?? 0) - now) / 1000));
   const input = { ...(unitId ? { unitId } : { packId: packId! }), scope, limit };
@@ -173,13 +174,22 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
   };
   const skipCard = () => {
     if (!current || busy || pending || access.blocked) return;
-    if (remaining > 1) {
-      browse(1);
-    } else {
-      setIndex(previous => previous + 1);
+    if (remaining > 1 && !skippedOnceRef.current.has(current.entryId)) {
+      skippedOnceRef.current.add(current.entryId);
+      setSnapshot(previous => {
+        if (!previous || index + offset >= previous.items.length) return previous;
+        const items = [...previous.items];
+        const [skipped] = items.splice(index + offset, 1);
+        items.push(skipped);
+        return { ...previous, items };
+      });
       setOffset(0);
       setFlipped(false);
+      return;
     }
+    setIndex(previous => previous + 1);
+    setOffset(0);
+    setFlipped(false);
   };
   const retry = () => { if (!coordinator || remainingCooldown > 0 || access.blocked) return; void run(async () => consume(await coordinator.retry((intent, signal) => postFlashcardReview(client, intent, signal)))); };
   // A known outcome does not require the old content to remain visible or accessible.
@@ -235,7 +245,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
       setPending(value); setRestored(true); setRestoreFailed(false);
     });
   };
-  function startNew() { setSnapshot(null); setIndex(0); setOffset(0); setFlipped(false); setRatings({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 }); setError(null); setNotice(false); setRecoveryNotice(null); void deck.refetch(); }
+  function startNew() { skippedOnceRef.current.clear(); setSnapshot(null); setIndex(0); setOffset(0); setFlipped(false); setRatings({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 }); setError(null); setNotice(false); setRecoveryNotice(null); void deck.refetch(); }
   const back = () => { if (router.canGoBack()) router.back(); else router.replace(fallback); };
   const switchToMode = async (mode: PracticeMode, custom = false) => {
     const scopeTarget = unitId ? ({ type: 'UNIT', id: unitId } as const) : packId ? ({ type: 'PACK', id: packId } as const) : null;
@@ -246,31 +256,41 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     const limit = Math.min(15, count);
     let targetRoute: Href | null = null;
 
-    if (!custom) {
+    if (!custom && mode !== 'GUESS_WORD') {
       try {
         const list = await listPracticeSessions(client, { ...scopeParams, status: 'OPEN', page: 0, size: 5 });
         const openSession = list.items.find(
           (item) =>
             item.status === 'OPEN'
+            && item.mode !== 'GUESS_WORD'
             && Date.parse(item.expiresAt) > Date.now()
             && (unitId ? item.unitId === unitId : !item.unitId),
         );
         if (openSession) {
           if (openSession.mode === mode) {
-            targetRoute = (mode === 'GUESS_WORD'
-              ? buildVocabularyGuessRoute({ kind: 'RESUME', sessionId: openSession.id, ...scopeParams })
-              : buildVocabularyPracticeRoute({ kind: 'RESUME', sessionId: openSession.id, ...scopeParams })) as unknown as Href;
+            targetRoute = buildVocabularyPracticeRoute({
+              kind: 'RESUME',
+              sessionId: openSession.id,
+              ...scopeParams,
+            }) as unknown as Href;
           } else {
-            const updated = await switchPracticeSessionMode(
-              client,
-              openSession.id,
-              { mode, limit, ...(mode === 'GUESS_WORD' ? { interactionVersion: 2 } : {}) },
-              generateIdempotencyKey(),
-            );
-            void cache.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
-            targetRoute = (updated.mode === 'GUESS_WORD'
-              ? buildVocabularyGuessRoute({ kind: 'RESUME', sessionId: updated.id, ...scopeParams })
-              : buildVocabularyPracticeRoute({ kind: 'RESUME', sessionId: updated.id, ...scopeParams })) as unknown as Href;
+            const full = await getPracticeSession(client, openSession.id);
+            const hasProgress =
+              Object.keys(full.answers ?? {}).length > 0
+              || (full.checkedFeedback?.length ?? 0) > 0
+              || full.questions.some((q) => Boolean(q.checked || q.gaveUp));
+            if (!hasProgress) {
+              const updated = await switchPracticeSessionMode(
+                client,
+                full.id,
+                { mode, limit, revision: full.revision },
+                generateIdempotencyKey(),
+              );
+              void cache.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
+              targetRoute = (updated.mode === 'GUESS_WORD'
+                ? buildVocabularyGuessRoute({ kind: 'RESUME', sessionId: updated.id, ...scopeParams })
+                : buildVocabularyPracticeRoute({ kind: 'RESUME', sessionId: updated.id, ...scopeParams })) as unknown as Href;
+            }
           }
         }
       } catch {
@@ -561,8 +581,6 @@ function FlashcardFace({ item, position, total, flipped, onFlip, allowed, disabl
           cardKey={`${item.entryId}:${position}`}
           className={flowing ? 'h-96' : 'h-auto min-h-0 flex-1 max-h-[480px]'}
           flipped={flipped}
-          disabled={locked}
-          onFlip={flip}
           front={(
             <ScrollView style={{ flex: 1 }} nestedScrollEnabled keyboardShouldPersistTaps="handled" overScrollMode="never" contentContainerClassName="grow">
               <Pressable testID="flashcard-front-surface" accessible={false} disabled={locked} onPress={flip} className="flex-1 justify-center px-4 py-3">

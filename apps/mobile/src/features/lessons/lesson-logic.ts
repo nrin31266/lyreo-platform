@@ -76,6 +76,13 @@ export function activeSentenceAtBuffered(
       return sentence;
     }
   }
+  // Match canonical play range (words-derived bounds with -15ms/+25ms padding) when word timestamps precede audioStartMs.
+  for (const sentence of sentences) {
+    const playRange = lessonSentencePlayRange(sentence);
+    if (playRange && positionMs >= playRange.startMs && positionMs < playRange.endMs) {
+      return sentence;
+    }
+  }
   // Bridge brief inter-sentence silences (<= 300ms) unless another sentence already starts.
   for (let i = 0; i < sentences.length; i += 1) {
     const sentence = sentences[i]!;

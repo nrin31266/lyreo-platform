@@ -776,5 +776,12 @@ it('useAudioPlayer suppresses stale didJustFinish across source replace until ne
   await view.rerender(<QueueTrackHarness sourceUri="file:///cache/clip-2.mp3" />);
   expect(controller.didJustFinish).toBe(true);
 
+  await act(async () => {
+    await controller.seekTo(2000);
+  });
+  await view.rerender(<QueueTrackHarness sourceUri="file:///cache/clip-2.mp3" />);
+  expect(controller.getPositionMs?.()).toBe(2000);
+  expect(controller.didJustFinish).toBe(false);
+
   await view.unmount();
 });

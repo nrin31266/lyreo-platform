@@ -51,11 +51,16 @@ export const ToeicAudioBar = memo(function ToeicAudioBar({
 
   useEffect(() => {
     if (!player.localUri || !focused || !prefetch?.length) return;
+    const controller = new AbortController();
+    const adapter = { getValidAccessToken, refreshSession, invalidateSession };
     for (const id of prefetch) {
-      void getCachedAudioUri(base + assessmentMediaPath(sessionId, id), {
-        getValidAccessToken, refreshSession, invalidateSession,
+      void getCachedAudioUri(base + assessmentMediaPath(sessionId, id), adapter, {
+        signal: controller.signal,
       }).catch(() => undefined);
     }
+    return () => {
+      controller.abort();
+    };
   }, [base, focused, getValidAccessToken, invalidateSession, player.localUri, prefetch, refreshSession, sessionId]);
 
   return (

@@ -37,7 +37,7 @@ Content/media được import từ external dataset, không commit vào Git.
 
 Server load answer key và tính raw Listening/Reading correct counts; client chỉ
 gửi answers. Full Test có 100 câu Nghe và 100 câu Đọc trả điểm quy đổi **ước tính** (5–495 mỗi phần,
-10–990 tổng). Mobile hiển thị nhãn ước tính cạnh điểm quy đổi và số câu đúng mỗi phần. Drill giữ
+10–990 tổng); Drill Nghe đủ 100 câu hoặc Đọc đủ 100 câu trả điểm quy đổi ước tính phần tương ứng (5–495). Mobile hiển thị nhãn ước tính cạnh điểm quy đổi và số câu đúng mỗi phần. Drill từng phần nhỏ hơn và Study mode giữ
 scaled score là `null`. Nguồn bảng quy đổi chính thức vẫn mở tại
 [OQ-004](open-questions.md#oq-004--toeic-scaled-score-conversion).
 

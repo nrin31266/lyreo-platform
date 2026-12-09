@@ -2,13 +2,14 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { BarChart3, BookOpen, FileText, History, Play, Trash2 } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -93,9 +94,10 @@ export function PracticeHubScreen() {
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const [discardTargetId, setDiscardTargetId] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [discardError, setDiscardError] = useState<unknown>(null);
 
   const openSessionsQuery = useAssessmentSessions(
-    { domain: 'grammar', status: 'OPEN', size: 1 },
+    { domain: 'grammar', status: 'OPEN', size: 5 },
     { enabled: domainTab === 'grammar' },
   );
   const { refetch: refetchOpenSessions } = openSessionsQuery;
@@ -115,12 +117,14 @@ export function PracticeHubScreen() {
   const confirmDiscard = useCallback(async () => {
     if (!discardTargetId || discarding) return;
     setDiscarding(true);
+    setDiscardError(null);
     try {
       await discardAssessmentSession(client, discardTargetId);
       await clearAssessmentDraft(resolveBaseUrl(), learnerId, discardTargetId).catch(() => undefined);
       setDiscardTargetId(null);
       await queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions('grammar') });
-    } catch {
+    } catch (failure) {
+      setDiscardError(failure);
       setDiscardTargetId(null);
     } finally {
       setDiscarding(false);
@@ -141,7 +145,10 @@ export function PracticeHubScreen() {
     [catalogQuery.data],
   );
   const difficultyItems = difficultyQuery.data ?? [];
-  const openSession = openSessionsQuery.data?.items[0] ?? null;
+  const openSession =
+    (openSessionsQuery.data?.items ?? []).find(
+      (item) => !resolveSessionRemainingWindow(item).expired,
+    ) ?? null;
 
   const groupedTopicRows = useMemo<TopicListEntry[]>(() => {
     if (browseMode !== 'topic' || catalogItems.length === 0) return [];
@@ -276,43 +283,50 @@ export function PracticeHubScreen() {
         </View>
       </View>
     ) : openSession ? (
-      <AnimatedPressable
-        accessibilityRole="button"
-        accessibilityLabel={`${t('grammar.resumeBannerTitle')}: ${openSession.title}`}
-        onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
-        className="flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5"
-      >
-        <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
-          <Icon icon={Play} size="control" tone="primary" accessible={false} importantForAccessibility="no" />
-        </View>
-        <View className="min-w-0 flex-1 gap-0.5">
-          <Text variant="body" className="font-bold text-primary-subtle-foreground" numberOfLines={1}>
-            {openSession.title}
-          </Text>
-          <Text variant="caption" className="text-primary-subtle-foreground/80" numberOfLines={1}>
-            {t('grammar.resumeBannerTitle')}
-            {openRemainingLabel ? ` · ${openRemainingLabel}` : ''}
-          </Text>
-        </View>
-        <View className="flex-row items-center gap-1">
-          <IconButton
-            size="sm"
-            variant="ghost"
-            disabled={discarding}
-            accessibilityLabel={t('assessment.discardSession')}
-            icon={<Icon icon={Trash2} size="inline" tone="muted" />}
-            onPress={() => setDiscardTargetId(openSession.id)}
-          />
-          <Button
-            size="sm"
-            disabled={discarding}
-            leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+      <View className="gap-2">
+        {discardError ? (
+          <AlertBanner tone="error" message={t(grammarErrorKey(discardError))} />
+        ) : null}
+        <View className="flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${t('grammar.resumeBannerTitle')}: ${openSession.title}`}
             onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
+            className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-80"
           >
-            {t('vocabularyPractice.resumeBannerCta')}
-          </Button>
+            <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
+              <Icon icon={Play} size="control" tone="primary" accessible={false} importantForAccessibility="no" />
+            </View>
+            <View className="min-w-0 flex-1 gap-0.5">
+              <Text variant="body" className="font-bold text-primary-subtle-foreground" numberOfLines={1}>
+                {openSession.title}
+              </Text>
+              <Text variant="caption" className="text-primary-subtle-foreground/80" numberOfLines={1}>
+                {t('grammar.resumeBannerTitle')}
+                {openRemainingLabel ? ` · ${openRemainingLabel}` : ''}
+              </Text>
+            </View>
+          </Pressable>
+          <View className="flex-row items-center gap-1">
+            <IconButton
+              size="sm"
+              variant="ghost"
+              disabled={discarding}
+              accessibilityLabel={t('assessment.discardSession')}
+              icon={<Icon icon={Trash2} size="inline" tone="muted" />}
+              onPress={() => setDiscardTargetId(openSession.id)}
+            />
+            <Button
+              size="sm"
+              disabled={discarding}
+              leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+              onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
+            >
+              {t('vocabularyPractice.resumeBannerCta')}
+            </Button>
+          </View>
         </View>
-      </AnimatedPressable>
+      </View>
     ) : (
       <View className="min-h-[68px] flex-row items-center gap-3 rounded-lg border border-border/70 bg-surface px-3.5 py-2.5">
         <View className="min-w-0 flex-1 gap-0.5">
@@ -367,6 +381,8 @@ export function PracticeHubScreen() {
     );
   }, [
     browseMode,
+    discardError,
+    discarding,
     grammarModeOptions,
     handleSpotlightQuickPart5,
     openRemainingLabel,

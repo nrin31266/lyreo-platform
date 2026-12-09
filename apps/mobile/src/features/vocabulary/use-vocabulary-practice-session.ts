@@ -231,17 +231,32 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
                 && (input.scope.type === 'PACK' ? !item.unitId : item.unitId === input.scope.id),
             );
             if (reusable) {
-              sessionResult = await switchPracticeSessionMode(
-                client,
-                reusable.id,
-                {
-                  mode: input.mode,
-                  ...(input.modes?.length ? { modes: input.modes } : {}),
-                  limit: input.limit,
-                },
-                createKeyRef.current,
-                signal,
-              );
+              const full = await getPracticeSession(client, reusable.id, signal);
+              const hasProgress =
+                Object.keys(full.answers ?? {}).length > 0
+                || (full.checkedFeedback?.length ?? 0) > 0
+                || full.questions.some((q) => Boolean(q.checked || q.gaveUp));
+              const sameConfig =
+                full.mode === input.mode
+                && !input.modes?.length
+                && full.questions.length <= input.limit;
+
+              if (sameConfig) {
+                sessionResult = full;
+              } else if (!hasProgress) {
+                sessionResult = await switchPracticeSessionMode(
+                  client,
+                  full.id,
+                  {
+                    mode: input.mode,
+                    ...(input.modes?.length ? { modes: input.modes } : {}),
+                    limit: input.limit,
+                    revision: full.revision,
+                  },
+                  generateIdempotencyKey(),
+                  signal,
+                );
+              }
             }
           } catch {
             // Fall through cleanly to creating a fresh session if lookup/switch fails.
@@ -459,7 +474,12 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
     async (mode: PracticeMode, limit?: number): Promise<StandardPracticeSession | null> => {
       const current = sessionRef.current;
       if (!current || current.status !== 'OPEN') return null;
-      await flushBeforeLeave();
+      const flushed = queueRef.current
+        ? await queueRef.current.flush().catch(() => ({ revision: sessionRef.current?.revision ?? current.revision }))
+        : { revision: current.revision };
+      queueRef.current?.dispose();
+      queueRef.current = null;
+      activeSessionIdRef.current = null;
       const updated = await switchPracticeSessionMode(
         client,
         current.id,
@@ -467,6 +487,7 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
           mode,
           ...(limit !== undefined ? { limit } : {}),
           ...(mode === 'GUESS_WORD' ? { interactionVersion: 2 } : {}),
+          revision: flushed.revision,
         },
         generateIdempotencyKey(),
       );
@@ -481,7 +502,7 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
       return updated;
     },
-    [applyServerSession, baseUrl, client, flushBeforeLeave, learnerId, queryClient],
+    [applyServerSession, baseUrl, client, learnerId, queryClient],
   );
 
   const resetToSetup = useCallback(() => {

@@ -89,6 +89,7 @@ export function useGuessSession(launch: GuessLaunch) {
     acknowledge: () => schedule(c => c.acknowledgeRejection()),
     abandon: () => schedule(c => c.abandonExpiredCreate()),
     resumeLast: () => schedule(async c => record?.sessionId ? c.load(record.sessionId) : null),
+    clearSessionId: (sessionId: string) => schedule(c => c.clearSessionId(sessionId)),
     newSession: () => { if (!lock.current && !pending) { wanted.current = null; setSession(null); setError(null); } },
     suspend: () => coordinator?.suspend(),
   };

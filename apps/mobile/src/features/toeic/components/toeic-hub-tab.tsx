@@ -264,21 +264,23 @@ const ToeicHubTestCard = memo(function ToeicHubTestCard({
       </Pressable>
 
       <View className="flex-row gap-2 pt-0.5">
-        <Button
-          size="sm"
-          variant={openId ? 'soft' : 'default'}
-          className="min-h-10 flex-1"
-          accessibilityLabel={t(openId ? 'toeic.continueDraft' : 'toeic.mockTest')}
-          leftIcon={<Icon icon={Play} size="inline" tone={openId ? 'primary' : 'primaryForeground'} />}
-          onPress={() => onMockTest(item)}
-        >
-          <Text
-            numberOfLines={1}
-            className={`px-1 text-sm font-semibold ${openId ? 'text-primary-subtle-foreground' : 'text-primary-foreground'}`}
+        {openId || item.type === 'FULL_TEST' ? (
+          <Button
+            size="sm"
+            variant={openId ? 'soft' : 'default'}
+            className="min-h-10 flex-1"
+            accessibilityLabel={t(openId ? 'toeic.continueDraft' : 'toeic.mockTest')}
+            leftIcon={<Icon icon={Play} size="inline" tone={openId ? 'primary' : 'primaryForeground'} />}
+            onPress={() => onMockTest(item)}
           >
-            {t(openId ? 'toeic.continueDraft' : 'toeic.mockTest')}
-          </Text>
-        </Button>
+            <Text
+              numberOfLines={1}
+              className={`px-1 text-sm font-semibold ${openId ? 'text-primary-subtle-foreground' : 'text-primary-foreground'}`}
+            >
+              {t(openId ? 'toeic.continueDraft' : 'toeic.mockTest')}
+            </Text>
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant="outline"
@@ -322,6 +324,7 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
       [selectedYear],
     ),
   );
+  const { refetch: refetchCatalog } = catalogQuery;
   const openSessions = useOpenToeicSessions();
   const { refetch: refetchOpenSessions } = openSessions;
   const didMountRef = useRef(false);
@@ -332,7 +335,8 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
         return;
       }
       void refetchOpenSessions();
-    }, [refetchOpenSessions]),
+      void refetchCatalog();
+    }, [refetchCatalog, refetchOpenSessions]),
   );
 
   const confirmDiscard = useCallback(async () => {
@@ -379,6 +383,10 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
       }
       if (item.openSessionId) {
         router.push(buildToeicSessionRoute({ kind: 'RESUME', sessionId: item.openSessionId }));
+        return;
+      }
+      if (item.type !== 'FULL_TEST') {
+        setPracticeTarget(item);
         return;
       }
       router.push(
@@ -550,7 +558,7 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
         }
         ListEmptyComponent={
           isLoading ? (
-            <ToeicCatalogSkeleton />
+            <ToeicCatalogSkeleton showFilters={false} />
           ) : isError ? (
             <ErrorState
               message={t(toeicErrorKey(catalogQuery.error), { seconds: 30 })}

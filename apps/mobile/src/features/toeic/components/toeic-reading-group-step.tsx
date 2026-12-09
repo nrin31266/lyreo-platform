@@ -330,56 +330,45 @@ export function ToeicReadingGroupStep({
           icon={<Icon icon={PanelTopOpen} tone="muted" />} onPress={() => setPeek(showQuestions ? 'passage' : 'questions')} />
       ) : null}
     </View>
-    {portraitSplit ? (
-      <View className="min-h-0 flex-1 gap-2">
-        <View className="min-h-0 flex-[45] border-b border-border pb-2">
-          <ToeicPassageDocuments {...documents} flex />
-        </View>
-        <View className="min-h-0 flex-[55]">
-          {questionRange && <Text variant="caption" numeric className="pb-1">{questionRange}</Text>}
-          <ToeicScrollableQuestions
-            questions={step.questions}
-            controls={controls}
-            sharedImageIds={sharedImageIds}
-            active
-            compact
-          />
-        </View>
-      </View>
-    ) : (
-    <>
-    <View className="relative min-h-0 flex-1">
+    <View className="relative min-h-0 flex-1 gap-2">
       <View
-        pointerEvents={showQuestions ? 'none' : 'auto'}
-        accessibilityElementsHidden={showQuestions}
-        importantForAccessibility={showQuestions ? 'no-hide-descendants' : 'auto'}
-        style={[StyleSheet.absoluteFill, { opacity: showQuestions ? 0 : 1, zIndex: showQuestions ? 0 : 1 }]}
+        pointerEvents={!portraitSplit && showQuestions ? 'none' : 'auto'}
+        accessibilityElementsHidden={!portraitSplit && showQuestions}
+        importantForAccessibility={!portraitSplit && showQuestions ? 'no-hide-descendants' : 'auto'}
+        style={portraitSplit
+          ? undefined
+          : [StyleSheet.absoluteFill, { opacity: showQuestions ? 0 : 1, zIndex: showQuestions ? 0 : 1 }]}
+        className={portraitSplit ? 'min-h-0 flex-[45] border-b border-border pb-2' : undefined}
       >
         <ToeicPassageDocuments {...documents} flex />
       </View>
       <View
-        pointerEvents={showQuestions ? 'auto' : 'none'}
-        accessibilityElementsHidden={!showQuestions}
-        importantForAccessibility={!showQuestions ? 'no-hide-descendants' : 'auto'}
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            opacity: showQuestions ? 1 : 0,
-            zIndex: showQuestions ? 1 : 0,
-            display: peek === 'questions' && !showQuestions ? 'none' : 'flex',
-          },
-        ]}
+        pointerEvents={!portraitSplit && !showQuestions ? 'none' : 'auto'}
+        accessibilityElementsHidden={!portraitSplit && !showQuestions}
+        importantForAccessibility={!portraitSplit && !showQuestions ? 'no-hide-descendants' : 'auto'}
+        style={portraitSplit
+          ? undefined
+          : [
+              StyleSheet.absoluteFill,
+              {
+                opacity: showQuestions ? 1 : 0,
+                zIndex: showQuestions ? 1 : 0,
+                display: peek === 'questions' && !showQuestions ? 'none' : 'flex',
+              },
+            ]}
+        className={portraitSplit ? 'min-h-0 flex-[55]' : undefined}
       >
         {questionRange && <Text variant="caption" numeric className="pb-1">{questionRange}</Text>}
         <ToeicScrollableQuestions
           questions={step.questions}
           controls={controls}
           sharedImageIds={sharedImageIds}
-          active={showQuestions}
+          active={portraitSplit || showQuestions}
           compact
         />
       </View>
     </View>
+    {!portraitSplit ? (
     <View className="flex-row items-center gap-1.5 border-t border-border pt-1.5">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} className="min-w-0 flex-1"
         contentContainerClassName="items-center gap-1 pr-1">
@@ -422,8 +411,7 @@ export function ToeicReadingGroupStep({
         </Text>
       </Pressable>
     </View>
-    </>
-    )}
+    ) : null}
     <Sheet open={peek !== undefined} onClose={() => setPeek(undefined)}
       title={peek === 'questions' ? questionsLabel : passageLabel} closeLabel={t('common:actions.close')}>
       {peek === 'questions' ? <ToeicQuestionList questions={step.questions} controls={controls} sharedImageIds={sharedImageIds} compact />

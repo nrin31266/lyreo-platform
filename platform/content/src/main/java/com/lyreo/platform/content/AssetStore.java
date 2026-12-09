@@ -1,6 +1,7 @@
 package com.lyreo.platform.content;
 
 import com.lyreo.platform.storage.ObjectStoragePort;
+import com.lyreo.platform.storage.StorageUnavailableException;
 import com.lyreo.contracts.errors.*;
 import java.io.InputStream;
 import java.nio.file.*;
@@ -82,6 +83,8 @@ public class AssetStore {
             return storage.openStream(key(id));
         } catch (IllegalStateException | IllegalArgumentException failure) {
             throw new ResourceNotFoundException("Media file unavailable");
+        } catch (StorageUnavailableException failure) {
+            throw new ServiceUnavailableException("MEDIA_STORAGE_UNAVAILABLE", "Media storage temporarily unavailable", failure);
         }
     }
 
@@ -90,6 +93,8 @@ public class AssetStore {
             return storage.openRange(key(id), startInclusive, endInclusive);
         } catch (IllegalStateException | IllegalArgumentException failure) {
             throw new ResourceNotFoundException("Media file unavailable");
+        } catch (StorageUnavailableException failure) {
+            throw new ServiceUnavailableException("MEDIA_STORAGE_UNAVAILABLE", "Media storage temporarily unavailable", failure);
         }
     }
     private String key(UUID id) {var rows=jdbc.query("SELECT storage_key FROM content_asset WHERE id=:id",Map.of("id",id),(rs,n)->rs.getString(1));if(rows.isEmpty()) throw new ResourceNotFoundException("Media not found");return rows.getFirst();}

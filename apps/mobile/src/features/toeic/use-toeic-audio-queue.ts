@@ -67,7 +67,7 @@ export function useToeicAudioQueue({
   const clampedIndex = tracks.length > 0 ? Math.min(activeIndex, tracks.length - 1) : 0;
   const activeTrack = tracks[clampedIndex] ?? null;
 
-  const activeSourceUri = activeTrack
+  const activeSourceUri = draftReady && activeTrack
     ? `${baseUrl}${assessmentMediaPath(session.id, activeTrack.assetId)}`
     : null;
 
@@ -117,24 +117,19 @@ export function useToeicAudioQueue({
     setActiveIndex(tracks.length - 1);
   }, [currentStepId, draftReady, enabled, isResumed, tracks]);
 
-  // Reset played-track marker and activation timestamp whenever activeTrack changes.
+  // Reset played-track marker whenever activeTrack changes.
   useEffect(() => {
     playedTrackIdRef.current = null;
-    trackActivatedAtRef.current = Date.now();
   }, [activeTrack?.id]);
 
-  // Confirm activeTrack genuinely played for >= 300ms while loaded before allowing auto-advance.
+  // Confirm activeTrack genuinely played for >= 300ms after playback actually started (loaded + playing).
   useEffect(() => {
     if (!activeTrack || !player.localUri || player.isLoading || !player.isPlaying) return;
     if (playedTrackIdRef.current === activeTrack.id) return;
-    const remainingMs = Math.max(0, 300 - (Date.now() - trackActivatedAtRef.current));
-    if (remainingMs === 0) {
-      playedTrackIdRef.current = activeTrack.id;
-      return;
-    }
+    trackActivatedAtRef.current = Date.now();
     const timer = setTimeout(() => {
       playedTrackIdRef.current = activeTrack.id;
-    }, remainingMs);
+    }, 300);
     return () => clearTimeout(timer);
   }, [activeTrack, player.isLoading, player.isPlaying, player.localUri]);
 
@@ -155,7 +150,7 @@ export function useToeicAudioQueue({
   );
   const { getValidAccessToken, refreshSession, invalidateSession } = auth;
   useEffect(() => {
-    if (!enabled || !focused || !preloadTargets.length) return;
+    if (!enabled || !draftReady || !focused || !preloadTargets.length) return;
     const controller = new AbortController();
     const adapter = { getValidAccessToken, refreshSession, invalidateSession };
     for (const assetId of preloadTargets) {
@@ -170,6 +165,7 @@ export function useToeicAudioQueue({
     };
   }, [
     baseUrl,
+    draftReady,
     enabled,
     focused,
     getValidAccessToken,
@@ -183,6 +179,7 @@ export function useToeicAudioQueue({
   const queuePlay = useCallback(
     async (opts?: { fromStart?: boolean }) => {
       userPausedRef.current = false;
+      lastFinishedTrackIdRef.current = null;
       hasStartedRef.current = true;
       setHasStarted(true);
       await player.play(opts);
@@ -213,14 +210,14 @@ export function useToeicAudioQueue({
     if (!activeTrack || player.isLoading || !player.didJustFinish) return;
     if (playedTrackIdRef.current !== activeTrack.id) return;
     if (lastFinishedTrackIdRef.current === activeTrack.id) return;
-    if (Date.now() - trackActivatedAtRef.current < 400) return;
-    lastFinishedTrackIdRef.current = activeTrack.id;
+    if (Date.now() - trackActivatedAtRef.current < 300) return;
 
     const nextIndex = clampedIndex + 1;
     const nextTrack = tracks[nextIndex];
     if (!nextTrack) return;
 
     const advance = () => {
+      lastFinishedTrackIdRef.current = activeTrack.id;
       playedTrackIdRef.current = null;
       pendingAutoPlayTrackIdRef.current = userPausedRef.current ? null : nextTrack.id;
       setActiveIndex(nextIndex);
@@ -235,6 +232,7 @@ export function useToeicAudioQueue({
     if (activeTrack.kind === 'direction') {
       advance();
     } else {
+      lastFinishedTrackIdRef.current = activeTrack.id;
       clearInterClipTimer();
       interClipTimerRef.current = setTimeout(() => {
         interClipTimerRef.current = null;
@@ -277,10 +275,21 @@ export function useToeicAudioQueue({
         userPausedRef.current = false;
       }
       const target = tracks[idx]!;
+      if (idx === clampedIndex) {
+        if (options?.autoPlay) {
+          if (!player.localUri || player.isLoading) {
+            pendingAutoPlayTrackIdRef.current = target.id;
+          } else {
+            pendingAutoPlayTrackIdRef.current = null;
+            void queuePlay({ fromStart: true });
+          }
+        }
+        return;
+      }
       pendingAutoPlayTrackIdRef.current = options?.autoPlay ? target.id : null;
       setActiveIndex(idx);
     },
-    [clearInterClipTimer, tracks],
+    [clampedIndex, clearInterClipTimer, player.isLoading, player.localUri, queuePlay, tracks],
   );
 
   const startQueuePlayback = useCallback(() => {

@@ -1,6 +1,7 @@
 package com.lyreo.platform.config.infrastructure;
 
 import com.lyreo.contracts.errors.IdempotencyConflictException;
+import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.platform.config.application.OperationIdempotencyService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -67,6 +68,9 @@ public class JdbcOperationIdempotencyService implements OperationIdempotencyServ
         Objects.requireNonNull(operation, "operation");
         Objects.requireNonNull(responseType, "responseType");
         String normalizedKey = idempotencyKey.trim();
+        if (normalizedKey.length() > 128) {
+            throw new RequestValidationException("Idempotency-Key must be at most 128 characters");
+        }
         String fingerprintHash = sha256(requestFingerprint == null ? "" : requestFingerprint);
 
         if (TransactionSynchronizationManager.isActualTransactionActive()) {

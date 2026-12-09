@@ -172,14 +172,14 @@ export default function SettingsScreen() {
             <Button
               size="sm"
               variant="outline"
-              onPress={() => void Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/')}
+              onPress={() => void Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/').catch(() => undefined)}
             >
               CC BY-SA 4.0
             </Button>
             <Button
               size="sm"
               variant="outline"
-              onPress={() => void Linking.openURL('https://kaikki.org/')}
+              onPress={() => void Linking.openURL('https://kaikki.org/').catch(() => undefined)}
             >
               Kaikki.org
             </Button>

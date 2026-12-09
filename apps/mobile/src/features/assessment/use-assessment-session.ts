@@ -291,13 +291,22 @@ export function useAssessmentSessionController(
     return () => {
       cancelled = true;
       const latest = sessionRef.current;
-      if (dirtyRef.current && latest?.status === 'OPEN') {
-        const pendingPayload = sanitizeAssessmentAnswers(latest.questions, answersRef.current);
+      const dirtyBeforeDispose = dirtyRef.current;
+      const pendingPayload = dirtyBeforeDispose && latest?.status === 'OPEN'
+        ? sanitizeAssessmentAnswers(latest.questions, answersRef.current)
+        : null;
+      const revisionAtDispose = queue.getRevision();
+      queue.dispose();
+      if (queueRef.current === queue) queueRef.current = null;
+      if (pendingPayload && latest) {
         void saveAssessmentAnswers(client, initialSession.id, {
-          revision: latest.revision,
+          revision: revisionAtDispose,
           answers: pendingPayload,
         })
           .then((saved) => {
+            if (!dirtyRef.current || answersRef.current === pendingPayload) {
+              void persistLocalDraft(saved.id, pendingPayload, flaggedRef.current, false);
+            }
             queryClient.setQueryData(queryKeys.assessment.session(saved.id), saved);
             return Promise.all([
               queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions(latest.domain) }),
@@ -308,8 +317,6 @@ export function useAssessmentSessionController(
           })
           .catch(() => undefined);
       }
-      queue.dispose();
-      if (queueRef.current === queue) queueRef.current = null;
     };
   }, [baseUrl, client, debounceMs, initialId, learnerId, persistLocalDraft, queryClient]);
 
@@ -443,6 +450,9 @@ export function useAssessmentSessionController(
               const fresh = await getAssessmentSession(client, current.id);
               const freshAnswers = sanitizeAssessmentAnswers(fresh.questions, fresh.answers ?? {});
               const freshChecked = feedbackMapFromSession(fresh);
+              sessionRef.current = fresh;
+              answersRef.current = freshAnswers;
+              checkedFeedbackRef.current = freshChecked;
               setSession(fresh);
               setAnswers(freshAnswers);
               setCheckedFeedbackById(freshChecked);
@@ -464,7 +474,8 @@ export function useAssessmentSessionController(
             }
           }
 
-          const nextAnswers = sanitizeAssessmentAnswers(current.questions, {
+          const latestSession = sessionRef.current ?? current;
+          const nextAnswers = sanitizeAssessmentAnswers(latestSession.questions, {
             ...answersRef.current,
             [questionId]: optionKey,
           });
@@ -480,16 +491,15 @@ export function useAssessmentSessionController(
           setSaveState('saved');
           setSaveError(null);
           queueRef.current?.setRevision(response.revision);
-          setSession((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  revision: response.revision,
-                  answers: nextAnswers,
-                  checkedFeedback: Object.values(nextChecked),
-                }
-              : prev,
-          );
+          const nextSession: AssessmentSessionView = {
+            ...latestSession,
+            revision: response.revision,
+            answers: nextAnswers,
+            checkedFeedback: Object.values(nextChecked),
+          };
+          sessionRef.current = nextSession;
+          setSession(nextSession);
+          queryClient.setQueryData(queryKeys.assessment.session(nextSession.id), nextSession);
           persistLocalDraft(current.id, nextAnswers, flaggedRef.current, false);
           return response.feedback;
         } catch (error) {

@@ -247,6 +247,12 @@ public class AssessmentSessions {
     public View save(UUID learnerId,UUID id,long revision,Map<UUID,String> answers) {
         var row=owned(learnerId,id,true);open(row,revision);
         var snapshot=snapshot(row);validateAnswers(snapshot,answers);
+        if ("STUDY".equalsIgnoreCase(row.mode())) {
+            var existing = answers(row);
+            if (!answers.entrySet().containsAll(existing.entrySet())) {
+                throw new StateConflictException("Checked answers cannot be changed");
+            }
+        }
         repository.answers(id,revision,json.writeValueAsString(answers));
         return get(learnerId,id);
     }
@@ -310,7 +316,7 @@ public class AssessmentSessions {
         }
         Integer listeningScaled = null;
         Integer readingScaled = null;
-        if("toeic".equals(row.domain())) {
+        if("toeic".equals(row.domain()) && !"STUDY".equalsIgnoreCase(row.mode())) {
             if (listeningTotal == 100) {
                 listeningScaled = ToeicScoreConverter.listeningScaled(listening);
             }
