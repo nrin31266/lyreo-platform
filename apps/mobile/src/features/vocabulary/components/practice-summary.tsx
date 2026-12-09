@@ -14,7 +14,10 @@ import { StatTile } from '@/components/ui/stat-tile';
 import { Text } from '@/components/ui/text';
 import type { CurriculumContext } from '@/navigation/routes';
 import { SaveWordButton } from '../save-word-button';
-import type { StandardPracticeSession } from '../study-practice-types';
+import { resolveOptionDisplay, resolvePracticeMeaning } from '../study-practice-helpers';
+import { PRACTICE_MODE_META } from './practice-mode-meta';
+import type { PracticeFeedback } from '../practice-types';
+import type { StandardPracticeQuestion, StandardPracticeSession } from '../study-practice-types';
 import { GuessCurriculumStatus } from './guess-curriculum-status';
 
 function bandForAccuracy(accuracy: number): {
@@ -63,9 +66,20 @@ export function PracticeSummary({
   const wrongEntryIds = [...new Set(wrongQuestions.map((q) => q.entryId))];
   const gaveUpCount = result.questions.filter((q) => q.gaveUp).length;
   const unansweredCount = result.questions.filter((q) => !q.gaveUp && q.learnerAnswer === null).length;
-  const wrongOnlyCount = Math.max(0, result.totalCount - result.correctCount - unansweredCount);
+  const wrongOnlyCount = Math.max(0, result.totalCount - result.correctCount - unansweredCount - gaveUpCount);
   const band = bandForAccuracy(result.accuracyPercent);
 
+  const byId = new Map(session.questions.map((question) => [question.id, question]));
+  const byMode = new Map<StandardPracticeQuestion['mode'], PracticeFeedback[]>();
+  if (session.mode === 'MIXED') {
+    for (const item of result.questions) {
+      const mode = byId.get(item.questionId)?.mode;
+      if (!mode) continue;
+      const entries = byMode.get(mode);
+      if (entries) entries.push(item);
+      else byMode.set(mode, [item]);
+    }
+  }
   const visibleItems = filter === 'wrong' ? wrongQuestions : result.questions;
 
   return (
@@ -103,11 +117,26 @@ export function PracticeSummary({
         />
         <StatTile
           label={t('vocabularyPractice.statUnanswered')}
-          value={String(unansweredCount + (gaveUpCount > 0 ? 0 : 0))}
+          value={String(unansweredCount)}
           className="flex-1 border-border bg-surface"
         />
       </View>
 
+      {gaveUpCount > 0 && <Text numeric variant="caption">{t('vocabularyPractice.gaveUpCount', { count: gaveUpCount })}</Text>}
+      {session.mode === 'MIXED' && <View className="gap-2 rounded-lg bg-surface p-3">
+        <Text variant="subtitle">{t('vocabularyPractice.modeBreakdown')}</Text>
+        {[...byMode].map(([mode, items]) => {
+          const correct = items.filter((item) => item.correct).length;
+          const gaveUp = items.filter((item) => item.gaveUp).length;
+          const unanswered = items.filter((item) => !item.gaveUp && item.learnerAnswer === null).length;
+          const meta = PRACTICE_MODE_META[mode];
+          return <View key={mode} className="flex-row flex-wrap items-center gap-2 border-b border-border py-2">
+            <Icon icon={meta.icon} tone={meta.tone} />
+            <Text className="flex-1">{t(`vocabularyStudy.modes.${mode}`)}</Text>
+            <Text numeric variant="caption">{t('vocabularyPractice.modeCounts', { correct, wrong: items.length - correct - gaveUp - unanswered, gaveUp, unanswered })}</Text>
+          </View>;
+        })}
+      </View>}
       <View className="gap-2">
         {wrongEntryIds.length > 0 ? (
           <Button
@@ -148,16 +177,18 @@ export function PracticeSummary({
 
       <View className="gap-2.5">
         {visibleItems.map((item) => {
-          const matchedQuestion = session.questions.find((q) => q.id === item.questionId);
+          const matchedQuestion = byId.get(item.questionId);
+          const meaning = resolvePracticeMeaning(matchedQuestion, item);
+          const answer = resolveOptionDisplay(matchedQuestion, item.correctAnswer);
           return (
             <Card key={item.questionId} padding="sm" className="gap-2 rounded-lg border-border bg-surface">
               <View className="flex-row items-start justify-between gap-2">
                 <View className="min-w-0 flex-1 gap-0.5">
                   <Text variant="h3" className="font-bold" selectable>
-                    {item.baseTerm || item.correctAnswer}
+                    {matchedQuestion?.mode === 'CONTEXT_CLOZE' ? answer : item.baseTerm || answer}
                   </Text>
                   <Text variant="caption" className="text-muted-foreground" selectable>
-                    {item.prompt}
+                    {matchedQuestion?.mode === 'LISTEN_WRITE' ? meaning ?? item.baseTerm : item.prompt}
                   </Text>
                 </View>
                 <Badge
@@ -175,12 +206,12 @@ export function PracticeSummary({
               </View>
               {!item.correct && item.learnerAnswer !== null ? (
                 <Text variant="caption" className="text-destructive">
-                  {t('vocabularyPractice.yourAnswerWas', { answer: item.learnerAnswer })}
+                  {t('vocabularyPractice.yourAnswerWas', { answer: resolveOptionDisplay(matchedQuestion, item.learnerAnswer) })}
                 </Text>
               ) : null}
               <View className="flex-row items-center justify-between gap-2 pt-1">
                 <Text variant="caption" className="flex-1 font-semibold text-success">
-                  {t('vocabularyPractice.correctAnswerIs', { answer: item.correctAnswer })}
+                  {t('vocabularyPractice.correctAnswerIs', { answer })}
                 </Text>
                 <SaveWordButton
                   item={{
@@ -190,7 +221,10 @@ export function PracticeSummary({
                     ...(item.unitId ? { sourceContextId: item.unitId } : {}),
                     term: item.baseTerm || item.correctAnswer,
                     ...(matchedQuestion?.pos ? { partOfSpeech: matchedQuestion.pos } : {}),
-                    ...(matchedQuestion?.secondaryPrompt ? { meaningVi: matchedQuestion.secondaryPrompt } : {}),
+                    ...(meaning ? { meaningVi: meaning } : {}),
+                    ...(item.definitionEn ? { definitionEn: item.definitionEn } : {}),
+                    ...(item.example ? { contextSentence: item.example } : {}),
+                    ...(item.exampleVi ? { contextTranslationVi: item.exampleVi } : {}),
                   }}
                   size="sm"
                 />

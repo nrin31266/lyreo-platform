@@ -4,11 +4,11 @@ import { type ReactNode, useEffect, useId, useMemo } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAvoidingView, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { cn } from '@/lib/utils';
-import { layout, motion, spacing } from '@/theme';
+import { layout, spacing } from '@/theme';
 import { screenGutter } from '@/theme/layout';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
@@ -49,11 +49,11 @@ export function Sheet({
       if (event.translationY >= 84 || (event.translationY >= 20 && event.velocityY > 750)) {
         scheduleOnRN(close);
       } else {
-        drag.set(withTiming(0, { duration: motion.fast }));
+        drag.set(withSpring(0, { duration: 300, dampingRatio: 0.85, velocity: event.velocityY }));
       }
     })
     .onFinalize((_event, success) => {
-      if (!success) drag.set(withTiming(0, { duration: motion.fast }));
+      if (!success) drag.set(withSpring(0, { duration: 300, dampingRatio: 0.85 }));
     }), [close, drag, interactive]);
 
   const panel = useAnimatedStyle(() => ({

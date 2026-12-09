@@ -52,6 +52,21 @@ export type AssessmentGroupView = {
 export type AssessmentGroup = AssessmentGroupView & {
   transcriptEn?: string | null;
   translationVi?: string | null;
+  vocabularyNoteVi?: string | null;
+};
+
+export type ToeicSharedDirection = {
+  code: string;
+  sortOrder: number;
+  titleEn: string;
+  titleVi: string;
+  bodyEn: string;
+  bodyVi: string;
+  audioAssetId: string;
+  durationSeconds: number;
+  sampleImageAssetId: string | null;
+  sampleCaptionEn: string | null;
+  sampleCaptionVi: string | null;
 };
 
 export type AssessmentFeedback = {
@@ -97,6 +112,14 @@ export type AssessmentScoreSummary = {
   totalScaledScore: number | null;
 };
 
+export type AssessmentFullAudioCue = {
+  part: number;
+  firstQuestion: number;
+  lastQuestion: number;
+  startMs: number;
+  endMs: number;
+};
+
 export type AssessmentSessionView = {
   id: string;
   domain: AssessmentDomain;
@@ -112,6 +135,12 @@ export type AssessmentSessionView = {
   answers: Record<string, string>;
   result: AssessmentResult | null;
   checkedFeedback?: AssessmentFeedback[];
+  listeningDurationSeconds?: number | null;
+  readingDurationSeconds?: number | null;
+  fullListeningAudioAssetId?: string | null;
+  fullListeningAudioDurationSeconds?: number | null;
+  fullListeningAudioCues?: AssessmentFullAudioCue[] | null;
+  directions?: ToeicSharedDirection[] | null;
 };
 
 export type AssessmentCheckResponse = {

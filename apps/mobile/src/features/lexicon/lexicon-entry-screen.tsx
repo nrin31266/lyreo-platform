@@ -66,17 +66,30 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
   ]), [savedStatus.savedLexiconSenseIds, savedLocally, savedVersion]);
   // Local success survives a failed lookup, but cannot override a newer authoritative deletion.
   const onSaved = useCallback((id: string) => setSavedLocally(previous => new Map(previous).set(id, savedVersion)), [savedVersion]);
+  const totalMeanings = groups.reduce((sum, group) => sum + group.senses.length, 0);
   return (
-    <View className="gap-3">
-      <View className="gap-1.5">
-        <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          <Text variant="h1" selectable accessibilityRole="header" className="shrink">{entry.canonicalForm}</Text>
+    <View className="gap-3.5">
+      <View className="gap-2 rounded-xl border border-primary/20 bg-primary-subtle/50 p-4">
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <Text variant="h1" selectable accessibilityRole="header" className="min-w-0 flex-1 text-foreground">
+            {entry.canonicalForm}
+          </Text>
           <Badge tone="primary" label={t(`lexicon.types.${entry.type}`)} />
         </View>
-        {reading?.notation ? <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          <Text selectable className="text-lg leading-7">{reading.notation}</Text>
-          {reading.regions.length ? <Text variant="caption">{reading.regions.join(' · ')}</Text> : null}
-        </View> : null}
+        {reading?.notation ? (
+          <View className="flex-row flex-wrap items-center gap-2">
+            <Text selectable className="text-base font-medium leading-6 text-foreground/90">
+              {reading.notation}
+            </Text>
+            {reading.regions.length ? (
+              <View className="rounded-full border border-border/60 bg-surface/80 px-2.5 py-0.5">
+                <Text variant="caption" className="font-medium text-muted-foreground">
+                  {reading.regions.join(' · ')}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
       </View>
       <SegmentedControl<ReadingMode> value={mode} onValueChange={setChoice} accessibilityLabel={t('lexicon.readingMode')} options={[
         { value: 'en-vi', label: t('lexicon.modeVi'), disabled: !modes.includes('en-vi') },
@@ -85,10 +98,16 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
       {!modes.includes('en-vi') ? <AlertBanner message={t('lexicon.missingVi')} /> : null}
       {!modes.includes('en-en') ? <AlertBanner message={t('lexicon.missingEn')} /> : null}
       <LexiconPronunciationSection entry={entry} />
-      <View className="gap-1">
-        <View className="flex-row items-center justify-between gap-2">
+      <View className="gap-2.5">
+        <View className="flex-row items-center justify-between gap-2 px-0.5">
           <Text variant="h2" accessibilityRole="header">{t('lexicon.meanings')}</Text>
-          <Text variant="caption">{t('lexicon.meaningCount', { count: groups.reduce((sum, group) => sum + group.senses.length, 0) })}</Text>
+          {totalMeanings > 0 ? (
+            <View className="rounded-full bg-muted px-2.5 py-0.5">
+              <Text variant="caption" className="font-medium text-muted-foreground">
+                {t('lexicon.meaningCount', { count: totalMeanings })}
+              </Text>
+            </View>
+          ) : null}
         </View>
         {savedStatus.isLoading ? <Text variant="caption">{t('lexicon.checkingSaved')}</Text> : null}
         {savedStatus.isError ? <View className="gap-1"><AlertBanner message={t('lexicon.savedStateUnknown')} /><Button variant="ghost" onPress={() => void savedStatus.refetch()}>{t('lexicon.retrySavedState')}</Button></View> : null}

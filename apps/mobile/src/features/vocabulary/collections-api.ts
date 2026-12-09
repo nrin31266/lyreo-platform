@@ -124,7 +124,7 @@ export function getDueCards(
 
 export function reviewSavedCard(
   client: ApiClient,
-  input: { cardId: string; rating: FlashcardRating; expectedReviewCount: number; key: string },
+  input: { cardId: string; rating: FlashcardRating; expectedReviewCount: number; key: string; mastered?: boolean },
   signal?: AbortSignal,
 ): Promise<CardReviewResponse> {
   return client.request<CardReviewResponse>(`${ROOT}/cards/${input.cardId}/review`, {
@@ -133,6 +133,7 @@ export function reviewSavedCard(
     body: JSON.stringify({
       rating: input.rating,
       expectedReviewCount: input.expectedReviewCount,
+      ...(input.mastered ? { mastered: true } : {}),
     }),
     signal,
   });

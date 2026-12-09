@@ -1,8 +1,11 @@
-import { useRouter } from 'expo-router';
-import { BarChart3, BookOpen, FileText, History, Play } from 'lucide-react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { BarChart3, BookOpen, FileText, History, Play, Trash2 } from 'lucide-react-native';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, ScrollView, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { useApiClient } from '@/api/api-provider';
+import { queryKeys } from '@/api/query-keys';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
@@ -10,6 +13,7 @@ import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
+import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Mascot } from '@/components/ui/mascot';
@@ -18,9 +22,15 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { UnderlineTabs } from '@/components/ui/underline-tabs';
+import { getMobileEnv } from '@/config/env';
+import { useOptionalLearnerGate } from '@/features/account/learner-gate';
+import { discardAssessmentSession } from '@/features/assessment/assessment-api';
+import { clearAssessmentDraft } from '@/features/assessment/assessment-draft-store';
 import { resolveSessionRemainingWindow } from '@/features/assessment/components/assessment-session-card';
 import { useAssessmentSessions } from '@/features/assessment/assessment-queries';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
+import { ToeicHubTab } from '@/features/toeic/components/toeic-hub-tab';
+import { buildToeicHistoryRoute } from '@/navigation/toeic-route';
 import { useEntitlements } from '@/features/entitlement/use-entitlements';
 import {
   buildGrammarCatalogRoute,
@@ -60,20 +70,62 @@ function toGroupedEntries(items: GrammarCatalogItem[]): TopicListEntry[] {
   }));
 }
 
+function resolveBaseUrl(): string {
+  try {
+    return getMobileEnv().coreApiUrl;
+  } catch {
+    return 'default';
+  }
+}
+
 export function PracticeHubScreen() {
-  const { t, i18n } = useTranslation('mobile');
+  const { t, i18n } = useTranslation(['mobile', 'common']);
   const router = useRouter();
+  const client = useApiClient();
+  const queryClient = useQueryClient();
+  const gate = useOptionalLearnerGate();
+  const learnerId = gate?.status === 'ready' ? gate.me.id : 'anonymous';
   const entitlements = useEntitlements();
 
   const [domainTab, setDomainTab] = useState<PracticeDomainTab>('grammar');
   const [browseMode, setBrowseMode] = useState<GrammarBrowseMode>('topic');
   const [lockedItem, setLockedItem] = useState<GrammarCatalogItem | null>(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
+  const [discardTargetId, setDiscardTargetId] = useState<string | null>(null);
+  const [discarding, setDiscarding] = useState(false);
 
   const openSessionsQuery = useAssessmentSessions(
     { domain: 'grammar', status: 'OPEN', size: 1 },
     { enabled: domainTab === 'grammar' },
   );
+  const { refetch: refetchOpenSessions } = openSessionsQuery;
+  const didMountRef = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!didMountRef.current) {
+        didMountRef.current = true;
+        return;
+      }
+      if (domainTab === 'grammar') {
+        void refetchOpenSessions();
+      }
+    }, [domainTab, refetchOpenSessions]),
+  );
+
+  const confirmDiscard = useCallback(async () => {
+    if (!discardTargetId || discarding) return;
+    setDiscarding(true);
+    try {
+      await discardAssessmentSession(client, discardTargetId);
+      await clearAssessmentDraft(resolveBaseUrl(), learnerId, discardTargetId).catch(() => undefined);
+      setDiscardTargetId(null);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions('grammar') });
+    } catch {
+      setDiscardTargetId(null);
+    } finally {
+      setDiscarding(false);
+    }
+  }, [client, discardTargetId, discarding, learnerId, queryClient]);
 
   const catalogKind = browseMode === 'bank' ? 'bank' : 'topic';
   const catalogQuery = useGrammarCatalogInfinite(
@@ -242,13 +294,24 @@ export function PracticeHubScreen() {
             {openRemainingLabel ? ` · ${openRemainingLabel}` : ''}
           </Text>
         </View>
-        <Button
-          size="sm"
-          leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
-          onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
-        >
-          {t('vocabularyPractice.resumeBannerCta')}
-        </Button>
+        <View className="flex-row items-center gap-1">
+          <IconButton
+            size="sm"
+            variant="ghost"
+            disabled={discarding}
+            accessibilityLabel={t('assessment.discardSession')}
+            icon={<Icon icon={Trash2} size="inline" tone="muted" />}
+            onPress={() => setDiscardTargetId(openSession.id)}
+          />
+          <Button
+            size="sm"
+            disabled={discarding}
+            leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+            onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
+          >
+            {t('vocabularyPractice.resumeBannerCta')}
+          </Button>
+        </View>
       </AnimatedPressable>
     ) : (
       <View className="min-h-[68px] flex-row items-center gap-3 rounded-lg border border-border/70 bg-surface px-3.5 py-2.5">
@@ -313,37 +376,6 @@ export function PracticeHubScreen() {
     t,
   ]);
 
-  const toeicHeader = useMemo(
-    () => (
-      <View className="gap-1 pb-2">
-        <SectionHeader title={t('grammar.toeicPart5LiveHeading')} />
-        <Text variant="caption" className="text-muted-foreground">
-          {t('grammar.toeicPart5LiveSubtitle')}
-        </Text>
-      </View>
-    ),
-    [t],
-  );
-
-  const toeicFooter = useMemo(
-    () => (
-      <View className="pt-3">
-        <Card variant="subtle" className="flex-row items-center gap-3 rounded-lg p-3.5">
-          <Mascot mood="timer-rush" size="sm" />
-          <View className="min-w-0 flex-1 gap-0.5">
-            <Text variant="subtitle" className="text-foreground">
-              {t('grammar.toeicNextWaveTitle')}
-            </Text>
-            <Text variant="caption" className="leading-5 text-muted-foreground">
-              {t('grammar.toeicNextWaveBody')}
-            </Text>
-          </View>
-        </Card>
-      </View>
-    ),
-    [t],
-  );
-
   const isDifficultyMode = browseMode === 'difficulty';
   const isLoading = isDifficultyMode ? difficultyQuery.isLoading : catalogQuery.isLoading;
   const isError = isDifficultyMode ? difficultyQuery.isError : catalogQuery.isError;
@@ -360,11 +392,11 @@ export function PracticeHubScreen() {
         <View className="flex-row items-center justify-between gap-2">
           <Text variant="h1" accessibilityRole="header">{t('tabs.practiceTitle')}</Text>
           <IconButton
-            accessibilityLabel={t('grammar.historyAction')}
+            accessibilityLabel={t(domainTab === 'toeic' ? 'toeic.history' : 'grammar.historyAction')}
             variant="surface"
             size="sm"
             icon={<Icon icon={History} size="inline" tone="primary" />}
-            onPress={() => router.push(buildGrammarHistoryRoute())}
+            onPress={() => router.push(domainTab === 'toeic' ? buildToeicHistoryRoute() : buildGrammarHistoryRoute())}
           />
         </View>
 
@@ -377,42 +409,11 @@ export function PracticeHubScreen() {
       </View>
 
       {domainTab === 'toeic' ? (
-        <FlatList
-          data={difficultyItems}
-          keyExtractor={(item) => `toeic-p5-${item.level}`}
-          showsVerticalScrollIndicator={false}
-          refreshing={manualRefreshing}
-          onRefresh={() => void handleRefresh()}
-          contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
-          ListHeaderComponent={toeicHeader}
-          ListFooterComponent={toeicFooter}
-          renderItem={({ item, index }) => (
-            <GrammarDifficultyCard
-              item={item}
-              grouped
-              isFirst={index === 0}
-              isLast={index === difficultyItems.length - 1}
-              onPress={handleOpenDifficulty}
-              onQuickStart={handleQuickStartDifficulty}
-            />
-          )}
-          ListEmptyComponent={
-            difficultyQuery.isLoading ? (
-              <GrammarListSkeleton rows={4} />
-            ) : difficultyQuery.isError ? (
-              <ErrorState
-                message={t(grammarErrorKey(difficultyQuery.error))}
-                onRetry={() => void difficultyQuery.refetch()}
-              />
-            ) : (
-              <EmptyState
-                title={t('grammar.emptyTitle')}
-                message={t('grammar.emptyMessage')}
-                icon={<Mascot mood="empty-chest" size="sm" />}
-              />
-            )
-          }
-        />
+        <ToeicHubTab quickPart5={difficultyItems.map((item, index) => (
+          <GrammarDifficultyCard key={item.level} item={item} grouped
+            isFirst={index === 0} isLast={index === difficultyItems.length - 1}
+            onPress={handleOpenDifficulty} onQuickStart={handleQuickStartDifficulty} />
+        ))} />
       ) : isDifficultyMode ? (
         <FlatList
           data={difficultyItems}
@@ -525,6 +526,35 @@ export function PracticeHubScreen() {
         }
         featureLabel={lockedItem ? grammarTitle(lockedItem, i18n.language) : undefined}
       />
+
+      <Dialog
+        open={discardTargetId !== null}
+        onClose={() => setDiscardTargetId(null)}
+        title={t('assessment.discardConfirmTitle')}
+        footer={
+          <View className="flex-row gap-2 pt-2">
+            <Button
+              variant="outline"
+              className="flex-1"
+              disabled={discarding}
+              onPress={() => setDiscardTargetId(null)}
+            >
+              {t('common:actions.cancel')}
+            </Button>
+            <Button
+              className="flex-1"
+              loading={discarding}
+              onPress={() => void confirmDiscard()}
+            >
+              {t('assessment.discardConfirmCta')}
+            </Button>
+          </View>
+        }
+      >
+        <Text className="leading-6 text-muted-foreground">
+          {t('assessment.discardConfirmBody')}
+        </Text>
+      </Dialog>
     </Screen>
   );
 }

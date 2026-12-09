@@ -45,6 +45,7 @@ import {
 import { getDueReviewCoordinator } from './due-review-store';
 import { FLASHCARD_RATINGS, type FlashcardRating } from './flashcard-types';
 import { studyErrorKey } from './study-presentation';
+import { SrsStateBadge } from './components/flashcard-content';
 import { useSavedCardAudio } from './use-saved-card-audio';
 
 const BATCH_SIZE = 30;
@@ -168,7 +169,7 @@ export function VocabularyDueScreen({
 
   const fallback = collectionId ? buildVocabularyCollectionRoute(collectionId) : APP_ROUTES.tabs.vocabulary;
 
-  usePreventRemove(unfinished && !allowLeave, ({ data }) => {
+  usePreventRemove((busy || Boolean(pending)) && !allowLeave, ({ data }) => {
     audio.stop();
     leaveAction.current = () => navigation.dispatch(data.action);
     setShowLeave(true);
@@ -247,6 +248,25 @@ export function VocabularyDueScreen({
     });
   };
 
+  const markMastered = () => {
+    if (!current || !flipped || pending || !coordinator || !restored) return;
+    void run(async () => {
+      const result = await coordinator.submit(current, 'EASY', (intent, signal) =>
+        reviewSavedCard(client, intent, signal),
+        true,
+      );
+      await consume(result);
+    });
+  };
+
+  const skipCard = () => {
+    if (!current || busy || pending) return;
+    audio.stop();
+    setFlipped(false);
+    setRevealed(false);
+    setIndex((prev) => prev + 1);
+  };
+
   const recover = () => {
     if (!pending || !coordinator) return;
     if (pending.receipt || pending.blocked) {
@@ -305,6 +325,14 @@ export function VocabularyDueScreen({
       ? current.definitionEn
       : current.meaningVi
     : null;
+
+  const pronunciation = current?.audioUrl ? <Button size="sm" variant="outline"
+    loading={audio.currentCardId === current.id && audio.isLoading}
+    onPress={() => void audio.playOrToggle(current.id, current.audioUrl, current.audioAssetId)}
+    leftIcon={<Icon icon={audio.currentCardId === current.id && audio.isPlaying ? Pause : audio.isForbidden ? VolumeX : Volume2}
+      size="inline" tone={audio.isForbidden ? 'warning' : 'primary'} />}>
+    {t('vocabularyPractice.playAudio')}
+  </Button> : null;
 
   return (
     <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
@@ -365,7 +393,7 @@ export function VocabularyDueScreen({
           />
         </View>
       ) : done ? (
-        <ScrollView contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 24 }}>
+        <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 24 }}>
           <View className="items-center gap-3 rounded-lg border border-border bg-surface p-5">
             <Mascot mood="celebrate" size="sm" />
             <ProgressRing
@@ -409,6 +437,179 @@ export function VocabularyDueScreen({
           </Button>
         </ScrollView>
       ) : current ? (
+        flowing ? (
+          <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ gap: 12, paddingBottom: 16 }}>
+            <StudyProgress
+              current={index}
+              total={snapshot!.items.length}
+              label={t('vocabularyDue.progress', { completed: index, total: snapshot!.items.length })}
+            />
+            {remainingTotal > 0 ? (
+              <Text variant="caption" className="text-muted-foreground">
+                {t('vocabularyDue.remainingInQueue', { count: remainingTotal })}
+              </Text>
+            ) : null}
+
+            {audio.isForbidden ? (
+              <AlertBanner
+                tone="warning"
+                message={t('vocabularyDue.plusMediaNotice')}
+                actionLabel={t('vocabularyCollections.upgradeCta')}
+                onAction={() => {
+                  if (audio.error instanceof ApiError) setUpgradeError(audio.error);
+                }}
+              />
+            ) : null}
+
+            <View className="h-80">
+              <FlipCard
+                key={current.id}
+                cardKey={current.id}
+                className="h-80"
+                flipped={flipped}
+                disabled={busy || Boolean(pending)}
+                onFlip={toggleFlip}
+                front={
+                  <ScrollView
+                    style={{ flex: 1 }}
+                    nestedScrollEnabled
+                    contentContainerClassName="grow"
+                  >
+                    <Pressable
+                      testID="due-front-surface"
+                      onPress={toggleFlip}
+                      className="flex-1 items-center justify-center gap-3 p-4"
+                    >
+                      <SrsStateBadge state={current.srsState} />
+                      {current.imageUrl ? (
+                        <AuthImage
+                          uri={coreMediaUrl(current.imageUrl)}
+                          cacheKey={`saved-image:${current.id}:${current.imageAssetId}`}
+                          cachePolicy="memory-disk"
+                          transition={0}
+                          fallbackVariant="cover"
+                          compactFallback
+                          contentFit="contain"
+                          className="rounded-md"
+                          style={{ width: 88, height: 88 }}
+                        />
+                      ) : null}
+                      <View className="flex-row flex-wrap items-center justify-center gap-2">
+                        <Text variant="display" className="text-center">
+                          {current.term}
+                        </Text>
+                        {current.partOfSpeech ? <PartOfSpeechBadge pos={current.partOfSpeech} /> : null}
+                      </View>
+                      {current.ipa ? (
+                        <Text variant="caption" className="text-muted-foreground">
+                          {current.ipa}
+                        </Text>
+                      ) : null}
+                      {pronunciation}
+                    </Pressable>
+                  </ScrollView>
+                }
+                back={
+                  revealed ? (
+                    <ScrollView
+                      style={{ flex: 1 }}
+                      nestedScrollEnabled
+                      contentContainerClassName="grow"
+                    >
+                      <Pressable
+                        testID="due-back-surface"
+                        onPress={toggleFlip}
+                        className="flex-1 justify-center gap-3 p-4"
+                      >
+                        <View className="items-center gap-1">
+                          <SrsStateBadge state={current.srsState} />
+                          {current.imageUrl ? <AuthImage uri={coreMediaUrl(current.imageUrl)}
+                            cacheKey={`saved-image:${current.id}:${current.imageAssetId}`}
+                            cachePolicy="memory-disk" transition={0}
+                            fallbackVariant="cover" compactFallback contentFit="contain" className="h-12 w-12 rounded-md" /> : null}
+                          <Text variant="h2" className="text-center">
+                            {current.term}
+                          </Text>
+                          {current.ipa ? (
+                            <Text variant="caption" className="text-muted-foreground">
+                              {current.ipa}
+                            </Text>
+                          ) : null}
+                          <PartOfSpeechBadge pos={current.partOfSpeech} />
+                          {pronunciation}
+                        </View>
+                        <View className="gap-1 border-t border-border pt-3">
+                          {primaryMeaningText ? (
+                            <Text variant="h2" className="font-bold">
+                              {primaryMeaningText}
+                            </Text>
+                          ) : null}
+                          {secondaryMeaningText && secondaryMeaningText !== primaryMeaningText ? (
+                            <Text className="text-sm text-muted-foreground">{secondaryMeaningText}</Text>
+                          ) : null}
+                        </View>
+                        {current.contextSentence ? (
+                          <View className="gap-1 rounded-xl bg-surface px-3 py-2.5">
+                            <Text className="text-sm font-medium">{current.contextSentence}</Text>
+                            {current.contextTranslationVi ? (
+                              <Text variant="caption" className="text-muted-foreground">
+                                {current.contextTranslationVi}
+                              </Text>
+                            ) : null}
+                          </View>
+                        ) : null}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="self-end"
+                          leftIcon={<Icon icon={BookOpen} size="inline" tone="muted" />}
+                          onPress={() => {
+                            audio.stop();
+                            router.push(buildLexiconSearchRoute(current.term));
+                          }}
+                        >
+                          {t('vocabularyCollections.actionDictionary')}
+                        </Button>
+                      </Pressable>
+                    </ScrollView>
+                  ) : null
+                }
+              />
+            </View>
+
+            <Button
+              variant="ghost"
+              size="sm"
+              fullWidth
+              className="min-h-11"
+              accessibilityLabel={t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}
+              disabled={busy || Boolean(pending)}
+              leftIcon={<Icon icon={RotateCcw} size="inline" tone="muted" />}
+              onPress={toggleFlip}
+            >
+              <Text className="px-1 text-sm font-medium text-muted-foreground" numberOfLines={1}>
+                {t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}
+              </Text>
+            </Button>
+
+            <View style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
+              {flipped ? (
+                <SrsRatingBar
+                  previews={current.intervalPreviews}
+                  disabled={busy || Boolean(pending) || !restored}
+                  flowing
+                  onRate={rate}
+                  onSkip={skipCard}
+                  onMarkMastered={markMastered}
+                />
+              ) : (
+                <Text className="text-center" variant="caption">
+                  {t('vocabularyFlashcards.recallFirst')}
+                </Text>
+              )}
+            </View>
+          </ScrollView>
+        ) : (
         <View className="min-h-0 flex-1 gap-3">
           <StudyProgress
             current={index}
@@ -432,11 +633,11 @@ export function VocabularyDueScreen({
             />
           ) : null}
 
-          <View className={flowing ? 'h-80' : 'min-h-0 flex-1 justify-center'}>
+          <View className="min-h-0 flex-1 justify-center">
             <FlipCard
               key={current.id}
               cardKey={current.id}
-              className={flowing ? 'h-80' : 'h-auto min-h-0 flex-1 max-h-[440px]'}
+              className="h-auto min-h-0 flex-1 max-h-[440px]"
               flipped={flipped}
               disabled={busy || Boolean(pending)}
               onFlip={toggleFlip}
@@ -451,10 +652,13 @@ export function VocabularyDueScreen({
                     onPress={toggleFlip}
                     className="flex-1 items-center justify-center gap-3 p-4"
                   >
+                    <SrsStateBadge state={current.srsState} />
                     {current.imageUrl ? (
                       <AuthImage
                         uri={coreMediaUrl(current.imageUrl)}
                         cacheKey={`saved-image:${current.id}:${current.imageAssetId}`}
+                        cachePolicy="memory-disk"
+                        transition={0}
                         fallbackVariant="cover"
                         compactFallback
                         contentFit="contain"
@@ -473,31 +677,7 @@ export function VocabularyDueScreen({
                         {current.ipa}
                       </Text>
                     ) : null}
-                    {current.audioUrl ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        loading={audio.currentCardId === current.id && audio.isLoading}
-                        leftIcon={
-                          <Icon
-                            icon={
-                              audio.currentCardId === current.id && audio.isPlaying
-                                ? Pause
-                                : audio.isForbidden
-                                  ? VolumeX
-                                  : Volume2
-                            }
-                            size="inline"
-                            tone={audio.isForbidden ? 'warning' : 'primary'}
-                          />
-                        }
-                        onPress={() =>
-                          void audio.playOrToggle(current.id, current.audioUrl, current.audioAssetId, true)
-                        }
-                      >
-                        {t('vocabularyPractice.playAudio')}
-                      </Button>
-                    ) : null}
+                    {pronunciation}
                   </Pressable>
                 </ScrollView>
               }
@@ -514,6 +694,11 @@ export function VocabularyDueScreen({
                       className="flex-1 justify-center gap-3 p-4"
                     >
                       <View className="items-center gap-1">
+                        <SrsStateBadge state={current.srsState} />
+                        {current.imageUrl ? <AuthImage uri={coreMediaUrl(current.imageUrl)}
+                          cacheKey={`saved-image:${current.id}:${current.imageAssetId}`}
+                          cachePolicy="memory-disk" transition={0}
+                          fallbackVariant="cover" compactFallback contentFit="contain" className="h-12 w-12 rounded-md" /> : null}
                         <Text variant="h2" className="text-center">
                           {current.term}
                         </Text>
@@ -522,6 +707,8 @@ export function VocabularyDueScreen({
                             {current.ipa}
                           </Text>
                         ) : null}
+                        <PartOfSpeechBadge pos={current.partOfSpeech} />
+                        {pronunciation}
                       </View>
                       <View className="gap-1 border-t border-border pt-3">
                         {primaryMeaningText ? (
@@ -565,21 +752,27 @@ export function VocabularyDueScreen({
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-11 self-center"
+            fullWidth
+            className="min-h-11"
+            accessibilityLabel={t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}
             disabled={busy || Boolean(pending)}
-            leftIcon={<Icon icon={RotateCcw} size="inline" />}
+            leftIcon={<Icon icon={RotateCcw} size="inline" tone="muted" />}
             onPress={toggleFlip}
           >
-            {t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}
+            <Text className="px-1 text-sm font-medium text-muted-foreground" numberOfLines={1}>
+              {t(flipped ? 'vocabularyFlashcards.showFront' : 'vocabularyFlashcards.flip')}
+            </Text>
           </Button>
 
-          <View className="min-h-[124px] justify-center" style={{ paddingBottom: insets.bottom }}>
+          <View className="min-h-[82px] justify-center" style={{ paddingBottom: Math.max(insets.bottom, 12) }}>
             {flipped ? (
               <SrsRatingBar
                 previews={current.intervalPreviews}
                 disabled={busy || Boolean(pending) || !restored}
-                flowing={flowing}
+                flowing={false}
                 onRate={rate}
+                onSkip={skipCard}
+                onMarkMastered={markMastered}
               />
             ) : (
               <Text className="text-center" variant="caption">
@@ -588,6 +781,7 @@ export function VocabularyDueScreen({
             )}
           </View>
         </View>
+        )
       ) : null}
 
       <Dialog

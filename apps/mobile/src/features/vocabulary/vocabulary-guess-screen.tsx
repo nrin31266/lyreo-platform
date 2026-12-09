@@ -1,61 +1,88 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Keyboard, Pressable, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
-import { useFocusEffect, useNavigation, useRouter, type Href } from 'expo-router';
-import { usePreventRemove } from 'expo-router/react-navigation';
-import { useQuery } from '@tanstack/react-query';
+import { useFocusEffect, useRouter, type Href } from 'expo-router';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, LayoutGrid } from 'lucide-react-native';
 import { useApiClient } from '@/api/api-provider';
+import { generateIdempotencyKey } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
+import { ActionFooter } from '@/components/ui/action-footer';
+import { QuestionGrid } from '@/components/study/question-grid';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
-import { IconButton } from '@/components/ui/icon-button';
 import { Screen } from '@/components/ui/screen';
 import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { StudyProgress } from '@/components/study/study-progress';
 import { StudySessionHeader } from '@/components/study/study-session-header';
-import { cn } from '@/lib/utils';
 import { APP_ROUTES, buildVocabularyFlashcardRoute, buildVocabularyPackRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
 import { buildVocabularyGuessRoute, type GuessLaunch } from '@/navigation/vocabulary-guess-route';
-import { buildVocabularyModeRoute } from '@/navigation/vocabulary-practice-route';
+import { buildVocabularyModeRoute, buildVocabularyPracticeRoute } from '@/navigation/vocabulary-practice-route';
 import { useRetryCooldown } from '@/features/lexicon/use-retry-cooldown';
+import { submitQuickFlashcardReview } from './flashcard-api';
+import { invalidateFlashcardProgress } from './flashcard-invalidation';
+import type { FlashcardRating } from './flashcard-types';
 import { useGuessSession } from './use-guess-session';
 import { guessErrorKey } from './guess-presentation';
-import { getVocabularyPack } from './study-api';
+import { getVocabularyPack, getVocabularyUnit } from './study-api';
+import { switchPracticeSessionMode } from './study-practice-api';
+import { studyErrorKey } from './study-presentation';
 import type { PracticeMode } from './study-types';
 import { useStudyAccess } from './use-study-access';
 import { GuessCurriculumStatus } from './components/guess-curriculum-status';
 import { GuessQuestion } from './components/guess-question';
 import { GuessSetup } from './components/guess-setup';
 import { GuessSummary } from './components/guess-summary';
+import { SrsRatingBar } from './components/srs-rating-bar';
 import { StudyLoading } from './components/study-shared';
 import { SwitchModeSheet } from './components/switch-mode-sheet';
 
 export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
-  const { t } = useTranslation('mobile'), router = useRouter(), navigation = useNavigation(), engine = useGuessSession(launch), client = useApiClient();
+  const { t } = useTranslation('mobile'), router = useRouter(), engine = useGuessSession(launch), client = useApiClient(), queryClient = useQueryClient();
   const { fontScale } = useWindowDimensions();
   const { session, pending, record, busy, ready, error } = engine;
-  const [index, setIndex] = useState(0), [confirm, setConfirm] = useState<'GIVE_UP' | 'SUBMIT' | 'LEAVE' | null>(null), [allowLeave, setAllowLeave] = useState(false);
+  const [index, setIndex] = useState(0), [confirmSubmit, setConfirmSubmit] = useState(false);
   const [requestingHint, setRequestingHint] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const [modeSheetOpen, setModeSheetOpen] = useState(false);
-  const [pendingModeRoute, setPendingModeRoute] = useState<Href | null>(null);
+  const [switchingMode, setSwitchingMode] = useState(false);
+  const [switchModeError, setSwitchModeError] = useState<unknown>(null);
+  const [ratedIds, setRatedIds] = useState<Record<string, FlashcardRating | 'MASTERED' | 'SKIPPED'>>({});
+  const [ratingBusy, setRatingBusy] = useState(false);
   // Ephemeral playback intent, never reconstructed from GET, a remount or recovery storage.
   const pronunciationIntents = useRef(new Set<string>());
   useFocusEffect(useCallback(() => {
     const listener = AppState.addEventListener('change', state => { if (state !== 'active') pronunciationIntents.current.clear(); });
     return () => { pronunciationIntents.current.clear(); listener.remove(); };
   }, []));
-  const intendPronunciation = (id: string) => { if (session && mediaAuthorized) pronunciationIntents.current.add(`${session.id}:${id}`); };
+  const intendPronunciation = (id: string) => { if (session && (mediaAuthorized || pack.isPending)) pronunciationIntents.current.add(`${session.id}:${id}`); };
   const claimPronunciation = (id: string) => pronunciationIntents.current.delete(`${session?.id}:${id}`);
-  const leaveAction = useRef<(() => void) | null>(null), scroll = useRef<KeyboardAwareScrollViewRef>(null);
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
   const [now, setNow] = useState(Date.now()), cooldown = useRetryCooldown(error);
-  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, []);
-  useEffect(() => { setIndex(session?.questions.findIndex(q => !q.checked) === -1 ? 0 : Math.max(0, session?.questions.findIndex(q => !q.checked) ?? 0)); }, [session?.id]);
+  useEffect(() => {
+    const update = () => setNow(Date.now());
+    update();
+    const listener = AppState.addEventListener('change', (state) => { if (state === 'active') update(); });
+    const deadlines = [session?.status === 'OPEN' ? Date.parse(session.expiresAt) : null,
+      pending?.kind === 'START' ? pending.createdAt + 86_400_000 : null]
+      .filter((at): at is number => at != null && at > Date.now());
+    const timers = deadlines.map((at) => setTimeout(update, at - Date.now()));
+    const retryAt = pending?.retryAt ?? 0;
+    const countdown = retryAt > Date.now() ? setInterval(() => {
+      update();
+      if (Date.now() >= retryAt) clearInterval(countdown);
+    }, 1000) : undefined;
+    return () => { listener.remove(); timers.forEach(clearTimeout); clearInterval(countdown); };
+  }, [session?.expiresAt, session?.status, pending?.kind, pending?.retryAt, pending?.createdAt]);
+  useEffect(() => {
+    setIndex(session?.questions.findIndex(q => !q.checked) === -1 ? 0 : Math.max(0, session?.questions.findIndex(q => !q.checked) ?? 0));
+    setRatedIds({});
+  }, [session?.id]);
   useEffect(() => {
     if (session?.status !== 'SUBMITTED') return;
     const frame = requestAnimationFrame(() => scroll.current?.scrollTo({ y: 0, animated: false }));
@@ -72,29 +99,55 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const access = useStudyAccess(pack.data?.pack);
   const mediaAuthorized = Boolean(pack.data && !pack.isError && !pack.data.pack.locked && !access.blocked);
   useEffect(() => { if (!mediaAuthorized && !pack.isPending) pronunciationIntents.current.clear(); }, [mediaAuthorized, pack.isPending]);
-  const mediaAllowed = mediaAuthorized && !confirm && !busy && !pending;
+  const mediaAllowed = mediaAuthorized && !confirmSubmit && !busy && !pending;
   const retrySeconds = Math.max(cooldown, Math.ceil(((pending?.retryAt ?? 0) - now) / 1000));
   const disabled = busy || !ready || Boolean(pending || error || expired);
-  const unfinished = session?.status === 'OPEN' || Boolean(pending);
   const scope = launch.kind === 'CREATE' ? launch.input.scope : session?.unitId ? { type: 'UNIT' as const, id: session.unitId } : session ? { type: 'PACK' as const, id: session.packId } : null;
+  const unitId = scope?.type === 'UNIT' ? scope.id : null;
+  const unit = useQuery({
+    queryKey: queryKeys.vocabulary.unit(unitId ?? ''),
+    queryFn: ({ signal }) => getVocabularyUnit(client, unitId!, signal),
+    enabled: Boolean(unitId && modeSheetOpen),
+    staleTime: 5 * 60_000,
+  });
+  const availability = unitId ? unit.data?.modeAvailability : pack.data?.modeAvailability;
   const fallback = scope ? scope.type === 'UNIT' ? buildVocabularyUnitRoute(scope.id) : buildVocabularyPackRoute(scope.id) : APP_ROUTES.tabs.vocabulary;
   const back = () => { if (router.canGoBack()) router.back(); else router.replace(fallback); };
-  usePreventRemove(Boolean(unfinished && !allowLeave), ({ data }) => { Keyboard.dismiss(); leaveAction.current = () => navigation.dispatch(data.action); setConfirm('LEAVE'); });
-  useEffect(() => {
-    if (!allowLeave) return;
-    if (pendingModeRoute) {
-      const target = pendingModeRoute;
-      setPendingModeRoute(null);
-      router.replace(target);
-      return;
-    }
-    leaveAction.current?.();
-  }, [allowLeave, pendingModeRoute, router]);
+
   const next = (value: number) => {
     if (disabled || !session || value < 0 || value >= session.questions.length) return;
     pronunciationIntents.current.clear(); Keyboard.dismiss(); setIndex(value); scroll.current?.scrollTo({ y: 0, animated: false });
     AccessibilityInfo.announceForAccessibility(t('guessWord.questionProgress', { current: value + 1, total: session.questions.length }));
   };
+
+  const handleSrsAction = async (kind: FlashcardRating | 'MASTERED' | 'SKIPPED') => {
+    if (!q || !session || ratingBusy) return;
+    setRatedIds((prev) => ({ ...prev, [q.id]: kind }));
+    if (kind !== 'SKIPPED') {
+      setRatingBusy(true);
+      try {
+        const mastered = kind === 'MASTERED';
+        await submitQuickFlashcardReview(
+          client,
+          {
+            entryId: q.entryId,
+            rating: mastered ? 'EASY' : kind,
+            ...(mastered ? { mastered: true } : {}),
+          },
+          generateIdempotencyKey(),
+        );
+        void invalidateFlashcardProgress(queryClient, session.packId, session.unitId).catch(() => undefined);
+      } catch {
+        // Non-blocking in Guess mode; allow learner to continue smoothly.
+      } finally {
+        setRatingBusy(false);
+      }
+    }
+    if (index + 1 < session.questions.length) {
+      next(index + 1);
+    }
+  };
+
   const newSession = () => {
     pronunciationIntents.current.clear();
     if (launch.kind === 'CREATE') engine.newSession();
@@ -107,11 +160,6 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
     pronunciationIntents.current.clear();
     Keyboard.dismiss();
     engine.suspend();
-    if (unfinished && !allowLeave) {
-      setPendingModeRoute(targetRoute);
-      setAllowLeave(true);
-      return;
-    }
     router.replace(targetRoute);
   };
   const handleSelectFlashcards = () => {
@@ -124,10 +172,40 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
     }) as unknown as Href;
     navigateToMode(targetRoute);
   };
+  const executeGuessModeSwitch = async (mode: PracticeMode, limit: number) => {
+    if (!session) return;
+    setSwitchModeError(null);
+    setSwitchingMode(true);
+    try {
+      const updated = await switchPracticeSessionMode(
+        client,
+        session.id,
+        { mode, limit },
+        generateIdempotencyKey(),
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
+      const targetRoute = buildVocabularyPracticeRoute({
+        kind: 'RESUME',
+        sessionId: updated.id,
+        ...(updated.unitId ? { unitId: updated.unitId } : {}),
+        ...(launch.curriculumContext ? { curriculumContext: launch.curriculumContext } : {}),
+      }) as unknown as Href;
+      navigateToMode(targetRoute);
+    } catch (failure) {
+      setSwitchModeError(failure);
+    } finally {
+      setSwitchingMode(false);
+    }
+  };
+
   const handleSelectPracticeMode = (mode: PracticeMode, custom = false) => {
     if (!scope || mode === 'GUESS_WORD') return;
-    const availCount = pack.data?.modeAvailability?.[mode];
+    const availCount = availability?.[mode];
     const limit = availCount && availCount > 0 ? Math.min(15, availCount) : 15;
+    if (!custom && session && session.status === 'OPEN' && !expired && !pending && ready) {
+      void executeGuessModeSwitch(mode, limit);
+      return;
+    }
     const targetRoute = buildVocabularyModeRoute({
       scope,
       mode,
@@ -140,39 +218,35 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const resumeAvailable = !session && !pending && record?.sessionId && launch.kind === 'CREATE'
     && record.launch?.scope.type === launch.input.scope.type && record.launch.scope.id === launch.input.scope.id;
   const unanswered = session?.questions.filter(item => !item.checked).length ?? 0;
+  const atLastQuestion = index + 1 === session?.questions.length;
+  const requestSubmit = () => {
+    Keyboard.dismiss();
+    if (unanswered) setConfirmSubmit(true);
+    else void engine.submit();
+  };
 
-  return <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
+  return <Screen scroll={false} edges={q && session?.status === 'OPEN' && !expired ? ['top'] : ['top', 'bottom']} contentWidth="reading" contentClassName="gap-3">
     <StudySessionHeader
       backLabel={t('lexicon.back')}
       title={session?.unitTitle ?? undefined}
       onBack={back}
-      rightAction={
-        <View className="flex-row items-center gap-1">
-          {scope ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('vocabularyHub.switchModeTitle')}
-              onPress={() => setModeSheetOpen(true)}
-              className="min-h-10 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-80"
-            >
-              <Text variant="caption" className="font-semibold text-primary">
-                {t('guessWord.title')}
-              </Text>
-              <Icon icon={ChevronDown} size="inline" tone="primary" />
-            </Pressable>
-          ) : null}
-          {q && session && session.status === 'OPEN' && !expired ? (
-            <IconButton
-              accessibilityLabel={t('vocabularyPractice.openGrid')}
-              icon={<Icon icon={LayoutGrid} size="inline" tone="foreground" />}
-              onPress={() => setGridOpen(true)}
-            />
-          ) : null}
-        </View>
-      }
+      rightAction={scope ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('vocabularyHub.switchModeTitle')}
+          onPress={() => setModeSheetOpen(true)}
+          className="min-h-12 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-80"
+        >
+          <Text variant="caption" className="font-semibold text-primary">
+            {t('guessWord.title')}
+          </Text>
+          <Icon icon={ChevronDown} size="inline" tone="primary" />
+        </Pressable>
+      ) : undefined}
     />
     <KeyboardAwareScrollView ref={scroll} bottomOffset={fontScale >= 1.5 ? 200 : 124} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
       {error ? <AlertBanner tone="error" message={t(guessErrorKey(error))} /> : null}
+      {switchModeError ? <AlertBanner tone="error" message={t(studyErrorKey(switchModeError))} /> : null}
       {pending ? <View className="gap-2"><AlertBanner message={t(pending.blocked ? 'guessWord.rejectedPending' : 'guessWord.pending')} />
         <Button className="min-h-12" labelClassName="shrink" loading={busy} disabled={!pending.blocked && !oldCreate && retrySeconds > 0}
           onPress={() => void (oldCreate ? engine.abandon() : pending.blocked ? engine.acknowledge() : engine.recover())}>
@@ -187,26 +261,50 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
           label={t('guessWord.questionProgress', { current: index + 1, total: session.questions.length })} />
         <GuessQuestion key={`${session.id}:${q.id}`} question={q} feedback={feedback} answer={session.answers[q.id]} disabled={disabled} audioAllowed={mediaAllowed} imageAllowed={mediaAuthorized} claimAutoplay={claimPronunciation}
           inputEditable={ready && !expired && (!pending || requestingHint || pending.kind === 'HINT')}
-          onHint={() => { setRequestingHint(true); void engine.hint(q.id).finally(() => setRequestingHint(false)); }} onCheck={answer => { intendPronunciation(q.id); void engine.check(q.id, answer); }} onGiveUp={() => { Keyboard.dismiss(); setConfirm('GIVE_UP'); }} />
-        <View className="gap-2">
-          <View className={fontScale >= 1.5 ? 'gap-2' : 'flex-row gap-2'}>
-            {index > 0 ? <Button variant="outline" className="min-h-12 flex-1" disabled={disabled} onPress={() => next(index - 1)}>{t('guessWord.previous')}</Button> : null}
-            {index + 1 < session.questions.length ? <Button className="min-h-12 flex-1" disabled={disabled || !q.checked} onPress={() => next(index + 1)}>{t('guessWord.next')}</Button> : null}
-          </View>
-          <Button variant="outline" labelClassName="shrink" className="min-h-12" disabled={disabled} onPress={() => { Keyboard.dismiss(); if (unanswered) setConfirm('SUBMIT'); else void engine.submit(); }}>{t('guessWord.submit')}</Button>
-          {expired && !pending ? <Button variant="outline" onPress={newSession}>{t('guessWord.newSession')}</Button> : null}
-        </View>
+          onHint={() => { setRequestingHint(true); void engine.hint(q.id).finally(() => setRequestingHint(false)); }}
+          onCheck={answer => { intendPronunciation(q.id); void engine.check(q.id, answer); }}
+          onGiveUp={() => { Keyboard.dismiss(); intendPronunciation(q.id); void engine.giveUp(q.id); }} />
+        {q.checked && feedback ? (
+          <Card padding="sm" className="gap-2 rounded-xl border-border/70 bg-surface">
+            {ratedIds[q.id] ? (
+              <Text variant="caption" className="text-center font-medium text-success">
+                {t('vocabularyFlashcards.srsRatingRecorded')}
+              </Text>
+            ) : (
+              <SrsRatingBar
+                disabled={ratingBusy || disabled}
+                onRate={(rating) => void handleSrsAction(rating)}
+                onSkip={() => void handleSrsAction('SKIPPED')}
+                onMarkMastered={() => void handleSrsAction('MASTERED')}
+              />
+            )}
+          </Card>
+        ) : null}
+        {expired && !pending ? <Button variant="outline" onPress={newSession}>{t('guessWord.newSession')}</Button> : null}
       </> : busy ? <StudyLoading /> : launch.kind === 'CREATE' ? <>
         {resumeAvailable ? <Button variant="outline" labelClassName="shrink" disabled={busy || !ready} onPress={() => void engine.resumeLast()}>{t('guessWord.resumeLast')}</Button> : null}
         <GuessSetup input={launch.input} disabled={busy || !ready || Boolean(pending || error)} onStart={limit => { Keyboard.dismiss(); void engine.start(limit); }} />
       </> : !error ? <Text>{t('guessWord.errors.notFound')}</Text> : null}
     </KeyboardAwareScrollView>
+    {q && session?.status === 'OPEN' && !expired ? <ActionFooter keyboardAware>
+      <View className="flex-row flex-wrap items-center justify-between gap-1.5">
+        <Button variant="ghost" size="sm" className="min-h-12" disabled={disabled || index === 0}
+          onPress={() => next(index - 1)}>{t('guessWord.previous')}</Button>
+        <Button variant="ghost" size="sm" className="min-h-12" accessibilityLabel={t('vocabularyPractice.openGrid')}
+          leftIcon={<Icon icon={LayoutGrid} size="inline" tone="muted" />} onPress={() => setGridOpen(true)}>
+          {`${index + 1}/${session.questions.length}`}
+        </Button>
+        {atLastQuestion
+          ? <Button size="sm" className="min-h-12" disabled={disabled} onPress={requestSubmit}>{t('guessWord.submit')}</Button>
+          : <Button size="sm" className="min-h-12" disabled={disabled} onPress={() => next(index + 1)}>{t('guessWord.next')}</Button>}
+      </View>
+    </ActionFooter> : null}
     {modeSheetOpen ? (
       <SwitchModeSheet
         open={modeSheetOpen}
         onClose={() => setModeSheetOpen(false)}
         currentMode="GUESS_WORD"
-        availability={pack.data?.modeAvailability ?? null}
+        availability={availability ?? null}
         onSelectFlashcards={scope ? handleSelectFlashcards : undefined}
         onSelectPracticeMode={(mode) => handleSelectPracticeMode(mode)}
         onCustomize={scope ? () => handleSelectPracticeMode('MIXED', true) : undefined}
@@ -219,62 +317,32 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
         title={t('vocabularyPractice.questionList')}
         closeLabel={t('guessWord.cancel')}
       >
-        <View className="flex-row flex-wrap gap-2 pb-4">
-          {session.questions.map((item, idx) => {
+        <QuestionGrid title={t('vocabularyPractice.questionList')} currentId={q.id}
+          questions={session.questions.map((item, idx) => {
             const fb = session.checkedFeedback.find((entry) => entry.questionId === item.id);
-            const active = idx === index;
-            const itemCorrect = fb?.correct === true;
-            const itemWrong = item.checked && !itemCorrect;
-            return (
-              <Pressable
-                key={item.id}
-                accessibilityRole="button"
-                accessibilityLabel={t('guessWord.questionProgress', { current: idx + 1, total: session.questions.length })}
-                onPress={() => {
-                  setGridOpen(false);
-                  next(idx);
-                }}
-                className={cn(
-                  'h-11 w-11 items-center justify-center rounded-xl border',
-                  active
-                    ? 'border-primary bg-primary-subtle'
-                    : itemCorrect
-                      ? 'border-success/40 bg-success-subtle'
-                      : itemWrong
-                        ? 'border-warning/40 bg-warning-subtle'
-                        : 'border-border bg-muted/60',
-                )}
-              >
-                <Text
-                  numeric
-                  className={cn(
-                    'font-bold',
-                    active
-                      ? 'text-primary'
-                      : itemCorrect
-                        ? 'text-success-subtle-foreground'
-                        : itemWrong
-                          ? 'text-warning-subtle-foreground'
-                          : 'text-foreground',
-                  )}
-                >
-                  {idx + 1}
-                </Text>
-              </Pressable>
-            );
+            return {
+              id: item.id, number: String(idx + 1), answered: item.checked,
+              status: fb?.correct ? 'correct' : item.checked ? 'wrong' : undefined,
+              accessibilityLabel: t('guessWord.questionProgress', { current: idx + 1, total: session.questions.length }),
+            };
           })}
-        </View>
+          onQuestionPress={(id) => {
+            setGridOpen(false);
+            next(session.questions.findIndex((item) => item.id === id));
+          }} />
+        {!atLastQuestion && <Button variant="ghost" disabled={disabled} onPress={() => {
+          setGridOpen(false);
+          requestSubmit();
+        }}>{t('guessWord.submit')}</Button>}
       </Sheet>
     ) : null}
-    <Dialog open={confirm !== null} onClose={() => setConfirm(null)} title={t(confirm === 'GIVE_UP' ? 'guessWord.giveUpConfirm' : confirm === 'SUBMIT' ? 'guessWord.submitConfirm' : 'guessWord.leaveConfirm')}
-      footer={<View className="gap-2"><Button labelClassName="shrink" disabled={confirm !== 'LEAVE' && disabled} onPress={() => {
-        const action = confirm; setConfirm(null);
-        if (action === 'LEAVE') { engine.suspend(); setAllowLeave(true); }
-        else if (action === 'GIVE_UP' && q) { intendPronunciation(q.id); void engine.giveUp(q.id); }
-        else if (action === 'SUBMIT') void engine.submit();
-      }}>{t(confirm === 'LEAVE' ? 'guessWord.leave' : confirm === 'GIVE_UP' ? 'guessWord.giveUp' : 'guessWord.submit')}</Button>
-        <Button variant="outline" onPress={() => setConfirm(null)}>{t('guessWord.cancel')}</Button></View>}>
-      <Text>{t(confirm === 'GIVE_UP' ? 'guessWord.giveUpHelp' : confirm === 'SUBMIT' ? 'guessWord.unansweredConfirm' : 'guessWord.leaveHelp', { count: unanswered })}</Text>
+    <Dialog open={confirmSubmit} onClose={() => setConfirmSubmit(false)} title={t('guessWord.submitConfirm')}
+      footer={<View className="gap-2"><Button labelClassName="shrink" disabled={disabled} onPress={() => {
+        setConfirmSubmit(false);
+        void engine.submit();
+      }}>{t('guessWord.submit')}</Button>
+        <Button variant="outline" onPress={() => setConfirmSubmit(false)}>{t('guessWord.cancel')}</Button></View>}>
+      <Text>{t('guessWord.unansweredConfirm', { count: unanswered })}</Text>
     </Dialog>
   </Screen>;
 }

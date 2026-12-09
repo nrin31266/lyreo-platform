@@ -2,6 +2,7 @@ import type { ApiClient } from '@/api/client';
 import type {
   DictationAttemptResult,
   DictationHintLevel,
+  DictationProgressResult,
   LessonActivity,
   LessonCatalogPage,
   LessonCategoryFilter,
@@ -108,6 +109,27 @@ export function submitDictationAttempt(
       method: 'POST',
       body: JSON.stringify({ sentenceId, answer }),
       idempotencyKey,
+      signal,
+    },
+  );
+}
+
+export function checkDictationProgress(
+  client: ApiClient,
+  lessonId: string,
+  activityId: string,
+  sentenceId: string,
+  answer: string,
+  revealFull: boolean,
+  idempotencyKey?: string,
+  signal?: AbortSignal,
+): Promise<DictationProgressResult> {
+  return client.request(
+    `/api/v1/lessons/${lessonId}/activities/${activityId}/dictation/check-progress`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ sentenceId, answer, revealFull }),
+      ...(idempotencyKey ? { idempotencyKey } : {}),
       signal,
     },
   );

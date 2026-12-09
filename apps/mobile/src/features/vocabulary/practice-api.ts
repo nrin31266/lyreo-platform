@@ -112,7 +112,8 @@ export function createPracticeApi(client: ApiClient): PracticeApi {
           || typeof response.prompt !== 'string' || !nullableText(response.learnerAnswer) || !integer(response.hintsUsed)
           || typeof response.correct !== 'boolean' || typeof response.gaveUp !== 'boolean'
           || (retry ? response.correct || response.gaveUp || 'correctAnswer' in response || 'baseTerm' in response : !feedback(response as PracticeFeedback))
-          || ['ipaUk', 'ipaUs', 'audioId', 'ukAudioId', 'usAudioId', 'audioEndpoint'].some(k => k in response)) throw new PracticeContractError();
+          || ['audioId', 'ukAudioId', 'usAudioId', 'audioEndpoint'].some(k => k in response)
+          || (retry && ['ipaUk', 'ipaUs', 'ukAudioUrl', 'usAudioUrl', 'meaningVi', 'definitionEn', 'example', 'exampleVi'].some(k => k in response))) throw new PracticeContractError();
       } else if (!feedback(response as PracticeFeedback)) throw new PracticeContractError();
       if (response.questionId !== qid || !integer(response.revision) || response.revision < input.revision
         || (typeof retry === 'boolean' && response.revision !== input.revision + 1)) throw new PracticeContractError();

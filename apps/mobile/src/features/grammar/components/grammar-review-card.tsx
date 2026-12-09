@@ -18,6 +18,7 @@ import { Text } from '@/components/ui/text';
 import type { AssessmentFeedback } from '@/features/assessment/assessment-types';
 import { DifficultyLevelBadge } from '@/features/assessment/components/difficulty-level-badge';
 import { AskAiTrigger, type AskAiContext } from '@/features/chat/ask-ai-trigger';
+import { formatStudyText } from '@/lib/format-study-text';
 import { cn } from '@/lib/utils';
 import { buildLexiconSearchRoute } from '@/navigation/routes';
 import { buildGrammarAskAiContext } from '../grammar-presentation';
@@ -69,8 +70,8 @@ export const GrammarReviewCard = memo(function GrammarReviewCard({
     return content.options.find((opt) => opt.key === feedback.correctAnswer)?.text ?? null;
   }, [content.options, feedback.correctAnswer]);
 
-  const explanationVi = (feedback.explanationVi ?? content.explanationVi)?.trim() || null;
-  const translationVi = (feedback.translationVi ?? content.translationVi)?.trim() || null;
+  const explanationVi = formatStudyText(feedback.explanationVi ?? content.explanationVi) || null;
+  const translationVi = formatStudyText(feedback.translationVi ?? content.translationVi) || null;
   const combinedTranslationVi = content.combinedTranslationVi?.trim() || null;
   const answerTranslationVi = content.answerTranslationVi?.trim() || null;
   const vocabularyNote = content.vocabularyNote?.trim() || null;

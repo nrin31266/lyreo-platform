@@ -63,7 +63,7 @@ export function saveAssessmentAnswers(
 export function submitAssessmentSession(
   client: ApiClient,
   sessionId: string,
-  input: { revision: number },
+  input: { revision: number; answers?: Record<string, string> },
   signal?: AbortSignal,
 ): Promise<AssessmentSessionView> {
   return client.request<AssessmentSessionView>(
@@ -91,4 +91,19 @@ export function checkAssessmentQuestion(
       signal,
     },
   );
+}
+
+export function assessmentMediaPath(sessionId: string, assetId: string): string {
+  return `/api/v1/assessment-sessions/${encodeURIComponent(sessionId)}/media/${encodeURIComponent(assetId)}`;
+}
+
+export function discardAssessmentSession(
+  client: ApiClient,
+  sessionId: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  return client.request<void>(`/api/v1/assessment-sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+    signal,
+  });
 }

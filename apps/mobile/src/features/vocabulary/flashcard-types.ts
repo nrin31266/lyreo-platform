@@ -3,7 +3,10 @@ import type { StudyEntry } from './study-types';
 export const FLASHCARD_RATINGS = ['AGAIN', 'HARD', 'GOOD', 'EASY'] as const;
 export type FlashcardRating = typeof FLASHCARD_RATINGS[number];
 export type FlashcardScope = 'DUE_AND_NEW' | 'ALL';
-export type IntervalPreviews = Record<FlashcardRating, { nextReviewAt: string; intervalDays: number }>;
+export type IntervalPreviews = Record<
+  FlashcardRating,
+  { nextReviewAt: string; intervalDays: number; intervalMinutes?: number }
+>;
 export type FlashcardItem = Omit<StudyEntry, 'id' | 'progressStatus'> & {
   entryId: string; unitId: string; unitLevel: string; srsState: string; reviewCount: number;
   lapseCount: number; stability: number; difficulty: number; nextReviewAt: string | null; intervalPreviews: IntervalPreviews;

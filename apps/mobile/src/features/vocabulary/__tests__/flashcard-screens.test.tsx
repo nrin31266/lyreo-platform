@@ -27,7 +27,7 @@ jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://10
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack, replace: mockPush, dismissTo: mockDismissTo }), useNavigation: () => ({ dispatch: mockDispatch }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
 jest.mock('expo-router/react-navigation', () => ({ usePreventRemove: (prevent: boolean, callback: (event: unknown) => void) => { mockGuard = { prevent, callback }; } }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, args?: Record<string, unknown>) => {
- if (mockLocalizedRatings && (key.startsWith('vocabularyFlashcards.ratings.') || key === 'vocabularyFlashcards.interval')) {
+ if (mockLocalizedRatings && (key.startsWith('vocabularyFlashcards.ratings.') || key === 'vocabularyFlashcards.interval' || key === 'vocabularyFlashcards.intervalMinutes' || key === 'vocabularyFlashcards.intervalHours')) {
   const resources = require('@lyreo/i18n').mobileI18nResources;
   const text = key.split('.').reduce((node: any, part: string) => node?.[part], resources[mockLocale.language].mobile);
   return text.replace(/{{(\w+)}}/g, (_: string, name: string) => String(args?.[name] ?? ''));
@@ -95,6 +95,7 @@ for (const rating of FLASHCARD_RATINGS) it(`${rating}: meaning hidden until flip
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
  expect(view.queryByText('quả táo')).toBeNull(); expect(view.queryByRole('button', { name: /vocabularyFlashcards.ratings/ })).toBeNull();
  expect(view.getByRole('button', { name: 'apple. vocabularyFlashcards.flip' })).toBeTruthy();
+ expect(view.getByText('vocabularyCollections.srsBadge.NEW')).toBeTruthy();
  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
  expect(view.getByText('quả táo')).toBeTruthy();
  const days = previews[rating].intervalDays;
@@ -141,7 +142,7 @@ it('retains the session queue across cache invalidation, resets flip, and AGAIN 
  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.AGAIN, vocabularyFlashcards.interval:2' }));
  await waitFor(() => expect(view.getByText('banana')).toBeTruthy()); expect(view.queryByText('quả táo')).toBeNull();
- expect(mockStop).toHaveBeenCalled(); expect(mockGuard.prevent).toBe(true);
+ expect(mockStop).toHaveBeenCalled(); expect(mockGuard.prevent).toBe(false);
  await view.unmount();
 });
 it('acknowledges a restored receipt without resending or counting it in a new session', async () => {
@@ -205,14 +206,19 @@ it('resolves an uncertain request against Core even if its Unit is hidden; a def
  await waitFor(() => expect(mockPending).toBeNull());
  expect(view.queryByText('apple')).toBeNull(); await view.unmount();
 });
-it('Back intercepts an unfinished queue and leaves only after confirmation', async () => {
+it('Back leaves freely during idle browsing and intercepts only when a review write is in-flight or pending', async () => {
  const { view } = await open(); await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ expect(mockGuard.prevent).toBe(false);
+ await view.unmount();
+
+ mockPending = { version: 1, learnerId: 'learner', backend: 'local', key: 'saved-key', entryId, unitId, packId, rating: 'HARD', expectedReviewCount: 0, createdAt: 1 };
+ const pendingView = await open();
  expect(mockGuard.prevent).toBe(true);
  await act(async () => mockGuard.callback({ data: { action: { type: 'GO_BACK' } } }));
- await waitFor(() => expect(view.getByText('vocabularyFlashcards.leaveTitle')).toBeTruthy());
+ await waitFor(() => expect(pendingView.view.getByText('vocabularyFlashcards.leaveTitle')).toBeTruthy());
  expect(mockDispatch).not.toHaveBeenCalled();
- await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.leave' }));
- await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith({ type: 'GO_BACK' })); await view.unmount();
+ await fireEvent.press(pendingView.view.getByRole('button', { name: 'vocabularyFlashcards.leave' }));
+ await waitFor(() => expect(mockDispatch).toHaveBeenCalledWith({ type: 'GO_BACK' })); await pendingView.view.unmount();
 });
 it('empty deck has no start action and server denial never exposes cached protected cards', async () => {
  const request = requestHandler(undefined, []); jest.mocked(useApiClient).mockReturnValue({ request: request as never });
@@ -407,14 +413,19 @@ it('keeps the flip target mounted and announces only flips/new cards without lea
  expect(announce).toHaveBeenLastCalledWith('vocabularyFlashcards.a11y.newCard:2/2:banana');
  await view.unmount(); announce.mockRestore();
 });
-it.each([['en', 1], ['en', 1.5], ['en', 2], ['vi', 1], ['vi', 1.5], ['vi', 2]] as const)('uses accessible %s rating labels at font scale %s', async (language, fontScale) => {
+it.each([['en', 1], ['en', 1.3], ['en', 1.5], ['en', 2], ['vi', 1], ['vi', 1.3], ['vi', 1.5], ['vi', 2]] as const)('uses accessible %s rating labels at font scale %s', async (language, fontScale) => {
  mockLocale.language = language; mockLocalizedRatings = true;
  const dimensions = jest.spyOn(Native.Dimensions, 'get').mockReturnValue({ width: 360, height: 640, scale: 2, fontScale });
  const { view } = await open();
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
  const labels = language === 'vi' ? ['Học lại', 'Khó', 'Nhớ được', 'Dễ'] : ['Again', 'Hard', 'Good', 'Easy'];
- for (const label of labels) expect(view.getByRole('button', { name: new RegExp(`^${label},`) })).toHaveStyle({ width: fontScale >= 1.5 ? '100%' : '48%' });
+ const expectedStyle = fontScale >= 1.5
+  ? ({ width: '100%' } as const)
+  : fontScale >= 1.3
+    ? ({ width: '48%' } as const)
+    : ({ flex: 1 } as const);
+ for (const label of labels) expect(view.getByRole('button', { name: new RegExp(`^${label},`) })).toHaveStyle(expectedStyle);
  await view.unmount(); dimensions.mockRestore();
 });
 it('does not fetch on every limit keystroke, keeps counts while empty and starts only the confirmed deck', async () => {
@@ -482,30 +493,16 @@ it('autoplays only a front-to-back flip intent, never a rerender or back-to-fron
  expect(mockStop).toHaveBeenCalled(); await view.unmount();
 });
 
-it('browses on swipe and rates the displayed card without losing skipped cards', async () => {
+it('skips via skip action and rates the displayed card without losing skipped cards', async () => {
  const secondId = '30000000-0000-4000-8000-000000000009';
  const request = requestHandler(undefined, [card(), { ...card(secondId), term: 'banana' }]);
  const { view } = await open(request);
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
- const swipe = (x: number, end: typeof State.END | typeof State.CANCELLED = State.END) => act(() => {
-  fireGestureHandler(getByGestureTestId('study-flashcard-swipe'), [
-   { state: State.BEGAN, translationX: 0 },
-   { state: State.ACTIVE, translationX: x },
-   { state: end, translationX: x },
-  ]);
- });
- await swipe(32);
- await swipe(-80, State.CANCELLED);
  expect(view.getByText('apple')).toBeTruthy();
- await swipe(-80);
+ await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.skipCard' }));
  expect(view.getByText('banana')).toBeTruthy();
- await swipe(80);
- expect(view.getByText('apple')).toBeTruthy();
  expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
- await swipe(-80);
- await fireEvent.press(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' }));
- await fireEvent.press(view.getByText('quả táo'));
- expect(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' })).toBeTruthy();
  await fireEvent.press(view.getByRole('button', { name: 'banana. vocabularyFlashcards.flip' }));
  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' }));
  await waitFor(() => expect(view.getByText('apple')).toBeTruthy());
@@ -513,7 +510,7 @@ it('browses on swipe and rates the displayed card without losing skipped cards',
  await view.unmount();
 });
 
-it('flips reliably across full card surface, rapid consecutive taps, and ignores small finger jitter', async () => {
+it('flips reliably across full card surface and rapid consecutive taps', async () => {
  const secondId = '30000000-0000-4000-8000-000000000009';
  const request = requestHandler(undefined, [card(), { ...card(secondId), term: 'banana' }]);
  const { view } = await open(request);
@@ -526,14 +523,43 @@ it('flips reliably across full card surface, rapid consecutive taps, and ignores
  await fireEvent.press(view.getByTestId('flashcard-front-surface'));
  expect(view.getByText('quả táo')).toBeTruthy();
 
- await act(() => {
-  fireGestureHandler(getByGestureTestId('study-flashcard-swipe'), [
-   { state: State.BEGAN, translationX: 0 },
-   { state: State.ACTIVE, translationX: 16 },
-   { state: State.END, translationX: 16 },
-  ]);
- });
  expect(view.getByText('apple')).toBeTruthy();
  expect(view.queryByText('banana')).toBeNull();
  await view.unmount();
+});
+
+it('displays 1m/6h/1d/3d interval labels, skips a card without submitting a review, and marks a card mastered', async () => {
+  mockLocalizedRatings = true;
+  const secondId = '30000000-0000-4000-8000-000000000009';
+  const starterPreviews: FlashcardItem['intervalPreviews'] = {
+    AGAIN: { intervalDays: 0, intervalMinutes: 1, nextReviewAt: '2026-12-09T14:01:00Z' },
+    HARD: { intervalDays: 0, intervalMinutes: 360, nextReviewAt: '2026-12-09T20:00:00Z' },
+    GOOD: { intervalDays: 1, intervalMinutes: 1440, nextReviewAt: '2026-12-10T14:00:00Z' },
+    EASY: { intervalDays: 3, intervalMinutes: 4320, nextReviewAt: '2026-12-12T14:00:00Z' },
+  };
+  const items: FlashcardItem[] = [
+    { ...card(), intervalPreviews: starterPreviews },
+    { ...card(secondId), term: 'banana', intervalPreviews: starterPreviews },
+  ];
+  const request = requestHandler(undefined, items);
+  const { view } = await open(request);
+  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
+
+  expect(view.getByRole('button', { name: 'Học lại, 1m' })).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Khó, 6h' })).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Nhớ được, 1d' })).toBeTruthy();
+  expect(view.getByRole('button', { name: 'Dễ, 3d' })).toBeTruthy();
+
+  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.skipCard' }));
+  await waitFor(() => expect(view.getByText('banana')).toBeTruthy());
+  expect(request.mock.calls.filter(([path]) => path.includes('/flashcard-review'))).toHaveLength(0);
+
+  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
+  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.markMastered' }));
+  await waitFor(() => expect(request.mock.calls.filter(([path]) => path.includes('/flashcard-review'))).toHaveLength(1));
+  const reviewCall = request.mock.calls.find(([path]) => path.includes('/flashcard-review'))!;
+  expect(reviewCall[0]).toContain(secondId);
+  expect(JSON.parse(reviewCall[1]?.body as string)).toEqual({ rating: 'EASY', mastered: true, expectedReviewCount: 0 });
+  await view.unmount();
 });

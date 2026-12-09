@@ -1,8 +1,15 @@
+import type { ReactNode } from 'react';
 import { useIsFocused } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { getMobileEnv } from '@/config/env';
-import { AudioPlayerBar, type PlaybackController, useAudioPlayer, YouTubePlayer } from '@/media';
+import {
+  AudioPlayerBar,
+  type PlaybackController,
+  useAudioPlayer,
+  YouTubePlayer,
+  type YouTubeSubtitleOverlay,
+} from '@/media';
 import type { LessonDetail } from './types';
 import { fromLessonPosition, lessonDurationMs, toLessonPosition } from './lesson-logic';
 
@@ -31,29 +38,112 @@ function normalizeYouTubeController(
           endMs: fromLessonPosition(range.endMs, sourceStartMs),
         }
       : null),
+    getPositionMs: controller.getPositionMs
+      ? () => toLessonPosition(controller.getPositionMs!(), sourceStartMs)
+      : undefined,
+    subscribePosition: controller.subscribePosition
+      ? (listener) => controller.subscribePosition!((rawMs) => listener(toLessonPosition(rawMs, sourceStartMs)))
+      : undefined,
   };
 }
 
-export function LessonMediaPlayer({
+function LessonYouTubeMedia({
   lesson,
   defaultPlaybackSpeed,
+  isFocused,
   onControllerChange,
+  hideBarForYouTube,
+  fullBleed,
+  videoHeight,
+  subtitleOverlay,
+  topOverlay,
 }: {
   lesson: LessonDetail;
   defaultPlaybackSpeed: number;
+  isFocused: boolean;
   onControllerChange: (controller: PlaybackController) => void;
+  hideBarForYouTube?: boolean;
+  fullBleed?: boolean;
+  videoHeight?: number;
+  subtitleOverlay?: YouTubeSubtitleOverlay | null;
+  topOverlay?: ReactNode;
 }) {
   const [youtubeController, setYoutubeController] = useState<PlaybackController | null>(null);
-  const isFocused = useIsFocused();
-  const isYouTube = lesson.sourceType === 'YOUTUBE' && Boolean(lesson.videoId);
+  const onControllerChangeRef = useRef(onControllerChange);
+  onControllerChangeRef.current = onControllerChange;
+
+  const sourceStartMs = lesson.sourceStartMs ?? 0;
+  const sourceEndMs = lesson.sourceEndMs;
+  const normalizedYouTube = useMemo(
+    () => (youtubeController
+      ? normalizeYouTubeController(youtubeController, sourceStartMs, sourceEndMs)
+      : null),
+    [sourceEndMs, sourceStartMs, youtubeController],
+  );
+
+  const publishYouTubeController = useCallback((controller: PlaybackController) => {
+    setYoutubeController(controller);
+  }, []);
+
+  useEffect(() => {
+    if (normalizedYouTube) {
+      onControllerChangeRef.current(normalizedYouTube);
+    }
+  }, [normalizedYouTube]);
+
+  return (
+    <View className={fullBleed ? 'w-full gap-0' : 'gap-2'}>
+      <YouTubePlayer
+        videoId={lesson.videoId!}
+        height={videoHeight}
+        sourceStartMs={lesson.sourceStartMs ?? undefined}
+        sourceEndMs={lesson.sourceEndMs ?? undefined}
+        defaultPlaybackSpeed={defaultPlaybackSpeed}
+        isFocused={isFocused}
+        onControllerChange={publishYouTubeController}
+        showControls={false}
+        emitPositionState={false}
+        fullBleed={fullBleed}
+        subtitleOverlay={subtitleOverlay}
+        topOverlay={topOverlay}
+      />
+      {!hideBarForYouTube && normalizedYouTube ? (
+        <AudioPlayerBar
+          controller={normalizedYouTube}
+          waveformSeed={lesson.id}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function LessonAudioMedia({
+  lesson,
+  defaultPlaybackSpeed,
+  isFocused,
+  onControllerChange,
+  compactBar,
+}: {
+  lesson: LessonDetail;
+  defaultPlaybackSpeed: number;
+  isFocused: boolean;
+  onControllerChange: (controller: PlaybackController) => void;
+  compactBar?: boolean;
+}) {
+  const onControllerChangeRef = useRef(onControllerChange);
+  onControllerChangeRef.current = onControllerChange;
+
   const audio = useAudioPlayer({
-    sourceUri: !isYouTube && lesson.audioReady
+    sourceUri: lesson.audioReady
       ? `${getMobileEnv().coreApiUrl}/api/v1/lessons/${lesson.id}/audio`
       : null,
     cacheKey: `lesson-${lesson.id}-revision-${lesson.revision}`,
     defaultPlaybackSpeed,
+    updateInterval: 100,
     isFocused,
+    emitPositionState: false,
   });
+
   const audioController = useMemo<PlaybackController>(() => ({
     isPlaying: audio.isPlaying,
     isLoading: audio.isLoading,
@@ -68,10 +158,13 @@ export function LessonMediaPlayer({
     setRate: audio.setRate,
     setLoopRange: audio.setLoopRange,
     clearLoopRange: audio.clearLoopRange,
+    getPositionMs: audio.getPositionMs,
+    subscribePosition: audio.subscribePosition,
   }), [
     audio.clearLoopRange,
     audio.durationMs,
     audio.error,
+    audio.getPositionMs,
     audio.isLoading,
     audio.isPlaying,
     audio.loopRange,
@@ -82,39 +175,70 @@ export function LessonMediaPlayer({
     audio.seekTo,
     audio.setLoopRange,
     audio.setRate,
+    audio.subscribePosition,
   ]);
-  const normalizedYouTube = useMemo(() => youtubeController
-    ? normalizeYouTubeController(youtubeController, lesson.sourceStartMs ?? 0, lesson.sourceEndMs)
-    : null, [lesson.sourceEndMs, lesson.sourceStartMs, youtubeController]);
-  const activeController = isYouTube ? normalizedYouTube : audioController;
-
-  const publishYouTubeController = useCallback((controller: PlaybackController) => {
-    setYoutubeController(controller);
-  }, []);
 
   useEffect(() => {
-    if (activeController) onControllerChange(activeController);
-  }, [activeController, onControllerChange]);
+    onControllerChangeRef.current(audioController);
+  }, [audioController]);
 
   return (
-    <View className="gap-3">
-      {isYouTube && lesson.videoId ? (
-        <YouTubePlayer
-          videoId={lesson.videoId}
-          sourceStartMs={lesson.sourceStartMs ?? undefined}
-          sourceEndMs={lesson.sourceEndMs ?? undefined}
-          defaultPlaybackSpeed={defaultPlaybackSpeed}
-          isFocused={isFocused}
-          onControllerChange={publishYouTubeController}
-          showControls={false}
-        />
-      ) : null}
-      {activeController ? (
-        <AudioPlayerBar
-          controller={activeController}
-          onRetry={isYouTube ? undefined : audio.retry}
-        />
-      ) : null}
-    </View>
+    <AudioPlayerBar
+      controller={audioController}
+      onRetry={audio.retry}
+      waveformSeed={lesson.id}
+      compact={compactBar}
+    />
   );
 }
+
+export const LessonMediaPlayer = memo(function LessonMediaPlayer({
+  lesson,
+  defaultPlaybackSpeed,
+  onControllerChange,
+  hideBarForYouTube = true,
+  fullBleed = false,
+  videoHeight,
+  subtitleOverlay,
+  topOverlay,
+  compactBar = false,
+}: {
+  lesson: LessonDetail;
+  defaultPlaybackSpeed: number;
+  onControllerChange: (controller: PlaybackController) => void;
+  hideBarForYouTube?: boolean;
+  fullBleed?: boolean;
+  videoHeight?: number;
+  subtitleOverlay?: YouTubeSubtitleOverlay | null;
+  topOverlay?: ReactNode;
+  compactBar?: boolean;
+}) {
+  const isFocused = useIsFocused();
+  const isYouTube = lesson.sourceType === 'YOUTUBE' && Boolean(lesson.videoId);
+
+  if (isYouTube && lesson.videoId) {
+    return (
+      <LessonYouTubeMedia
+        lesson={lesson}
+        defaultPlaybackSpeed={defaultPlaybackSpeed}
+        isFocused={isFocused}
+        onControllerChange={onControllerChange}
+        hideBarForYouTube={hideBarForYouTube}
+        fullBleed={fullBleed}
+        videoHeight={videoHeight}
+        subtitleOverlay={subtitleOverlay}
+        topOverlay={topOverlay}
+      />
+    );
+  }
+
+  return (
+    <LessonAudioMedia
+      lesson={lesson}
+      defaultPlaybackSpeed={defaultPlaybackSpeed}
+      onControllerChange={onControllerChange}
+      isFocused={isFocused}
+      compactBar={compactBar}
+    />
+  );
+});

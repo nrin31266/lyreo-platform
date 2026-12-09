@@ -29,23 +29,37 @@ export function LexiconPronunciationSection({ entry }: { entry: LexiconEntry }) 
   const recordingButton = (recording: LexiconRecording, label: string) => {
     const current = playback.currentId === recording.id;
     return protectedPronunciationEndpoint(entry.id, recording) ? <Button
-      variant="outline" size="sm" className="min-h-12 self-start"
+      variant={current && playback.isPlaying ? 'soft' : 'outline'}
+      shape="pill"
+      size="sm"
+      className="min-h-10 self-start"
       accessibilityLabel={current && playback.isPlaying ? t('lexicon.audioPause') : t('lexicon.playRecording', { region: label })}
       loading={current && playback.isLoading}
       disabled={current && cooldown > 0}
-      leftIcon={<Icon icon={current && playback.isPlaying ? Pause : Volume2} />}
+      leftIcon={<Icon icon={current && playback.isPlaying ? Pause : Volume2} size="inline" tone={current && playback.isPlaying ? 'primary' : 'foreground'} />}
       onPress={() => void playback.toggle(recording)}
     >{current && playback.isPlaying ? t('lexicon.audioPause') : label}</Button> : <Text variant="caption">{t('lexicon.noProtectedAudio')}</Text>;
   };
   return (
-    <View className="gap-2 border-b border-border pb-3">
+    <View className="gap-3 rounded-xl border border-border/70 bg-surface p-3.5">
       <Text variant="h3" accessibilityRole="header">{t('lexicon.pronunciation')}</Text>
-      {quick.length ? <View className="flex-row flex-wrap gap-3">
-        {quick.map(({ region, recording, variant }) => <View key={region} className="gap-1">
-          {recordingButton(recording, region)}
-          {variant.notation ? <Text selectable className="text-base leading-6">{variant.notation}</Text> : null}
-        </View>)}
-      </View> : null}
+      {quick.length ? (
+        <View className="flex-row flex-wrap items-center gap-2.5">
+          {quick.map(({ region, recording, variant }) =>
+            variant.notation ? (
+              <View
+                key={region}
+                className="flex-row items-center gap-2 rounded-xl border border-border/60 bg-muted/35 px-2.5 py-2"
+              >
+                {recordingButton(recording, region)}
+                <Text selectable className="text-sm font-medium text-foreground">{variant.notation}</Text>
+              </View>
+            ) : (
+              <View key={region}>{recordingButton(recording, region)}</View>
+            ),
+          )}
+        </View>
+      ) : null}
       {!canPlay ? <AlertBanner message={t('lexicon.audioUnavailable')} /> : null}
       {playback.isLoading ? <Text variant="caption" accessibilityLiveRegion="polite">{t('lexicon.audioPreparing')}</Text> : null}
       {playback.error ? <Text variant="caption" accessibilityLiveRegion="polite">{t(pronunciationErrorKey(playback.error))}{cooldown > 0 ? ` ${t('lexicon.retryIn', { seconds: cooldown })}` : ''}</Text> : null}

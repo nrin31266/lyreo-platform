@@ -48,3 +48,9 @@ export function entrySaveInput(entry: StudyEntry, unitId: string, senseIndex: nu
     ...(entry.content.examplesVi?.[0] ? { contextTranslationVi: entry.content.examplesVi[0] } : {}),
   };
 }
+
+export function revealAudioAssetId(entryId: string, url?: string | null): string | null {
+  const prefix = `/api/v1/vocabulary/entries/${entryId}/media/`;
+  const id = url?.startsWith(prefix) ? url.slice(prefix.length) : '';
+  return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : null;
+}

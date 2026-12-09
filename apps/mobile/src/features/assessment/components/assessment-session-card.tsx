@@ -117,6 +117,12 @@ export const AssessmentSessionCard = memo(function AssessmentSessionCard({
           {session.title}
         </Text>
         <View className="flex-row flex-wrap items-center gap-2">
+          {session.mode === 'FULL_TEST' || session.mode === 'DRILL' ? (
+            <Badge
+              tone="outline"
+              label={t(session.mode === 'FULL_TEST' ? 'toeic.fullTest' : 'toeic.drill')}
+            />
+          ) : null}
           <Badge
             tone={statusMeta.tone}
             label={statusMeta.label}
@@ -137,11 +143,13 @@ export const AssessmentSessionCard = memo(function AssessmentSessionCard({
           ) : null}
           {result ? (
             <Text variant="caption" numeric className="font-semibold text-foreground">
-              {t('assessment.scoreInline', {
-                correct: result.correct,
-                total: result.total,
-                accuracy: result.accuracyPercent,
-              })}
+              {(session.mode === 'FULL_TEST' || session.mode === 'DRILL') && result.totalScaledScore != null
+                ? `${result.totalScaledScore}/990 · ${result.correct}/${result.total}`
+                : t('assessment.scoreInline', {
+                    correct: result.correct,
+                    total: result.total,
+                    accuracy: result.accuracyPercent,
+                  })}
             </Text>
           ) : null}
           {dateText ? (

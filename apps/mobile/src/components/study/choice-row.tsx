@@ -5,6 +5,7 @@ import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 
 export type ChoiceRowState = 'default' | 'correct' | 'wrong';
+export type ChoiceRowDensity = 'default' | 'compact';
 
 type ChoiceRowProps = {
   label: string;
@@ -12,8 +13,12 @@ type ChoiceRowProps = {
   marker?: string;
   selected: boolean;
   state?: ChoiceRowState;
+  density?: ChoiceRowDensity;
   disabled?: boolean;
+  strikethrough?: boolean;
+  className?: string;
   onPress: () => void;
+  onLongPress?: () => void;
 };
 
 export function ChoiceRow({
@@ -22,9 +27,14 @@ export function ChoiceRow({
   marker,
   selected,
   state = 'default',
+  density = 'default',
   disabled = false,
+  strikethrough = false,
+  className,
   onPress,
+  onLongPress,
 }: ChoiceRowProps) {
+  const compact = density === 'compact';
   const borderBgClass =
     state === 'correct'
       ? 'border-success bg-success-subtle'
@@ -68,21 +78,47 @@ export function ChoiceRow({
       accessibilityState={{ checked: selected, disabled }}
       disabled={disabled}
       onPress={onPress}
+      onLongPress={onLongPress}
       className={cn(
-        'min-h-12 flex-row items-center gap-3 rounded-md border px-3.5 py-3 active:opacity-80 disabled:opacity-50',
+        compact
+          ? 'min-h-10 flex-row items-center gap-2 rounded-lg border px-2.5 py-1.5'
+          : 'min-h-12 flex-row items-center gap-3 rounded-md border px-3.5 py-3',
+        state === 'default' && 'disabled:opacity-50',
+        strikethrough && state === 'default' && 'opacity-45',
         borderBgClass,
+        className,
       )}
     >
       {marker ? (
-        <View className={cn('h-7 w-7 shrink-0 items-center justify-center rounded-full', markerBgClass)}>
-          <Text variant="caption" className={cn('font-bold', markerTextClass)}>{marker}</Text>
+        <View
+          className={cn(
+            compact
+              ? 'h-6 w-6 shrink-0 items-center justify-center rounded-full'
+              : 'h-7 w-7 shrink-0 items-center justify-center rounded-full',
+            markerBgClass,
+          )}
+        >
+          <Text
+            variant="caption"
+            className={cn(compact ? 'text-[11px] font-bold' : 'font-bold', markerTextClass)}
+          >
+            {marker}
+          </Text>
         </View>
       ) : null}
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text className={cn('font-semibold', labelColorClass)}>{label}</Text>
-        {description ? <Text variant="caption">{description}</Text> : null}
+        <Text
+          className={cn(
+            compact ? 'text-sm font-semibold leading-5' : 'font-semibold',
+            strikethrough && state === 'default' && 'line-through',
+            labelColorClass,
+          )}
+        >
+          {label}
+        </Text>
+        {description ? <Text variant="caption" className={strikethrough && state === 'default' ? 'line-through' : undefined}>{description}</Text> : null}
       </View>
-      <View className="w-5 items-center justify-center">
+      <View className={compact ? 'w-4 items-center justify-center' : 'w-5 items-center justify-center'}>
         {state === 'correct' ? (
           <Icon icon={Check} tone="success" accessible={false} importantForAccessibility="no" />
         ) : state === 'wrong' ? (

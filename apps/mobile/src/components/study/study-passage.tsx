@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 import { Text } from '@/components/ui/text';
 
 type StudyPassageProps = {
-  passage: string;
+  passage: ReactNode;
   support?: string;
   title?: string;
 };

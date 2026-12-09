@@ -41,14 +41,14 @@ export function GrammarStemText({
 
   if (!hasBlank) {
     return (
-      <Text variant={variant} className={cn('font-medium leading-7 text-foreground', className)}>
+      <Text selectable variant={variant} className={cn('font-medium leading-7 text-foreground', className)}>
         {text}
       </Text>
     );
   }
 
   return (
-    <Text variant={variant} className={cn('font-medium leading-7 text-foreground', className)}>
+    <Text selectable variant={variant} className={cn('font-medium leading-7 text-foreground', className)}>
       {segments.map((segment, index) => {
         if (!segment.isBlank) {
           return <Fragment key={`t-${index}`}>{segment.value}</Fragment>;

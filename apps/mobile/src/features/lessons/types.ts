@@ -24,6 +24,14 @@ export type LessonProgress = {
   totalPracticeActivities: number;
 };
 
+export type LessonActivityQuickItem = {
+  id: string;
+  activityType: LessonActivityType;
+  status: LessonProgressStatus;
+  completedItems: number;
+  totalItems: number;
+};
+
 export type LessonCatalogItem = {
   id: string;
   title: string;
@@ -39,6 +47,7 @@ export type LessonCatalogItem = {
   channelTitle: string | null;
   categories: LessonCategory[];
   activities: LessonActivityType[];
+  activityItems?: LessonActivityQuickItem[];
   sentenceCount: number;
   progress: LessonProgress;
   updatedAt: string;
@@ -197,6 +206,24 @@ export type DictationAttemptResult = {
   sentence: LessonSentence;
   completedItems: number;
   totalItems: number;
+  activityCompleted: boolean;
+  lessonCompleted: boolean;
+};
+
+export type DictationProgressResult = {
+  matched: boolean;
+  revealed: boolean;
+  matchedWords: number;
+  totalWords: number;
+  matchedPrefix: string;
+  nextHintWord: string | null;
+  maskedTail: string;
+  firstWrongWordIndex: number | null;
+  expectedText: string | null;
+  translation: string | null;
+  sentence: LessonSentence | null;
+  completedItems: number | null;
+  totalItems: number | null;
   activityCompleted: boolean;
   lessonCompleted: boolean;
 };

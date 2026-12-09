@@ -18,7 +18,7 @@ export function stripLockedPracticeAnswers(
     if (typeof rawValue !== 'string') continue;
     const trimmed = rawValue.trim();
     if (!trimmed) continue;
-    if ((q.mode === 'CHOOSE_MEANING' || q.mode === 'CHOOSE_WORD') && q.options) {
+    if ((q.mode === 'CHOOSE_MEANING' || q.mode === 'CHOOSE_WORD' || q.mode === 'CONTEXT_CLOZE') && q.options?.length) {
       if (!q.options.some((opt) => opt.key === rawValue)) continue;
       clean[questionId] = rawValue;
     } else {
@@ -142,4 +142,32 @@ export function formatSessionTimeLeft(
     return { kind: 'hours', value: Math.ceil(diffMs / 3600000) };
   }
   return { kind: 'minutes', value: minutes };
+}
+
+export function resolveOptionDisplay(question: StandardPracticeQuestion | undefined, value: string) {
+  const text = question?.options?.find((option) => option.key === value)?.text;
+  return text ? `${value} · ${text}` : value;
+}
+
+export function resolvePracticeMeaning(
+  question: StandardPracticeQuestion | undefined,
+  feedback: import('./practice-types').PracticeFeedback,
+) {
+  if (question?.mode === 'CHOOSE_MEANING') {
+    return question.options?.find((option) => option.key === feedback.correctAnswer)?.text ?? feedback.meaningVi;
+  }
+  if (feedback.meaningVi) return feedback.meaningVi;
+  if (!question) return undefined;
+  if (question.mode === 'CHOOSE_WORD') return question.prompt;
+  if (question.mode === 'LETTER_SCRAMBLE' || question.mode === 'MISSING_LETTERS') {
+    return question.prompt !== question.secondaryPrompt ? question.prompt : undefined;
+  }
+  return question.secondaryPrompt;
+}
+
+export function practiceCharacterTone(value: string, expected: string) {
+  const normalize = (character: string) => character.normalize('NFKC').toLowerCase();
+  return normalize(value) === normalize(expected)
+    ? 'bg-success-subtle text-success'
+    : 'bg-destructive-subtle text-destructive';
 }

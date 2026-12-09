@@ -9,6 +9,7 @@ import { queryKeys } from '@/api/query-keys';
 import { BackButton } from '@/components/navigation/back-button';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
+import { CefrBadge } from '@/components/study/study-badges';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
@@ -135,7 +136,7 @@ export function LessonOverviewScreen() {
       </View>
 
       <View className="flex-row flex-wrap gap-2">
-        {data.cefr ? <Badge tone="primary" label={data.cefr} /> : null}
+        <CefrBadge level={data.cefr} />
         <Badge tone="outline" label={t(`lessons.sources.${data.sourceType}`)} />
         {data.accent ? <Badge tone="outline" label={data.accent} /> : null}
         <Badge tone="outline" label={t('lessons.sentenceCount', { count: data.sentences.length })} />

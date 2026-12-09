@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { LessonActivityScreen } from '@/features/lessons/lesson-activity-screen';
 import { defaultLearnerPreferences } from '@/features/preferences/api';
@@ -10,6 +11,7 @@ jest.mock('@/providers/AppThemeProvider', () => ({
 }));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ lessonId: 'lesson', activityId: 'dictation' }),
+  useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
 }));
 jest.mock('@/components/navigation/back-button', () => ({ BackButton: () => null }));
 jest.mock('@/components/ui/screen', () => ({
@@ -22,28 +24,78 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-it('shows only the cloze text before submission and unlocks context even with a low score', async () => {
+it('shows DailyDictation progressive hints before completion and unlocks full context on match or reveal', async () => {
   const progress = { id: 'dictation', activityType: 'DICTATION', enabled: true, status: 'NOT_STARTED', completedItems: 0, totalItems: 1 };
   const masked = {
     id: 'sentence', text: 'We ____ today.', expectedText: null, attempted: false,
-    audioStartMs: 100, audioEndMs: 500, vocabulary: [], grammar: [], notes: [],
-    properNounHints: [], wordPool: [],
+    audioStartMs: 100, audioEndMs: 500, words: [], vocabulary: [], grammar: [], notes: [],
+    properNounHints: [], thoughtGroups: [], wordPool: [],
   };
   const revealed = {
     ...masked, text: 'We learn today.', expectedText: 'We learn today.', attempted: true,
-    translation: 'Hôm nay chúng ta học.', bestScore: 45,
+    translation: 'Hôm nay chúng ta học.', bestScore: 100,
   };
   let attempted = false;
   const request = jest.fn(async (path: string, init?: { body?: string; idempotencyKey?: string }) => {
     if (path.endsWith('/preferences')) return defaultLearnerPreferences;
-    if (path.endsWith('/dictation/attempts')) {
-      expect(JSON.parse(init?.body ?? '{}')).toEqual({ sentenceId: 'sentence', answer: 'We go today.' });
-      expect(init?.idempotencyKey).toBeTruthy();
-      attempted = true;
+    if (path.endsWith('/dictation/check-progress')) {
+      const parsed = JSON.parse(init?.body ?? '{}') as { sentenceId: string; answer: string; revealFull: boolean };
+      expect(parsed.sentenceId).toBe('sentence');
+      if (parsed.revealFull) {
+        return {
+          matched: false,
+          revealed: true,
+          matchedWords: 1,
+          totalWords: 3,
+          matchedPrefix: 'We',
+          nextHintWord: 'learn',
+          maskedTail: '*****',
+          firstWrongWordIndex: 1,
+          expectedText: revealed.text,
+          translation: revealed.translation,
+          sentence: null,
+          completedItems: null,
+          totalItems: null,
+          activityCompleted: false,
+          lessonCompleted: false,
+        };
+      }
+      if (parsed.answer.toLowerCase().includes('learn')) {
+        attempted = true;
+        return {
+          matched: true,
+          revealed: true,
+          matchedWords: 3,
+          totalWords: 3,
+          matchedPrefix: 'We learn today.',
+          nextHintWord: null,
+          maskedTail: '',
+          firstWrongWordIndex: null,
+          expectedText: revealed.text,
+          translation: revealed.translation,
+          sentence: revealed,
+          completedItems: 1,
+          totalItems: 1,
+          activityCompleted: true,
+          lessonCompleted: true,
+        };
+      }
       return {
-        attemptId: 'attempt', serverScore: 45, expectedText: revealed.text, sentence: revealed,
-        diff: [{ operation: 'SUBSTITUTE', actual: 'go', expected: 'learn' }],
-        completedItems: 0, totalItems: 1, activityCompleted: false, lessonCompleted: false,
+        matched: false,
+        revealed: false,
+        matchedWords: 1,
+        totalWords: 3,
+        matchedPrefix: 'We',
+        nextHintWord: 'learn',
+        maskedTail: '*****',
+        firstWrongWordIndex: 1,
+        expectedText: null,
+        translation: null,
+        sentence: null,
+        completedItems: null,
+        totalItems: null,
+        activityCompleted: false,
+        lessonCompleted: false,
       };
     }
     if (path.includes('/activities/')) {
@@ -56,16 +108,31 @@ it('shows only the cloze text before submission and unlocks context even with a 
   });
   jest.mocked(useApiClient).mockReturnValue({ request: request as never });
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
-  const view = await render(<QueryClientProvider client={cache}><LessonActivityScreen /></QueryClientProvider>);
+  const view = await render(
+    <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 24, bottom: 24, left: 0, right: 0 } }}>
+      <QueryClientProvider client={cache}><LessonActivityScreen /></QueryClientProvider>
+    </SafeAreaProvider>,
+  );
   try {
     expect(await view.findByText(masked.text)).toBeTruthy();
     expect(view.queryByText(revealed.text)).toBeNull();
     expect(view.queryByText(revealed.translation)).toBeNull();
-    await fireEvent.changeText(view.getByLabelText('lessons.dictation.answerLabel'), 'We go today.');
+
+    // Progressive check with typo reveals only nextHintWord + maskedTail, never full translation
+    await fireEvent.changeText(view.getByLabelText('lessons.dictation.answerLabel'), 'We go');
     await fireEvent.press(view.getByText('lessons.dictation.check'));
+    expect(await view.findByText('lessons.dictation.hintTitle')).toBeTruthy();
+    expect(view.getByText('learn')).toBeTruthy();
+    expect(view.queryByText(revealed.translation)).toBeNull();
+
+    // Eye reveal button shows expected text + translation without forcing submission
+    await fireEvent.press(view.getByRole('button', { name: 'lessons.dictation.revealAnswer' }));
     expect(await view.findByText(revealed.translation)).toBeTruthy();
-    expect(view.getByText('go')).toBeTruthy();
-    expect(view.queryByText('lessons.dictation.activityComplete')).toBeNull();
+
+    // Typing full sentence marks activity complete
+    await fireEvent.changeText(view.getByLabelText('lessons.dictation.answerLabel'), 'We learn today');
+    await fireEvent.press(view.getByText('lessons.dictation.check'));
+    expect(await view.findByText('lessons.dictation.activityComplete')).toBeTruthy();
     await waitFor(() => expect(cache.isMutating()).toBe(0));
   } finally {
     await view.unmount();

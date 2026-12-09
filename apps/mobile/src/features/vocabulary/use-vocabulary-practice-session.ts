@@ -8,13 +8,16 @@ import { createRevisionQueue, type RevisionQueue } from '@/api/revision-queue';
 import { getMobileEnv } from '@/config/env';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import type { PracticeLaunch, PracticeStartInput } from '@/navigation/vocabulary-practice-route';
+import type { PracticeMode } from './study-types';
 import type { PracticeFeedback } from './practice-types';
 import {
   checkPracticeQuestion,
   createPracticeSession,
   getPracticeSession,
+  listPracticeSessions,
   savePracticeAnswers,
   submitPracticeSession,
+  switchPracticeSessionMode,
 } from './study-practice-api';
 import {
   clearPracticeDraft,
@@ -208,19 +211,57 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
       setStatus('loading');
       setLoadError(null);
       try {
-        const created = await createPracticeSession(client, input, createKeyRef.current, signal);
+        let sessionResult: StandardPracticeSession | null = null;
+        if (!input.entryIds?.length) {
+          try {
+            const scopeParams =
+              input.scope.type === 'UNIT'
+                ? { unitId: input.scope.id }
+                : { packId: input.scope.id };
+            const existing = await listPracticeSessions(
+              client,
+              { ...scopeParams, status: 'OPEN', page: 0, size: 10 },
+              signal,
+            );
+            const reusable = existing.items.find(
+              (item) =>
+                item.status === 'OPEN'
+                && item.mode !== 'GUESS_WORD'
+                && Date.parse(item.expiresAt) > Date.now()
+                && (input.scope.type === 'PACK' ? !item.unitId : item.unitId === input.scope.id),
+            );
+            if (reusable) {
+              sessionResult = await switchPracticeSessionMode(
+                client,
+                reusable.id,
+                {
+                  mode: input.mode,
+                  ...(input.modes?.length ? { modes: input.modes } : {}),
+                  limit: input.limit,
+                },
+                createKeyRef.current,
+                signal,
+              );
+            }
+          } catch {
+            // Fall through cleanly to creating a fresh session if lookup/switch fails.
+          }
+        }
+        const created =
+          sessionResult ?? (await createPracticeSession(client, input, createKeyRef.current, signal));
         if (input.entryIds && !validateEntrySliceCoverage(created, input.entryIds)) {
           throw new ApiError({ kind: 'validation', code: 'INCOMPLETE_SLICE' });
         }
         applyServerSession(created);
         setStatus('ready');
+        void queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
       } catch (err) {
         if (signal?.aborted) return;
         setLoadError(err);
         setStatus('error');
       }
     },
-    [applyServerSession, client],
+    [applyServerSession, client, queryClient],
   );
 
   const loadSession = useCallback(
@@ -292,16 +333,21 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
   );
 
   const checkOrGiveUp = useCallback(
-    async (questionId: string, giveUp: boolean) => {
+    async (questionId: string, giveUp: boolean, answerOverride?: string) => {
       const current = sessionRef.current;
       if (!current || current.status !== 'OPEN' || checkingId || submitting) return;
+      if (!giveUp && answerOverride !== undefined) {
+        const updatedDraft = { ...answersRef.current, [questionId]: answerOverride };
+        answersRef.current = updatedDraft;
+        setAnswers(updatedDraft);
+      }
       setCheckingId(questionId);
       setCheckError(null);
       try {
         const flushed = queueRef.current
           ? await queueRef.current.flush()
           : { revision: current.revision };
-        const answer = answersRef.current[questionId];
+        const answer = answerOverride ?? answersRef.current[questionId];
         const res = await checkPracticeQuestion(
           client,
           current.id,
@@ -329,16 +375,9 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
         setAnswers(nextAnswers);
 
         const feedback: PracticeFeedback = {
-          questionId: res.questionId,
-          entryId: res.entryId,
-          unitId: res.unitId,
-          prompt: res.prompt,
+          ...res,
           baseTerm: res.baseTerm ?? res.correctAnswer ?? '',
-          learnerAnswer: res.learnerAnswer,
           correctAnswer: res.correctAnswer ?? res.baseTerm ?? '',
-          correct: res.correct,
-          hintsUsed: res.hintsUsed,
-          gaveUp: res.gaveUp,
         };
         setCheckedFeedbackById((prev) => ({ ...prev, [questionId]: feedback }));
         setSession((prev) =>
@@ -416,6 +455,35 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
     }
   }, []);
 
+  const switchMode = useCallback(
+    async (mode: PracticeMode, limit?: number): Promise<StandardPracticeSession | null> => {
+      const current = sessionRef.current;
+      if (!current || current.status !== 'OPEN') return null;
+      await flushBeforeLeave();
+      const updated = await switchPracticeSessionMode(
+        client,
+        current.id,
+        {
+          mode,
+          ...(limit !== undefined ? { limit } : {}),
+          ...(mode === 'GUESS_WORD' ? { interactionVersion: 2 } : {}),
+        },
+        generateIdempotencyKey(),
+      );
+      await clearPracticeDraft(learnerId, baseUrl, current.id).catch(() => undefined);
+      if (mode !== 'GUESS_WORD') {
+        applyServerSession(updated);
+        setSaveState('idle');
+        setSaveError(null);
+        setCheckError(null);
+        setSubmitError(null);
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.sessions() }).catch(() => undefined);
+      return updated;
+    },
+    [applyServerSession, baseUrl, client, flushBeforeLeave, learnerId, queryClient],
+  );
+
   const resetToSetup = useCallback(() => {
     queueRef.current?.dispose();
     queueRef.current = null;
@@ -452,9 +520,10 @@ export function useVocabularyPracticeSession(launch: PracticeLaunch | null) {
       return Promise.resolve();
     },
     setQuestionAnswer,
-    checkQuestion: (qid: string) => checkOrGiveUp(qid, false),
+    checkQuestion: (qid: string, answerOverride?: string) => checkOrGiveUp(qid, false, answerOverride),
     giveUpQuestion: (qid: string) => checkOrGiveUp(qid, true),
     submit,
+    switchMode,
     flushBeforeLeave,
     resetToSetup,
   };

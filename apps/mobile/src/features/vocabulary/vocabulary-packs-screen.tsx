@@ -135,7 +135,7 @@ export function VocabularyPacksScreen() {
             <Text variant="caption" className="text-muted-foreground">
               {t('vocabularyStudy.packCounts', { units: item.unitCount, entries: item.entryCount })}
             </Text>
-            <PlanBadge plan={plan} />
+            <PlanBadge plan={plan} locked={locked} />
           </View>
           {inProgress ? <VocabularyProgress completed={item.completedEntries} total={item.entryCount} compact /> : null}
           {completed ? <Text variant="caption" className="font-semibold text-success">{t('vocabularyStudy.completed')}</Text> : null}

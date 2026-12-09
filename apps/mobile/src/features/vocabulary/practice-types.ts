@@ -2,7 +2,17 @@ import type { PracticeMode } from './study-types';
 
 export type PracticeScope = { type: 'UNIT' | 'PACK'; id: string };
 export type GuessStartInput = { scope: PracticeScope; limit: number; entryIds?: string[]; interactionVersion?: 1 | 2 };
-export type PracticeFeedback = {
+export type PracticeReveal = {
+  ipaUk?: string | null;
+  ipaUs?: string | null;
+  ukAudioUrl?: string | null;
+  usAudioUrl?: string | null;
+  meaningVi?: string | null;
+  definitionEn?: string | null;
+  example?: string | null;
+  exampleVi?: string | null;
+};
+export type PracticeFeedback = PracticeReveal & {
   questionId: string; entryId: string; unitId: string | null; prompt: string; baseTerm: string;
   learnerAnswer: string | null; correctAnswer: string; correct: boolean; hintsUsed: number; gaveUp: boolean;
 };

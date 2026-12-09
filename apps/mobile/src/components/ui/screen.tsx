@@ -54,7 +54,7 @@ export function Screen({
         paddingTop: topPadding + (padded ? spacing.control : 0),
         paddingBottom: bottomPadding + tabBarHeight,
       }}>
-        <View className={cn('w-full flex-1 self-center', className, contentClassName)} style={{ maxWidth }}>
+        <View className={cn('w-full min-h-0 flex-1 self-center', className, contentClassName)} style={{ maxWidth }}>
           {children}
         </View>
       </View>
