@@ -32,16 +32,25 @@ public final class VocabularyExerciseGenerator {
             if (entry.term() == null || entry.term().isBlank()) continue;
             String term = entry.term().strip().replaceAll("\\s+", " ");
             var eligible = EnumSet.noneOf(PracticeMode.class);
-            if (source.meaning() != null) {
+            boolean hasTermDistractor = false;
+            if (source.meaning() != null || findExampleCloze(entry, term, false) != null) {
                 for (var other : pool) {
                     if (other.entry().id().equals(entry.id())
                         || !Collections.disjoint(source.meanings(), other.meanings())) continue;
-                    if (other.meaning() != null && !grader.normalize(other.meaning()).isEmpty())
+                    if (source.meaning() != null && other.meaning() != null && !grader.normalize(other.meaning()).isEmpty())
                         eligible.add(PracticeMode.CHOOSE_MEANING);
                     if (other.entry().term() != null && !other.entry().term().isBlank()
-                        && !other.term().isEmpty() && !other.term().equals(source.term()))
-                        eligible.add(PracticeMode.CHOOSE_WORD);
-                    if (eligible.contains(PracticeMode.CHOOSE_MEANING) && eligible.contains(PracticeMode.CHOOSE_WORD)) break;
+                        && !other.term().isEmpty() && !other.term().equals(source.term())) {
+                        hasTermDistractor = true;
+                        if (source.meaning() != null) {
+                            eligible.add(PracticeMode.CHOOSE_WORD);
+                        }
+                    }
+                    if ((!eligible.contains(PracticeMode.CHOOSE_MEANING) && source.meaning() != null)
+                        || !hasTermDistractor) {
+                        continue;
+                    }
+                    break;
                 }
             }
             if (canScramble(term)) eligible.add(PracticeMode.LETTER_SCRAMBLE);
@@ -50,7 +59,7 @@ public final class VocabularyExerciseGenerator {
                 if (source.meaning() != null) eligible.add(PracticeMode.GUESS_WORD);
             }
             if (primaryAudio(entry) != null) eligible.add(PracticeMode.LISTEN_WRITE);
-            if (findExampleCloze(entry, term, false) != null) eligible.add(PracticeMode.CONTEXT_CLOZE);
+            if (hasTermDistractor && findExampleCloze(entry, term, false) != null) eligible.add(PracticeMode.CONTEXT_CLOZE);
             if (PracticeMode.STANDARD_PRACTICE_MODES.stream().anyMatch(eligible::contains)) eligible.add(PracticeMode.MIXED);
             for (var mode : eligible) counts.compute(mode, (key, count) -> count + 1);
         }
@@ -214,7 +223,7 @@ public final class VocabularyExerciseGenerator {
             case LETTER_SCRAMBLE -> buildLetterScramble(entry, seed);
             case MISSING_LETTERS -> buildMissingLetters(entry, seed);
             case LISTEN_WRITE -> buildListenWrite(entry);
-            case CONTEXT_CLOZE -> buildContextCloze(entry);
+            case CONTEXT_CLOZE -> buildContextCloze(entry, pool, seed);
             case GUESS_WORD -> buildGuessWord(entry);
             case MIXED -> Optional.empty();
         };
@@ -309,7 +318,8 @@ public final class VocabularyExerciseGenerator {
             correctKey,
             target.term().strip(),
             target.unitId(),
-            null
+            null,
+            reveal(target)
         ));
     }
 
@@ -383,7 +393,7 @@ public final class VocabularyExerciseGenerator {
             target.id(),
             PracticeMode.CHOOSE_WORD,
             correctMeaning,
-            secondaryDefinition(target, correctMeaning),
+            redactGuessText(secondaryDefinition(target, correctMeaning), targetTerm),
             primaryPos(target),
             null,
             null,
@@ -403,7 +413,8 @@ public final class VocabularyExerciseGenerator {
             correctKey,
             targetTerm,
             target.unitId(),
-            null
+            null,
+            reveal(target)
         ));
     }
 
@@ -469,7 +480,8 @@ public final class VocabularyExerciseGenerator {
             term,
             term,
             target.unitId(),
-            null
+            null,
+            reveal(target)
         ));
     }
 
@@ -522,7 +534,8 @@ public final class VocabularyExerciseGenerator {
             term,
             term,
             target.unitId(),
-            null
+            null,
+            reveal(target)
         ));
     }
 
@@ -560,11 +573,16 @@ public final class VocabularyExerciseGenerator {
             term,
             term,
             target.unitId(),
-            null
+            null,
+            reveal(target)
         ));
     }
 
-    private Optional<SnapshotQuestion> buildContextCloze(StudyEntrySource target) {
+    private Optional<SnapshotQuestion> buildContextCloze(
+        StudyEntrySource target,
+        List<StudyEntrySource> pool,
+        long seed
+    ) {
         if (target.term() == null || target.term().isBlank() || target.examples() == null || target.examples().isEmpty()) {
             return Optional.empty();
         }
@@ -573,8 +591,60 @@ public final class VocabularyExerciseGenerator {
         if (match == null) {
             return Optional.empty();
         }
+
+        Set<String> targetMeanings = allNormalizedMeanings(target);
+        Set<String> usedTerms = new HashSet<>();
+        usedTerms.add(grader.normalize(baseTerm));
+        usedTerms.add(grader.normalize(match.matched()));
+
+        List<StudyEntrySource> shuffledCandidates = new ArrayList<>(pool);
+        Collections.shuffle(shuffledCandidates, new Random(seedFor(seed, target.id())));
+
+        List<String> optionTerms = new ArrayList<>();
+        optionTerms.add(match.matched());
+        for (StudyEntrySource candidate : shuffledCandidates) {
+            if (optionTerms.size() >= 4) {
+                break;
+            }
+            if (candidate.id().equals(target.id()) || candidate.term() == null || candidate.term().isBlank()) {
+                continue;
+            }
+            String candidateTerm = candidate.term().strip().replaceAll("\\s+", " ");
+            String candidateNorm = grader.normalize(candidateTerm);
+            if (candidateNorm.isEmpty() || usedTerms.contains(candidateNorm)) {
+                continue;
+            }
+            if (sharesAnyMeaning(candidate, targetMeanings)) {
+                continue;
+            }
+            usedTerms.add(candidateNorm);
+            optionTerms.add(candidateTerm);
+        }
+
+        if (optionTerms.size() < 2) {
+            return Optional.empty();
+        }
+
+        Random optRng = new Random(seedFor(seed ^ 0xA24BAED4963EE407L, target.id()));
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < optionTerms.size(); i++) {
+            order.add(i);
+        }
+        Collections.shuffle(order, optRng);
+
+        List<QuestionOption> options = new ArrayList<>();
+        String correctKey = null;
+        for (int i = 0; i < order.size(); i++) {
+            int sourceIndex = order.get(i);
+            String key = OPTION_KEYS.get(i);
+            options.add(new QuestionOption(key, optionTerms.get(sourceIndex)));
+            if (sourceIndex == 0) {
+                correctKey = key;
+            }
+        }
+
         return Optional.of(new SnapshotQuestion(
-            questionId(1L, target.id(), PracticeMode.CONTEXT_CLOZE),
+            questionId(seed, target.id(), PracticeMode.CONTEXT_CLOZE),
             target.id(),
             PracticeMode.CONTEXT_CLOZE,
             match.cloze(),
@@ -586,7 +656,7 @@ public final class VocabularyExerciseGenerator {
             null,
             null,
             target.imageId(),
-            null,
+            List.copyOf(options),
             null,
             null,
             null,
@@ -595,10 +665,11 @@ public final class VocabularyExerciseGenerator {
             match.start(),
             match.end(),
             match.exampleVi(),
-            match.matched(),
+            correctKey,
             baseTerm,
             target.unitId(),
-            null
+            null,
+            reveal(target)
         ));
     }
 
@@ -647,7 +718,8 @@ public final class VocabularyExerciseGenerator {
             term,
             term,
             target.unitId(),
-            maxHints
+            maxHints,
+            reveal(target)
         ));
     }
 
@@ -799,6 +871,18 @@ public final class VocabularyExerciseGenerator {
 
     private static boolean isVowel(char c) {
         return c == 'a' || c == 'e' || c == 'i' || c == 'o' || c == 'u';
+    }
+
+    private Reveal reveal(StudyEntrySource entry) {
+        String meaning = primaryMeaning(entry);
+        return new Reveal(entry.ipaUk(), entry.ipaUs(), audioUrl(entry, entry.ukAudioId()),
+            audioUrl(entry, entry.usAudioId()), meaning, secondaryDefinition(entry, meaning),
+            entry.examples() == null || entry.examples().isEmpty() ? null : entry.examples().getFirst(),
+            entry.examplesVi() == null || entry.examplesVi().isEmpty() ? null : entry.examplesVi().getFirst());
+    }
+
+    private String audioUrl(StudyEntrySource entry, UUID assetId) {
+        return assetId == null ? null : "/api/v1/vocabulary/entries/" + entry.id() + "/media/" + assetId;
     }
 
     private String primaryMeaning(StudyEntrySource entry) {

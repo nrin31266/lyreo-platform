@@ -305,15 +305,17 @@ class VocabularyStudyIT {
         assertThatThrownBy(() -> studyService.getSession(learnerB, clozeSession.id()))
             .isInstanceOf(ResourceNotFoundException.class);
 
-        // Save answers with optimistic revision
+        // Save answers with optimistic revision (CONTEXT_CLOZE now uses A-D option keys)
         Map<UUID, String> answers = new LinkedHashMap<>();
         for (QuestionView q : clozeSession.questions()) {
+            List<QuestionOption> opts = q.options();
+            assertThat(opts).hasSize(4);
             if (q.entryId().equals(entryAchieve)) {
-                answers.put(q.id(), "  ACHIEVED ");
+                answers.put(q.id(), opts.stream().filter(o -> o.text().equals("achieved")).findFirst().orElseThrow().key());
             } else if (q.entryId().equals(entryRun)) {
-                answers.put(q.id(), "running");
+                answers.put(q.id(), opts.stream().filter(o -> o.text().equals("running")).findFirst().orElseThrow().key());
             } else if (q.entryId().equals(entryPepper)) {
-                answers.put(q.id(), "wrong");
+                answers.put(q.id(), opts.stream().filter(o -> !o.text().equals("pepper")).findFirst().orElseThrow().key());
             }
         }
         SessionView saved = studyService.saveAnswers(learnerA, clozeSession.id(), 1L, answers);
@@ -480,6 +482,8 @@ class VocabularyStudyIT {
         assertThat(pepperChecked.correct()).isTrue();
         assertThat(pepperChecked.hintsUsed()).isEqualTo(1);
         assertThat(pepperChecked.unitId()).isEqualTo(unitVisible);
+        assertThat(pepperChecked.meaningVi()).isNotBlank();
+        assertThat(pepperChecked.example()).containsIgnoringCase("pepper");
         var replayedCreate = studyService.startSession(learnerA, unitVisible, PracticeMode.GUESS_WORD, 4, "guess-start");
         assertThat(replayedCreate.revision()).isEqualTo(pepperChecked.revision());
         assertThat(replayedCreate.checkedFeedback()).hasSize(1);
@@ -561,7 +565,7 @@ class VocabularyStudyIT {
         assertThat(wrong.attemptCount()).isEqualTo(1);
         assertThat(wrong.wrongAttemptCount()).isEqualTo(1);
         assertThat(wrong.revision()).isEqualTo(2);
-        assertThat(mapper.writeValueAsString(wrong)).doesNotContain("correctAnswer", "baseTerm", "ipa", "audio");
+        assertThat(mapper.writeValueAsString(wrong)).doesNotContain("correctAnswer", "baseTerm", "ipa", "audio", "meaningVi", "definitionEn", "example");
         var openRetry = studyService.getSession(learnerA, retry.id());
         assertThat(openRetry.checkedFeedback()).isEmpty();
         assertThat(openRetry.questions()).allSatisfy(q -> assertThat(q.checked()).isFalse());

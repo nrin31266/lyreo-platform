@@ -111,7 +111,7 @@ class FlywayMigrationIT {
     void verifiesConsolidatedBaselineMigrationsSucceeded() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).hasSize(22).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
+        assertThat(applied).hasSize(24).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("001");
         assertThat(applied[0].getDescription()).isEqualTo("baseline schema");
@@ -141,7 +141,11 @@ class FlywayMigrationIT {
         assertThat(applied[20].getDescription()).isEqualTo("reconcile wallets and seed lesson audio");
         assertThat(applied[21].getVersion().getVersion()).isEqualTo("022");
         assertThat(applied[21].getDescription()).isEqualTo("lexicon pronunciation audio cache");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("022");
+        assertThat(applied[22].getVersion().getVersion()).isEqualTo("023");
+        assertThat(applied[22].getDescription()).isEqualTo("toeic full listening audio");
+        assertThat(applied[23].getVersion().getVersion()).isEqualTo("024");
+        assertThat(applied[23].getDescription()).isEqualTo("toeic shared directions");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("024");
 
         String userIdNullable = jdbcTemplate.queryForObject("""
             SELECT is_nullable FROM information_schema.columns

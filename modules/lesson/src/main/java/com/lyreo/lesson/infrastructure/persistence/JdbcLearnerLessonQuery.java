@@ -24,6 +24,7 @@ import tools.jackson.databind.ObjectMapper;
 /** JDBC query adapter for learner-facing Lesson catalog, details, activities, audio, and attempts. */
 public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
+    private static final TypeReference<List<ActivityQuickItem>> ACTIVITY_QUICK_LIST = new TypeReference<>() {};
     private static final TypeReference<Map<String, String>> STRING_MAP = new TypeReference<>() {};
 
     private final NamedParameterJdbcTemplate jdbc;
@@ -72,8 +73,12 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
             args.addValue("cefr", cefr);
         }
         if (sourceType != null && !sourceType.isEmpty()) {
-            from.append(" AND l.source_type = :sourceType");
-            args.addValue("sourceType", sourceType);
+            if ("AUDIO_TEXT".equals(sourceType)) {
+                from.append(" AND l.source_type IN ('TEXT', 'AUDIO')");
+            } else {
+                from.append(" AND l.source_type = :sourceType");
+                args.addValue("sourceType", sourceType);
+            }
         }
         if (activity != null && !activity.isEmpty()) {
             from.append(" AND EXISTS (SELECT 1 FROM lesson_activity la WHERE la.lesson_id = l.id AND la.enabled = TRUE AND la.activity_type = :activity)");
@@ -128,7 +133,28 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                           FROM lesson_activity la
                          WHERE la.lesson_id = l.id AND la.enabled = TRUE),
                        '[]'
-                   ) AS activities_json
+                   ) AS activities_json,
+                   COALESCE(
+                       (SELECT jsonb_agg(
+                           jsonb_build_object(
+                               'id', la.id,
+                               'activityType', la.activity_type,
+                               'status', COALESCE(lap.status, 'NOT_STARTED'),
+                               'completedItems', COALESCE(lap.completed_items, 0),
+                               'totalItems', COALESCE(
+                                   lap.total_items,
+                                   NULLIF((SELECT count(*)::int FROM lesson_activity_sentence las WHERE las.activity_id = la.id), 0),
+                                   (SELECT count(*)::int FROM lesson_sentence ls WHERE ls.lesson_id = l.id)
+                               )
+                           )
+                           ORDER BY la.position, la.id
+                       )::text
+                          FROM lesson_activity la
+                          LEFT JOIN lesson_activity_progress lap
+                            ON lap.activity_id = la.id AND lap.learner_id = :learnerId
+                         WHERE la.lesson_id = l.id AND la.enabled = TRUE),
+                       '[]'
+                   ) AS activity_items_json
             """ + from + " ORDER BY GREATEST(m.updated_at, COALESCE(l.updated_at, m.updated_at)) DESC, l.id LIMIT :limit OFFSET :offset",
             args,
             (rs, rowNum) -> new CatalogRow(
@@ -155,6 +181,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                 ),
                 rs.getInt("sentence_count"),
                 readStringList(rs.getString("activities_json")),
+                readActivityQuickItems(rs.getString("activity_items_json")),
                 rs.getString("access_mode"),
                 rs.getString("required_feature_key")
             ));
@@ -188,7 +215,8 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                 row.updatedAt(),
                 row.accessMode(),
                 row.requiredFeatureKey(),
-                false
+                false,
+                row.activityItems()
             ))
             .toList();
 
@@ -925,6 +953,11 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
         return mapper.readValue(json, STRING_LIST);
     }
 
+    private List<ActivityQuickItem> readActivityQuickItems(String json) {
+        if (json == null || json.isBlank()) return List.of();
+        return mapper.readValue(json, ACTIVITY_QUICK_LIST);
+    }
+
     private Map<String, String> readStringMap(String json) {
         if (json == null || json.isBlank()) return Map.of();
         return mapper.readValue(json, STRING_MAP);
@@ -956,6 +989,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
         ProgressSummary progress,
         int sentenceCount,
         List<String> activities,
+        List<ActivityQuickItem> activityItems,
         String accessMode,
         String requiredFeatureKey
     ) {}

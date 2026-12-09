@@ -90,13 +90,23 @@ class VocabularyExerciseGeneratorTest {
             assertThat(q.maskedTerm()).contains("_");
         }
 
-        // CONTEXT_CLOZE: locked span & inflected answer ("achieved", "running")
+        // CONTEXT_CLOZE: 4 multiple-choice options A-D with inflected target ("achieved", "running")
         List<SnapshotQuestion> clozeQs = generator.generateQuestions(entries, PracticeMode.CONTEXT_CLOZE, 10, 42L);
         SnapshotQuestion achieveCloze = clozeQs.stream()
             .filter(q -> q.baseTerm().equals("achieve"))
             .findFirst()
             .orElseThrow();
-        assertThat(achieveCloze.correctAnswer()).isEqualTo("achieved");
+        assertThat(achieveCloze.options()).hasSize(4);
+        assertThat(achieveCloze.options().stream().map(QuestionOption::key).toList())
+            .containsExactly("A", "B", "C", "D");
+        assertThat(achieveCloze.options())
+            .extracting(QuestionOption::text)
+            .contains("achieved")
+            .doesNotContain("accomplish", "accomplished");
+        String achieveCorrectText = achieveCloze.options().stream()
+            .filter(o -> o.key().equals(achieveCloze.correctAnswer()))
+            .findFirst().orElseThrow().text();
+        assertThat(achieveCorrectText).isEqualTo("achieved");
         assertThat(achieveCloze.clozeSentence()).isEqualTo("She _____ her goals after years of effort.");
         assertThat(achieveCloze.spanStart()).isEqualTo(4);
         assertThat(achieveCloze.spanEnd()).isEqualTo(12);
@@ -105,12 +115,19 @@ class VocabularyExerciseGeneratorTest {
             .filter(q -> q.baseTerm().equals("run"))
             .findFirst()
             .orElseThrow();
-        assertThat(runCloze.correctAnswer()).isEqualTo("running");
+        String runCorrectText = runCloze.options().stream()
+            .filter(o -> o.key().equals(runCloze.correctAnswer()))
+            .findFirst().orElseThrow().text();
+        assertThat(runCorrectText).isEqualTo("running");
         assertThat(runCloze.clozeSentence()).isEqualTo("He is _____ along the river.");
 
-        // NFKC + trimmed + collapsed whitespace + case-insensitive grading
-        assertThat(grader.isCorrect(achieveCloze, "  \uFF21\uFF23\uFF28\uFF29\uFF25\uFF36\uFF25\uFF24  ")).isTrue();
-        assertThat(grader.isCorrect(achieveCloze, "achieve")).isFalse();
+        // Key-based grading (case-insensitive trimmed A-D option key)
+        assertThat(grader.isCorrect(achieveCloze, "  " + achieveCloze.correctAnswer().toLowerCase() + "  ")).isTrue();
+        String wrongKey = achieveCloze.options().stream()
+            .map(QuestionOption::key)
+            .filter(k -> !k.equals(achieveCloze.correctAnswer()))
+            .findFirst().orElseThrow();
+        assertThat(grader.isCorrect(achieveCloze, wrongKey)).isFalse();
 
         // GUESS_WORD: all letters masked, maxHints = letterCount - 1, left-to-right hint reveal, eligible without example match
         List<SnapshotQuestion> guessQs = generator.generateQuestions(entries, PracticeMode.GUESS_WORD, 10, 42L);
@@ -157,9 +174,10 @@ class VocabularyExerciseGeneratorTest {
         assertThat(guess.correctAnswer()).isEqualTo("apple");
         assertThat(guess.ipaUk()).isNull();
         assertThat(guess.audioId()).isNull();
-        var cloze = generator.generateQuestions(List.of(source), PracticeMode.CONTEXT_CLOZE, 1, 42).getFirst();
-        assertThat(cloze.clozeSentence()).isEqualTo("I eat an _____ and share another APPLE.");
         var compatibility = entry(2, "go", "GO / went / gone", "to ＧＯ", "We went and go.", null);
+        var cloze = generator.generateQuestions(List.of(source), List.of(source, compatibility), PracticeMode.CONTEXT_CLOZE, 1, 42).getFirst();
+        assertThat(cloze.clozeSentence()).isEqualTo("I eat an _____ and share another APPLE.");
+        assertThat(cloze.options()).hasSize(2);
         var next = generator.generateQuestions(List.of(compatibility), PracticeMode.GUESS_WORD, 1, 42).getFirst();
         assertThat(next.prompt()).isEqualTo("** / **** / ****");
         assertThat(next.secondaryPrompt()).isEqualTo("to **");

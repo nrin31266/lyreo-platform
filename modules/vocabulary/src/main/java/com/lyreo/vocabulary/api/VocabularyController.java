@@ -117,13 +117,22 @@ public class VocabularyController {
     ) {
         UUID learnerId = learnerId(jwt);
         boolean hasIdempotency = idempotencyKey != null && !idempotencyKey.isBlank();
-        var outcome = vocabulary.reviewWithDetails(
-            learnerId,
-            cardId,
-            request.rating(),
-            request.expectedReviewCount(),
-            hasIdempotency ? idempotencyKey : null
-        );
+        var outcome = Boolean.TRUE.equals(request.mastered())
+            ? vocabulary.reviewWithDetails(
+                learnerId,
+                cardId,
+                request.rating(),
+                request.expectedReviewCount(),
+                hasIdempotency ? idempotencyKey : null,
+                true
+            )
+            : vocabulary.reviewWithDetails(
+                learnerId,
+                cardId,
+                request.rating(),
+                request.expectedReviewCount(),
+                hasIdempotency ? idempotencyKey : null
+            );
         if (outcome != null) {
             return new VocabularyReviewResponse(
                 cardId,
@@ -203,10 +212,15 @@ public class VocabularyController {
     public record ReviewRequest(
         @NotNull(message = "rating is required")
         SpacedRepetitionScheduler.Rating rating,
-        @Min(0) Integer expectedReviewCount
+        @Min(0) Integer expectedReviewCount,
+        Boolean mastered
     ) {
         public ReviewRequest(SpacedRepetitionScheduler.Rating rating) {
-            this(rating, null);
+            this(rating, null, null);
+        }
+
+        public ReviewRequest(SpacedRepetitionScheduler.Rating rating, Integer expectedReviewCount) {
+            this(rating, expectedReviewCount, null);
         }
     }
 

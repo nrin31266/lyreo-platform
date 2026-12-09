@@ -230,4 +230,37 @@ class ToeicEditorReadinessTest {
         var invalid=new ToeicDraft(full.title(),full.code(),full.type(),full.year(),full.testNumber(),2700,4500,"PUBLIC",null,full.groups(),changed);
         assertThat(editor.readiness(invalid)).extracting(ToeicEditor.Issue::code).contains("PART7_ORDER");
     }
+
+    @Test void fullTestAttachesSharedDirectionsAndAllowsStudyMode() {
+        var full = fullTest();
+        var source = mock(ToeicEditorSource.class);
+        var sessions = mock(AssessmentSessions.class);
+        var learner = UUID.randomUUID();
+        var testId = UUID.randomUUID();
+        var dirAudioId = UUID.randomUUID();
+        var sampleImgId = UUID.randomUUID();
+        var directions = List.of(
+            new ToeicEditorSource.SharedDirection(
+                "PART_1", 2, "Part 1", "Phần 1", "Look at the picture.", "Nghe mô tả tranh.",
+                dirAudioId, 63, sampleImgId, "They're sitting at a table.", "Họ đang ngồi quanh bàn.")
+        );
+        when(source.find(testId)).thenReturn(Optional.of(full));
+        when(source.status(testId)).thenReturn("PUBLISHED");
+        when(source.listSharedDirections()).thenReturn(directions);
+        when(questions.importedQuestions(anyList())).thenReturn(content);
+
+        var published = new PublishedToeicTests(documents, source, questions, sessions, null);
+        published.start(learner, testId, "FULL_TEST", null);
+        verify(sessions).start(eq(learner), eq("toeic"), eq(testId), eq("FULL_TEST"),
+            argThat(snapshot -> snapshot.fullListeningAudioAssetId() == null
+                && snapshot.fullListeningAudioCues() == null
+                && snapshot.directions() != null
+                && snapshot.directions().size() == 1
+                && dirAudioId.equals(snapshot.directions().getFirst().audioAssetId())));
+
+        published.start(learner, testId, "STUDY", null, List.of(1), null);
+        verify(sessions).start(eq(learner), eq("toeic"), eq(testId), eq("STUDY"),
+            argThat(snapshot -> snapshot.fullListeningAudioAssetId() == null
+                && (snapshot.directions() == null || snapshot.directions().isEmpty())));
+    }
 }

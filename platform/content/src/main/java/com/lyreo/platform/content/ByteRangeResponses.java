@@ -3,6 +3,7 @@ package com.lyreo.platform.content;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.InputStreamResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -18,6 +19,52 @@ public final class ByteRangeResponses {
 
     public static ResponseEntity<Resource> stream(AssetStore.Asset asset, byte[] bytes, String rangeHeader) {
         return stream(asset.mimeType(), bytes, rangeHeader);
+    }
+
+    public static ResponseEntity<Resource> stream(AssetStore.Asset asset, AssetStore store, String rangeHeader) {
+        long totalLength = asset.sizeBytes();
+        String effectiveMime = (asset.mimeType() == null || asset.mimeType().isBlank())
+            ? MediaType.APPLICATION_OCTET_STREAM_VALUE
+            : asset.mimeType();
+        MediaType mediaType = MediaType.parseMediaType(effectiveMime);
+        if (rangeHeader == null || rangeHeader.isBlank()) {
+            return ResponseEntity.ok()
+                .contentType(mediaType)
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+                .contentLength(totalLength)
+                .body(new InputStreamResource(store.openStream(asset.id())));
+        }
+
+        List<HttpRange> ranges;
+        try {
+            ranges = HttpRange.parseRanges(rangeHeader);
+        } catch (IllegalArgumentException ex) {
+            return unsatisfiable(totalLength);
+        }
+
+        if (ranges.size() != 1 || totalLength == 0) {
+            return unsatisfiable(totalLength);
+        }
+
+        HttpRange range = ranges.getFirst();
+        long start = range.getRangeStart(totalLength);
+        long end = range.getRangeEnd(totalLength);
+        if (start < 0 || start >= totalLength || start > end) {
+            return unsatisfiable(totalLength);
+        }
+
+        long inclusiveEnd = Math.min(end, totalLength - 1L);
+        long sliceLength = inclusiveEnd - start + 1L;
+        return ResponseEntity.status(HttpStatus.PARTIAL_CONTENT)
+            .contentType(mediaType)
+            .cacheControl(CacheControl.noStore())
+            .header("X-Content-Type-Options", "nosniff")
+            .header(HttpHeaders.ACCEPT_RANGES, "bytes")
+            .header(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + inclusiveEnd + "/" + totalLength)
+            .contentLength(sliceLength)
+            .body(new InputStreamResource(store.openRange(asset.id(), start, inclusiveEnd)));
     }
 
     public static ResponseEntity<Resource> stream(String rawMimeType, byte[] bytes, String rangeHeader) {

@@ -98,6 +98,30 @@ public final class JdbcLessonPracticeRepository implements LessonPracticeReposit
     }
 
     @Override
+    public Optional<String> findSentenceTranslation(UUID lessonId, UUID sentenceId) {
+        return jdbc.query("""
+            SELECT CASE
+                       WHEN jsonb_typeof(payload_json) = 'string' THEN payload_json #>> '{}'
+                       ELSE COALESCE(
+                           NULLIF(payload_json->>'translation', ''),
+                           NULLIF(payload_json->>'text', '')
+                       )
+                   END AS translation
+              FROM lesson_annotation
+             WHERE lesson_id = :lessonId
+               AND sentence_id = :sentenceId
+               AND annotation_type IN ('CONTENT', 'TRANSLATION')
+             ORDER BY CASE WHEN annotation_type = 'CONTENT' THEN 0 ELSE 1 END, created_at DESC
+            """, Map.of(
+                "lessonId", lessonId,
+                "sentenceId", sentenceId
+            ), (rs, rowNum) -> rs.getString("translation"))
+            .stream()
+            .filter(value -> value != null && !value.isBlank())
+            .findFirst();
+    }
+
+    @Override
     public boolean isLessonAvailable(UUID lessonId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
             "SELECT EXISTS(SELECT 1 FROM lesson_availability v WHERE v.lesson_id = :lessonId AND v.available)",

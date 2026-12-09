@@ -64,12 +64,63 @@ public class JdbcSessionRepository implements SessionRepository {
             """, params, Long.class);
         return total == null ? 0L : total;
     }
+    @Override
+    public Map<UUID, CatalogAttemptStatsRow> catalogStats(UUID learnerId, String domain) {
+        var rows = jdbc.query("""
+            SELECT catalog_id,
+                   count(*) FILTER (WHERE submitted_at IS NOT NULL)::integer AS attempt_count,
+                   max(CASE
+                       WHEN submitted_at IS NOT NULL THEN COALESCE(
+                           NULLIF(result->>'totalScaledScore', '')::integer,
+                           CASE
+                               WHEN NULLIF(result->>'listeningScaledScore', '') IS NOT NULL
+                                AND NULLIF(result->>'readingScaledScore', '') IS NOT NULL
+                               THEN (result->>'listeningScaledScore')::integer + (result->>'readingScaledScore')::integer
+                           END
+                       )
+                   END) AS best_total_scaled_score,
+                   max(CASE
+                       WHEN submitted_at IS NOT NULL THEN COALESCE(
+                           NULLIF(result->>'accuracyPercent', '')::integer,
+                           CASE
+                               WHEN COALESCE(NULLIF(result->>'total', '')::integer, 0) > 0
+                               THEN round((COALESCE(NULLIF(result->>'correct', '')::numeric, 0) * 100.0) / (result->>'total')::numeric)::integer
+                           END
+                       )
+                   END) AS best_accuracy_percent,
+                   (array_agg(id ORDER BY created_at DESC) FILTER (WHERE submitted_at IS NULL AND expires_at > now()))[1] AS open_session_id
+              FROM assessment_session
+             WHERE learner_id = :user
+               AND domain = :domain
+               AND catalog_id IS NOT NULL
+             GROUP BY catalog_id
+            HAVING count(*) FILTER (WHERE submitted_at IS NOT NULL) > 0
+                OR count(*) FILTER (WHERE submitted_at IS NULL AND expires_at > now()) > 0
+            """, Map.of("user", learnerId, "domain", domain), (rs, n) -> new CatalogAttemptStatsRow(
+                rs.getObject("catalog_id", UUID.class),
+                rs.getInt("attempt_count"),
+                rs.getObject("best_total_scaled_score", Integer.class),
+                rs.getObject("best_accuracy_percent", Integer.class),
+                rs.getObject("open_session_id", UUID.class)
+            ));
+        var map = new LinkedHashMap<UUID, CatalogAttemptStatsRow>();
+        for (var r : rows) {
+            map.put(r.catalogId(), r);
+        }
+        return map;
+    }
     public void answers(UUID id,long revision,String answers) {
         if(jdbc.update("UPDATE assessment_session SET answers=CAST(:answers AS jsonb),revision=revision+1 WHERE id=:id AND revision=:revision AND submitted_at IS NULL",Map.of("answers",answers,"id",id,"revision",revision))!=1) {
             throw new StaleRevisionException("Session changed; reload answers before saving");
         }
     }
     public void submit(UUID id,String result) {jdbc.update("UPDATE assessment_session SET result=CAST(:result AS jsonb),submitted_at=now(),revision=revision+1 WHERE id=:id AND submitted_at IS NULL",Map.of("result",result,"id",id));}
+    public int deleteOpen(UUID id,UUID learnerId) {
+        return jdbc.update(
+            "DELETE FROM assessment_session WHERE id = :id AND learner_id = :user AND submitted_at IS NULL",
+            Map.of("id", id, "user", learnerId)
+        );
+    }
     private Row row(ResultSet rs,int index) throws SQLException {
         var submitted=rs.getTimestamp("submitted_at");
         return new Row(rs.getObject("id",UUID.class),rs.getObject("learner_id",UUID.class),rs.getString("domain"),rs.getObject("catalog_id",UUID.class),rs.getString("mode"),rs.getString("snapshot"),rs.getString("answers"),rs.getString("result"),rs.getLong("revision"),rs.getTimestamp("created_at").toInstant(),rs.getTimestamp("expires_at").toInstant(),submitted==null?null:submitted.toInstant());

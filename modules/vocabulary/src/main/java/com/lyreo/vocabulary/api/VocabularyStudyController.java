@@ -27,6 +27,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -35,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -138,6 +140,16 @@ public class VocabularyStudyController {
         @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
         @Valid @RequestBody FlashcardReviewRequest request
     ) {
+        if (Boolean.TRUE.equals(request.mastered())) {
+            return study.reviewFlashcard(
+                learnerId(jwt),
+                entryId,
+                request.rating(),
+                request.expectedReviewCount(),
+                idempotencyKey,
+                true
+            );
+        }
         return study.reviewFlashcard(
             learnerId(jwt),
             entryId,
@@ -207,6 +219,33 @@ public class VocabularyStudyController {
         return study.getSession(learnerId(jwt), id);
     }
 
+    @DeleteMapping("/sessions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void discardSession(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable UUID id
+    ) {
+        study.discardSession(learnerId(jwt), id);
+    }
+
+    @PutMapping("/sessions/{id}/mode")
+    public SessionView switchSessionMode(
+        @AuthenticationPrincipal Jwt jwt,
+        @PathVariable UUID id,
+        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+        @Valid @RequestBody SwitchModeRequest request
+    ) {
+        return study.switchSessionMode(
+            learnerId(jwt),
+            id,
+            request.mode(),
+            request.modes(),
+            request.limit(),
+            request.interactionVersion(),
+            idempotencyKey
+        );
+    }
+
     @PostMapping("/sessions/{id}/questions/{questionId}/hint")
     public HintResponse requestHint(
         @AuthenticationPrincipal Jwt jwt,
@@ -262,10 +301,15 @@ public class VocabularyStudyController {
         @NotNull(message = "rating is required")
         SpacedRepetitionScheduler.Rating rating,
         @Min(0)
-        Integer expectedReviewCount
+        Integer expectedReviewCount,
+        Boolean mastered
     ) {
         public FlashcardReviewRequest(SpacedRepetitionScheduler.Rating rating) {
-            this(rating, null);
+            this(rating, null, null);
+        }
+
+        public FlashcardReviewRequest(SpacedRepetitionScheduler.Rating rating, Integer expectedReviewCount) {
+            this(rating, expectedReviewCount, null);
         }
     }
 
@@ -307,6 +351,16 @@ public class VocabularyStudyController {
         @NotNull(message = "answers is required")
         @Size(max = 100)
         Map<UUID, @Size(max = 500) String> answers
+    ) {}
+
+    public record SwitchModeRequest(
+        PracticeMode mode,
+        @Size(max = 10)
+        List<PracticeMode> modes,
+        @Min(1) @Max(100)
+        Integer limit,
+        @Min(1) @Max(2)
+        Integer interactionVersion
     ) {}
 
     public record SubmitSessionRequest(

@@ -414,12 +414,24 @@ class GrammarToeicPracticeIT {
         assertThat(started.mode()).isEqualTo("DRILL");
         assertThat(started.questions()).hasSize(46);
         assertThat(started.questions()).extracting(AssessmentSessions.QuestionView::part).containsOnly(5, 6);
+        assertThat(started.listeningDurationSeconds()).isEqualTo(2700);
+        assertThat(started.readingDurationSeconds()).isEqualTo(4500);
 
         var replayed = toeicController.start(
             freeJwt, lockedTestId, idemKey, new ToeicCatalogController.Start("DRILL", null, List.of(5, 6))
         ).getBody();
         assertThat(replayed).isNotNull();
         assertThat(replayed.id()).isEqualTo(started.id());
+        assertThat(replayed.listeningDurationSeconds()).isEqualTo(2700);
+
+        var firstQuestion = started.questions().getFirst();
+        var finalAnswers = Map.of(firstQuestion.id(), "A");
+        var submitted = sessionController.submit(freeJwt, started.id(),
+            new AssessmentSessionController.Submit(started.revision(), finalAnswers));
+        assertThat(submitted.answers()).isEqualTo(finalAnswers);
+        assertThat(submitted.result().questions().getFirst().answer()).isEqualTo("A");
+        assertThat(sessionController.submit(freeJwt, started.id(),
+            new AssessmentSessionController.Submit(started.revision(), Map.of())).result()).isEqualTo(submitted.result());
 
         assertThatThrownBy(() -> toeicController.start(
             freeJwt, lockedTestId, idemKey, new ToeicCatalogController.Start("DRILL", null, List.of(5))

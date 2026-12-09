@@ -39,6 +39,23 @@ public final class S3ObjectStorageAdapter implements ObjectStoragePort {
     }
 
     @Override
+    public InputStream openStream(String objectKey) {
+        return client.getObject(GetObjectRequest.builder().bucket(bucket).key(objectKey).build());
+    }
+
+    @Override
+    public InputStream openRange(String objectKey, long startInclusive, long endInclusive) {
+        if (startInclusive < 0 || endInclusive < startInclusive) {
+            throw new IllegalArgumentException("Invalid byte range");
+        }
+        return client.getObject(GetObjectRequest.builder()
+            .bucket(bucket)
+            .key(objectKey)
+            .range("bytes=" + startInclusive + "-" + endInclusive)
+            .build());
+    }
+
+    @Override
     public InputStream get(String key, Duration timeout) {
         return client.getObject(GetObjectRequest.builder().bucket(bucket).key(key)
             .overrideConfiguration(o -> o.apiCallTimeout(timeout).apiCallAttemptTimeout(timeout)).build());

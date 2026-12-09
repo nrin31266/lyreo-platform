@@ -53,6 +53,14 @@ public interface LearnerLessonQuery {
 
     record CategoryFilterItem(UUID id, String name, Map<String, String> translations, long lessonCount) {}
 
+    record ActivityQuickItem(
+        UUID id,
+        String activityType,
+        String status,
+        int completedItems,
+        int totalItems
+    ) {}
+
     record ProgressSummary(
         String status,
         Instant startedAt,
@@ -82,7 +90,8 @@ public interface LearnerLessonQuery {
         Instant updatedAt,
         String accessMode,
         String requiredFeatureKey,
-        boolean locked
+        boolean locked,
+        List<ActivityQuickItem> activityItems
     ) {
         public CatalogItem(
             UUID id,
@@ -104,14 +113,41 @@ public interface LearnerLessonQuery {
             Instant updatedAt
         ) {
             this(id, title, description, imageUrl, sourceType, cefr, contentType, revision, durationMs, audioReady,
-                channelId, channelTitle, categories, activities, sentenceCount, progress, updatedAt, "PUBLIC", null, false);
+                channelId, channelTitle, categories, activities, sentenceCount, progress, updatedAt, "PUBLIC", null, false, List.of());
+        }
+
+        public CatalogItem(
+            UUID id,
+            String title,
+            String description,
+            String imageUrl,
+            String sourceType,
+            String cefr,
+            String contentType,
+            long revision,
+            Long durationMs,
+            boolean audioReady,
+            String channelId,
+            String channelTitle,
+            List<CategorySummary> categories,
+            List<String> activities,
+            int sentenceCount,
+            ProgressSummary progress,
+            Instant updatedAt,
+            String accessMode,
+            String requiredFeatureKey,
+            boolean locked
+        ) {
+            this(id, title, description, imageUrl, sourceType, cefr, contentType, revision, durationMs, audioReady,
+                channelId, channelTitle, categories, activities, sentenceCount, progress, updatedAt,
+                accessMode, requiredFeatureKey, locked, List.of());
         }
 
         public CatalogItem withLocked(boolean lockedValue) {
             return new CatalogItem(
                 id, title, description, imageUrl, sourceType, cefr, contentType, revision, durationMs, audioReady,
                 channelId, channelTitle, categories, activities, sentenceCount, progress, updatedAt,
-                accessMode, requiredFeatureKey, lockedValue
+                accessMode, requiredFeatureKey, lockedValue, activityItems
             );
         }
     }

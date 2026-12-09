@@ -120,7 +120,21 @@ public interface VocabularyStudyRepository {
         throw new UnsupportedOperationException("updateAnswersAndQuestionState not implemented");
     }
 
+    default int updateSessionMode(
+        UUID id,
+        long expectedRevision,
+        PracticeMode mode,
+        String snapshotJson,
+        Instant expiresAt
+    ) {
+        throw new UnsupportedOperationException("updateSessionMode not implemented");
+    }
+
     int markSubmitted(UUID id, long expectedRevision, String resultJson, Instant submittedAt);
+
+    default int deleteOpenSession(UUID id, UUID learnerId) {
+        throw new UnsupportedOperationException("deleteOpenSession not implemented");
+    }
 
     record PackRow(
         UUID id,

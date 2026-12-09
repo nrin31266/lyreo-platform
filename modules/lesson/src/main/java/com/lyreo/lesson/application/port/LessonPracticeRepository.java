@@ -27,6 +27,10 @@ public interface LessonPracticeRepository {
         UUID sentenceId
     );
 
+    default Optional<String> findSentenceTranslation(UUID lessonId, UUID sentenceId) {
+        return Optional.empty();
+    }
+
     default boolean isLessonAvailable(UUID lessonId) {
         return false;
     }
