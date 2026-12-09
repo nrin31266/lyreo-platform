@@ -106,6 +106,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   const rateRef = useRef(playbackRate);
   rateRef.current = playbackRate;
+  const loopRangeRef = useRef(loopRange);
+  loopRangeRef.current = loopRange;
   const appliedRateRef = useRef<number | null>(null);
   const loadedUriRef = useRef<string | number | null>(bundledSource);
   const hasUserRateOverrideRef = useRef(false);
@@ -311,7 +313,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       return;
     }
     const atEnd =
-      !loopRange
+      !loopRangeRef.current
       && (status.didJustFinish || (durationMs > 0 && positionMs >= Math.max(0, durationMs - 40)));
     if (playOptions?.fromStart || atEnd) {
       await player.seekTo(0);
@@ -325,7 +327,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     }
     syncPlaybackRate(rateRef.current);
     player.play();
-  }, [downloadError, durationMs, hasSource, loopRange, player, positionMs, status.didJustFinish, syncPlaybackRate]);
+  }, [downloadError, durationMs, hasSource, player, positionMs, status.didJustFinish, syncPlaybackRate]);
 
   const pause = useCallback(() => {
     playGenerationRef.current += 1;
@@ -352,12 +354,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   );
 
   const setLoopRange = useCallback((range: LoopRange | null) => {
-    setLoopRangeState(normalizeLoopRange(range));
+    const normalized = normalizeLoopRange(range);
+    loopRangeRef.current = normalized;
+    setLoopRangeState(normalized);
   }, []);
 
   const clearLoopRange = useCallback(() => {
-    setLoopRangeState(null);
-  }, []);
+    setLoopRange(null);
+  }, [setLoopRange]);
 
   const retry = useCallback(() => {
     if (bundledSource !== null) {

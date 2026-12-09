@@ -58,7 +58,7 @@ export function HomeScreen() {
       <AdaptiveSplit
         primary={(
           <>
-            <StudyLaunchCard href={APP_ROUTES.lesson} title={t('lesson.previewTitle')}
+            <StudyLaunchCard href={APP_ROUTES.lessons} title={t('lesson.previewTitle')}
               action={t('home.sampleAction')} mascot="listening" />
             {summary ? <ProgressSummary summary={summary} onPress={() => router.push(APP_ROUTES.progress)} /> : null}
           </>

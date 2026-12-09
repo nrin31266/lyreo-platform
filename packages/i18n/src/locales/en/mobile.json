@@ -77,6 +77,131 @@
     "sampleMeaning": "Would you like to go for a coffee after work?",
     "ipaTitle": "Pronunciation (IPA)"
   },
+  "lessons": {
+    "libraryTitle": "Lesson library",
+    "librarySubtitle": "Find a lesson, then choose how you want to practise.",
+    "searchPlaceholder": "Search lessons",
+    "clearSearch": "Clear lesson search",
+    "loading": "Loading lessons…",
+    "loadingMore": "Loading more lessons…",
+    "loadFailed": "Lessons could not be loaded. Check your connection and try again.",
+    "emptyTitle": "No matching lessons",
+    "emptyMessage": "Try removing a filter or using another search.",
+    "progress": "Progress",
+    "activityCount": "{{completed}}/{{total}} activities",
+    "itemCount": "{{completed}}/{{total}} items",
+    "loadingLesson": "Loading lesson…",
+    "lessonLoadFailed": "This lesson could not be loaded.",
+    "loadingActivity": "Preparing activity…",
+    "activityLoadFailed": "This activity could not be loaded.",
+    "backToLibrary": "Lesson library",
+    "backToOverview": "Lesson overview",
+    "lockedTitle": "This lesson is locked",
+    "lockedMessage": "Your current access does not include this lesson.",
+    "overviewEyebrow": "LESSON OVERVIEW",
+    "sentenceCount": "{{count}} sentences",
+    "overallProgress": "Lesson progress",
+    "chooseActivity": "Choose an activity",
+    "plus": "Plus",
+    "status": {
+      "IN_PROGRESS": "In progress",
+      "COMPLETED": "Completed"
+    },
+    "categoryCount": "{{label}} ({{count}})",
+    "categoriesFailed": "Categories could not be loaded.",
+    "sentenceList": "Sentences",
+    "sentenceNumber": "Sentence {{number}}",
+    "seekSentence": "Jump to sentence {{number}}",
+    "shadowingUnavailable": "Shadowing practice is coming later.",
+    "lookup": {
+      "word": "Look up {{word}}",
+      "loading": "Looking up the word…",
+      "failed": "The dictionary entry could not be loaded.",
+      "empty": "No dictionary entry found."
+    },
+    "filters": {
+      "all": "All",
+      "category": "Category",
+      "level": "Level",
+      "source": "Source",
+      "activity": "Activity"
+    },
+    "sources": {
+      "TEXT": "Text",
+      "AUDIO": "Audio",
+      "YOUTUBE": "YouTube"
+    },
+    "activities": {
+      "WATCH": "Watch & listen",
+      "DICTATION": "Dictation",
+      "SHADOWING": "Shadowing"
+    },
+    "activityDescriptions": {
+      "WATCH": "Follow the transcript and explore the lesson context.",
+      "DICTATION": "Listen, type what you hear, and compare each word.",
+      "SHADOWING": "Repeat with the speaker and match their rhythm."
+    },
+    "context": {
+      "translation": "Translation",
+      "ipa": "Sentence IPA",
+      "vocabulary": "Vocabulary notes",
+      "grammar": "Grammar notes",
+      "reveal": "Show {{layer}}"
+    },
+    "display": {
+      "title": "Study display",
+      "sessionNote": "Changes apply to this activity. Save them to use as your default on every device.",
+      "thoughtGroups": "Thought-group separators",
+      "karaoke": "Karaoke highlighting",
+      "translation": "Translation",
+      "ipa": "Sentence IPA",
+      "vocabulary": "Vocabulary notes",
+      "grammar": "Grammar notes",
+      "saveDefault": "Save as my default",
+      "saveFailed": "Could not save your defaults. Try again.",
+      "timings": {
+        "OFF": "Off",
+        "TAP_TO_SHOW": "On tap",
+        "AFTER_ATTEMPT": "After try",
+        "ALWAYS": "Always"
+      }
+    },
+    "watch": {
+      "markComplete": "Mark activity complete",
+      "retryComplete": "Retry completion",
+      "completed": "Activity completed"
+    },
+    "dictation": {
+      "quickSettings": "Quick settings",
+      "hintLevel": "Hint level",
+      "hints": {
+        "NONE": "None",
+        "EASY": "Easy",
+        "MEDIUM": "Medium"
+      },
+      "properNounToggle": "Show proper-noun hints",
+      "wordPoolToggle": "Show word pool",
+      "properNouns": "Proper nouns",
+      "sentenceProgress": "Sentence {{current}} of {{total}}",
+      "bestScore": "Best {{score}}%",
+      "answerLabel": "What did you hear?",
+      "answerPlaceholder": "Type the sentence",
+      "wordPool": "Tap a word to add it",
+      "check": "Check answer",
+      "retry": "Retry answer",
+      "submitFailed": "Your answer was not submitted. Retry uses the same attempt key.",
+      "result": "Result",
+      "score": "{{score}}%",
+      "expected": "Expected: {{text}}",
+      "next": "Next sentence",
+      "previous": "Previous sentence",
+      "tryAgain": "Try this sentence again",
+      "repeatSentence": "Repeat this sentence",
+      "stopRepeat": "Stop repeating",
+      "activityComplete": "Dictation activity completed",
+      "noSentences": "This dictation has no available sentences."
+    }
+  },
   "progress": {
     "back": "← Home",
     "title": "Your progress",

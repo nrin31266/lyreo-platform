@@ -51,7 +51,9 @@ function AppGateStack() {
     >
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="onboarding" />
-      <Stack.Screen name="lesson" />
+      <Stack.Screen name="lessons/index" />
+      <Stack.Screen name="lessons/[lessonId]/index" />
+      <Stack.Screen name="lessons/[lessonId]/activities/[activityId]" />
       <Stack.Screen name="lexicon" />
       <Stack.Screen name="lexicon-entry" />
       <Stack.Screen name="vocabulary-pack" />

@@ -156,6 +156,7 @@ jest.mock('lucide-react-native', () => {
 });
 
 const mockYoutubeIframeProps: Array<Record<string, unknown>> = [];
+const mockGetYouTubeTime = jest.fn<Promise<number>, []>(async () => 12);
 jest.mock('react-native-youtube-iframe', () => {
   const actualReact = jest.requireActual('react') as typeof import('react');
   const { View } = require('react-native');
@@ -172,7 +173,7 @@ jest.mock('react-native-youtube-iframe', () => {
     default: actualReact.forwardRef((props: Record<string, unknown>, ref: React.Ref<unknown>) => {
       mockYoutubeIframeProps.push(props);
       actualReact.useImperativeHandle(ref, () => ({
-        getCurrentTime: async () => 12,
+        getCurrentTime: mockGetYouTubeTime,
         getDuration: async () => 60,
         seekTo: jest.fn(),
       }));
@@ -370,6 +371,26 @@ it('YouTubePlayer passes segment bounds, pauses in background, and shows offline
   expect(view.queryByText('media.audioError')).toBeNull();
   expect(view.queryByRole('button', { name: 'common:actions.retry' })).toBeNull();
   await view.unmount();
+});
+
+it('YouTubePlayer waits for the current time reply before polling the iframe again', async () => {
+  jest.useFakeTimers();
+  let reply!: (seconds: number) => void;
+  mockGetYouTubeTime.mockImplementationOnce(() => new Promise((resolve) => { reply = resolve; }));
+  const view = await render(<YouTubePlayer videoId="abc123" sourceStartMs={5000} sourceEndMs={25000} autoPlay />);
+  try {
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onReady as () => void)();
+    });
+    await act(async () => { jest.advanceTimersByTime(1_000); });
+    expect(mockGetYouTubeTime).toHaveBeenCalledTimes(1);
+    await act(async () => { reply(12); });
+    await act(async () => { jest.advanceTimersByTime(250); });
+    expect(mockGetYouTubeTime).toHaveBeenCalledTimes(2);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
 });
 
 it('keeps the locked thumbnail label accessible in the compact image presentation', async () => {
@@ -611,6 +632,25 @@ it('useAudioPlayer replays from 0 after completion and aborts stale async loads/
     await Promise.resolve();
   });
   expect(mockPlayerInstance.replace).not.toHaveBeenCalled();
+});
+
+it('useAudioPlayer keeps the selected sentence when replay starts after the track ends', async () => {
+  mockPlayerStatus = { ...mockPlayerStatus, currentTime: 20, didJustFinish: true };
+  let controller!: ReturnType<typeof useAudioPlayer>;
+  function Harness() {
+    controller = useAudioPlayer({ sourceUri: 17 });
+    return null;
+  }
+  const view = await render(<Harness />);
+  await act(async () => {
+    controller.setLoopRange({ startMs: 4_000, endMs: 6_000 });
+    await controller.seekTo(4_000);
+    await controller.play();
+  });
+  expect(mockPlayerInstance.seekTo).toHaveBeenCalledWith(4);
+  expect(mockPlayerInstance.seekTo).not.toHaveBeenCalledWith(0);
+  expect(mockPlayerInstance.play).toHaveBeenCalled();
+  await view.unmount();
 });
 
 it('useAudioRecorder restores allowsRecording=false on prepare failure, unmount, and forDuration auto-stop', async () => {

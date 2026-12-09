@@ -210,7 +210,7 @@ class LearnerLessonPracticeIT {
 
         mvc = MockMvcBuilders.standaloneSetup(
                 new LearnerLessonController(learnerLessonService, lessonPracticeService, users),
-                new LessonPracticeController(lessonPracticeService, users)
+                new LessonPracticeController(lessonPracticeService, learnerLessonService, users)
             )
             .setCustomArgumentResolvers(jwtResolver)
             .build();
@@ -296,8 +296,28 @@ class LearnerLessonPracticeIT {
             .andExpect(jsonPath("$.sentences[0].attempted").value(false))
             .andExpect(jsonPath("$.sentences[0].expectedText").doesNotExist())
             .andExpect(jsonPath("$.sentences[0].translation").doesNotExist())
+            .andExpect(jsonPath("$.sentences[0].wordPool").isEmpty())
             .andExpect(jsonPath("$.sentences[0].text").value("____ ____ ____ ____ ____ ____."))
             .andExpect(jsonPath("$.sentences[0].words[0].surfaceText").value("____"));
+
+        // Curriculum slices validate sentence membership and preserve activity ordering.
+        mvc.perform(get("/api/v1/lessons/" + visibleLesson + "/activities/" + dictationActivity)
+                .param("hintLevel", "NONE")
+                .param("wordPool", "true")
+                .param("sentenceIds", s2.toString()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.sentences.length()").value(1))
+            .andExpect(jsonPath("$.sentences[0].id").value(s2.toString()))
+            .andExpect(jsonPath("$.sentences[0].wordPool.length()").value(3));
+        assertThatThrownBy(() -> learnerLessonService.getActivity(
+            activeLearnerId,
+            visibleLesson,
+            dictationActivity,
+            "NONE",
+            null,
+            List.of(UUID.randomUUID()),
+            false
+        )).isInstanceOf(com.lyreo.contracts.errors.RequestValidationException.class);
 
         // With properNounHints=true and EASY cloze, proper nouns/numbers stay visible and fewer blanks appear
         jdbc.update(
@@ -322,6 +342,10 @@ class LearnerLessonPracticeIT {
                 .content(body1))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.serverScore").value(100))
+            .andExpect(jsonPath("$.diff[0].operation").value("MATCH"))
+            .andExpect(jsonPath("$.sentence.id").value(s1.toString()))
+            .andExpect(jsonPath("$.sentence.attempted").value(true))
+            .andExpect(jsonPath("$.sentence.translation").value("Hôm nay London chào đón các vị khách UK 2026."))
             .andExpect(jsonPath("$.activityCompleted").value(false))
             .andExpect(jsonPath("$.lessonCompleted").value(false));
 

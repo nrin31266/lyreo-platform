@@ -75,10 +75,20 @@ public class LearnerLessonController {
         @PathVariable UUID lessonId,
         @PathVariable UUID activityId,
         @RequestParam(defaultValue = "NONE") String hintLevel,
-        @RequestParam(required = false) Boolean properNounHints
+        @RequestParam(required = false) Boolean properNounHints,
+        @RequestParam(required = false) List<UUID> sentenceIds,
+        @RequestParam(defaultValue = "false") boolean wordPool
     ) {
         UUID learnerId = provision(jwt);
-        return lessons.getActivity(learnerId, lessonId, activityId, hintLevel, properNounHints);
+        return lessons.getActivity(
+            learnerId,
+            lessonId,
+            activityId,
+            hintLevel,
+            properNounHints,
+            sentenceIds,
+            wordPool
+        );
     }
 
     @GetMapping("/{lessonId}/audio")

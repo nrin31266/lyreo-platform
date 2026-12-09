@@ -1,6 +1,8 @@
 package com.lyreo.lesson.api;
 
 import com.lyreo.identity.application.AppUserProvisioningService;
+import com.lyreo.lesson.application.practice.DictationScoringPolicy;
+import com.lyreo.lesson.application.practice.LearnerLessonService;
 import com.lyreo.lesson.application.practice.LessonPracticeService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -21,13 +23,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/lessons")
 public class LessonPracticeController {
     private final LessonPracticeService practice;
+    private final LearnerLessonService lessons;
     private final AppUserProvisioningService users;
 
     public LessonPracticeController(
         LessonPracticeService practice,
+        LearnerLessonService lessons,
         AppUserProvisioningService users
     ) {
         this.practice = practice;
+        this.lessons = lessons;
         this.users = users;
     }
 
@@ -61,7 +66,17 @@ public class LessonPracticeController {
                 idempotencyKey
             );
 
-        return DictationAttemptResponse.from(result);
+        var sentence = lessons.getActivity(
+            learnerId,
+            lessonId,
+            activityId,
+            "NONE",
+            null,
+            java.util.List.of(request.sentenceId()),
+            false
+        ).sentences().getFirst();
+
+        return DictationAttemptResponse.from(result, sentence);
     }
 
     public record DictationAttemptRequest(
@@ -76,16 +91,23 @@ public class LessonPracticeController {
         UUID attemptId,
         int serverScore,
         String expectedText,
+        java.util.List<DictationScoringPolicy.TokenOperation> diff,
+        LearnerLessonService.SentenceView sentence,
         int completedItems,
         int totalItems,
         boolean activityCompleted,
         boolean lessonCompleted
     ) {
-        public static DictationAttemptResponse from(LessonPracticeService.DictationAttemptResult result) {
+        public static DictationAttemptResponse from(
+            LessonPracticeService.DictationAttemptResult result,
+            LearnerLessonService.SentenceView sentence
+        ) {
             return new DictationAttemptResponse(
                 result.attemptId(),
                 result.serverScore(),
                 result.expectedText(),
+                result.diff(),
+                sentence,
                 result.completedItems(),
                 result.totalItems(),
                 result.activityCompleted(),

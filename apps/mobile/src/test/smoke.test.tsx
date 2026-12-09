@@ -1,7 +1,6 @@
 import { fireEvent, render } from '@testing-library/react-native';
 import type { ReactElement, ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import LessonScreen from '../../app/(app)/lesson';
 import RegisterScreen from '../../app/register';
 import SignInScreen from '../../app/sign-in';
 import { useCoreResource } from '@/api/use-core-resource';
@@ -67,16 +66,6 @@ function mockSession(error: ReturnType<typeof useSession>['error'] = null) {
   jest.mocked(useSession).mockReturnValue(session);
   return session;
 }
-
-it('labels the shadowing scaffold as a preview and only reveals the sample pronunciation', async () => {
-  const view = await renderScreen(<LessonScreen />);
-  expect(view.getByRole('header', { name: 'lesson.previewTitle' })).toBeTruthy();
-  expect(view.getByText('lesson.previewDescription')).toBeTruthy();
-  expect(view.queryByRole('button', { name: 'lesson.hold' })).toBeNull();
-  await fireEvent.press(view.getByRole('button', { name: 'lesson.ipaTitle' }));
-  expect(view.getByRole('button', { name: 'lesson.ipaTitle' }).props.accessibilityState.expanded).toBe(true);
-  expect(view.queryByText('84')).toBeNull();
-});
 
 it('keeps the themed button accessible and respects disabled state', async () => {
   const onPress = jest.fn();

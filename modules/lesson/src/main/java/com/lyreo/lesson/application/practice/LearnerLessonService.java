@@ -7,12 +7,16 @@ import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureKey;
 import com.lyreo.lesson.application.port.LearnerLessonQuery;
 import com.lyreo.lesson.domain.authoring.AuthoringSentence;
+import com.lyreo.lesson.domain.authoring.AuthoringText;
 import com.lyreo.lesson.domain.practice.DictationMaskingPolicy;
 import com.lyreo.platform.storage.ObjectStoragePort;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** Application service for learner lesson catalog, detail, hint-masked activities, audio, and attempts. */
@@ -103,6 +107,26 @@ public class LearnerLessonService {
         String hintLevelRaw,
         Boolean properNounHintsOverride
     ) {
+        return getActivity(
+            learnerId,
+            lessonId,
+            activityId,
+            hintLevelRaw,
+            properNounHintsOverride,
+            List.of(),
+            false
+        );
+    }
+
+    public ActivityView getActivity(
+        UUID learnerId,
+        UUID lessonId,
+        UUID activityId,
+        String hintLevelRaw,
+        Boolean properNounHintsOverride,
+        List<UUID> sentenceIds,
+        boolean includeWordPool
+    ) {
         enforceLessonAccess(learnerId, lessonId);
         DictationMaskingPolicy.HintLevel hintLevel = DictationMaskingPolicy.HintLevel.parse(hintLevelRaw);
         var context = query.findActivityContext(learnerId, lessonId, activityId)
@@ -113,8 +137,16 @@ public class LearnerLessonService {
             ? properNounHintsOverride
             : query.readProperNounHintsPreference(learnerId);
 
+        Set<UUID> requestedSentenceIds = validateSentenceSlice(context.sentences(), sentenceIds);
         List<SentenceView> sentences = context.sentences().stream()
-            .map(sentence -> toSentenceView(sentence, isDictation, hintLevel, properNounHintsEnabled))
+            .filter(sentence -> requestedSentenceIds.isEmpty() || requestedSentenceIds.contains(sentence.id()))
+            .map(sentence -> toSentenceView(
+                sentence,
+                isDictation,
+                hintLevel,
+                properNounHintsEnabled,
+                includeWordPool
+            ))
             .toList();
 
         return new ActivityView(
@@ -171,7 +203,8 @@ public class LearnerLessonService {
         LearnerLessonQuery.RawActivitySentence sentence,
         boolean isDictation,
         DictationMaskingPolicy.HintLevel hintLevel,
-        boolean properNounHintsEnabled
+        boolean properNounHintsEnabled,
+        boolean includeWordPool
     ) {
         boolean attempted = sentence.latestAttempt() != null;
         if (!isDictation) {
@@ -195,7 +228,8 @@ public class LearnerLessonService {
                 sentence.thoughtGroups(),
                 sentence.latestAttempt() == null ? null : sentence.latestAttempt().serverScore(),
                 sentence.bestScore(),
-                sentence.latestAttempt()
+                sentence.latestAttempt(),
+                List.of()
             );
         }
 
@@ -239,9 +273,41 @@ public class LearnerLessonService {
             masked.thoughtGroups(),
             sentence.latestAttempt() == null ? null : sentence.latestAttempt().serverScore(),
             sentence.bestScore(),
-            sentence.latestAttempt()
+            sentence.latestAttempt(),
+            includeWordPool && !attempted ? stableWordPool(sentence.id(), sentence.text()) : List.of()
         );
     }
+
+    private static Set<UUID> validateSentenceSlice(
+        List<LearnerLessonQuery.RawActivitySentence> sentences,
+        List<UUID> requestedIds
+    ) {
+        if (requestedIds == null || requestedIds.isEmpty()) {
+            return Set.of();
+        }
+        Set<UUID> available = sentences.stream()
+            .map(LearnerLessonQuery.RawActivitySentence::id)
+            .collect(java.util.stream.Collectors.toSet());
+        Set<UUID> requested = new LinkedHashSet<>(requestedIds);
+        if (requested.contains(null) || !available.containsAll(requested)) {
+            throw new RequestValidationException("Every sentenceIds value must belong to this activity");
+        }
+        return Set.copyOf(requested);
+    }
+
+    private static List<String> stableWordPool(UUID sentenceId, String text) {
+        return AuthoringText.tokens(text == null ? "" : text).stream()
+            .map(token -> new WordPoolToken(
+                token.text(),
+                UUID.nameUUIDFromBytes((sentenceId + ":" + token.start() + ":" + token.text())
+                    .getBytes(StandardCharsets.UTF_8)).toString()
+            ))
+            .sorted(java.util.Comparator.comparing(WordPoolToken::sortKey))
+            .map(WordPoolToken::text)
+            .toList();
+    }
+
+    private record WordPoolToken(String text, String sortKey) {}
 
     private static void validatePage(int page, int size) {
         if (page < 0 || size < 1 || size > 100) {
@@ -297,7 +363,8 @@ public class LearnerLessonService {
         List<AuthoringSentence.Group> thoughtGroups,
         Integer latestScore,
         Integer bestScore,
-        LearnerLessonQuery.LatestSentenceAttempt latestAttempt
+        LearnerLessonQuery.LatestSentenceAttempt latestAttempt,
+        List<String> wordPool
     ) {}
 
     public record LessonAudio(byte[] bytes, String contentType) {}
