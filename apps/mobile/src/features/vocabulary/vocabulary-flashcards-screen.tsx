@@ -316,7 +316,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     !pending &&
     !deck.isError &&
     limitConfirmed &&
-    (!deck.data || deck.isFetching),
+    (!restored || !deck.data || deck.isFetching || deck.data.items.length > 0),
   );
 
   return <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
