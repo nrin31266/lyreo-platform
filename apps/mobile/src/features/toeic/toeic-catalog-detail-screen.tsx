@@ -22,7 +22,7 @@ import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { discardAssessmentSession } from '@/features/assessment/assessment-api';
 import { clearAssessmentDraft } from '@/features/assessment/assessment-draft-store';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
-import { GrammarListSkeleton } from '@/features/grammar/components/grammar-list-skeleton';
+import { ToeicDetailSkeleton } from './components/toeic-skeleton';
 import { cn } from '@/lib/utils';
 import { buildToeicSessionRoute, type ToeicDetailRoute } from '@/navigation/toeic-route';
 import { ToeicAccessBadge, ToeicResumeBanner } from './components/toeic-hub-tab';
@@ -49,7 +49,7 @@ export function ToeicCatalogDetailScreen({ route }: { route: ToeicDetailRoute })
       {detail.data ? (
         <ToeicTestSetup key={route.testId} item={detail.data} route={route} />
       ) : detail.isPending ? (
-        <GrammarListSkeleton rows={4} />
+        <ToeicDetailSkeleton />
       ) : (
         <ErrorState
           message={t(toeicErrorKey(detail.error), { seconds: 30 })}

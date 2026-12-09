@@ -290,6 +290,24 @@ export function useAssessmentSessionController(
 
     return () => {
       cancelled = true;
+      const latest = sessionRef.current;
+      if (dirtyRef.current && latest?.status === 'OPEN') {
+        const pendingPayload = sanitizeAssessmentAnswers(latest.questions, answersRef.current);
+        void saveAssessmentAnswers(client, initialSession.id, {
+          revision: latest.revision,
+          answers: pendingPayload,
+        })
+          .then((saved) => {
+            queryClient.setQueryData(queryKeys.assessment.session(saved.id), saved);
+            return Promise.all([
+              queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions(latest.domain) }),
+              ...(latest.domain === 'toeic'
+                ? [queryClient.invalidateQueries({ queryKey: queryKeys.toeic.all() })]
+                : []),
+            ]);
+          })
+          .catch(() => undefined);
+      }
       queue.dispose();
       if (queueRef.current === queue) queueRef.current = null;
     };

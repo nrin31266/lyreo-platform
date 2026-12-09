@@ -36,7 +36,7 @@ import { clearAssessmentDraft } from '@/features/assessment/assessment-draft-sto
 import { resolveSessionRemainingWindow } from '@/features/assessment/components/assessment-session-card';
 import type { AssessmentSessionHistory } from '@/features/assessment/assessment-types';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
-import { GrammarListSkeleton } from '@/features/grammar/components/grammar-list-skeleton';
+import { ToeicCatalogSkeleton } from './toeic-skeleton';
 import { cn } from '@/lib/utils';
 import { buildToeicDetailRoute, buildToeicSessionRoute } from '@/navigation/toeic-route';
 import {
@@ -87,6 +87,7 @@ export function ToeicResumeBanner({
   if (remaining.expired) return null;
 
   let subtitle: string;
+  let isExamTimeExpired = false;
   if (session.mode === 'FULL_TEST') {
     const createdMs = Date.parse(session.createdAt);
     const expiresMs = Date.parse(session.expiresAt ?? '');
@@ -94,6 +95,7 @@ export function ToeicResumeBanner({
       const deadlineMs = Math.min(createdMs + (LISTENING_SECONDS + READING_SECONDS) * 1000, expiresMs);
       const diffMs = deadlineMs - nowMs;
       if (diffMs <= 0) {
+        isExamTimeExpired = true;
         subtitle = `${t(toeicModeKey(session.mode))} · ${t('toeic.examTimeExpiredPendingSubmit')}`;
       } else {
         const totalMinutes = Math.ceil(diffMs / 60_000);
@@ -118,16 +120,34 @@ export function ToeicResumeBanner({
     <AnimatedPressable
       accessibilityRole="button"
       onPress={onResume}
-      className="flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5 active:opacity-85"
+      className={cn(
+        'flex-row items-center gap-3 rounded-lg border px-3.5 py-2.5 active:opacity-85',
+        isExamTimeExpired ? 'border-warning/35 bg-warning-subtle' : 'border-primary/20 bg-primary-subtle',
+      )}
     >
       <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
-        <Icon icon={Play} size="control" tone="primary" accessible={false} importantForAccessibility="no" />
+        <Icon
+          icon={Play}
+          size="control"
+          tone={isExamTimeExpired ? 'warning' : 'primary'}
+          accessible={false}
+          importantForAccessibility="no"
+        />
       </View>
       <View className="min-w-0 flex-1 gap-0.5">
-        <Text variant="body" className="font-bold text-primary-subtle-foreground" numberOfLines={1}>
+        <Text
+          variant="body"
+          className={cn('font-bold', isExamTimeExpired ? 'text-warning-subtle-foreground' : 'text-primary-subtle-foreground')}
+          numberOfLines={1}
+        >
           {titleOverride ?? session.title}
         </Text>
-        <Text variant="caption" numeric className="text-primary-subtle-foreground/80" numberOfLines={2}>
+        <Text
+          variant="caption"
+          numeric
+          className={isExamTimeExpired ? 'text-warning-subtle-foreground/85' : 'text-primary-subtle-foreground/80'}
+          numberOfLines={2}
+        >
           {subtitle}
         </Text>
       </View>
@@ -145,11 +165,11 @@ export function ToeicResumeBanner({
         <Button
           size="sm"
           disabled={discarding}
-          accessibilityLabel={t('toeic.resume')}
-          leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+          accessibilityLabel={isExamTimeExpired ? t('toeic.submit') : t('toeic.resume')}
+          leftIcon={isExamTimeExpired ? undefined : <Icon icon={Play} size="inline" tone="primaryForeground" />}
           onPress={onResume}
         >
-          {t('vocabularyPractice.resumeBannerCta')}
+          {isExamTimeExpired ? t('toeic.submit') : t('vocabularyPractice.resumeBannerCta')}
         </Button>
       </View>
     </AnimatedPressable>
@@ -530,7 +550,7 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
         }
         ListEmptyComponent={
           isLoading ? (
-            <GrammarListSkeleton rows={4} />
+            <ToeicCatalogSkeleton />
           ) : isError ? (
             <ErrorState
               message={t(toeicErrorKey(catalogQuery.error), { seconds: 30 })}

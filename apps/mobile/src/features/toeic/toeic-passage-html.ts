@@ -176,23 +176,47 @@ export function buildToeicPassageHtmlDocument({
     user-select: text;
   }
   #root { padding: 2px 2px 58px 2px; }
+  .doc-sheet {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--primary);
+    border-radius: 12px;
+    padding: 14px 14px 18px;
+  }
   p, div { margin: 0 0 0.65em 0; }
   p:last-child, div:last-child { margin-bottom: 0; }
-  h1, h2, h3, h4 { margin: 0.4em 0 0.45em 0; font-weight: 700; line-height: 1.3; }
-  h1 { font-size: 1.35em; } h2 { font-size: 1.2em; } h3 { font-size: 1.08em; } h4 { font-size: 1em; }
+  h1, h2, h3, h4 {
+    margin: 0.35em 0 0.45em 0;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--fg);
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 0.25em;
+  }
+  h1 { font-size: 1.3em; } h2 { font-size: 1.16em; } h3 { font-size: 1.06em; } h4 { font-size: 1em; border-bottom: 0; padding-bottom: 0; }
   ul, ol { margin: 0.35em 0 0.65em 1.25em; padding: 0; }
   li { margin-bottom: 0.3em; }
   blockquote, pre {
     background: var(--muted);
+    border-left: 3px solid var(--border);
     border-radius: 8px;
     padding: 8px 10px;
     margin: 0.4em 0 0.65em 0;
   }
   pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; font-size: 0.92em; }
-  hr { border: 0; border-top: 1px solid var(--border); margin: 0.7em 0; }
-  .tbl-wrap { width: 100%; overflow-x: auto; margin: 0.4em 0 0.7em 0; -webkit-overflow-scrolling: touch; }
-  table { border-collapse: collapse; width: 100%; min-width: 280px; background: var(--surface); font-size: 0.94em; }
-  th, td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+  hr { border: 0; border-top: 1px dashed var(--border); margin: 0.75em 0; }
+  .tbl-wrap {
+    width: 100%;
+    overflow-x: auto;
+    margin: 0.45em 0 0.75em 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    -webkit-overflow-scrolling: touch;
+  }
+  table { border-collapse: collapse; width: 100%; min-width: 280px; background: var(--bg); font-size: 0.94em; }
+  th, td { border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); padding: 7px 9px; text-align: left; vertical-align: top; }
+  th:last-child, td:last-child { border-right: 0; }
+  tr:last-child td { border-bottom: 0; }
   th { background: var(--muted); font-weight: 700; }
   .gap {
     display: inline-flex;
@@ -226,7 +250,7 @@ export function buildToeicPassageHtmlDocument({
 </style>
 </head>
 <body class="${highlightActive ? 'hl-mode' : ''}">
-<div id="root">${bodyHtml}</div>
+<div id="root"><div class="doc-sheet">${bodyHtml}</div></div>
 <script>
 (function() {
   var hlActive = ${highlightActive ? 'true' : 'false'};

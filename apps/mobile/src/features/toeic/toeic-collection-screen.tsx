@@ -13,7 +13,7 @@ import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
-import { GrammarListSkeleton } from '@/features/grammar/components/grammar-list-skeleton';
+import { ToeicCatalogSkeleton } from './components/toeic-skeleton';
 import { cn } from '@/lib/utils';
 import { buildToeicDetailRoute, type ToeicCollectionRoute } from '@/navigation/toeic-route';
 import { ToeicAccessBadge } from './components/toeic-hub-tab';
@@ -230,7 +230,7 @@ export function ToeicCollectionScreen({ route }: { route: ToeicCollectionRoute }
         }
         ListEmptyComponent={
           catalog.isPending ? (
-            <GrammarListSkeleton rows={4} />
+            <ToeicCatalogSkeleton />
           ) : catalog.isError ? (
             <ErrorState
               message={t(toeicErrorKey(catalog.error), { seconds: 30 })}

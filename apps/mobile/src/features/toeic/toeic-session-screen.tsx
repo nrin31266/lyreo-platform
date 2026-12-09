@@ -70,6 +70,7 @@ export function ToeicSessionScreen({ launch }: { launch: ToeicSessionLaunch }) {
       if (!active) return;
       cache.setQueryData(queryKeys.assessment.session(session.id), session);
       void cache.invalidateQueries({ queryKey: queryKeys.assessment.sessions('toeic') });
+      void cache.invalidateQueries({ queryKey: queryKeys.toeic.all() });
       setCreated(session);
     }).catch((failure: unknown) => {
       if (!active) return;
@@ -314,6 +315,7 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
   const handleExit = () => {
     void flushBeforeExit().finally(() => {
       void cache.invalidateQueries({ queryKey: queryKeys.assessment.sessions('toeic') }).catch(() => undefined);
+      void cache.invalidateQueries({ queryKey: queryKeys.toeic.all() }).catch(() => undefined);
       router.back();
     });
   };
