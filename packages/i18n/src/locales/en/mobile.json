@@ -194,6 +194,8 @@
       "continuousMode": "Continuous playback",
       "continuousPlayback": "Continuous playback",
       "pauseAfterSentence": "Pause after each sentence",
+      "tapModeLookup": "Tap word: Look up",
+      "tapModeSeek": "Tap word: Play from word",
       "loopSentenceMode": "Loop sentence",
       "notesButton": "Notes",
       "fullscreen": "Fullscreen"
@@ -208,6 +210,7 @@
       },
       "properNounToggle": "Show proper-noun hints",
       "wordPoolToggle": "Show word pool",
+      "wordPoolPill": "Word pool",
       "properNouns": "Proper nouns",
       "sentenceProgress": "Sentence {{current}} of {{total}}",
       "bestScore": "Best {{score}}%",
@@ -291,6 +294,9 @@
     "resetDisplayFailed": "Could not reset lesson display defaults. Try again.",
     "about": "About the app",
     "appVersion": "App version",
+    "dataSources": "Data sources & licenses",
+    "dataSourcesTitle": "Data sources & licenses",
+    "dataSourcesBody": "Lexicon entries incorporate data extracted from English and Vietnamese Wiktionary via Wiktextract by Tatu Ylönen (kaikki.org), dual-licensed under CC BY-SA 4.0 and GNU FDL (LREC 2022).",
     "offline": "Connect to the internet to change your synced settings.",
     "loadFailed": "Could not load your settings.",
     "saveFailed": "Could not save this setting. Try changing it again."

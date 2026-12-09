@@ -1,7 +1,7 @@
 import type { PracticeMode } from './study-types';
 
 export type PracticeScope = { type: 'UNIT' | 'PACK'; id: string };
-export type GuessStartInput = { scope: PracticeScope; limit: number; entryIds?: string[]; interactionVersion?: 1 | 2 };
+export type GuessStartInput = { scope: PracticeScope; limit: number; entryIds?: string[]; interactionVersion?: 1 | 2; autoStart?: boolean };
 export type PracticeReveal = {
   ipaUk?: string | null;
   ipaUs?: string | null;
@@ -67,5 +67,5 @@ export function normalizeGuessStart(input: GuessStartInput): GuessStartInput {
   const entryIds = input.entryIds ? [...new Set(input.entryIds.map(id => id.toLowerCase()))] : undefined;
   // A Mobile slice represents the whole requested target, never a silently truncated curriculum item.
   if (entryIds && entryIds.length > input.limit) throw new PracticeContractError();
-  return { scope: { type: input.scope.type, id: input.scope.id.toLowerCase() }, limit: input.limit, ...(input.interactionVersion ? { interactionVersion: input.interactionVersion } : {}), ...(entryIds ? { entryIds } : {}) };
+  return { scope: { type: input.scope.type, id: input.scope.id.toLowerCase() }, limit: input.limit, ...(input.interactionVersion ? { interactionVersion: input.interactionVersion } : {}), ...(entryIds ? { entryIds } : {}), ...(input.autoStart ? { autoStart: true } : {}) };
 }

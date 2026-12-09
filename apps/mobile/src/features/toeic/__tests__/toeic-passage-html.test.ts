@@ -22,6 +22,21 @@ test('builds responsive HTML with sequential word indices, gap buttons, tables, 
   assert.match(doc, /<div class="tbl-wrap"><table>/);
   assert.match(doc, /class="hl-mode"/);
   assert.match(doc, /window\.__setFontSize/);
+  assert.doesNotMatch(doc, /user-scalable=no/);
+  assert.match(doc, /<div class="doc-tag">Letter<\/div>/);
+});
+
+test('preserves TOEIC document type class and boxed border framing', () => {
+  const doc = buildToeicPassageHtmlDocument({
+    html: '<div class="jobad" style="border:1px solid;padding:12px;"><p>District Manager</p></div>',
+    part: 7,
+    fontSize: 15,
+    theme: THEME,
+  });
+
+  assert.match(doc, /class="doc-sheet sheet-jobad"/);
+  assert.match(doc, /<div class="doc-tag">Job Ad<\/div>/);
+  assert.match(doc, /class="doc-jobad boxed"/);
 });
 
 test('escapes unsafe text inside passage HTML without raw script execution', () => {

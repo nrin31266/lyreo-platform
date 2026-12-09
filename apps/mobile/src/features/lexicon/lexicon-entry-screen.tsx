@@ -13,7 +13,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { APP_ROUTES, buildLexiconSearchRoute, type LexiconEntryTarget } from '@/navigation/routes';
 import { spacing } from '@/theme';
-import { LexiconAttribution } from './components/lexicon-attribution';
 import { LexiconErrorState } from './components/lexicon-error-state';
 import { LexiconFormsSection } from './components/lexicon-forms-section';
 import { LexiconPronunciationSection } from './components/lexicon-pronunciation-section';
@@ -114,7 +113,6 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
         {groups.length ? groups.map((group, index) => <LexiconSenseSection key={`${mode}-${group.item.id}`} entry={entry} item={group.item} senses={group.senses} mode={mode} defaultExpanded={index === 0} highlightedSenseId={senseId} savedSenseIds={knownSavedSenseIds} onSaved={onSaved} />) : <EmptyState title={t('lexicon.noMeanings')} message={t('lexicon.noMeaningsDescription')} />}
       </View>
       <LexiconFormsSection entry={entry} />
-      <LexiconAttribution licenseText={entry.licenseText} sourceMetadataJson={entry.sourceMetadataJson} sources={entry.senses.map(sense => sense.sourceContext.source).filter((source): source is string => typeof source === 'string')} />
     </View>
   );
 }

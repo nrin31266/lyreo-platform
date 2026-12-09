@@ -38,8 +38,11 @@ export function parseGuessLaunch(params: Params): GuessLaunch | null {
     if (ctx?.config?.entryIds && rawIds !== undefined && (!Array.isArray(ids) || !sameIds(ids, ctx.config.entryIds))) return null;
     const rawLimit = single(params.limit);
     if (rawLimit !== undefined && !/^\d{1,3}$/.test(rawLimit)) return null;
+    const rawAutoStart = single(params.autoStart);
+    if (rawAutoStart !== undefined && rawAutoStart !== '1' && rawAutoStart !== '0') return null;
+    const autoStart = rawAutoStart === '1';
     const input = normalizeGuessStart({ scope: { type: unitId ? 'UNIT' : 'PACK', id: (unitId ?? packId)! },
-      limit: rawLimit !== undefined ? Number(rawLimit) : Math.max(30, ids?.length ?? 0), ...(ids !== undefined ? { entryIds: ids } : {}) });
+      limit: rawLimit !== undefined ? Number(rawLimit) : Math.max(30, ids?.length ?? 0), ...(ids !== undefined ? { entryIds: ids } : {}), ...(autoStart ? { autoStart: true } : {}) });
     return { kind: 'CREATE', input, ...(ctx ? { curriculumContext: ctx } : {}) };
   } catch { return null; }
 }
@@ -47,7 +50,7 @@ export function buildVocabularyGuessRoute(launch: GuessLaunch) {
   const params = launch.kind === 'RESUME'
     ? { sessionId: launch.sessionId, ...(launch.unitId ? { unitId: launch.unitId } : {}) }
     : { [launch.input.scope.type === 'UNIT' ? 'unitId' : 'packId']: launch.input.scope.id,
-      limit: String(launch.input.limit), ...(launch.input.entryIds ? { entryIds: JSON.stringify(launch.input.entryIds) } : {}) };
+      limit: String(launch.input.limit), ...(launch.input.entryIds ? { entryIds: JSON.stringify(launch.input.entryIds) } : {}), ...(launch.input.autoStart ? { autoStart: '1' } : {}) };
   const result = { ...params, ...(launch.curriculumContext ? { curriculumContext: JSON.stringify(launch.curriculumContext) } : {}) };
   if (!parseGuessLaunch(result)) throw new Error('INVALID_GUESS_LAUNCH');
   return { pathname: APP_ROUTES.vocabulary.guess, params: result } as const;

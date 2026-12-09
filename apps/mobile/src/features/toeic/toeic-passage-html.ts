@@ -35,6 +35,43 @@ function escapeHtml(raw: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const DOC_TYPE_LABELS: Record<string, string> = {
+  email: 'Email',
+  letter: 'Letter',
+  memo: 'Memo',
+  notice: 'Notice',
+  article: 'Article',
+  report: 'Report',
+  webpage: 'Webpage',
+  textmsg: 'Text Message',
+  chat: 'Chat',
+  jobad: 'Job Ad',
+  advertisement: 'Advertisement',
+  brochure: 'Brochure',
+  form: 'Form',
+  schedule: 'Schedule',
+};
+
+function findDocClass(nodes: PassageNode[]): string | null {
+  for (const node of nodes) {
+    if (node.kind !== 'element') continue;
+    if (node.docClass && DOC_TYPE_LABELS[node.docClass]) return node.docClass;
+    const nested = findDocClass(node.children);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function detectDocType(nodes: PassageNode[], rawHtml: string): string | null {
+  const fromNode = findDocClass(nodes);
+  if (fromNode) return fromNode;
+  if (/\b(To|From|Subject):/i.test(rawHtml)) return 'email';
+  if (/\bMemo\b|\bMEMORANDUM\b/.test(rawHtml)) return 'memo';
+  if (/\(\d{1,2}:\d{2}\s*(?:A\.M\.|P\.M\.|AM|PM)\)/i.test(rawHtml)) return 'textmsg';
+  if (/\bDear\s+[A-Z]/.test(rawHtml)) return 'letter';
+  return null;
+}
+
 const VALID_TAGS = new Set([
   'div', 'p', 'pre', 'span', 'strong', 'b', 'em', 'i', 'u', 'br', 'hr',
   'h1', 'h2', 'h3', 'h4', 'small', 'ul', 'ol', 'li', 'table', 'thead',
@@ -112,6 +149,12 @@ export function buildToeicPassageHtmlDocument({
     }
 
     const attrs: string[] = [];
+    const classes: string[] = [];
+    if (node.docClass) classes.push(`doc-${node.docClass}`);
+    if (node.boxed) classes.push('boxed');
+    if (classes.length > 0) {
+      attrs.push(`class="${classes.join(' ')}"`);
+    }
     if (node.align) {
       attrs.push(`style="text-align:${node.align}"`);
     }
@@ -132,6 +175,9 @@ export function buildToeicPassageHtmlDocument({
     return rendered;
   }
 
+  const docType = detectDocType(nodes, html);
+  const docLabel = docType ? DOC_TYPE_LABELS[docType] : null;
+  const docSheetClass = docType ? `doc-sheet sheet-${docType}` : 'doc-sheet';
   const bodyHtml = nodes.map((node) => renderNode(node, false)).join('');
   const initialSpansJson = JSON.stringify(highlights);
   const initialAnchorJson = JSON.stringify(highlightAnchor);
@@ -140,7 +186,7 @@ export function buildToeicPassageHtmlDocument({
 <html>
 <head>
 <meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
 <style>
   :root {
     --bg: ${theme.background};
@@ -179,9 +225,41 @@ export function buildToeicPassageHtmlDocument({
   .doc-sheet {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-top: 3px solid var(--primary);
-    border-radius: 12px;
-    padding: 14px 14px 18px;
+    border-radius: 10px;
+    padding: 12px 13px 16px;
+  }
+  .doc-tag {
+    display: inline-block;
+    font-size: 0.72em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted-fg);
+    background: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 7px;
+    margin-bottom: 9px;
+  }
+  .boxed {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+    padding: 10px 12px;
+    margin: 0.4em 0 0.65em 0;
+  }
+  .sheet-notice, .sheet-jobad, .sheet-advertisement {
+    border-width: 1.5px;
+  }
+  .sheet-webpage {
+    border-style: solid;
+  }
+  .doc-email .tbl-wrap:first-child td:first-child,
+  .sheet-email .tbl-wrap:first-child td:first-child {
+    width: 78px;
+    color: var(--muted-fg);
+    background: var(--muted);
+    font-weight: 600;
   }
   p, div { margin: 0 0 0.65em 0; }
   p:last-child, div:last-child { margin-bottom: 0; }
@@ -250,7 +328,7 @@ export function buildToeicPassageHtmlDocument({
 </style>
 </head>
 <body class="${highlightActive ? 'hl-mode' : ''}">
-<div id="root"><div class="doc-sheet">${bodyHtml}</div></div>
+<div id="root"><div class="${docSheetClass}">${docLabel ? `<div class="doc-tag">${escapeHtml(docLabel)}</div>` : ''}${bodyHtml}</div></div>
 <script>
 (function() {
   var hlActive = ${highlightActive ? 'true' : 'false'};

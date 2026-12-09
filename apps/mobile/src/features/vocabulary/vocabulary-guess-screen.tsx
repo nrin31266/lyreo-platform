@@ -4,7 +4,7 @@ import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { ChevronDown, LayoutGrid } from 'lucide-react-native';
+import { ChevronDown, LayoutGrid, SlidersHorizontal } from 'lucide-react-native';
 import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
+import { IconButton } from '@/components/ui/icon-button';
 import { Screen } from '@/components/ui/screen';
 import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
@@ -63,6 +64,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const intendPronunciation = (id: string) => { if (session && (mediaAuthorized || pack.isPending)) pronunciationIntents.current.add(`${session.id}:${id}`); };
   const claimPronunciation = (id: string) => pronunciationIntents.current.delete(`${session?.id}:${id}`);
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
+  const didAutoStartRef = useRef(false);
   const [now, setNow] = useState(Date.now()), cooldown = useRetryCooldown(error);
   useEffect(() => {
     const update = () => setNow(Date.now());
@@ -217,6 +219,25 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const oldCreate = pending?.kind === 'START' && !record?.sessionId && now - pending.createdAt >= 86400000;
   const resumeAvailable = !session && !pending && record?.sessionId && launch.kind === 'CREATE'
     && record.launch?.scope.type === launch.input.scope.type && record.launch.scope.id === launch.input.scope.id;
+  const waitingAutoStart = Boolean(
+    launch.kind === 'CREATE' && launch.input.autoStart && !didAutoStartRef.current && !session && !pending && !error,
+  );
+  useEffect(() => {
+    if (
+      launch.kind !== 'CREATE'
+      || !launch.input.autoStart
+      || didAutoStartRef.current
+      || !ready
+      || busy
+      || session
+      || pending
+      || error
+    ) {
+      return;
+    }
+    didAutoStartRef.current = true;
+    void engine.start(launch.input.limit);
+  }, [busy, engine, error, launch, pending, ready, session]);
   const unanswered = session?.questions.filter(item => !item.checked).length ?? 0;
   const atLastQuestion = index + 1 === session?.questions.length;
   const requestSubmit = () => {
@@ -230,18 +251,29 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
       backLabel={t('lexicon.back')}
       title={session?.unitTitle ?? undefined}
       onBack={back}
-      rightAction={scope ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t('vocabularyHub.switchModeTitle')}
-          onPress={() => setModeSheetOpen(true)}
-          className="min-h-12 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-80"
-        >
-          <Text variant="caption" className="font-semibold text-primary">
-            {t('guessWord.title')}
-          </Text>
-          <Icon icon={ChevronDown} size="inline" tone="primary" />
-        </Pressable>
+      rightAction={scope || (session?.status === 'OPEN' && !expired && !pending) ? (
+        <View className="flex-row items-center gap-1">
+          {scope ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('vocabularyHub.switchModeTitle')}
+              onPress={() => setModeSheetOpen(true)}
+              className="min-h-10 flex-row items-center gap-1 rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-80"
+            >
+              <Text variant="caption" className="font-semibold text-primary">
+                {t('guessWord.title')}
+              </Text>
+              <Icon icon={ChevronDown} size="inline" tone="primary" />
+            </Pressable>
+          ) : null}
+          {session?.status === 'OPEN' && !expired && !pending ? (
+            <IconButton
+              accessibilityLabel={t('vocabularyHub.setupTitle')}
+              icon={<Icon icon={SlidersHorizontal} size="inline" tone="muted" />}
+              onPress={newSession}
+            />
+          ) : null}
+        </View>
       ) : undefined}
     />
     <KeyboardAwareScrollView ref={scroll} bottomOffset={fontScale >= 1.5 ? 200 : 124} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12, paddingBottom: 24 }}>
@@ -281,7 +313,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
           </Card>
         ) : null}
         {expired && !pending ? <Button variant="outline" onPress={newSession}>{t('guessWord.newSession')}</Button> : null}
-      </> : busy ? <StudyLoading /> : launch.kind === 'CREATE' ? <>
+      </> : busy || waitingAutoStart ? <StudyLoading variant="card" /> : launch.kind === 'CREATE' ? <>
         {resumeAvailable ? <Button variant="outline" labelClassName="shrink" disabled={busy || !ready} onPress={() => void engine.resumeLast()}>{t('guessWord.resumeLast')}</Button> : null}
         <GuessSetup input={launch.input} disabled={busy || !ready || Boolean(pending || error)} onStart={limit => { Keyboard.dismiss(); void engine.start(limit); }} />
       </> : !error ? <Text>{t('guessWord.errors.notFound')}</Text> : null}

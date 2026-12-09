@@ -194,10 +194,12 @@ export function FlashcardAnswer({ entry, unitId, senseIndex, audio, audioDisable
           ) : null}
         </Pressable>
         {example ? (
-          <View className="mt-1 w-full flex-row items-center gap-2 rounded-xl border border-border/60 bg-muted/40 px-3 py-2">
-            <Pressable accessible={false} disabled={disabled} onPress={onFlip} className="min-w-0 flex-1 gap-0.5">
-              <Text className="text-sm font-medium italic text-foreground">{example}</Text>
-              {exampleVi && exampleVi !== example ? <Text variant="caption" className="text-muted-foreground">{exampleVi}</Text> : null}
+          <View className="mt-1 w-full items-center gap-1.5">
+            <Pressable accessible={false} disabled={disabled} onPress={onFlip} className="items-center gap-0.5 px-1">
+              <Text className="text-center text-sm italic text-foreground">{example}</Text>
+              {exampleVi && exampleVi !== example ? (
+                <Text variant="caption" className="text-center text-muted-foreground">{exampleVi}</Text>
+              ) : null}
             </Pressable>
             {exampleSlot && protectedEntryMedia(entry, exampleSlot) ? (
               <AudioControl slot={exampleSlot} label={t('vocabularyStudy.exampleNumber', { number: exampleIndex + 1 })}

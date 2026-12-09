@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ArrowLeft,
+  BookOpen,
   Check,
   ChevronDown,
   Eye,
@@ -16,10 +17,11 @@ import {
   Settings2,
   SkipBack,
   SkipForward,
+  Volume2,
   X,
 } from 'lucide-react-native';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, Text as RNText, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -233,7 +235,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
       <View className="min-w-0 flex-1 gap-0.5">
         {sentence.words.length > 0 ? (
           <Text
-            className="text-[15px] leading-[22px] text-foreground"
+            className="w-full text-[15px] leading-[23px] text-foreground"
             style={{ fontWeight: isHighlighted ? '600' : '400' }}
           >
             {sentence.words.map((word, wordIdx) => {
@@ -241,7 +243,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
               return (
                 <Fragment key={`${sentence.id}-${word.position}`}>
                   {wordIdx > 0 ? ' ' : null}
-                  <Text
+                  <RNText
                     accessibilityRole="button"
                     accessibilityLabel={t('lessons.lookup.word', { word: word.surfaceText })}
                     onPress={() => onWord(sentence, word)}
@@ -256,9 +258,9 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
                     }
                   >
                     {word.surfaceText}
-                  </Text>
+                  </RNText>
                   {boundaries?.has(word.tokenEnd) ? (
-                    <Text style={{ color: colors.mutedForeground }}>{' /'}</Text>
+                    <RNText style={{ color: colors.mutedForeground }}>{' /'}</RNText>
                   ) : null}
                 </Fragment>
               );
@@ -267,7 +269,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
         ) : (
           <Text
             onPress={() => onSentence(sentence)}
-            className="text-[15px] leading-[22px] text-foreground"
+            className="w-full text-[15px] leading-[23px] text-foreground"
             style={{ fontWeight: isHighlighted ? '600' : '400' }}
           >
             {sentence.text}
@@ -297,6 +299,8 @@ function DictationPractice({
   queryKey,
   controller,
   display,
+  wordPool,
+  onToggleWordPool,
   onAnnotation,
   isUpdating,
 }: {
@@ -306,6 +310,8 @@ function DictationPractice({
   queryKey: readonly unknown[];
   controller: PlaybackController | null;
   display: StudyDisplayPreferences;
+  wordPool: boolean;
+  onToggleWordPool: () => void;
   onAnnotation: (sentence: LessonSentence, annotation: LessonAnnotation) => void;
   isUpdating: boolean;
 }) {
@@ -324,6 +330,31 @@ function DictationPractice({
   const [tapped, setTapped] = useState<Set<string>>(new Set());
 
   const sentence = data.sentences[Math.min(index, Math.max(0, data.sentences.length - 1))];
+  const range = sentence ? lessonSentenceRange(sentence) : null;
+  const isRepeating = Boolean(controller?.isPlaying && range && controller.loopRange?.startMs === range.startMs);
+  const pausedAtEndRef = useRef(false);
+  const pauseRangeRef = useRef<{ startMs: number; endMs: number } | null>(null);
+  pauseRangeRef.current = range;
+
+  useEffect(() => {
+    pausedAtEndRef.current = false;
+  }, [sentence?.id]);
+
+  useEffect(() => {
+    if (!controller?.isPlaying || isRepeating || !controller.subscribePosition) return;
+    return controller.subscribePosition((posMs) => {
+      const target = pauseRangeRef.current;
+      if (!target) return;
+      if (posMs < target.endMs - 60) {
+        pausedAtEndRef.current = false;
+        return;
+      }
+      if (!pausedAtEndRef.current && posMs >= target.endMs - 20) {
+        pausedAtEndRef.current = true;
+        void controller.pause();
+      }
+    });
+  }, [controller, isRepeating]);
 
   const checkMutation = useMutation({
     mutationFn: ({
@@ -376,8 +407,6 @@ function DictationPractice({
   const currentSentence = (progressResult?.matched && progressResult.sentence)
     ? progressResult.sentence
     : sentence;
-  const range = lessonSentenceRange(sentence);
-  const isRepeating = controller?.isPlaying && controller.loopRange?.startMs === range?.startMs;
   const progress = data.sentences.length > 0 ? ((index + 1) / data.sentences.length) * 100 : 0;
 
   const totalWords = progressResult?.totalWords
@@ -400,6 +429,7 @@ function DictationPractice({
     if (nextIndex < 0 || nextIndex >= data.sentences.length) return;
     const targetSentence = data.sentences[nextIndex];
     const targetRange = targetSentence ? lessonSentenceRange(targetSentence) : null;
+    pausedAtEndRef.current = false;
     void controller?.pause();
     controller?.clearLoopRange();
     setIndex(nextIndex);
@@ -420,7 +450,8 @@ function DictationPractice({
       return;
     }
     const livePos = controller.getPositionMs?.() ?? controller.positionMs;
-    if (livePos < range.startMs || livePos > range.endMs) {
+    if (livePos < range.startMs - 50 || livePos >= range.endMs - 80) {
+      pausedAtEndRef.current = false;
       void Promise.resolve(controller.seekTo(range.startMs)).then(() => controller.play());
     } else {
       void controller.play();
@@ -498,6 +529,27 @@ function DictationPractice({
                 accessible={false}
               />
             </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t('lessons.dictation.wordPoolToggle')}
+              accessibilityState={{ selected: wordPool }}
+              onPress={onToggleWordPool}
+              className="min-h-8 items-center justify-center rounded-full border px-2.5 py-1 active:opacity-80"
+              style={{
+                borderColor: wordPool ? colors.primary : colors.border,
+                backgroundColor: wordPool ? colors.primarySubtle : colors.surfaceElevated,
+              }}
+            >
+              <Text
+                variant="micro"
+                numberOfLines={1}
+                className="font-semibold"
+                style={{ color: wordPool ? colors.primary : colors.mutedForeground }}
+              >
+                {t('lessons.dictation.wordPoolPill')}
+              </Text>
+            </Pressable>
           </View>
 
           <View className="flex-row items-center gap-2">
@@ -540,6 +592,7 @@ function DictationPractice({
           </View>
           <Input
             accessibilityLabel={t('lessons.dictation.answerLabel')}
+            aria-label={t('lessons.dictation.answerLabel')}
             placeholder={t('lessons.dictation.answerPlaceholder')}
             value={answer}
             onChangeText={(value) => {
@@ -762,6 +815,7 @@ export function LessonActivityScreen() {
   const [displayOpen, setDisplayOpen] = useState(false);
   const [modeSheetOpen, setModeSheetOpen] = useState(false);
   const [playbackMode, setPlaybackMode] = useState<'pauseAfterSentence' | 'continuous' | 'loopSentence'>('pauseAfterSentence');
+  const [tapWordMode, setTapWordMode] = useState<'lookup' | 'seek'>('lookup');
   const [displayOverride, setDisplay] = useState<StudyDisplayPreferences>();
   const [preferenceError, setPreferenceError] = useState(false);
   const display = displayOverride ?? {
@@ -871,6 +925,23 @@ export function LessonActivityScreen() {
 
   const handleTranscriptWordPress = useCallback(
     (item: LessonSentence, word: LessonWord) => {
+      if (tapWordMode === 'seek') {
+        setSelectedSentenceId(item.id);
+        const range = lessonSentencePlayRange(item);
+        if (pauseTargetRef.current) {
+          pauseTargetRef.current = {
+            sentenceId: item.id,
+            startMs: range?.startMs ?? item.audioStartMs ?? 0,
+            endMs: range?.endMs ?? item.audioEndMs ?? 0,
+            pausedSent: false,
+          };
+        }
+        const wordStartMs = word.startMs ?? item.audioStartMs;
+        if (wordStartMs != null) {
+          void Promise.resolve(controller?.seekTo(wordStartMs)).then(() => controller?.play());
+        }
+        return;
+      }
       void controller?.pause();
       setSelectedSentenceId(item.id);
       const annotation = item.vocabulary.find(
@@ -879,7 +950,7 @@ export function LessonActivityScreen() {
       if (annotation) openAnnotation(item, annotation);
       else setWordSelection({ sentence: item, term: word.surfaceText });
     },
-    [controller, openAnnotation],
+    [controller, openAnnotation, tapWordMode],
   );
 
   const sentences = stableSentences;
@@ -1190,6 +1261,8 @@ export function LessonActivityScreen() {
             queryKey={activityKey}
             controller={controller}
             display={display}
+            wordPool={wordPool}
+            onToggleWordPool={() => setWordPool((prev) => !prev)}
             onAnnotation={openAnnotation}
             isUpdating={activity.isPlaceholderData}
           />
@@ -1320,6 +1393,14 @@ export function LessonActivityScreen() {
                   controller?.clearLoopRange();
                   setPlaybackMode((prev) => (prev === 'continuous' ? 'pauseAfterSentence' : 'continuous'));
                 }}
+              />
+              <IconButton
+                accessibilityLabel={t(tapWordMode === 'seek' ? 'lessons.watch.tapModeSeek' : 'lessons.watch.tapModeLookup')}
+                accessibilityState={{ selected: tapWordMode === 'seek' }}
+                variant={tapWordMode === 'seek' ? 'default' : 'ghost'}
+                size="sm"
+                icon={<Icon icon={tapWordMode === 'seek' ? Volume2 : BookOpen} size={16} tone={tapWordMode === 'seek' ? 'primaryForeground' : 'muted'} />}
+                onPress={() => setTapWordMode((prev) => (prev === 'lookup' ? 'seek' : 'lookup'))}
               />
               <Pressable
                 accessibilityRole="button"

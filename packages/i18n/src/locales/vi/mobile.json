@@ -194,6 +194,8 @@
       "continuousMode": "Phát liên tục",
       "continuousPlayback": "Phát liên tục",
       "pauseAfterSentence": "Dừng sau mỗi câu",
+      "tapModeLookup": "Chạm từ: Tra từ điển",
+      "tapModeSeek": "Chạm từ: Phát từ chữ này",
       "loopSentenceMode": "Lặp 1 câu",
       "notesButton": "Ghi chú",
       "fullscreen": "Toàn màn hình"
@@ -208,6 +210,7 @@
       },
       "properNounToggle": "Hiện gợi ý danh từ riêng",
       "wordPoolToggle": "Hiện kho từ",
+      "wordPoolPill": "Kho từ",
       "properNouns": "Danh từ riêng",
       "sentenceProgress": "Câu {{current}}/{{total}}",
       "bestScore": "Cao nhất {{score}}%",
@@ -291,6 +294,9 @@
     "resetDisplayFailed": "Chưa đặt lại được mặc định hiển thị bài học. Hãy thử lại.",
     "about": "Thông tin ứng dụng",
     "appVersion": "Phiên bản",
+    "dataSources": "Nguồn dữ liệu & bản quyền",
+    "dataSourcesTitle": "Nguồn dữ liệu & bản quyền",
+    "dataSourcesBody": "Dữ liệu từ điển được trích xuất từ Wiktionary (tiếng Anh và tiếng Việt) thông qua Wiktextract của Tatu Ylönen (kaikki.org), phát hành theo giấy phép kép CC BY-SA 4.0 và GNU FDL (LREC 2022).",
     "offline": "Kết nối mạng để thay đổi cài đặt đồng bộ.",
     "loadFailed": "Không thể tải cài đặt.",
     "saveFailed": "Không thể lưu tùy chọn này. Hãy thử thay đổi lại."

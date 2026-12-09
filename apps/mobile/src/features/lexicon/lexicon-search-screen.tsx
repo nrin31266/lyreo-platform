@@ -19,7 +19,6 @@ import { Text } from '@/components/ui/text';
 import { APP_ROUTES, buildLexiconEntryRoute } from '@/navigation/routes';
 import { spacing } from '@/theme';
 import { isValidLexiconQuery } from './api';
-import { LexiconAttribution } from './components/lexicon-attribution';
 import { LexiconErrorState } from './components/lexicon-error-state';
 import { LexiconSearchResultItem } from './components/lexicon-search-result-item';
 import { useLexiconSearch } from './queries';
@@ -161,7 +160,6 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
           <View className="gap-4 pt-4">
             {result.isError && hits.length ? <LexiconErrorState error={result.error} onRetry={() => void result.refetch()} /> : null}
             {result.data.hasMore ? <AlertBanner message={t('lexicon.refineSearch')} /> : null}
-            <LexiconAttribution licenseText={result.data.licenseText} sourceMetadataJson={result.data.sourceMetadataJson} />
           </View>
         ) : null}
       />

@@ -5,12 +5,16 @@ const ALLOWED = new Set([
   'small', 'ul', 'ol', 'li', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col',
   'sup', 'sub', 'blockquote',
 ]);
+const DOC_CLASSES = new Set([
+  'email', 'letter', 'memo', 'notice', 'article', 'report', 'webpage',
+  'textmsg', 'chat', 'jobad', 'advertisement', 'brochure', 'form', 'schedule',
+]);
 
 export type PassageNode =
   | { kind: 'text'; text: string }
   | { kind: 'gap' | 'marker'; number: number }
   | { kind: 'element'; tag: string; children: PassageNode[]; align?: 'left' | 'right' | 'center' | 'justify';
-    pre?: boolean; colspan: number; rowspan: number };
+    pre?: boolean; docClass?: string; boxed?: boolean; colspan: number; rowspan: number };
 
 type Element = Extract<PassageNode, { kind: 'element' }>;
 type Source = ReturnType<typeof parseDocument>['children'][number];
@@ -49,12 +53,16 @@ export function parseToeicPassage(html: string, { gaps = [], markInsertions = fa
     if (!ALLOWED.has(node.name)) return node.children.flatMap(convert);
     const style = node.attribs.style ?? '';
     const align = /(?:^|;)\s*text-align\s*:\s*(left|right|center|justify)\s*(?:;|$)/i.exec(style)?.[1]?.toLowerCase() as Element['align'];
+    const docClass = (node.attribs.class ?? '').toLowerCase().split(/\s+/).find((name) => DOC_CLASSES.has(name));
+    const boxed = /\bborder\s*:/i.test(style);
     return [{
       kind: 'element',
       tag: node.name,
       children: node.children.flatMap(convert),
       align,
       pre: node.name === 'pre' || /(?:^|;)\s*white-space\s*:\s*pre-wrap\s*(?:;|$)/i.test(style),
+      ...(docClass ? { docClass } : {}),
+      ...(boxed ? { boxed } : {}),
       colspan: span(node.attribs.colspan ?? node.attribs.span),
       rowspan: span(node.attribs.rowspan),
     }];

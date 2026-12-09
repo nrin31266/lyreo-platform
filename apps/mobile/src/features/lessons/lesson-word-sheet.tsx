@@ -95,7 +95,6 @@ export function LessonWordSheet({ selection, lessonId, revision, onClose }: {
             }} />
           </View>
         ))}
-        {entry?.licenseText ? <Text variant="caption">{entry.licenseText}</Text> : null}
         {annotation && !entry?.senses.length && !search.isLoading && !detail.isLoading && (!failure || missing) ? (
           <SaveWordButton item={{ ...context, term, headwordId: entry?.headwordId, meaningVi: annotation.explanation }} />
         ) : null}
