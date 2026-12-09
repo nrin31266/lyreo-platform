@@ -417,7 +417,6 @@ public class VocabularyStudyService {
     public AssetStore.Asset authorizedPackCover(UUID learnerId, UUID packId) {
         PackRow pack = repository.findVisiblePack(packId)
             .orElseThrow(() -> new ResourceNotFoundException("Vocabulary pack not found"));
-        requirePackEntitlement(learnerId, pack.accessMode(), pack.requiredFeatureKey());
         if (pack.coverImageId() == null) {
             throw new ResourceNotFoundException("Vocabulary pack cover not found");
         }
@@ -467,15 +466,23 @@ public class VocabularyStudyService {
         List<UUID> entryIds,
         String idempotencyKey
     ) {
+        return startSession(learnerId, unitId, mode, modes, limit, entryIds, idempotencyKey, null);
+    }
+
+    @Transactional
+    public SessionView startSession(UUID learnerId, UUID unitId, PracticeMode mode, List<PracticeMode> modes,
+        Integer limit, List<UUID> entryIds, String idempotencyKey, Integer interactionVersion) {
         ModeSelection selection = resolveModeSelection(mode, modes);
+        validateInteractionVersion(selection.sessionMode(), interactionVersion);
         if (limit != null && (limit < 1 || limit > 100)) {
             throw new RequestValidationException("limit must be between 1 and 100");
         }
         List<UUID> normalizedEntryIds = normalizeRequestedEntryIds(entryIds);
 
         String fingerprint = "UNIT|" + unitId + "|" + selection.fingerprint() + "|" + limit
-            + entryIdsFingerprintSuffix(normalizedEntryIds);
-        return executeIdempotent(
+            + entryIdsFingerprintSuffix(normalizedEntryIds)
+            + (Integer.valueOf(2).equals(interactionVersion) ? "|interactionVersion=2" : "");
+        SessionView created = executeIdempotent(
             learnerId,
             "vocabulary.study.start",
             idempotencyKey,
@@ -509,7 +516,7 @@ public class VocabularyStudyService {
                     unit.level(),
                     unit.revision(),
                     selection.sessionMode(),
-                    questions
+                    questions, interactionVersion
                 );
                 Instant now = Instant.now();
                 Instant expiresAt = now.plusSeconds(SESSION_TTL_SECONDS);
@@ -528,6 +535,8 @@ public class VocabularyStudyService {
                     .orElseThrow();
             }
         );
+        // Re-read rather than returning a stale serialized create receipt (including pre-guard snapshots).
+        return getSession(learnerId, created.id());
     }
 
     @Transactional
@@ -552,15 +561,23 @@ public class VocabularyStudyService {
         List<UUID> entryIds,
         String idempotencyKey
     ) {
+        return startPackSession(learnerId, packId, mode, modes, limit, entryIds, idempotencyKey, null);
+    }
+
+    @Transactional
+    public SessionView startPackSession(UUID learnerId, UUID packId, PracticeMode mode, List<PracticeMode> modes,
+        Integer limit, List<UUID> entryIds, String idempotencyKey, Integer interactionVersion) {
         ModeSelection selection = resolveModeSelection(mode, modes);
+        validateInteractionVersion(selection.sessionMode(), interactionVersion);
         if (limit != null && (limit < 1 || limit > 100)) {
             throw new RequestValidationException("limit must be between 1 and 100");
         }
         List<UUID> normalizedEntryIds = normalizeRequestedEntryIds(entryIds);
 
         String fingerprint = "PACK|" + packId + "|" + selection.fingerprint() + "|" + limit
-            + entryIdsFingerprintSuffix(normalizedEntryIds);
-        return executeIdempotent(
+            + entryIdsFingerprintSuffix(normalizedEntryIds)
+            + (Integer.valueOf(2).equals(interactionVersion) ? "|interactionVersion=2" : "");
+        SessionView created = executeIdempotent(
             learnerId,
             "vocabulary.study.start",
             idempotencyKey,
@@ -614,7 +631,7 @@ public class VocabularyStudyService {
                     null,
                     0L,
                     selection.sessionMode(),
-                    questions
+                    questions, interactionVersion
                 );
                 Instant now = Instant.now();
                 Instant expiresAt = now.plusSeconds(SESSION_TTL_SECONDS);
@@ -633,6 +650,14 @@ public class VocabularyStudyService {
                     .orElseThrow();
             }
         );
+        // Re-read rather than returning a stale serialized create receipt (including pre-guard snapshots).
+        return getSession(learnerId, created.id());
+    }
+
+    private static void validateInteractionVersion(PracticeMode mode, Integer version) {
+        if (version != null && (version < 1 || version > 2 || (version == 2 && mode != PracticeMode.GUESS_WORD))) {
+            throw new RequestValidationException("interactionVersion 2 is supported only for GUESS_WORD");
+        }
     }
 
     private static List<UUID> normalizeRequestedEntryIds(List<UUID> entryIds) {
@@ -732,6 +757,17 @@ public class VocabularyStudyService {
 
     @Transactional
     public HintResponse requestHint(UUID learnerId, UUID sessionId, UUID questionId) {
+        return requestHint(learnerId, sessionId, questionId, null);
+    }
+
+    @Transactional
+    public HintResponse requestHint(UUID learnerId, UUID sessionId, UUID questionId, String idempotencyKey) {
+        return executeIdempotent(learnerId, "vocabulary.study.hint", idempotencyKey,
+            sessionId + "|" + questionId, HintResponse.class,
+            () -> revealHint(learnerId, sessionId, questionId));
+    }
+
+    private HintResponse revealHint(UUID learnerId, UUID sessionId, UUID questionId) {
         SessionRow row = repository.findSession(sessionId, learnerId, true)
             .orElseThrow(() -> new ResourceNotFoundException("Vocabulary study session not found"));
         requireOpen(row);
@@ -767,7 +803,7 @@ public class VocabularyStudyService {
         Collections.sort(revealed);
 
         List<Integer> immutableRevealed = List.copyOf(revealed);
-        states.put(questionId, new QuestionState(immutableRevealed, false, false));
+        states.put(questionId, current.withHints(immutableRevealed));
         repository.updateQuestionState(sessionId, json.writeValueAsString(states));
 
         return new HintResponse(
@@ -788,6 +824,29 @@ public class VocabularyStudyService {
         String answer,
         boolean giveUp
     ) {
+        return checkQuestion(learnerId, sessionId, questionId, revision, answer, giveUp, null);
+    }
+
+    @Transactional
+    public CheckQuestionResponse checkQuestion(UUID learnerId, UUID sessionId, UUID questionId, long revision,
+        String answer, boolean giveUp, String idempotencyKey) {
+        // Identity lookup before receipt replay prevents cross-learner access; no row lock here.
+        SessionRow row = repository.findSession(sessionId, learnerId, false)
+            .orElseThrow(() -> new ResourceNotFoundException("Vocabulary study session not found"));
+        if (readSnapshot(row).retryEnabled() && (idempotencyKey == null || idempotencyKey.isBlank())) {
+            throw new RequestValidationException("Idempotency-Key is required for GUESS_WORD interactionVersion 2");
+        }
+        if (idempotencyKey != null && (idempotencyKey.length() > 128 || idempotencyKey.trim().isEmpty())) {
+            throw new RequestValidationException("Idempotency-Key must contain 1 to 128 characters");
+        }
+        if (answer != null && answer.length() > 500) throw new RequestValidationException("answer exceeds 500 characters");
+        String fingerprint = json.writeValueAsString(java.util.Arrays.asList(sessionId, questionId, revision, answer, giveUp));
+        return executeIdempotent(learnerId, "vocabulary.study.check", idempotencyKey, fingerprint,
+            CheckQuestionResponse.class, () -> checkQuestionOnce(learnerId, sessionId, questionId, revision, answer, giveUp, idempotencyKey));
+    }
+
+    private CheckQuestionResponse checkQuestionOnce(UUID learnerId, UUID sessionId, UUID questionId, long revision,
+        String answer, boolean giveUp, String idempotencyKey) {
         SessionRow row = repository.findSession(sessionId, learnerId, true)
             .orElseThrow(() -> new ResourceNotFoundException("Vocabulary study session not found"));
         requireOpenAndRevision(row, revision);
@@ -807,6 +866,7 @@ public class VocabularyStudyService {
         int hintsUsed = revealed.size();
 
         if (currentState.checked()) {
+            if (snapshot.retryEnabled()) throw new StateConflictException("Question has already been completed");
             String storedAnswer = answers.get(questionId);
             boolean correct = !currentState.gaveUp() && grader.isCorrect(q, storedAnswer);
             return new CheckQuestionResponse(
@@ -819,7 +879,8 @@ public class VocabularyStudyService {
                 q.correctAnswer(),
                 correct,
                 hintsUsed,
-                currentState.gaveUp()
+                currentState.gaveUp(),
+                q.unitId() != null ? q.unitId() : row.unitId()
             );
         }
 
@@ -839,7 +900,18 @@ public class VocabularyStudyService {
             answers.put(questionId, answer);
         }
         boolean correct = !giveUp && grader.isCorrect(q, answer);
-        states.put(questionId, new QuestionState(revealed, true, giveUp));
+        boolean retry = snapshot.retryEnabled();
+        QuestionState nextState;
+        if (retry) {
+            int attempts = currentState.attemptCount() == null ? 0 : currentState.attemptCount();
+            int wrong = currentState.wrongAttemptCount() == null ? 0 : currentState.wrongAttemptCount();
+            if (!giveUp && attempts == Integer.MAX_VALUE) throw new RequestValidationException("Attempt limit exceeded");
+            nextState = new QuestionState(revealed, correct || giveUp, giveUp,
+                attempts + (giveUp ? 0 : 1), wrong + (!giveUp && !correct ? 1 : 0),
+                attempts == 0 && !giveUp ? Boolean.valueOf(correct) : currentState.firstAttemptCorrect(),
+                attempts == 0 && !giveUp ? Integer.valueOf(hintsUsed) : currentState.firstAttemptHints(), idempotencyKey);
+        } else nextState = new QuestionState(revealed, true, giveUp);
+        states.put(questionId, nextState);
 
         int updated = repository.updateAnswersAndQuestionState(
             sessionId,
@@ -851,17 +923,14 @@ public class VocabularyStudyService {
             throw new StaleRevisionException("Session revision mismatch", row.revision());
         }
 
+        boolean reveal = !retry || nextState.checked();
         return new CheckQuestionResponse(
-            revision + 1,
-            q.id(),
-            q.entryId(),
-            q.prompt(),
-            q.baseTerm(),
-            recordedAnswer,
-            q.correctAnswer(),
-            correct,
-            hintsUsed,
-            giveUp
+            revision + 1, q.id(), q.entryId(),
+            q.mode() == PracticeMode.GUESS_WORD ? VocabularyExerciseGenerator.redactGuessText(q.prompt(), q.baseTerm()) : q.prompt(),
+            reveal ? q.baseTerm() : null, recordedAnswer, reveal ? q.correctAnswer() : null,
+            correct, hintsUsed, giveUp, q.unitId() != null ? q.unitId() : row.unitId(),
+            retry ? !nextState.checked() : null, nextState.attemptCount(), nextState.wrongAttemptCount(),
+            nextState.firstAttemptCorrect(), nextState.firstAttemptHints(), retry ? idempotencyKey : null
         );
     }
 
@@ -872,6 +941,7 @@ public class VocabularyStudyService {
         requireOpenAndRevision(row, revision);
 
         SessionSnapshot snapshot = readSnapshot(row);
+        if (snapshot.retryEnabled()) throw new StateConflictException("Retry sessions accept answers only through Check");
         validateAnswers(snapshot, answers);
 
         Map<UUID, String> existingAnswers = readAnswers(row);
@@ -936,7 +1006,7 @@ public class VocabularyStudyService {
                     int hintsUsed = state.revealedPositions() != null ? state.revealedPositions().size() : 0;
                     boolean gaveUp = state.gaveUp();
                     String learnerAnswer = gaveUp ? null : answers.get(q.id());
-                    boolean correct = !gaveUp && grader.isCorrect(q, learnerAnswer);
+                    boolean correct = (!snapshot.retryEnabled() || state.checked()) && !gaveUp && grader.isCorrect(q, learnerAnswer);
                     if (correct) {
                         correctCount++;
                     }
@@ -949,7 +1019,8 @@ public class VocabularyStudyService {
                         q.correctAnswer(),
                         correct,
                         hintsUsed,
-                        gaveUp
+                        gaveUp,
+                        q.unitId() != null ? q.unitId() : row.unitId()
                     ));
                     UUID entryUnitId = q.unitId() != null ? q.unitId() : row.unitId();
                     if (entryUnitId != null) {
@@ -959,7 +1030,8 @@ public class VocabularyStudyService {
 
                 int totalCount = snapshot.questions().size();
                 int accuracy = totalCount == 0 ? 0 : (int) Math.round((correctCount * 100.0) / totalCount);
-                SessionResult result = new SessionResult(correctCount, totalCount, accuracy, List.copyOf(feedback));
+                SessionResult result = new SessionResult(correctCount, totalCount, accuracy, List.copyOf(feedback),
+                    snapshot.retryEnabled() ? retryStats(snapshot, states) : null);
 
                 int updated = repository.markSubmitted(sessionId, revision, json.writeValueAsString(result), now);
                 if (updated != 1) {
@@ -988,6 +1060,30 @@ public class VocabularyStudyService {
                     .orElseThrow();
             }
         );
+    }
+
+    private RetryStats retryStats(SessionSnapshot snapshot, Map<UUID, QuestionState> states) {
+        int first = 0, retried = 0, gaveUp = 0, completed = 0, unassisted = 0, hints = 0;
+        long attempts = 0, wrong = 0;
+        for (SnapshotQuestion q : snapshot.questions()) {
+            QuestionState state = states.getOrDefault(q.id(), QuestionState.EMPTY);
+            int count = state.attemptCount() == null ? 0 : state.attemptCount();
+            attempts += count;
+            wrong += state.wrongAttemptCount() == null ? 0 : state.wrongAttemptCount();
+            hints += state.revealedPositions() == null ? 0 : state.revealedPositions().size();
+            if (Boolean.TRUE.equals(state.firstAttemptCorrect())) {
+                first++;
+                if (Integer.valueOf(0).equals(state.firstAttemptHints())) unassisted++;
+            }
+            if (state.checked()) {
+                completed++;
+                if (state.gaveUp()) gaveUp++;
+                else if (count > 1) retried++;
+            }
+        }
+        int total = snapshot.questions().size();
+        return new RetryStats(first, total == 0 ? 0 : (int) Math.round(first * 100.0 / total), retried,
+            gaveUp, total - completed, completed, unassisted, attempts, wrong, hints);
     }
 
     private FlashcardItem toFlashcardItem(FlashcardEntryRow row, Instant now) {
@@ -1155,8 +1251,19 @@ public class VocabularyStudyService {
         SessionSnapshot snapshot = readSnapshot(row);
         Map<UUID, QuestionState> states = readQuestionStates(row);
         List<QuestionView> questionViews = snapshot.questions().stream()
-            .map(q -> QuestionView.from(q, states.get(q.id())))
+            .map(q -> QuestionView.from(q, states.get(q.id()), row.unitId(), snapshot.retryEnabled()))
             .toList();
+        Map<UUID, String> answers = readAnswers(row);
+        List<QuestionFeedback> checkedFeedback = snapshot.questions().stream()
+            .filter(q -> states.getOrDefault(q.id(), QuestionState.EMPTY).checked())
+            .map(q -> {
+                QuestionState state = states.get(q.id());
+                String answer = state.gaveUp() ? null : answers.get(q.id());
+                return new QuestionFeedback(q.id(), q.entryId(), q.prompt(), q.baseTerm(), answer,
+                    q.correctAnswer(), !state.gaveUp() && grader.isCorrect(q, answer),
+                    state.revealedPositions() == null ? 0 : state.revealedPositions().size(), state.gaveUp(),
+                    q.unitId() != null ? q.unitId() : row.unitId());
+            }).toList();
         return new SessionView(
             row.id(),
             row.packId(),
@@ -1169,8 +1276,9 @@ public class VocabularyStudyService {
             row.expiresAt(),
             row.submittedAt(),
             questionViews,
-            readAnswers(row),
-            readResult(row)
+            answers,
+            readResult(row),
+            checkedFeedback, snapshot.effectiveVersion()
         );
     }
 

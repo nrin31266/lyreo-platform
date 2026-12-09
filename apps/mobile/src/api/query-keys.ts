@@ -16,6 +16,8 @@ export const queryKeys = {
     unit: (unitId: string) => ['vocabulary', 'unit', unitId] as const,
     flashcards: () => ['vocabulary', 'flashcards'] as const,
     flashcardDeck: (input: { packId?: string; unitId?: string; scope: string; limit: number }) => ['vocabulary', 'flashcards', input] as const,
+    sessions: () => ['vocabulary', 'sessions'] as const,
+    session: (id: string) => ['vocabulary', 'sessions', id] as const,
     due: () => ['vocabulary', 'due'] as const,
     collections: () => ['vocabulary', 'collections'] as const,
     savedItems: (params?: Record<string, unknown>) => ['vocabulary', 'saved-items', params ?? {}] as const,
@@ -56,8 +58,20 @@ export const queryKeys = {
   },
   assessment: {
     all: () => ['assessment'] as const,
-    sessions: (domain: 'grammar' | 'toeic') => ['assessment', 'sessions', domain] as const,
+    sessions: (
+      domain: 'grammar' | 'toeic',
+      params?: { status?: 'OPEN' | 'SUBMITTED' | 'EXPIRED'; catalogId?: string; page?: number; size?: number },
+    ) => (params ? (['assessment', 'sessions', domain, params] as const) : (['assessment', 'sessions', domain] as const)),
     session: (sessionId: string) => ['assessment', 'session', sessionId] as const,
+  },
+  grammar: {
+    all: () => ['grammar'] as const,
+    catalogs: (kind: 'topic' | 'subtopic' | 'bank', params?: { parentId?: string; page?: number; size?: number }) =>
+      ['grammar', 'catalogs', kind, params ?? {}] as const,
+    detail: (kind: 'topic' | 'subtopic' | 'bank', id: string) =>
+      ['grammar', 'detail', kind, id] as const,
+    difficultyLevels: () => ['grammar', 'difficulty-levels'] as const,
+    difficultyLevel: (level: number) => ['grammar', 'difficulty-levels', level] as const,
   },
   chat: {
     all: () => ['chat'] as const,

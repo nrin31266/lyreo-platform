@@ -1,15 +1,15 @@
 import { ApiError } from '@/api/errors';
 import type { SaveVocabularyItemInput } from './use-save-vocabulary';
-import type { EntryMediaSlot, StudyEntry, StudyPack, StudySense } from './study-types';
+import type { EntryMediaSlot, StudyEntry, StudyPack, StudySense, StudyUnit } from './study-types';
 
 export function packTitle(pack: Pick<StudyPack, 'titleEn' | 'titleVi'>, locale: string) {
   return locale.startsWith('vi') ? pack.titleVi?.trim() || pack.titleEn : pack.titleEn || pack.titleVi || '';
 }
+export function unitLevelBadge({ title, level }: Pick<StudyUnit, 'title' | 'level'>) {
+  return title === level || title.startsWith(`${level} · `) ? undefined : level;
+}
 export function primaryMeaning(sense: StudySense | undefined, locale: string) {
   return locale.startsWith('vi') ? sense?.meaningVi || sense?.definitionEn || '' : sense?.definitionEn || sense?.meaningVi || '';
-}
-export function progressPercent(completed: number, total: number) {
-  return total > 0 ? Math.max(0, Math.min(100, completed / total * 100)) : 0;
 }
 export function protectedEntryMedia(entry: StudyEntry, slot: EntryMediaSlot): string | null {
   const asset = entry[`${slot}Id`];

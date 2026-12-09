@@ -163,6 +163,7 @@ class VocabularyStudyIT {
             ON CONFLICT (domain) DO UPDATE SET release_id = excluded.release_id
             """, releaseId);
 
+        UUID coverPlus = insertAsset("plus-cover.png", "image/png", "COVER_PLUS".getBytes(StandardCharsets.UTF_8));
         UUID publicPack = UUID.randomUUID();
         UUID plusPack = UUID.randomUUID();
         UUID hiddenPack = UUID.randomUUID();
@@ -200,6 +201,7 @@ class VocabularyStudyIT {
             "A ghost appeared.", audioHidden, true);
         UUID entryPlus = insertEntry(unitPlus, 1, "leverage", "đòn bẩy", "use to advantage",
             "Leverage your strengths.", audioPlus, false);
+        jdbc.update("UPDATE vocabulary_unit_entry SET image_id = ? WHERE id = ?", coverPlus, entryPlus);
 
         UUID cardId = UUID.randomUUID();
         Instant originalDue = Instant.parse("2026-12-01T00:00:00Z");
@@ -235,6 +237,10 @@ class VocabularyStudyIT {
         assertThatThrownBy(() -> studyService.authorizedMedia(learnerA, entryPlus, audioPlus))
             .isInstanceOf(FeatureEntitlementRequiredException.class);
         assertThatThrownBy(() -> studyService.authorizedMedia(learnerA, entryAchieve, audioRun))
+            .isInstanceOf(ResourceNotFoundException.class);
+        // Locked Plus pack cover preview stays visible for storefront lock overlay while hidden packs 404
+        assertThat(studyService.authorizedPackCover(learnerA, plusPack).id()).isEqualTo(coverPlus);
+        assertThatThrownBy(() -> studyService.authorizedPackCover(learnerA, hiddenPack))
             .isInstanceOf(ResourceNotFoundException.class);
 
         // Plus unlocks plusPack and its media
@@ -447,7 +453,23 @@ class VocabularyStudyIT {
         assertThat(pepperQ.maskedTerm()).isEqualTo("******");
         assertThat(pepperQ.maxHints()).isEqualTo(5);
 
-        HintResponse h1 = studyService.requestHint(learnerA, guessSession.id(), pepperQ.id());
+        assertThat(guessSession.checkedFeedback()).isEmpty();
+        assertThat(pepperQ.unitId()).isEqualTo(unitVisible);
+        assertThatThrownBy(() -> studyService.getSession(learnerB, guessSession.id()))
+            .isInstanceOf(ResourceNotFoundException.class);
+        var concurrentHints = java.util.stream.IntStream.range(0, 4)
+            .mapToObj(i -> java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> studyService.requestHint(learnerA, guessSession.id(), pepperQ.id(), "hint-same-intent")))
+            .toList();
+        HintResponse h1 = concurrentHints.getFirst().join();
+        for (var hint : concurrentHints) assertThat(hint.join()).isEqualTo(h1);
+        assertThat(studyService.getSession(learnerA, guessSession.id()).revision()).isEqualTo(guessSession.revision());
+        assertThat(studyService.getSession(learnerA, guessSession.id()).questions().stream()
+            .filter(q -> q.id().equals(pepperQ.id())).findFirst().orElseThrow().hintsUsed()).isEqualTo(1);
+        assertThatThrownBy(() -> studyService.requestHint(learnerA, guessSession.id(), UUID.randomUUID(), "hint-same-intent"))
+            .isInstanceOf(IdempotencyConflictException.class);
+        assertThatThrownBy(() -> studyService.requestHint(learnerB, guessSession.id(), pepperQ.id(), "hint-same-intent"))
+            .isInstanceOf(ResourceNotFoundException.class);
         assertThat(h1.maskedTerm()).isEqualTo("p*****");
         assertThat(h1.hintsUsed()).isEqualTo(1);
         assertThat(h1.hintsRemaining()).isEqualTo(4);
@@ -457,6 +479,18 @@ class VocabularyStudyIT {
         );
         assertThat(pepperChecked.correct()).isTrue();
         assertThat(pepperChecked.hintsUsed()).isEqualTo(1);
+        assertThat(pepperChecked.unitId()).isEqualTo(unitVisible);
+        var replayedCreate = studyService.startSession(learnerA, unitVisible, PracticeMode.GUESS_WORD, 4, "guess-start");
+        assertThat(replayedCreate.revision()).isEqualTo(pepperChecked.revision());
+        assertThat(replayedCreate.checkedFeedback()).hasSize(1);
+        var recovered = studyService.getSession(learnerA, guessSession.id());
+        assertThat(recovered.result()).isNull();
+        assertThat(recovered.checkedFeedback()).hasSize(1);
+        assertThat(recovered.checkedFeedback().getFirst().questionId()).isEqualTo(pepperQ.id());
+        assertThat(recovered.checkedFeedback().getFirst().correctAnswer()).isEqualTo("pepper");
+        assertThat(recovered.checkedFeedback().getFirst().unitId()).isEqualTo(unitVisible);
+        // A keyed retry returns the original hint, even after check, without consuming more.
+        assertThat(studyService.requestHint(learnerA, guessSession.id(), pepperQ.id(), "hint-same-intent")).isEqualTo(h1);
 
         // Checked question cannot accept more hints or be overwritten via saveAnswers
         assertThatThrownBy(() -> studyService.requestHint(learnerA, guessSession.id(), pepperQ.id()))
@@ -476,6 +510,9 @@ class VocabularyStudyIT {
         assertThat(appleGaveUp.correct()).isFalse();
         assertThat(appleGaveUp.gaveUp()).isTrue();
         assertThat(appleGaveUp.correctAnswer()).isEqualTo("apple");
+        var restoredGiveUp = studyService.getSession(learnerA, guessSession.id()).checkedFeedback();
+        assertThat(restoredGiveUp).hasSize(2);
+        assertThat(restoredGiveUp.stream().filter(f -> f.questionId().equals(appleQ.id())).findFirst().orElseThrow().gaveUp()).isTrue();
 
         // Hint exhausted check on remaining question ("run" has maxHints=2)
         QuestionView runQ = guessSession.questions().stream()
@@ -499,6 +536,129 @@ class VocabularyStudyIT {
         assertThat(appleFeedback.correct()).isFalse();
         assertThat(reviewEvents).hasSize(reviewEventsBeforeGuess);
 
+        // Version 2: retry remains OPEN, receipts are atomic, legacy sessions above stay unchanged.
+        SessionView retry = studyService.startSession(learnerA, unitVisible, PracticeMode.GUESS_WORD,
+            null, 4, null, "retry-start", 2);
+        assertThat(retry.interactionVersion()).isEqualTo(2);
+        var retryPepper = retry.questions().stream().filter(q -> q.entryId().equals(entryPepper)).findFirst().orElseThrow();
+        var retryApple = retry.questions().stream().filter(q -> q.entryId().equals(entryApple)).findFirst().orElseThrow();
+        var retryRun = retry.questions().stream().filter(q -> q.entryId().equals(entryRun)).findFirst().orElseThrow();
+        assertThatThrownBy(() -> studyService.checkQuestion(learnerA, retry.id(), retryPepper.id(), 1, "wrong", false))
+            .isInstanceOf(RequestValidationException.class);
+        assertThatThrownBy(() -> studyService.saveAnswers(learnerA, retry.id(), 1, Map.of(retryPepper.id(), "pepper")))
+            .isInstanceOf(StateConflictException.class);
+        assertThatThrownBy(() -> studyService.checkQuestion(learnerA, retry.id(), retryPepper.id(), 1, "wrong", false, "x".repeat(129)))
+            .isInstanceOf(RequestValidationException.class);
+        assertThat(guessSession.interactionVersion()).isEqualTo(1);
+        assertThat(guessSubmitted.result().retryStats()).isNull();
+        assertThat(guessSubmitted.questions()).allSatisfy(q -> assertThat(q.attemptCount()).isNull());
+        var checks = java.util.stream.IntStream.range(0, 4).mapToObj(i ->
+            java.util.concurrent.CompletableFuture.supplyAsync(() -> studyService.checkQuestion(
+                learnerA, retry.id(), retryPepper.id(), 1, "wrong", false, "retry-wrong-1"))).toList();
+        var wrong = checks.getFirst().join();
+        for (var check : checks) assertThat(check.join()).isEqualTo(wrong);
+        assertThat(wrong.retryAllowed()).isTrue();
+        assertThat(wrong.attemptCount()).isEqualTo(1);
+        assertThat(wrong.wrongAttemptCount()).isEqualTo(1);
+        assertThat(wrong.revision()).isEqualTo(2);
+        assertThat(mapper.writeValueAsString(wrong)).doesNotContain("correctAnswer", "baseTerm", "ipa", "audio");
+        var openRetry = studyService.getSession(learnerA, retry.id());
+        assertThat(openRetry.checkedFeedback()).isEmpty();
+        assertThat(openRetry.questions()).allSatisfy(q -> assertThat(q.checked()).isFalse());
+        assertThat(mapper.writeValueAsString(openRetry)).doesNotContain("correctAnswer", "baseTerm", "pepper");
+        assertThatThrownBy(() -> studyService.checkQuestion(learnerA, retry.id(), retryPepper.id(), 1, "changed", false, "retry-wrong-1"))
+            .isInstanceOf(IdempotencyConflictException.class);
+        assertThatThrownBy(() -> studyService.checkQuestion(learnerA, retry.id(), retryApple.id(), 1, "wrong", false, "retry-wrong-1"))
+            .isInstanceOf(IdempotencyConflictException.class);
+        assertThatThrownBy(() -> studyService.checkQuestion(learnerB, retry.id(), retryPepper.id(), 1, "wrong", false, "retry-wrong-1"))
+            .isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> studyService.checkQuestion(learnerA, retry.id(), retryPepper.id(), 1, "wrong", false, "retry-stale"))
+            .isInstanceOf(StaleRevisionException.class);
+        var retryHint = studyService.requestHint(learnerA, retry.id(), retryPepper.id(), "retry-hint");
+        assertThat(studyService.requestHint(learnerA, retry.id(), retryPepper.id(), "retry-hint")).isEqualTo(retryHint);
+        var wrong2 = studyService.checkQuestion(learnerA, retry.id(), retryPepper.id(), 2, "still wrong", false, "retry-wrong-2");
+        assertThat(wrong2.hintsUsed()).isEqualTo(1);
+        assertThat(wrong2.attemptCount()).isEqualTo(2);
+        var corrected = studyService.checkQuestion(learnerA, retry.id(), retryPepper.id(), 3, " PEPPER ", false, "retry-correct");
+        assertThat(corrected.correct()).isTrue();
+        assertThat(corrected.retryAllowed()).isFalse();
+        assertThat(corrected.correctAnswer()).isEqualTo("pepper");
+        assertThat(corrected.attemptCount()).isEqualTo(3);
+        assertThat(corrected.firstAttemptCorrect()).isFalse();
+        // Old receipt still replays at a newer revision without counting another wrong attempt.
+        assertThat(studyService.checkQuestion(learnerA, retry.id(), retryPepper.id(), 1, "wrong", false, "retry-wrong-1")).isEqualTo(wrong);
+        var appleWrong = studyService.checkQuestion(learnerA, retry.id(), retryApple.id(), 4, "wrong", false, "retry-apple-wrong");
+        var appleGiveUp = studyService.checkQuestion(learnerA, retry.id(), retryApple.id(), 5, null, true, "retry-apple-giveup");
+        assertThat(appleGiveUp.attemptCount()).isEqualTo(1); // Give Up is not an answer attempt.
+        assertThat(appleGiveUp.gaveUp()).isTrue();
+        studyService.requestHint(learnerA, retry.id(), retryRun.id(), "retry-run-hint");
+        var runCorrect = studyService.checkQuestion(learnerA, retry.id(), retryRun.id(), 6, "run", false, "retry-run-correct");
+        assertThat(runCorrect.firstAttemptCorrect()).isTrue();
+        assertThat(runCorrect.firstAttemptHints()).isEqualTo(1);
+        int eventsBeforeRetrySubmit = unitEvents.size();
+        var retrySubmitted = studyService.submitSession(learnerA, retry.id(), 7, "retry-submit");
+        assertThat(retrySubmitted.result().correctCount()).isEqualTo(2);
+        assertThat(retrySubmitted.result().accuracyPercent()).isEqualTo(50);
+        var stats = retrySubmitted.result().retryStats();
+        assertThat(stats.firstAttemptCorrectCount()).isEqualTo(1);
+        assertThat(stats.firstAttemptAccuracyPercent()).isEqualTo(25);
+        assertThat(stats.correctAfterRetryCount()).isEqualTo(1);
+        assertThat(stats.gaveUpCount()).isEqualTo(1);
+        assertThat(stats.unfinishedCount()).isEqualTo(1);
+        assertThat(stats.completedCount()).isEqualTo(3);
+        assertThat(stats.unassistedFirstCorrectCount()).isZero();
+        assertThat(stats.attemptCount()).isEqualTo(5);
+        assertThat(stats.wrongAttemptCount()).isEqualTo(3);
+        assertThat(studyService.submitSession(learnerA, retry.id(), 7, "retry-submit")).isEqualTo(retrySubmitted);
+        assertThat(unitEvents).hasSize(eventsBeforeRetrySubmit + 1);
+        assertThat(unitEvents.getLast().completedEntryIds()).hasSize(4); // Existing submit coverage contract.
+        assertThat(reviewEvents).hasSize(reviewEventsBeforeGuess);
+        assertThat(jdbc.queryForObject("SELECT review_count FROM vocabulary_card WHERE id = ?", Integer.class, cardId)).isZero();
+
+        var rollbackSession = studyService.startSession(learnerA, unitVisible, PracticeMode.GUESS_WORD,
+            null, 1, List.of(entryPepper), "retry-rollback", 2);
+        UUID rollbackQ = rollbackSession.questions().getFirst().id();
+        new org.springframework.transaction.support.TransactionTemplate(txManager).executeWithoutResult(tx -> {
+            studyService.checkQuestion(learnerA, rollbackSession.id(), rollbackQ, 1, "wrong", false, "rolled-back-check");
+            tx.setRollbackOnly();
+        });
+        assertThat(studyService.getSession(learnerA, rollbackSession.id()).revision()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM operation_idempotency_record WHERE learner_id=? AND operation='vocabulary.study.check' AND idempotency_key='rolled-back-check'", Integer.class, learnerA)).isZero();
+        assertThat(studyService.checkQuestion(learnerA, rollbackSession.id(), rollbackQ, 1, "wrong", false, "rolled-back-check").attemptCount()).isEqualTo(1);
+
+        // Native regression: Give Up before any Check must retain unknown first-attempt metrics.
+        var immediate = studyService.startSession(learnerA, unitVisible, PracticeMode.GUESS_WORD,
+            null, 1, List.of(entryPepper), "retry-immediate-giveup", 2);
+        var immediateGiveUp = studyService.checkQuestion(learnerA, immediate.id(), immediate.questions().getFirst().id(),
+            1, null, true, "retry-first-giveup");
+        assertThat(immediateGiveUp.gaveUp()).isTrue();
+        assertThat(immediateGiveUp.attemptCount()).isZero();
+        assertThat(immediateGiveUp.wrongAttemptCount()).isZero();
+        assertThat(immediateGiveUp.firstAttemptCorrect()).isNull();
+        assertThat(immediateGiveUp.firstAttemptHints()).isNull();
+        assertThat(studyService.checkQuestion(learnerA, immediate.id(), immediate.questions().getFirst().id(),
+            1, null, true, "retry-first-giveup")).isEqualTo(immediateGiveUp);
+        var immediateResult = studyService.submitSession(learnerA, immediate.id(), 2, "retry-first-giveup-submit").result();
+        assertThat(immediateResult.retryStats().gaveUpCount()).isEqualTo(1);
+        assertThat(immediateResult.retryStats().attemptCount()).isZero();
+
+        // Two different intents racing at one revision: one commits, one is stale, never two attempts.
+        var racing = studyService.startSession(learnerA, unitVisible, PracticeMode.GUESS_WORD,
+            null, 1, List.of(entryPepper), "retry-race", 2);
+        UUID racingQ = racing.questions().getFirst().id();
+        var races = java.util.stream.IntStream.range(0, 2).mapToObj(i ->
+            java.util.concurrent.CompletableFuture.supplyAsync(() -> {
+                try { studyService.checkQuestion(learnerA, racing.id(), racingQ, 1, "wrong", false, "race-" + i); return "accepted"; }
+                catch (StaleRevisionException ex) { return "stale"; }
+            })).toList();
+        assertThat(races.stream().map(java.util.concurrent.CompletableFuture::join).toList()).containsExactlyInAnyOrder("accepted", "stale");
+        assertThat(studyService.getSession(learnerA, racing.id()).questions().getFirst().attemptCount()).isEqualTo(1);
+        // Expired session + expired receipt cannot become another attempt.
+        jdbc.update("UPDATE vocabulary_study_session SET expires_at=now()-interval '1 second' WHERE id=?", racing.id());
+        jdbc.update("UPDATE operation_idempotency_record SET expires_at=now()-interval '1 second' WHERE learner_id=? AND operation='vocabulary.study.check' AND idempotency_key LIKE 'race-%'", learnerA);
+        assertThatThrownBy(() -> studyService.checkQuestion(learnerA, racing.id(), racingQ, 1, "wrong", false, "race-0"))
+            .isInstanceOf(SessionExpiredException.class);
+
         // 7. Pack-wide multi-mode session ("Cả bộ" + chọn nhiều dạng bài)
         int unitEventsBeforePack = unitEvents.size();
         SessionView packSession = studyService.startPackSession(
@@ -511,6 +671,7 @@ class VocabularyStudyIT {
         );
         assertThat(packSession.unitId()).isNull();
         assertThat(packSession.mode()).isEqualTo(PracticeMode.MIXED);
+        assertThat(packSession.questions()).allSatisfy(q -> assertThat(q.unitId()).isNotNull());
         assertThat(packSession.questions()).hasSize(4);
 
         SessionView packSubmitted = studyService.submitSession(learnerA, packSession.id(), packSession.revision(), "pack-submit-1");

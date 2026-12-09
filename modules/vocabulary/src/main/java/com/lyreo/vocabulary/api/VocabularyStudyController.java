@@ -161,7 +161,7 @@ public class VocabularyStudyController {
             request.modes(),
             request.limit(),
             request.entryIds(),
-            idempotencyKey
+            idempotencyKey, request.interactionVersion()
         );
         return ResponseEntity.created(URI.create("/api/v1/vocabulary/sessions/" + session.id()))
             .body(session);
@@ -181,7 +181,7 @@ public class VocabularyStudyController {
             request.modes(),
             request.limit(),
             request.entryIds(),
-            idempotencyKey
+            idempotencyKey, request.interactionVersion()
         );
         return ResponseEntity.created(URI.create("/api/v1/vocabulary/sessions/" + session.id()))
             .body(session);
@@ -211,9 +211,10 @@ public class VocabularyStudyController {
     public HintResponse requestHint(
         @AuthenticationPrincipal Jwt jwt,
         @PathVariable UUID id,
-        @PathVariable UUID questionId
+        @PathVariable UUID questionId,
+        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
     ) {
-        return study.requestHint(learnerId(jwt), id, questionId);
+        return study.requestHint(learnerId(jwt), id, questionId, idempotencyKey);
     }
 
     @PostMapping("/sessions/{id}/questions/{questionId}/check")
@@ -221,6 +222,7 @@ public class VocabularyStudyController {
         @AuthenticationPrincipal Jwt jwt,
         @PathVariable UUID id,
         @PathVariable UUID questionId,
+        @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
         @Valid @RequestBody CheckQuestionRequest request
     ) {
         return study.checkQuestion(
@@ -229,7 +231,7 @@ public class VocabularyStudyController {
             questionId,
             request.revision(),
             request.answer(),
-            Boolean.TRUE.equals(request.giveUp())
+            Boolean.TRUE.equals(request.giveUp()), idempotencyKey
         );
     }
 
@@ -274,8 +276,12 @@ public class VocabularyStudyController {
         @Min(1) @Max(100)
         Integer limit,
         @Size(max = 100)
-        List<@NotNull UUID> entryIds
+        List<@NotNull UUID> entryIds,
+        @Min(1) @Max(2) Integer interactionVersion
     ) {
+        public StartSessionRequest(PracticeMode mode, List<PracticeMode> modes, Integer limit, List<UUID> entryIds) {
+            this(mode, modes, limit, entryIds, null);
+        }
         public StartSessionRequest(PracticeMode mode, Integer limit) {
             this(mode, null, limit, null);
         }

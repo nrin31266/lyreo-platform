@@ -38,7 +38,7 @@ export function Chip({
       {icon ?? null}
       <Text
         className={cn(
-          'text-xs font-medium',
+          'shrink text-xs font-medium',
           selected ? 'text-primary-foreground' : 'text-foreground',
         )}
       >

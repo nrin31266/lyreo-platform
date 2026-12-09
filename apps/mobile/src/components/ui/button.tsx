@@ -19,12 +19,12 @@ const buttonVariants = cva(
       },
       size: {
         xs: 'min-h-8 px-2.5 py-1',
-        sm: 'min-h-9 px-3 py-1.5',
-        default: 'min-h-[42px] px-4 py-2',
-        lg: 'min-h-[46px] px-5 py-2.5',
+        sm: 'min-h-10 px-3 py-2',
+        default: 'min-h-12 px-4 py-2',
+        lg: 'min-h-14 px-5 py-3',
       },
       shape: {
-        rounded: 'rounded-xl',
+        rounded: 'rounded-md',
         pill: 'rounded-full',
       },
     },
@@ -32,7 +32,7 @@ const buttonVariants = cva(
   },
 );
 
-const labelVariants = cva('text-center font-semibold', {
+const labelVariants = cva('shrink text-center font-semibold', {
   variants: {
     variant: {
       default: 'text-primary-foreground',
@@ -42,16 +42,16 @@ const labelVariants = cva('text-center font-semibold', {
       destructive: 'text-destructive-foreground',
     },
     size: {
-      xs: 'text-xs leading-[17px]',
-      sm: 'text-xs leading-[17px]',
-      default: 'text-sm leading-[21px]',
-      lg: 'text-[15px] leading-[22px]',
+      xs: 'text-xs',
+      sm: 'text-xs',
+      default: 'text-sm',
+      lg: 'text-base',
     },
   },
   defaultVariants: { variant: 'default', size: 'default' },
 });
 
-const sizeHitSlop = { xs: 8, sm: 6, default: 3, lg: 1 };
+const sizeHitSlop = { xs: 8, sm: 4, default: 0, lg: 0 };
 const spinnerColors = {
   default: 'primaryForeground',
   secondary: 'secondaryForeground',

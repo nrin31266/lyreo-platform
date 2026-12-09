@@ -1,11 +1,14 @@
 import { useRouter } from 'expo-router';
-import { Check, Minus, Plus, Sparkles } from 'lucide-react-native';
+import { Minus, Plus, Sparkles } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { ErrorState } from '@/components/states/error-state';
+import { ChoiceRow } from '@/components/study/choice-row';
+import { DifficultyBadge } from '@/components/study/study-badges';
+import { StudyProgress } from '@/components/study/study-progress';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -13,11 +16,9 @@ import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
-import { ProgressBar } from '@/components/ui/progress-bar';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
-import { cn } from '@/lib/utils';
 import { APP_ROUTES } from '@/navigation/routes';
 import { completeOnboarding, type LearnerProfileDto } from './api';
 import {
@@ -148,11 +149,11 @@ export function OnboardingScreen() {
     };
 
     return (
-      <Screen contentClassName="flex-grow justify-center py-4">
+      <Screen contentWidth="reading" contentClassName="flex-grow justify-center py-4">
         <Badge
           label={t('onboarding.resultEyebrow')}
           tone="primary"
-          icon={<Icon icon={Sparkles} tone="primary" size={14} />}
+          icon={<Icon icon={Sparkles} tone="primary" size="inline" />}
         />
         <Text variant="display">{t('onboarding.resultTitle')}</Text>
         <Text className="text-muted-foreground">{t('onboarding.resultSubtitle')}</Text>
@@ -165,7 +166,7 @@ export function OnboardingScreen() {
           <View className="flex-row gap-4 border-t border-border pt-4">
             <View className="flex-1 gap-1">
               <Text variant="caption">{t('onboarding.resultDifficulty')}</Text>
-              <Text variant="subtitle">{t(`onboarding.difficulties.${suggestion.difficulty}`)}</Text>
+              <DifficultyBadge difficulty={suggestion.difficulty} />
             </View>
             <View className="flex-1 gap-1">
               <Text variant="caption">{t('onboarding.resultDailyMinutes')}</Text>
@@ -187,13 +188,13 @@ export function OnboardingScreen() {
   }
 
   return (
-    <Screen keyboardAware contentClassName="flex-grow justify-between py-2">
+    <Screen keyboardAware contentWidth="reading" contentClassName="flex-grow justify-between">
       <View className="gap-4">
         <View className="gap-2">
-          <Text variant="eyebrow">{t('onboarding.stepLabel', { step, total: TOTAL_STEPS })}</Text>
-          <ProgressBar
-            value={(step / TOTAL_STEPS) * 100}
-            accessibilityLabel={t('onboarding.stepLabel', { step, total: TOTAL_STEPS })}
+          <StudyProgress
+            current={step}
+            total={TOTAL_STEPS}
+            label={t('onboarding.stepLabel', { step, total: TOTAL_STEPS })}
           />
           <Text variant="display" className="mt-1">{t('onboarding.title')}</Text>
         </View>
@@ -208,37 +209,16 @@ export function OnboardingScreen() {
               <Text className="text-xs text-destructive">{fieldErrors.goal}</Text>
             ) : null}
 
-            <View className="gap-2.5">
-              {ONBOARDING_GOALS.map((option) => {
-                const selected = goal === option;
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    onPress={() => selectGoal(option)}
-                    className={cn(
-                      'flex-row items-center justify-between gap-3 rounded-lg border p-4 active:opacity-85',
-                      selected ? 'border-primary bg-primary-subtle' : 'border-border bg-surface',
-                    )}
-                  >
-                    <View className="flex-1 gap-0.5">
-                      <Text
-                        className={cn(
-                          'text-base font-bold',
-                          selected ? 'text-primary-subtle-foreground' : 'text-foreground',
-                        )}
-                      >
-                        {t(`onboarding.goals.${option}`)}
-                      </Text>
-                      <Text className="text-xs text-muted-foreground">
-                        {t(`onboarding.goalDescriptions.${option}`)}
-                      </Text>
-                    </View>
-                    {selected ? <Icon icon={Check} tone="primary" size={18} /> : null}
-                  </Pressable>
-                );
-              })}
+            <View className="gap-2.5" accessibilityRole="radiogroup">
+              {ONBOARDING_GOALS.map((option) => (
+                <ChoiceRow
+                  key={option}
+                  label={t(`onboarding.goals.${option}`)}
+                  description={t(`onboarding.goalDescriptions.${option}`)}
+                  selected={goal === option}
+                  onPress={() => selectGoal(option)}
+                />
+              ))}
             </View>
 
             {goal === 'TOEIC' ? (
@@ -262,11 +242,12 @@ export function OnboardingScreen() {
                 <View className="flex-row items-center gap-2">
                   <IconButton
                     accessibilityLabel={t('onboarding.decreaseScore')}
-                    icon={<Icon icon={Minus} size={18} />}
+                    icon={<Icon icon={Minus} />}
                     onPress={() => applyToeicScore(stepToeicTargetScore(Number.isFinite(parsedToeic) ? parsedToeic : toeicTargetScore, -5))}
                   />
                   <View className="flex-1">
                     <Input
+                      accessibilityLabel={t('onboarding.toeicTargetTitle')}
                       keyboardType="number-pad"
                       value={toeicScoreText}
                       onChangeText={handleToeicTextChange}
@@ -279,7 +260,7 @@ export function OnboardingScreen() {
                   </View>
                   <IconButton
                     accessibilityLabel={t('onboarding.increaseScore')}
-                    icon={<Icon icon={Plus} size={18} />}
+                    icon={<Icon icon={Plus} />}
                     onPress={() => applyToeicScore(stepToeicTargetScore(Number.isFinite(parsedToeic) ? parsedToeic : toeicTargetScore, 5))}
                   />
                 </View>
@@ -296,35 +277,18 @@ export function OnboardingScreen() {
               <Text className="text-xs text-destructive">{fieldErrors.currentLevel}</Text>
             ) : null}
 
-            <View className="gap-2">
-              {ONBOARDING_LEVELS.map((option) => {
-                const selected = currentLevel === option;
-                return (
-                  <Pressable
-                    key={option}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    onPress={() => {
-                      setCurrentLevel(option);
-                      setFieldErrors((prev) => ({ ...prev, currentLevel: undefined }));
-                    }}
-                    className={cn(
-                      'min-h-12 flex-row items-center justify-between rounded-lg border px-4 py-3 active:opacity-85',
-                      selected ? 'border-primary bg-primary-subtle' : 'border-border bg-surface',
-                    )}
-                  >
-                    <Text
-                      className={cn(
-                        'font-semibold',
-                        selected ? 'text-primary-subtle-foreground' : 'text-foreground',
-                      )}
-                    >
-                      {t(`onboarding.levels.${option}`)}
-                    </Text>
-                    {selected ? <Icon icon={Check} tone="primary" size={18} /> : null}
-                  </Pressable>
-                );
-              })}
+            <View className="gap-2" accessibilityRole="radiogroup">
+              {ONBOARDING_LEVELS.map((option) => (
+                <ChoiceRow
+                  key={option}
+                  label={t(`onboarding.levels.${option}`)}
+                  selected={currentLevel === option}
+                  onPress={() => {
+                    setCurrentLevel(option);
+                    setFieldErrors((prev) => ({ ...prev, currentLevel: undefined }));
+                  }}
+                />
+              ))}
             </View>
           </View>
         ) : null}

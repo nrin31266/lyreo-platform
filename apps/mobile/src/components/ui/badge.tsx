@@ -18,6 +18,7 @@ export type BadgeProps = {
   tone?: BadgeTone;
   icon?: ReactNode;
   className?: string;
+  labelClassName?: string;
 };
 
 const containerClasses: Record<BadgeTone, string> = {
@@ -42,17 +43,17 @@ const textClasses: Record<BadgeTone, string> = {
   outline: 'text-foreground',
 };
 
-export function Badge({ label, tone = 'default', icon, className }: BadgeProps) {
+export function Badge({ label, tone = 'default', icon, className, labelClassName }: BadgeProps) {
   return (
     <View
       className={cn(
-        'flex-row items-center gap-1 self-start rounded-pill px-2 py-0.5',
+        'max-w-full flex-row items-center gap-1 self-start rounded-pill px-2 py-0.5',
         containerClasses[tone],
         className,
       )}
     >
       {icon ?? null}
-      <Text variant="micro" className={cn('font-semibold', textClasses[tone])}>{label}</Text>
+      <Text variant="micro" className={cn('shrink font-semibold', textClasses[tone], labelClassName)}>{label}</Text>
     </View>
   );
 }

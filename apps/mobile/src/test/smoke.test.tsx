@@ -6,11 +6,16 @@ import SignInScreen from '../../app/sign-in';
 import { useCoreResource } from '@/api/use-core-resource';
 import { useSession } from '@/auth/use-session';
 import { Button } from '@/components/ui/button';
+import { learnerAvatarPresets } from '@/components/ui/learner-avatar-presets';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
+import { useEntitlements } from '@/features/entitlement/use-entitlements';
 import { HomeScreen } from '@/features/home/home-screen';
+import { APP_ROUTES } from '@/navigation/routes';
 
 jest.mock('@/auth/use-session', () => ({ useSession: jest.fn() }));
+jest.mock('expo-image', () => ({ Image: 'ExpoImageFixture' }));
 jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: jest.fn() }));
+jest.mock('@/features/entitlement/use-entitlements', () => ({ useEntitlements: jest.fn() }));
 jest.mock('@/features/progress/learner-progress', () => ({ LearnerProgress: () => null }));
 jest.mock('@/api/use-core-resource', () => ({ useCoreResource: jest.fn() }));
 jest.mock('@/providers/AppThemeProvider', () => {
@@ -19,9 +24,12 @@ jest.mock('@/providers/AppThemeProvider', () => {
   return { useAppTheme: () => theme, useOptionalAppTheme: () => theme };
 });
 
+const mockPush = jest.fn();
+const mockNavigate = jest.fn();
+
 jest.mock('expo-router', () => ({
   Link: ({ children }: { children: ReactNode }) => children,
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
 }));
 
 jest.mock('react-i18next', () => ({
@@ -102,9 +110,10 @@ it('creates an account from name, email and password without a username field', 
 });
 
 it.each([
-  ['Minh Anh', 'Minh Anh'],
-  [null, 'Registration Name'],
-])('greets the learner with profile name %s and keeps account diagnostics off Home', async (profileName, expectedName) => {
+  { profileName: 'Minh Anh', expectedName: 'Minh Anh', avatarPreset: 'RED_PANDA', isPlus: true },
+  { profileName: null, expectedName: 'Registration Name', avatarPreset: null, isPlus: false },
+])('shows the learner avatar and Home entry points for Plus=$isPlus', async ({ profileName, expectedName, avatarPreset, isPlus }) => {
+  jest.mocked(useEntitlements).mockReturnValue({ isPlus } as ReturnType<typeof useEntitlements>);
   jest.mocked(useOptionalLearnerGate).mockReturnValue({
     status: 'ready',
     me: { id: 'learner', subject: 'learner', email: 'learner@example.test', displayName: 'Registration Name' },
@@ -114,25 +123,39 @@ it.each([
       profile: {
         learnerId: 'learner', displayName: profileName, currentLevel: 'B1', goal: 'WORK',
         dailyMinutes: 25, focusArea: null, toeicTargetScore: null,
-        avatarPreset: null, avatarUploadId: null, avatarUrl: null,
+        avatarPreset, avatarUploadId: null, avatarUrl: null,
       },
     },
     onboarded: true,
     reload: jest.fn(),
     markOnboarded: jest.fn(),
   });
-  jest.mocked(useCoreResource).mockImplementation((path) => ({
-    resource: { status: 'ready', data: path.startsWith('/api/v1/notifications')
-      ? { unreadCount: 2 }
-      : { currentStreak: 3, xp: 40, diamondBalance: 5 } },
+  jest.mocked(useCoreResource).mockReturnValue({
+    resource: { status: 'ready', data: { currentStreak: 3, level: 7, xp: 4000, diamondBalance: 5 } },
     reload: jest.fn(),
-  }) as ReturnType<typeof useCoreResource>);
+  });
 
   const view = await renderScreen(<HomeScreen />);
+  expect(view.getByText('Lyreo')).toBeTruthy();
   expect(view.getByText(`home.greeting: ${expectedName}`)).toBeTruthy();
   expect(view.getByText('home.dailyGoal')).toBeTruthy();
-  expect(view.getByRole('button', { name: 'home.metricStreak, home.metricDiamonds, home.metricXp' })).toBeTruthy();
-  expect(view.getByRole('button', { name: 'notifications.unreadLabel' })).toBeTruthy();
+  expect(view.getByText('7')).toBeTruthy();
+  expect(view.getByText('home.levelLabel')).toBeTruthy();
+  const progress = view.getByRole('button', { name: 'home.metricStreak, home.metricDiamonds, home.metricLevel' });
+  await fireEvent.press(progress);
+  expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.progress);
+  expect(view.queryByRole('button', { name: 'notifications.unreadLabel' })).toBeNull();
+  const avatarButton = view.getByRole('button', {
+    name: isPlus ? 'tabs.profileTitle, entitlement.badges.plus' : 'tabs.profileTitle',
+  });
+  if (avatarPreset) {
+    const [portrait] = avatarButton.queryAll(node => node.type === 'ExpoImageFixture');
+    expect(portrait.props.source).toEqual(learnerAvatarPresets.get(avatarPreset));
+  } else {
+    expect(view.getByText('RN')).toBeTruthy();
+  }
+  await fireEvent.press(avatarButton);
+  expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.profile);
   expect(view.queryByText('home.streak')).toBeNull();
   expect(view.queryByText('home.xp')).toBeNull();
   expect(view.queryByText('learner@example.test')).toBeNull();

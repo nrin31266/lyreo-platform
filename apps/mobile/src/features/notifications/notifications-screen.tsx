@@ -1,16 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Image, View, type ImageSourcePropType } from 'react-native';
+import { Bell, BookOpen, Gift, Tag, type LucideIcon } from 'lucide-react-native';
+import { FlatList, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { useCoreResource } from '@/api/use-core-resource';
-import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Divider } from '@/components/ui/divider';
+import { Icon } from '@/components/ui/icon';
+import { Screen } from '@/components/ui/screen';
+import { ScreenHeader } from '@/components/ui/screen-header';
 import { Text } from '@/components/ui/text';
-import { useAppTheme } from '@/providers/AppThemeProvider';
+import { iconSize, spacing } from '@/theme';
 
 type Announcement = {
   id: string;
@@ -31,16 +34,15 @@ type NotificationFeedResponse = {
   unreadCount: number;
 };
 
-const categoryIcons: Record<Announcement['category'], ImageSourcePropType> = {
-  SYSTEM: require('./icons/system.png'),
-  STUDY_REMINDER: require('./icons/study.png'),
-  REWARD: require('./icons/reward.png'),
-  PROMO: require('./icons/offer.png'),
+const categoryIcons: Record<Announcement['category'], LucideIcon> = {
+  SYSTEM: Bell,
+  STUDY_REMINDER: BookOpen,
+  REWARD: Gift,
+  PROMO: Tag,
 };
 
 export function NotificationsScreen() {
   const { t, i18n } = useTranslation('mobile');
-  const { colors } = useAppTheme();
   const client = useApiClient();
   const { resource, reload } = useCoreResource<NotificationFeedResponse | Announcement[]>('/api/v1/notifications');
   const [extraItems, setExtraItems] = useState<Announcement[]>([]);
@@ -142,45 +144,45 @@ export function NotificationsScreen() {
   }, [client, hasMore, loadingMore, nextPage, pageSize, resource.status]);
 
   const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium', timeStyle: 'short' });
-  return <FlatList
-    className="flex-1 bg-background"
-    contentContainerStyle={{ padding: 24, gap: 12 }}
-    data={items}
-    keyExtractor={(item) => item.id}
-    refreshing={resource.status === 'loading'}
-    onRefresh={handleRefresh}
-    onEndReached={() => void loadMore()}
-    onEndReachedThreshold={0.4}
-    ListHeaderComponent={<View className="gap-2 pb-2">
-      <BackButton label={t('progress.back')} />
-      <Text accessibilityRole="header" className="text-3xl font-semibold tracking-tight text-foreground">{t('notifications.title')}</Text>
-    </View>}
-    ListEmptyComponent={resource.status === 'loading' ? <LoadingState />
-      : resource.status === 'error' ? <ErrorState onRetry={handleRefresh} />
-        : <EmptyState title={t('notifications.empty')} message={t('notifications.emptyHelp')} />}
-    ListFooterComponent={hasMore ? <View className="gap-2 pt-2">
-      {loadMoreError ? (
-        <Text className="text-center text-xs text-destructive">{t('notifications.loadMoreFailed')}</Text>
-      ) : null}
-      <Button
-        variant="outline"
-        disabled={loadingMore}
-        onPress={() => void loadMore()}
-      >
-        {loadingMore ? t('notifications.loadingMore') : t('notifications.loadMore')}
-      </Button>
-    </View> : null}
-    renderItem={({ item }) => <Card className="gap-2 p-4">
-      <View className="flex-row flex-wrap justify-between gap-x-3 gap-y-1">
-        <View className="flex-row items-center gap-1.5">
-          <Image accessible={false} source={categoryIcons[item.category] ?? categoryIcons.SYSTEM}
-            style={{ width: 18, height: 18, tintColor: colors.primary }} />
-          <Text className="text-xs font-medium text-muted-foreground">{t(`notifications.categories.${item.category}`)}</Text>
+  return <Screen scroll={false} edges={['top']} contentWidth="reading">
+    <FlatList
+      contentContainerStyle={{ paddingBottom: spacing.lg }}
+      data={items}
+      keyExtractor={(item) => item.id}
+      refreshing={resource.status === 'loading'}
+      onRefresh={handleRefresh}
+      onEndReached={() => void loadMore()}
+      onEndReachedThreshold={0.4}
+      ListHeaderComponent={<View className="gap-3 pb-3">
+        <ScreenHeader title={t('notifications.title')} />
+      </View>}
+      ListEmptyComponent={resource.status === 'loading' ? <LoadingState />
+        : resource.status === 'error' ? <ErrorState onRetry={handleRefresh} />
+          : <EmptyState title={t('notifications.empty')} message={t('notifications.emptyHelp')} />}
+      ListFooterComponent={hasMore ? <View className="gap-2 pt-2">
+        {loadMoreError ? (
+          <Text className="text-center text-xs text-destructive">{t('notifications.loadMoreFailed')}</Text>
+        ) : null}
+        <Button
+          variant="outline"
+          disabled={loadingMore}
+          onPress={() => void loadMore()}
+        >
+          {loadingMore ? t('notifications.loadingMore') : t('notifications.loadMore')}
+        </Button>
+      </View> : null}
+      ItemSeparatorComponent={Divider}
+      renderItem={({ item }) => <View className="gap-2 py-4">
+        <View className="flex-row flex-wrap justify-between gap-x-3 gap-y-1">
+          <View className="flex-row items-center gap-1.5">
+            <Icon icon={categoryIcons[item.category] ?? Bell} size={iconSize.inline} tone={item.category === 'REWARD' ? 'accent' : 'muted'} />
+            <Text variant="caption" className="font-medium">{t(`notifications.categories.${item.category}`)}</Text>
+          </View>
+          {item.publishedAt && <Text className="text-xs text-muted-foreground">{date.format(new Date(item.publishedAt))}</Text>}
         </View>
-        {item.publishedAt && <Text className="text-xs text-muted-foreground">{date.format(new Date(item.publishedAt))}</Text>}
-      </View>
-      <Text accessibilityRole="header" className="text-base font-semibold text-foreground">{item.title}</Text>
-      <Text className="leading-5 text-foreground">{item.body}</Text>
-    </Card>}
-  />;
+        <Text accessibilityRole="header" variant="h3">{item.title}</Text>
+        <Text className="text-muted-foreground">{item.body}</Text>
+      </View>}
+    />
+  </Screen>;
 }

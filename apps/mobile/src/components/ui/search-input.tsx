@@ -21,14 +21,13 @@ export function SearchInput({ loading, clearLabel, value, onChangeText, placehol
       value={value}
       onChangeText={onChangeText}
       placeholder={placeholder}
-      leftIcon={<Icon icon={Search} size={17} tone="muted" />}
+      leftIcon={<Icon icon={Search} size="inline" tone="muted" />}
       rightAction={loading || value ? (
         <View className="flex-row items-center gap-1">
           {loading ? <ActivityIndicator accessible accessibilityRole="progressbar" size="small" color={colors.primary} /> : null}
           {value ? <IconButton
-            icon={<Icon icon={X} size={16} tone="muted" />}
+            icon={<Icon icon={X} size="inline" tone="muted" />}
             accessibilityLabel={clearLabel}
-            size="xs"
             onPress={() => onChangeText?.('')}
           /> : null}
         </View>

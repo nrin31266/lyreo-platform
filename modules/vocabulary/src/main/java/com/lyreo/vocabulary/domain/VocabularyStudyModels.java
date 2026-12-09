@@ -1,5 +1,6 @@
 package com.lyreo.vocabulary.domain;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lyreo.vocabulary.application.port.SpacedRepetitionScheduler;
 import com.lyreo.vocabulary.application.port.VocabularyCatalog;
 import java.time.Instant;
@@ -104,23 +105,33 @@ public final class VocabularyStudyModels {
         }
     }
 
+    /** Null counters identify legacy sessions: never invent historical attempts. */
     public record QuestionState(
-        List<Integer> revealedPositions,
-        boolean checked,
-        boolean gaveUp
+        List<Integer> revealedPositions, boolean checked, boolean gaveUp,
+        Integer attemptCount, Integer wrongAttemptCount, Boolean firstAttemptCorrect,
+        Integer firstAttemptHints, String latestAttemptId
     ) {
         public static final QuestionState EMPTY = new QuestionState(List.of(), false, false);
+        public QuestionState(List<Integer> revealedPositions, boolean checked, boolean gaveUp) {
+            this(revealedPositions, checked, gaveUp, null, null, null, null, null);
+        }
+        public QuestionState withHints(List<Integer> positions) {
+            return new QuestionState(positions, checked, gaveUp, attemptCount, wrongAttemptCount,
+                firstAttemptCorrect, firstAttemptHints, latestAttemptId);
+        }
     }
 
     public record SessionSnapshot(
-        UUID packId,
-        UUID unitId,
-        String unitTitle,
-        String unitLevel,
-        long unitRevision,
-        PracticeMode mode,
-        List<SnapshotQuestion> questions
-    ) {}
+        UUID packId, UUID unitId, String unitTitle, String unitLevel, long unitRevision,
+        PracticeMode mode, List<SnapshotQuestion> questions, Integer interactionVersion
+    ) {
+        public SessionSnapshot(UUID packId, UUID unitId, String unitTitle, String unitLevel, long unitRevision,
+            PracticeMode mode, List<SnapshotQuestion> questions) {
+            this(packId, unitId, unitTitle, unitLevel, unitRevision, mode, questions, null);
+        }
+        public boolean retryEnabled() { return mode == PracticeMode.GUESS_WORD && Integer.valueOf(2).equals(interactionVersion); }
+        public int effectiveVersion() { return retryEnabled() ? 2 : 1; }
+    }
 
     /** Learner-facing question view (never exposes correctAnswer before submission or check). */
     public record QuestionView(
@@ -150,18 +161,28 @@ public final class VocabularyStudyModels {
         Integer hintsRemaining,
         List<Integer> revealedPositions,
         Boolean checked,
-        Boolean gaveUp
+        Boolean gaveUp,
+        UUID unitId,
+        Integer attemptCount, Integer wrongAttemptCount, Boolean firstAttemptCorrect,
+        Integer firstAttemptHints, String latestAttemptId
     ) {
         public static QuestionView from(SnapshotQuestion q) {
             return from(q, null);
         }
 
         public static QuestionView from(SnapshotQuestion q, QuestionState state) {
+            return from(q, state, null);
+        }
+
+        public static QuestionView from(SnapshotQuestion q, QuestionState state, UUID sessionUnitId) {
+            return from(q, state, sessionUnitId, false);
+        }
+        public static QuestionView from(SnapshotQuestion q, QuestionState state, UUID sessionUnitId, boolean retry) {
             boolean isGuess = q.mode() == PracticeMode.GUESS_WORD;
             List<Integer> revealed = state != null && state.revealedPositions() != null
                 ? List.copyOf(state.revealedPositions())
                 : List.of();
-            String effectiveMasked = isGuess && !revealed.isEmpty()
+            String effectiveMasked = isGuess
                 ? VocabularyExerciseGenerator.maskWithRevealed(q.baseTerm(), revealed)
                 : q.maskedTerm();
             Integer maxHints = q.maxHints();
@@ -178,30 +199,36 @@ public final class VocabularyStudyModels {
                 q.id(),
                 q.entryId(),
                 q.mode(),
-                q.prompt(),
-                q.secondaryPrompt(),
-                q.pos(),
-                q.ipaUk(),
-                q.ipaUs(),
-                q.audioId(),
-                q.ukAudioId(),
-                q.usAudioId(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.prompt(), q.baseTerm()) : q.prompt(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.secondaryPrompt(), q.baseTerm()) : q.secondaryPrompt(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.pos(), q.baseTerm()) : q.pos(),
+                isGuess ? null : q.ipaUk(),
+                isGuess ? null : q.ipaUs(),
+                isGuess ? null : q.audioId(),
+                isGuess ? null : q.ukAudioId(),
+                isGuess ? null : q.usAudioId(),
                 q.imageId(),
-                q.options(),
-                q.scrambledLetters(),
+                isGuess ? null : q.options(),
+                isGuess ? null : q.scrambledLetters(),
                 q.wordLengths(),
                 effectiveMasked,
                 q.blankPositions(),
-                q.clozeSentence(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.clozeSentence(), q.baseTerm()) : q.clozeSentence(),
                 q.spanStart(),
                 q.spanEnd(),
-                q.exampleVi(),
+                isGuess ? VocabularyExerciseGenerator.redactGuessText(q.exampleVi(), q.baseTerm()) : q.exampleVi(),
                 maxHints,
                 hintsUsed,
                 hintsRemaining,
                 exposedRevealed,
                 checkedFlag,
-                gaveUpFlag
+                gaveUpFlag,
+                q.unitId() != null ? q.unitId() : sessionUnitId,
+                retry ? (state == null || state.attemptCount() == null ? 0 : state.attemptCount()) : null,
+                retry ? (state == null || state.wrongAttemptCount() == null ? 0 : state.wrongAttemptCount()) : null,
+                retry && state != null ? state.firstAttemptCorrect() : null,
+                retry && state != null ? state.firstAttemptHints() : null,
+                retry && state != null ? state.latestAttemptId() : null
             );
         }
     }
@@ -219,13 +246,26 @@ public final class VocabularyStudyModels {
         UUID questionId,
         UUID entryId,
         String prompt,
-        String baseTerm,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String baseTerm,
         String learnerAnswer,
-        String correctAnswer,
+        @JsonInclude(JsonInclude.Include.NON_NULL) String correctAnswer,
         boolean correct,
         int hintsUsed,
-        boolean gaveUp
-    ) {}
+        boolean gaveUp,
+        UUID unitId,
+        Boolean retryAllowed, Integer attemptCount, Integer wrongAttemptCount,
+        Boolean firstAttemptCorrect, Integer firstAttemptHints, String attemptId
+    ) {
+        public CheckQuestionResponse(long revision, UUID questionId, UUID entryId, String prompt, String baseTerm,
+            String learnerAnswer, String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp, UUID unitId) {
+            this(revision, questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp,
+                unitId, null, null, null, null, null, null);
+        }
+        public CheckQuestionResponse(long revision, UUID questionId, UUID entryId, String prompt, String baseTerm,
+            String learnerAnswer, String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp) {
+            this(revision, questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp, null);
+        }
+    }
 
     public record QuestionFeedback(
         UUID questionId,
@@ -236,8 +276,13 @@ public final class VocabularyStudyModels {
         String correctAnswer,
         boolean correct,
         int hintsUsed,
-        boolean gaveUp
+        boolean gaveUp,
+        UUID unitId
     ) {
+        public QuestionFeedback(UUID questionId, UUID entryId, String prompt, String baseTerm, String learnerAnswer,
+            String correctAnswer, boolean correct, int hintsUsed, boolean gaveUp) {
+            this(questionId, entryId, prompt, baseTerm, learnerAnswer, correctAnswer, correct, hintsUsed, gaveUp, null);
+        }
         public QuestionFeedback(
             UUID questionId,
             UUID entryId,
@@ -251,12 +296,19 @@ public final class VocabularyStudyModels {
         }
     }
 
-    public record SessionResult(
-        int correctCount,
-        int totalCount,
-        int accuracyPercent,
-        List<QuestionFeedback> questions
+    public record RetryStats(
+        int firstAttemptCorrectCount, int firstAttemptAccuracyPercent, int correctAfterRetryCount,
+        int gaveUpCount, int unfinishedCount, int completedCount, int unassistedFirstCorrectCount,
+        long attemptCount, long wrongAttemptCount, int hintsUsed
     ) {}
+
+    public record SessionResult(
+        int correctCount, int totalCount, int accuracyPercent, List<QuestionFeedback> questions, RetryStats retryStats
+    ) {
+        public SessionResult(int correctCount, int totalCount, int accuracyPercent, List<QuestionFeedback> questions) {
+            this(correctCount, totalCount, accuracyPercent, questions, null);
+        }
+    }
 
     public record SessionView(
         UUID id,
@@ -271,8 +323,26 @@ public final class VocabularyStudyModels {
         Instant submittedAt,
         List<QuestionView> questions,
         Map<UUID, String> answers,
-        SessionResult result
-    ) {}
+        SessionResult result,
+        List<QuestionFeedback> checkedFeedback,
+        Integer interactionVersion
+    ) {
+        public SessionView(UUID id, UUID packId, UUID unitId, String unitTitle, PracticeMode mode, String status,
+            long revision, Instant createdAt, Instant expiresAt, Instant submittedAt, List<QuestionView> questions,
+            Map<UUID, String> answers, SessionResult result, List<QuestionFeedback> checkedFeedback) {
+            this(id, packId, unitId, unitTitle, mode, status, revision, createdAt, expiresAt, submittedAt,
+                questions, answers, result, checkedFeedback, 1);
+        }
+        public SessionView {
+            checkedFeedback = checkedFeedback == null ? List.of() : List.copyOf(checkedFeedback);
+        }
+        public SessionView(UUID id, UUID packId, UUID unitId, String unitTitle, PracticeMode mode, String status,
+            long revision, Instant createdAt, Instant expiresAt, Instant submittedAt, List<QuestionView> questions,
+            Map<UUID, String> answers, SessionResult result) {
+            this(id, packId, unitId, unitTitle, mode, status, revision, createdAt, expiresAt, submittedAt,
+                questions, answers, result, List.of());
+        }
+    }
 
     public record SessionSummary(
         UUID id,

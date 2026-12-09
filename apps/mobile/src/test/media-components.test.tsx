@@ -396,6 +396,29 @@ it('keeps the locked thumbnail label accessible in the compact image presentatio
   expect(view.getByLabelText('media.lockedCover')).toBeTruthy();
   expect(view.getByTestId('icon-Lock')).toBeTruthy();
   expect(view.queryByText('media.lockedCover')).toBeNull();
+  await view.unmount();
+
+  const preview = await render(
+    <AuthImage
+      uri="https://core.lyreo.test/api/v1/vocabulary/packs/plus/cover"
+      locked
+      compactFallback
+      accessibilityLabel="Business Plus"
+    />,
+  );
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(mockExpoImageProps.at(-1)?.source).toEqual(
+    expect.objectContaining({
+      uri: 'https://core.lyreo.test/api/v1/vocabulary/packs/plus/cover',
+      headers: { Authorization: 'Bearer access-token-1' },
+    }),
+  );
+  expect(preview.getByLabelText('Business Plus')).toBeTruthy();
+  expect(preview.getByTestId('icon-Lock', { includeHiddenElements: true })).toBeTruthy();
+  await preview.unmount();
 });
 
 it('AuthImage sends Bearer + ETag headers, retries once on 401, and renders 403/404 fallbacks', async () => {

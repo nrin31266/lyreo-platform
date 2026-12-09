@@ -34,7 +34,7 @@ export const APP_ROUTES = {
     learn: '/(app)/(tabs)/learn',
     vocabulary: '/(app)/(tabs)/vocabulary',
     practice: '/(app)/(tabs)/practice',
-    profile: '/(app)/(tabs)/profile',
+    notifications: '/(app)/(tabs)/notifications',
   },
   lessons: '/(app)/lessons',
   lexicon: {
@@ -46,10 +46,17 @@ export const APP_ROUTES = {
     unit: '/(app)/vocabulary-unit',
     entry: '/(app)/vocabulary-entry',
     flashcards: '/(app)/vocabulary-flashcards',
+    guess: '/(app)/vocabulary-guess',
   },
-  notifications: '/(app)/notifications',
+  grammar: {
+    catalog: '/(app)/grammar-catalog',
+    session: '/(app)/grammar-session',
+    history: '/(app)/grammar-history',
+  },
+  profile: '/(app)/profile',
   progress: '/(app)/progress',
   settings: '/(app)/settings',
+  sources: '/(app)/sources',
   dev: {
     uiKit: '/dev/ui-kit',
     mediaLab: '/dev/media-lab',

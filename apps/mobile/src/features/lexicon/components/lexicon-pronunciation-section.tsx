@@ -1,6 +1,7 @@
 import { Pause, Volume2 } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
+import { partOfSpeechLabel } from '@/components/study/study-badges';
 import { PronunciationDisclosure } from './pronunciation-disclosure';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
@@ -32,7 +33,7 @@ export function LexiconPronunciationSection({ entry }: { entry: LexiconEntry }) 
       accessibilityLabel={current && playback.isPlaying ? t('lexicon.audioPause') : t('lexicon.playRecording', { region: label })}
       loading={current && playback.isLoading}
       disabled={current && cooldown > 0}
-      leftIcon={<Icon icon={current && playback.isPlaying ? Pause : Volume2} size={18} />}
+      leftIcon={<Icon icon={current && playback.isPlaying ? Pause : Volume2} />}
       onPress={() => void playback.toggle(recording)}
     >{current && playback.isPlaying ? t('lexicon.audioPause') : label}</Button> : <Text variant="caption">{t('lexicon.noProtectedAudio')}</Text>;
   };
@@ -71,7 +72,7 @@ export function LexiconPronunciationSection({ entry }: { entry: LexiconEntry }) 
             {variant.form !== entry.canonicalForm ? <Text className="font-medium">{variant.form}</Text> : null}
             {variant.notation ? <Text selectable className="text-base leading-6">{variant.notation}</Text> : null}
             {variant.usage ? <Text variant="caption">{variant.usage}</Text> : null}
-            {variant.scopeStatus === 'EXPLICIT' && variant.partOfSpeech ? <Text variant="caption">{t(`lexicon.pos.${variant.partOfSpeech}`, { defaultValue: variant.partOfSpeech })}</Text> : null}
+            {variant.scopeStatus === 'EXPLICIT' && variant.partOfSpeech ? <Text variant="caption">{partOfSpeechLabel(t, variant.partOfSpeech)}</Text> : null}
             {recordingButton(recording, recording.regions.join(' · ') || t('lexicon.additionalRecording', { number: index + 1 }))}
           </View>)}
           {notationOnly.map(variant => <View key={variant.id} className="gap-1">

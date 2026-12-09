@@ -185,6 +185,109 @@ class LearnerPlatformIntegrationIT {
     }
 
     @Test
+    void guessSubmissionUsesRealCurriculumProjectionWithoutRetroactiveOrDuplicateCompletionOrSrsChanges() throws Exception {
+        String subject = "mob12-curriculum-" + UUID.randomUUID();
+        var learner = auth(subject, "mob12@example.test", "LEARNER");
+        mvc.perform(get("/api/v1/me").with(learner)).andExpect(status().isOk());
+        UUID learnerId = jdbc.queryForObject("SELECT id FROM app_user WHERE keycloak_subject=?", UUID.class, subject);
+        String unitId = "50000000-0000-0000-0000-000000000221";
+        String packId = "50000000-0000-0000-0000-000000000211";
+        String entry1 = "50000000-0000-0000-0000-000000000231";
+        String entry2 = "50000000-0000-0000-0000-000000000232";
+        JsonNode created = json.readTree(mvc.perform(post("/api/v1/admin/curriculum/paths").with(ADMIN)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of(
+                    "name", "MOB12 isolated path " + UUID.randomUUID(), "level", "A2", "status", "PUBLISHED",
+                    "sections", List.of(Map.of("title", "Guess", "position", 1, "items", List.of(
+                        Map.of("position", 1, "contentType", "VOCABULARY_REVIEW", "contentReferenceId", unitId,
+                            "required", true, "unlockRule", "NONE", "config", Map.of("entryIds", List.of(entry1, entry2))),
+                        Map.of("position", 2, "contentType", "VOCABULARY_REVIEW", "contentReferenceId", unitId,
+                            "required", true, "unlockRule", "PREVIOUS_REQUIRED", "config", Map.of("entryIds", List.of(entry1, entry2)))
+                    )))
+                )))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String pathUrl = "/api/v1/curriculum/paths/" + created.path("id").asText();
+        mvc.perform(post(pathUrl + "/enroll").with(learner)).andExpect(status().isOk());
+
+        // Curated SRS is an independent learning rail, not Curriculum practice completion.
+        mvc.perform(post("/api/v1/vocabulary/entries/" + entry1 + "/flashcard-review").with(learner)
+                .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"rating\":\"GOOD\",\"expectedReviewCount\":0}"))
+            .andExpect(status().isOk());
+        assertGuessPathState(pathUrl, learner, "UNLOCKED", "LOCKED");
+        var srsBefore = jdbc.queryForMap("SELECT srs_review_count,srs_stability,srs_difficulty,srs_next_review_at FROM vocabulary_entry_progress WHERE learner_id=? AND entry_id=?", learnerId, UUID.fromString(entry1));
+
+        JsonNode packSession = createGuessFixture("packs", packId, List.of(entry1, entry2), learner);
+        submitGuessFixture(packSession, "pack-" + UUID.randomUUID(), learner);
+        awaitGuessCurriculumListener(packSession.path("id").asText());
+        assertGuessPathState(pathUrl, learner, "UNLOCKED", "LOCKED");
+
+        JsonNode partial = createGuessFixture("units", unitId, List.of(entry1), learner);
+        submitGuessFixture(partial, "partial-" + UUID.randomUUID(), learner);
+        awaitGuessCurriculumListener(partial.path("id").asText());
+        assertGuessPathState(pathUrl, learner, "UNLOCKED", "LOCKED");
+
+        JsonNode complete = createGuessFixture("units", unitId, List.of(entry1, entry2), learner);
+        String checkUrl = "/api/v1/vocabulary/sessions/" + complete.path("id").asText()
+            + "/questions/" + complete.path("questions").get(0).path("id").asText() + "/check";
+        String wrongKey = UUID.randomUUID().toString();
+        String wrongBody = json.writeValueAsString(Map.of("revision", 1, "answer", "wrong"));
+        for (int replay = 0; replay < 2; replay++) {
+            mvc.perform(post(checkUrl).with(learner).header("Idempotency-Key", wrongKey)
+                    .contentType(MediaType.APPLICATION_JSON).content(wrongBody))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.retryAllowed").value(true))
+                .andExpect(jsonPath("$.attemptCount").value(1))
+                .andExpect(jsonPath("$.correctAnswer").doesNotExist()).andExpect(jsonPath("$.baseTerm").doesNotExist());
+        }
+        assertGuessPathState(pathUrl, learner, "UNLOCKED", "LOCKED");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM consumer_event_receipt WHERE consumer='curriculum.completion' AND fact_id=?", Integer.class,
+            UUID.fromString(complete.path("id").asText()))).isZero();
+        complete = json.readTree(mvc.perform(get("/api/v1/vocabulary/sessions/" + complete.path("id").asText()).with(learner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.questions[0].checked").value(false))
+            .andExpect(jsonPath("$.checkedFeedback").isEmpty()).andReturn().getResponse().getContentAsString());
+        String key = "complete-" + UUID.randomUUID();
+        submitGuessFixture(complete, key, learner);
+        awaitGuessCurriculumListener(complete.path("id").asText());
+        // A formerly locked item is now actionable, but the old completion cannot apply retroactively.
+        assertGuessPathState(pathUrl, learner, "COMPLETED", "UNLOCKED");
+        var progressBeforeReplay = jdbc.queryForList("SELECT * FROM vocabulary_entry_progress WHERE learner_id=? ORDER BY entry_id", learnerId);
+        submitGuessFixture(complete, key, learner);
+        assertGuessPathState(pathUrl, learner, "COMPLETED", "UNLOCKED");
+        assertThat(jdbc.queryForList("SELECT * FROM vocabulary_entry_progress WHERE learner_id=? ORDER BY entry_id", learnerId)).isEqualTo(progressBeforeReplay);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM consumer_event_receipt WHERE consumer='curriculum.completion' AND fact_id=?", Integer.class,
+            UUID.fromString(complete.path("id").asText()))).isEqualTo(1);
+        assertThat(jdbc.queryForMap("SELECT srs_review_count,srs_stability,srs_difficulty,srs_next_review_at FROM vocabulary_entry_progress WHERE learner_id=? AND entry_id=?", learnerId, UUID.fromString(entry1))).isEqualTo(srsBefore);
+    }
+
+    private JsonNode createGuessFixture(String scope, String sourceId, List<String> entries, RequestPostProcessor learner) throws Exception {
+        return json.readTree(mvc.perform(post("/api/v1/vocabulary/" + scope + "/" + sourceId + "/sessions").with(learner)
+                .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("mode", "GUESS_WORD", "interactionVersion", 2, "limit", entries.size(), "entryIds", entries))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+    }
+
+    private void submitGuessFixture(JsonNode session, String key, RequestPostProcessor learner) throws Exception {
+        mvc.perform(post("/api/v1/vocabulary/sessions/" + session.path("id").asText() + "/submit").with(learner)
+                .header("Idempotency-Key", key).contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("revision", session.path("revision").asLong()))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("SUBMITTED"));
+    }
+
+    private void assertGuessPathState(String pathUrl, RequestPostProcessor learner, String first, String second) throws Exception {
+        mvc.perform(get(pathUrl).with(learner)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.sections[0].items[0].progressStatus").value(first))
+            .andExpect(jsonPath("$.sections[0].items[1].progressStatus").value(second));
+    }
+
+    private void awaitGuessCurriculumListener(String sessionId) throws Exception {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            Integer completed = jdbc.queryForObject("SELECT count(*) FROM event_publication WHERE listener_id LIKE '%CurriculumCompletionListener%' AND serialized_event LIKE ? AND completion_date IS NOT NULL", Integer.class, "%" + sessionId + "%");
+            if (completed != null && completed > 0) return;
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Curriculum listener did not complete for isolated Guess fixture");
+    }
+
+    @Test
     void studyBreakdownUsesSubmittedSessionsAndDoesNotTreatDrillAccuracyAsAScaledScore() throws Exception {
         UUID learner = UUID.randomUUID();
         jdbc.update("INSERT INTO app_user(id, keycloak_subject) VALUES (?, ?)", learner, "practice-" + learner);
@@ -533,6 +636,40 @@ class LearnerPlatformIntegrationIT {
                 .content(json.writeValueAsString(Map.of("revision", nextVocabRev))))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.status").value("SUBMITTED"));
+
+        // GUESS_WORD wire contract: replayed hint consumes once, checked feedback survives GET.
+        JsonNode guess = json.readTree(mvc.perform(post("/api/v1/vocabulary/units/50000000-0000-0000-0000-000000000221/sessions")
+                .with(PLUS_LEARNER).header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"mode\":\"GUESS_WORD\",\"limit\":2}"))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.checkedFeedback").isEmpty())
+            .andExpect(jsonPath("$.questions[0].unitId").value("50000000-0000-0000-0000-000000000221"))
+            .andExpect(jsonPath("$.questions[0].ipaUk").value(nullValue()))
+            .andExpect(jsonPath("$.questions[0].audioId").value(nullValue()))
+            .andReturn().getResponse().getContentAsString());
+        String guessUrl = "/api/v1/vocabulary/sessions/" + guess.path("id").asText();
+        String guessQuestionId = guess.path("questions").get(0).path("id").asText();
+        String hintKey = UUID.randomUUID().toString();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            mvc.perform(post(guessUrl + "/questions/" + guessQuestionId + "/hint")
+                    .with(PLUS_LEARNER).header("Idempotency-Key", hintKey))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.hintsUsed").value(1));
+        }
+        mvc.perform(get(guessUrl).with(PLUS_LEARNER))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(guess.path("revision").asLong()))
+            .andExpect(jsonPath("$.questions[0].hintsUsed").value(1));
+        mvc.perform(get(guessUrl).with(NEW_LEARNER)).andExpect(status().isNotFound());
+        mvc.perform(post(guessUrl + "/questions/" + guessQuestionId + "/check").with(PLUS_LEARNER)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json.writeValueAsString(Map.of("revision", guess.path("revision").asLong(), "giveUp", true))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.gaveUp").value(true))
+            .andExpect(jsonPath("$.unitId").value("50000000-0000-0000-0000-000000000221"));
+        mvc.perform(get(guessUrl).with(PLUS_LEARNER))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.result").value(nullValue()))
+            .andExpect(jsonPath("$.checkedFeedback.length()").value(1))
+            .andExpect(jsonPath("$.checkedFeedback[0].questionId").value(guessQuestionId))
+            .andExpect(jsonPath("$.checkedFeedback[0].gaveUp").value(true))
+            .andExpect(jsonPath("$.checkedFeedback[0].correct").value(false))
+            .andExpect(jsonPath("$.checkedFeedback[0].correctAnswer").isNotEmpty());
 
         // Save two distinct senses of "bank" & manage custom collection without deleting orphaned cards
         MvcResult colRes = mvc.perform(post("/api/v1/vocabulary/collections").with(FREE_LEARNER)

@@ -26,7 +26,7 @@ export function ErrorState({ title, message, correlationId, onRetry }: ErrorStat
     <View className="items-start gap-3 rounded-lg border border-border bg-surface p-5">
       {AlertTriangleIcon ? (
         <View className="h-10 w-10 items-center justify-center rounded-full bg-destructive-subtle">
-          <Icon icon={AlertTriangleIcon} size={20} tone="destructive" />
+          <Icon icon={AlertTriangleIcon} tone="destructive" />
         </View>
       ) : null}
       <View className="gap-1">

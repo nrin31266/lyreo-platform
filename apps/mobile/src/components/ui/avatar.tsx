@@ -1,14 +1,17 @@
+import { Image } from 'expo-image';
 import { Crown, User } from 'lucide-react-native';
 import { View } from 'react-native';
 import { getMobileEnv } from '@/config/env';
 import { AuthImage } from '@/media/auth-image';
 import { cn } from '@/lib/utils';
 import { Icon } from './icon';
+import { learnerAvatarPresets } from './learner-avatar-presets';
 import { Text } from './text';
 
 type AvatarProps = {
   name: string;
   uri?: string | null;
+  preset?: string | null;
   size?: 'xs' | 'sm' | 'md' | 'lg';
   plus?: boolean;
 };
@@ -26,10 +29,11 @@ function protectedAvatarUri(uri?: string | null) {
   }
 }
 
-export function Avatar({ name, uri, size = 'md', plus = false }: AvatarProps) {
+export function Avatar({ name, uri, preset, size = 'md', plus = false }: AvatarProps) {
   const dimension = sizes[size];
   const initials = name.trim().split(/\s+/u).slice(0, 2).map((part) => Array.from(part)[0]).join('').toUpperCase();
   const source = protectedAvatarUri(uri);
+  const portrait = preset ? learnerAvatarPresets.get(preset) : undefined;
 
   return (
     <View className="self-start">
@@ -45,6 +49,8 @@ export function Avatar({ name, uri, size = 'md', plus = false }: AvatarProps) {
             className="h-full w-full rounded-full border-0 p-0"
             style={{ width: '100%', height: '100%' }}
           />
+        ) : portrait ? (
+          <Image source={portrait} style={{ width: dimension, height: dimension }} importantForAccessibility="no" />
         ) : initials ? (
           <Text variant={size === 'xs' ? 'micro' : 'body'} className="font-semibold text-secondary-foreground">
             {initials}
@@ -55,7 +61,7 @@ export function Avatar({ name, uri, size = 'md', plus = false }: AvatarProps) {
       </View>
       {plus ? (
         <View className="absolute -bottom-1 -right-1 rounded-full border border-surface bg-accent-subtle p-0.5">
-          <Icon icon={Crown} tone="accent" size={11} />
+          <Icon icon={Crown} tone="accent" size="inline" />
         </View>
       ) : null}
     </View>

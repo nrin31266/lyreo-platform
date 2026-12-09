@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { entrySaveInput, packTitle, primaryMeaning, protectedEntryMedia, protectedPackCover, publicAttributionUrl } from '../study-presentation';
+import { entrySaveInput, packTitle, primaryMeaning, protectedEntryMedia, protectedPackCover, publicAttributionUrl, unitLevelBadge } from '../study-presentation';
 import { buildVocabularyEntryRoute, buildVocabularyFlashcardRoute, parseVocabularyId } from '@/navigation/routes';
 import { entry, entryId, pack, unitId } from './study-fixtures';
 
@@ -26,4 +26,9 @@ test('localization uses real fallback content and navigation validates IDs witho
   assert.equal(parseVocabularyId('../invalid'), null);
   assert.deepEqual(buildVocabularyEntryRoute(unitId, entryId).params, { unitId, entryId });
   assert.equal(buildVocabularyFlashcardRoute({ unitId, scope: 'ALL', limit: 200 }).params.limit, '200');
+});
+
+test('only adds a separate CEFR badge when the lesson title does not already show it', () => {
+  assert.equal(unitLevelBadge({ title: 'A1 · 01', level: 'A1' }), undefined);
+  assert.equal(unitLevelBadge({ title: 'Giới thiệu bản thân', level: 'A1' }), 'A1');
 });

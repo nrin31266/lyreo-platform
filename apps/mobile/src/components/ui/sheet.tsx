@@ -8,7 +8,8 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { cn } from '@/lib/utils';
-import { motion } from '@/theme';
+import { layout, motion, spacing } from '@/theme';
+import { screenGutter } from '@/theme/layout';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { useModalOverlay } from './modal-overlay';
@@ -29,7 +30,7 @@ export function Sheet({
 }: SheetProps) {
   const id = useId();
   const insets = useSafeAreaInsets();
-  const { height } = useWindowDimensions();
+  const { height, width } = useWindowDimensions();
   const { visible, interactive, headingRef, progress, close } = useModalOverlay(open, onClose);
   const drag = useSharedValue(0);
   const panelHeight = useSharedValue(0);
@@ -83,10 +84,11 @@ export function Sheet({
             onPress={close}
           />
         </Animated.View>
-        <KeyboardAvoidingView behavior="padding" automaticOffset pointerEvents="box-none" className="flex-1 justify-end">
+        <KeyboardAvoidingView behavior="padding" automaticOffset pointerEvents="box-none" className="flex-1 justify-end"
+          style={{ paddingLeft: insets.left, paddingRight: insets.right }}>
           <Animated.View
-            className={cn('max-h-[85%] rounded-t-2xl border-t border-border bg-surface-elevated px-4 dark:border-foreground/10', className)}
-            style={[{ paddingBottom: Math.max(insets.bottom, 12) }, panel]}
+            className={cn('max-h-[85%] w-full self-center rounded-t-2xl border-t border-border bg-surface-elevated', className)}
+            style={[{ maxWidth: layout.readingWidth, paddingHorizontal: screenGutter(width), paddingBottom: Math.max(insets.bottom, spacing.control) }, panel]}
             onLayout={(event) => panelHeight.set(event.nativeEvent.layout.height)}
           >
             <GestureDetector gesture={pan}>
@@ -103,8 +105,7 @@ export function Sheet({
                   <IconButton
                     accessibilityLabel={closeLabel}
                     variant="surface"
-                    size="sm"
-                    icon={<Icon icon={X} size={18} tone="muted" />}
+                    icon={<Icon icon={X} tone="muted" />}
                     onPress={close}
                     className="ml-auto"
                   />

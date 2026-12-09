@@ -25,7 +25,7 @@ export function BackButton({ label, className, fallbackHref = APP_ROUTES.tabs.ho
         else router.replace(fallbackHref);
       }}
     >
-      <Icon icon={ArrowLeft} tone="primary" size={18} />
+      <Icon icon={ArrowLeft} tone="primary" />
       <Text className="font-bold text-primary">{displayLabel}</Text>
     </Pressable>
   );

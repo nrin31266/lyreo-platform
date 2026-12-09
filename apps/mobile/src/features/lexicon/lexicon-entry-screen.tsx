@@ -2,7 +2,6 @@ import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
@@ -13,6 +12,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { APP_ROUTES, buildLexiconSearchRoute, type LexiconEntryTarget } from '@/navigation/routes';
+import { spacing } from '@/theme';
 import { LexiconAttribution } from './components/lexicon-attribution';
 import { LexiconErrorState } from './components/lexicon-error-state';
 import { LexiconFormsSection } from './components/lexicon-forms-section';
@@ -27,11 +27,10 @@ export function LexiconEntryScreen({ target, senseId, surface }: { target: Lexic
   const { t } = useTranslation('mobile');
   const router = useRouter();
   const result = useLexiconEntry(target);
-  const insets = useSafeAreaInsets();
   return (
-    <Screen scroll={false} edges={['top']} padded={false} className="px-4 pt-3">
-      <View className="pb-1"><BackButton label={t('lexicon.back')} fallbackHref={APP_ROUTES.tabs.vocabulary} /></View>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: insets.bottom + 20 }} keyboardShouldPersistTaps="handled">
+    <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
+      <BackButton label={t('lexicon.back')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: spacing.lg }} keyboardShouldPersistTaps="handled">
       <View className="gap-3">
       {!target ? <EmptyState title={t('lexicon.invalidLink')} message={t('lexicon.errors.notFound')} />
         : result.data ? <LexiconEntryContent key={`${result.data.id}-${senseId ?? ''}`} entry={result.data} senseId={senseId} />

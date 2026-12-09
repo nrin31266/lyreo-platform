@@ -132,7 +132,7 @@ export function AudioRecorderControl({
       {permissionStatus === 'denied' || error?.code === 'permissionDenied' ? (
         <View className="gap-2 rounded-md border border-warning/40 bg-warning-subtle p-3">
           <View className="flex-row items-center gap-2">
-            <Icon icon={MicOff} size={18} tone="warning" />
+            <Icon icon={MicOff} tone="warning" />
             <Text className="flex-1 text-sm text-warning-subtle-foreground">
               {t('media.micPermissionDenied')}
             </Text>
@@ -145,7 +145,7 @@ export function AudioRecorderControl({
 
       {error && error.code !== 'permissionDenied' ? (
         <View className="flex-row items-center gap-2 rounded-md border border-destructive/30 bg-destructive-subtle px-3 py-2">
-          <Icon icon={AlertCircle} size={18} tone="destructive" />
+          <Icon icon={AlertCircle} tone="destructive" />
           <Text className="flex-1 text-sm text-destructive-subtle-foreground">
             {error.code === 'recordingTooLarge'
               ? t('media.recordingTooLarge')
@@ -184,7 +184,6 @@ export function AudioRecorderControl({
         >
           <Icon
             icon={isRecording ? Square : Mic}
-            size={18}
             color={isRecording ? colors.destructiveForeground : colors.primaryForeground}
           />
           <Text
@@ -210,7 +209,7 @@ export function AudioRecorderControl({
               icon={
                 <Icon
                   icon={isPreviewPlaying ? Pause : Play}
-                  size={16}
+                  size="inline"
                   tone="primaryForeground"
                 />
               }
@@ -226,7 +225,7 @@ export function AudioRecorderControl({
               accessibilityLabel={t('media.clearRecording')}
               variant="outline"
               size="sm"
-              icon={<Icon icon={RotateCcw} size={16} />}
+              icon={<Icon icon={RotateCcw} size="inline" />}
               onPress={clearRecording}
             />
           </View>

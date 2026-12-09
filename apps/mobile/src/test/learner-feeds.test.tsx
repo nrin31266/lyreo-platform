@@ -1,4 +1,6 @@
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render as renderNative } from '@testing-library/react-native';
+import type { ReactElement } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { useCoreResource } from '@/api/use-core-resource';
 import { NotificationsScreen } from '@/features/notifications/notifications-screen';
@@ -28,6 +30,16 @@ jest.mock('react-i18next', () => ({
 
 const coreResource = jest.mocked(useCoreResource);
 const apiClient = jest.mocked(useApiClient);
+
+function render(element: ReactElement) {
+  const initialMetrics = {
+    frame: { x: 0, y: 0, width: 390, height: 844 },
+    insets: { top: 44, left: 0, right: 0, bottom: 34 },
+  };
+  return renderNative(element, { wrapper: ({ children }) => (
+    <SafeAreaProvider initialMetrics={initialMetrics}>{children}</SafeAreaProvider>
+  ) });
+}
 
 it('shows the learner announcements returned by Core and loads subsequent pages when hasMore is true', async () => {
   const request = jest.fn().mockResolvedValueOnce({

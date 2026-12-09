@@ -120,7 +120,7 @@ export function AudioPlayerBar({
       {error ? (
         <View className="flex-row items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive-subtle px-3 py-2">
           <View className="flex-1 flex-row items-center gap-2">
-            <Icon icon={AlertCircle} size={18} tone="destructive" />
+            <Icon icon={AlertCircle} tone="destructive" />
             <Text className="flex-1 text-sm text-destructive-subtle-foreground">
               {t(resolveErrorTextKey(error) as 'media.audioError')}
             </Text>
@@ -148,7 +148,7 @@ export function AudioPlayerBar({
             variant="outline"
             size="sm"
             disabled={isLoading || Boolean(error)}
-            icon={<Icon icon={RotateCcw} size={18} />}
+            icon={<Icon icon={RotateCcw} />}
             onPress={() => {
               void seekTo(Math.max(0, positionMs - 5000));
             }}
@@ -160,7 +160,6 @@ export function AudioPlayerBar({
             icon={
               <Icon
                 icon={isPlaying ? Pause : Play}
-                size={20}
                 tone="primaryForeground"
               />
             }
@@ -171,7 +170,7 @@ export function AudioPlayerBar({
             variant="outline"
             size="sm"
             disabled={isLoading || Boolean(error)}
-            icon={<Icon icon={RotateCw} size={18} />}
+            icon={<Icon icon={RotateCw} />}
             onPress={() => {
               void seekTo(positionMs + 5000);
             }}
@@ -190,7 +189,7 @@ export function AudioPlayerBar({
             icon={
               <Icon
                 icon={Repeat}
-                size={14}
+                size="inline"
                 tone={
                   loopRange || pendingLoopStartMs !== null
                     ? 'primaryForeground'

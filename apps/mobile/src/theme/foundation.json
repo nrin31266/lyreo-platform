@@ -2,11 +2,24 @@
   "spacing": {
     "xs": 4,
     "sm": 8,
+    "control": 12,
     "md": 16,
+    "gutter": 20,
     "lg": 24,
     "xl": 32,
     "xxl": 48
   },
+  "layout": {
+    "compactWidth": 360,
+    "wideWidth": 600,
+    "splitWidth": 640,
+    "largeTextScale": 1.3,
+    "formWidth": 416,
+    "readingWidth": 600,
+    "standardWidth": 760,
+    "catalogWidth": 960
+  },
+  "iconSize": { "inline": 16, "control": 20, "navigation": 24 },
   "radius": {
     "sm": 8,
     "md": 12,
@@ -28,18 +41,13 @@
       "comparison": "Raleway"
     },
     "fontSize": {
-      "xs": 12,
-      "sm": 14,
-      "md": 16,
-      "lg": 18,
-      "xl": 22,
-      "2xl": 28,
-      "display": 36
-    },
-    "lineHeight": {
-      "tight": 1.2,
-      "normal": 1.45,
-      "relaxed": 1.65
+      "xs": [12, 18],
+      "sm": [14, 21],
+      "base": [16, 24],
+      "lg": [18, 26],
+      "xl": [22, 30],
+      "2xl": [26, 34],
+      "3xl": [30, 38]
     }
   }
 }

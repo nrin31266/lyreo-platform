@@ -19,7 +19,7 @@ const variantClasses: Record<NonNullable<IconButtonProps['variant']>, string> = 
 const sizes = {
   xs: { className: 'h-8 w-8 min-h-8 min-w-8', hitSlop: 8 },
   sm: { className: 'h-10 w-10 min-h-10 min-w-10', hitSlop: 4 },
-  md: { className: 'h-11 w-11 min-h-11 min-w-11', hitSlop: 2 },
+  md: { className: 'h-12 w-12 min-h-12 min-w-12', hitSlop: 0 },
 };
 
 export function IconButton({

@@ -49,7 +49,6 @@
     "i18next": "^26.4.2",
     "lucide-react-native": "^1.82.0",
     "nativewind": "4.2.6",
-    "phosphor-react-native": "^3.0.6",
     "react": "19.2.3",
     "react-i18next": "^17.0.11",
     "react-native": "0.86.3",
@@ -92,7 +91,7 @@
       "**/src/**/*.test.tsx"
     ],
     "transformIgnorePatterns": [
-      "node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|lucide-react-native|@rn-primitives/.*|@tanstack/.*|react-native-reanimated|react-native-worklets|react-native-gesture-handler|react-native-youtube-iframe|react-native-webview|react-native-keyboard-controller|react-native-marked|@shopify/flash-list|marked/|github-slugger/|phosphor-react-native))"
+      "node_modules/(?!(.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|lucide-react-native|@rn-primitives/.*|@tanstack/.*|react-native-reanimated|react-native-worklets|react-native-gesture-handler|react-native-youtube-iframe|react-native-webview|react-native-keyboard-controller|react-native-marked|@shopify/flash-list|marked/|github-slugger/))"
     ],
     "moduleNameMapper": {
       "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js",

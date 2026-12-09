@@ -146,6 +146,58 @@ class VocabularyExerciseGeneratorTest {
         assertThat(mixedQs.stream().map(SnapshotQuestion::mode).distinct().count()).isGreaterThanOrEqualTo(2);
     }
 
+    @Test
+    void guessMasksRepeatedInflectedAndCompatibilityFormsWithoutChangingOtherModes() {
+        var source = entry(1, "apple", "An APPLE or apples", "an apple fruit",
+            "I eat an apple and share another APPLE.", UUID.randomUUID());
+        var guess = generator.generateQuestions(List.of(source), PracticeMode.GUESS_WORD, 1, 42).getFirst();
+        assertThat(guess.prompt()).isEqualTo("An ***** or ******");
+        assertThat(guess.secondaryPrompt()).isEqualTo("an ***** fruit");
+        assertThat(guess.clozeSentence()).isEqualTo("I eat an ***** and share another *****.");
+        assertThat(guess.correctAnswer()).isEqualTo("apple");
+        assertThat(guess.ipaUk()).isNull();
+        assertThat(guess.audioId()).isNull();
+        var cloze = generator.generateQuestions(List.of(source), PracticeMode.CONTEXT_CLOZE, 1, 42).getFirst();
+        assertThat(cloze.clozeSentence()).isEqualTo("I eat an _____ and share another APPLE.");
+        var compatibility = entry(2, "go", "GO / went / gone", "to ＧＯ", "We went and go.", null);
+        var next = generator.generateQuestions(List.of(compatibility), PracticeMode.GUESS_WORD, 1, 42).getFirst();
+        assertThat(next.prompt()).isEqualTo("** / **** / ****");
+        assertThat(next.secondaryPrompt()).isEqualTo("to **");
+    }
+
+    @Test
+    void guessRedactionHandlesSmartApostrophesHyphensAndInflectedPhrases() {
+        assertThat(VocabularyExerciseGenerator.redactGuessText("DON’T and don't", "don't"))
+            .isEqualTo("***’* and ***'*");
+        assertThat(VocabularyExerciseGenerator.redactGuessText("LONG‑TERM and long-term", "long-term"))
+            .isEqualTo(java.text.Normalizer.normalize("****‑**** and ****-****", java.text.Normalizer.Form.NFKC));
+        assertThat(VocabularyExerciseGenerator.redactGuessText("LOOK UP and looked up", "look up"))
+            .isEqualTo("**** ** and ****** **");
+    }
+
+    @Test
+    void readingLegacyGuessSnapshotRedactsTextAndPronunciationEvenAfterCheck() {
+        var source = entry(1, "go", "đi", "to move", "We go.", null);
+        var q = generator.generateQuestions(List.of(source), PracticeMode.GUESS_WORD, 1, 1).getFirst();
+        var mapper = new tools.jackson.databind.ObjectMapper();
+        var fields = new java.util.LinkedHashMap<String, Object>(mapper.convertValue(q, Map.class));
+        fields.put("prompt", "GO"); fields.put("secondaryPrompt", "went and gone");
+        fields.put("clozeSentence", "** and GO"); fields.put("exampleVi", "Hãy go");
+        fields.put("ipaUk", "leaked-ipa"); fields.put("audioId", UUID.randomUUID());
+        fields.put("ukAudioId", UUID.randomUUID()); fields.put("usAudioId", UUID.randomUUID());
+        var legacy = mapper.convertValue(fields, SnapshotQuestion.class);
+        var view = com.lyreo.vocabulary.domain.VocabularyStudyModels.QuestionView.from(legacy,
+            new com.lyreo.vocabulary.domain.VocabularyStudyModels.QuestionState(List.of(), true, false));
+        assertThat(view.prompt()).isEqualTo("**");
+        assertThat(view.secondaryPrompt()).isEqualTo("**** and ****");
+        assertThat(view.clozeSentence()).isEqualTo("** and **");
+        assertThat(view.exampleVi()).isEqualTo("Hãy **");
+        assertThat(view.ipaUk()).isNull(); assertThat(view.audioId()).isNull();
+        assertThat(view.ukAudioId()).isNull(); assertThat(view.usAudioId()).isNull();
+        assertThat(view.unitId()).isEqualTo(source.unitId());
+        assertThat(mapper.writeValueAsString(view)).doesNotContain("\"baseTerm\"", "\"correctAnswer\"", "leaked-ipa");
+    }
+
     private static StudyEntrySource entry(
         int pos,
         String term,

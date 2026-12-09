@@ -1,20 +1,5 @@
-import { useTranslation } from 'react-i18next';
-import { Card } from '@/components/ui/card';
-import { Mascot } from '@/components/ui/mascot';
-import { Screen } from '@/components/ui/screen';
-import { ScreenHeader } from '@/components/ui/screen-header';
-import { Text } from '@/components/ui/text';
+import { PracticeHubScreen } from '@/features/grammar/practice-hub-screen';
 
 export default function PracticeTabScreen() {
-  const { t } = useTranslation('mobile');
-
-  return (
-    <Screen edges={['top']}>
-      <ScreenHeader title={t('tabs.practiceTitle')} />
-      <Card padding="lg" className="flex-row items-center gap-3">
-        <Text className="flex-1 text-muted-foreground">{t('tabs.practiceSubtitle')}</Text>
-        <Mascot mood="timer-rush" size="lg" />
-      </Card>
-    </Screen>
-  );
+  return <PracticeHubScreen />;
 }

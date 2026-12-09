@@ -1,11 +1,7 @@
 import { useNetInfo } from '@react-native-community/netinfo';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
-import type { Icon as PhosphorIcon } from 'phosphor-react-native';
-import { HardDrivesIcon } from 'phosphor-react-native/src/icons/HardDrives';
-import { HeadphonesIcon } from 'phosphor-react-native/src/icons/Headphones';
-import { InfoIcon } from 'phosphor-react-native/src/icons/Info';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/errors';
@@ -13,10 +9,10 @@ import { BackButton } from '@/components/navigation/back-button';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Divider } from '@/components/ui/divider';
 import { ListItem } from '@/components/ui/list-item';
+import { ListSection } from '@/components/ui/list-section';
 import { RadioGroup } from '@/components/ui/radio-group';
 import { Screen } from '@/components/ui/screen';
 import { ScreenHeader } from '@/components/ui/screen-header';
@@ -27,7 +23,6 @@ import { defaultLearnerPreferences, type LearnerPreferences } from '@/features/p
 import { useLearnerPreferences } from '@/features/preferences/use-learner-preferences';
 import { purgeAudioCache } from '@/media/audio-cache';
 import { APP_ROUTES } from '@/navigation/routes';
-import { useAppTheme } from '@/providers/AppThemeProvider';
 
 type AudioField = 'preferredAccent' | 'defaultPlaybackSpeed';
 type DataAction = 'clearCache' | 'resetDisplay';
@@ -119,8 +114,8 @@ export default function SettingsScreen() {
   }
 
   return (
-    <Screen contentClassName="gap-4">
-      <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.tabs.profile} />
+    <Screen contentWidth="reading">
+      <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.profile} />
       <ScreenHeader title={t('settings.title')} />
 
       {loadFailed ? (
@@ -128,21 +123,21 @@ export default function SettingsScreen() {
       ) : null}
       {isFallback && !loadFailed ? <LoadingState /> : null}
       {!isFallback ? (
-        <Section title={t('settings.audioPlayback')} icon={HeadphonesIcon}>
+        <ListSection title={t('settings.audioPlayback')}>
           {audioPickerRow('preferredAccent', accentLabel ? t(`settings.accents.${accentLabel}`) : preferences.preferredAccent)}
-          <Divider className="mx-3" />
+          <Divider className="mx-4" />
           {audioPickerRow('defaultPlaybackSpeed', formatSpeed(preferences.defaultPlaybackSpeed))}
-        </Section>
+        </ListSection>
       ) : null}
 
-      <Section title={t('settings.storageData')} icon={HardDrivesIcon}>
+      <ListSection title={t('settings.storageData')}>
         <ListItem
           title={t('settings.clearCache')}
           disabled={dataActionPending}
           showChevron
           onPress={() => setConfirmation({ action: 'clearCache', open: true })}
         />
-        <Divider className="mx-3" />
+        <Divider className="mx-4" />
         <ListItem
           title={t('settings.resetDisplay')}
           subtitle={t('settings.resetDisplayHint')}
@@ -150,11 +145,11 @@ export default function SettingsScreen() {
           showChevron
           onPress={() => setConfirmation({ action: 'resetDisplay', open: true })}
         />
-      </Section>
+      </ListSection>
 
-      <Section title={t('settings.about')} icon={InfoIcon}>
+      <ListSection title={t('settings.about')}>
         <ListItem title={t('settings.appVersion')} right={<RowValue>{Constants.expoConfig?.version ?? '0.1.0'}</RowValue>} />
-      </Section>
+      </ListSection>
 
       <Sheet open={picker.open} onClose={closePicker} title={pickerLabel} closeLabel={t('common:actions.close')}>
         <RadioGroup
@@ -188,20 +183,6 @@ export default function SettingsScreen() {
         <Text>{t(`settings.${confirmation.action}Message`)}</Text>
       </Dialog>
     </Screen>
-  );
-}
-
-function Section({ title, icon: Icon, children }: { title: string; icon: PhosphorIcon; children: ReactNode }) {
-  const { colors } = useAppTheme();
-
-  return (
-    <View className="gap-2">
-      <View className="flex-row items-center gap-2 px-1">
-        <Icon color={colors.primary} size={19} weight="duotone" />
-        <Text variant="h3" accessibilityRole="header">{title}</Text>
-      </View>
-      <Card padding="none">{children}</Card>
-    </View>
   );
 }
 

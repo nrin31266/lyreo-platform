@@ -23,6 +23,7 @@ export type SaveWordButtonProps = {
   variant?: ButtonProps['variant'];
   className?: string;
   disabled?: boolean;
+  iconOnly?: boolean;
 };
 
 export function SaveWordButton({
@@ -35,6 +36,7 @@ export function SaveWordButton({
   variant = 'outline',
   className,
   disabled = false,
+  iconOnly = false,
 }: SaveWordButtonProps) {
   const { t } = useTranslation(['mobile', 'common']);
   const [locallySaved, setLocallySaved] = useState(false);
@@ -85,20 +87,21 @@ export function SaveWordButton({
       <Button
         size={size}
         variant={isSaved ? 'secondary' : variant}
-        className={className}
+        className={iconOnly ? 'h-12 w-12 gap-0 px-0' : className}
+        accessibilityLabel={iconOnly ? label : undefined}
         loading={isSaving}
         disabled={disabled}
         accessibilityState={{ disabled: Boolean(disabled || isSaving), busy: isSaving, selected: isSaved }}
         leftIcon={
           <Icon
             icon={isSaved ? BookmarkCheck : Bookmark}
-            size={16}
+            size="inline"
             tone={isSaved ? 'primary' : 'foreground'}
           />
         }
         onPress={handlePress}
       >
-        {label}
+        {iconOnly ? null : label}
       </Button>
       <UpgradePromptSheet
         open={isUpgradeSheetOpen}

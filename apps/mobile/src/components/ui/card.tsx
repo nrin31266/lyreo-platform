@@ -11,15 +11,15 @@ export type CardProps = ComponentProps<typeof View> & {
 };
 
 const variantClasses: Record<NonNullable<CardProps['variant']>, string> = {
-  default: 'border border-border dark:border-foreground/10 bg-surface',
-  elevated: 'border border-border dark:border-foreground/10 bg-surface-elevated ios:shadow-sm',
-  subtle: 'border border-border/60 dark:border-foreground/10 bg-muted',
+  default: 'border border-border bg-surface',
+  elevated: 'bg-surface-elevated',
+  subtle: 'bg-muted',
 };
 
-const paddingClasses = { none: 'p-0', sm: 'p-2.5', md: 'p-3.5', lg: 'p-4' };
+const paddingClasses = { none: 'p-0', sm: 'p-3', md: 'p-4', lg: 'p-5' };
 
 export function Card({ className, variant = 'default', padding = 'md', onPress, haptic, ...props }: CardProps) {
-  const classes = cn('rounded-xl', paddingClasses[padding], variantClasses[variant], className);
+  const classes = cn('rounded-lg', paddingClasses[padding], variantClasses[variant], className);
   if (onPress) {
     return (
       <AnimatedPressable

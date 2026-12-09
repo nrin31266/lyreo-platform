@@ -2,6 +2,7 @@ package com.lyreo.grammar.infrastructure.persistence;
 
 import com.lyreo.grammar.application.port.GrammarCatalogSource;
 import com.lyreo.grammar.domain.GrammarCatalog;
+import java.nio.charset.StandardCharsets;
 import java.sql.Types;
 import java.util.*;
 import org.springframework.jdbc.core.namedparam.*;
@@ -24,8 +25,11 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
     public Optional<Metadata> metadata(String kind,UUID id) {
         String table=table(kind),title=kind.equals("bank")?"v.name":"v.title_vi",english=kind.equals("bank")?"v.name":"v.title_en";
         String description=kind.equals("bank")?"NULL":"v.description_vi",descriptionEn=kind.equals("bank")?"NULL":"v.description_en",parent=kind.equals("subtopic")?"v.topic_catalog_id":"NULL::uuid";
+        String icon=kind.equals("topic")?"v.icon":"NULL::text";
+        String difficulty=kind.equals("subtopic")?"v.difficulty_level":"NULL::integer";
+        String year=kind.equals("bank")?"v.year":"NULL::integer";
         String field=switch(kind){case "topic"->"topic_version_id";case "subtopic"->"subtopic_version_id";default->"bank_version_id";};
-        return jdbc.query(("SELECT %s AS title,%s AS english,%s AS description,%s AS description_en,%s AS parent_id,v.order_index,c.access_mode,c.required_feature_key,(SELECT count(DISTINCT item_id) FROM grammar_membership m WHERE m.%s=v.id) AS question_count FROM %s_version v JOIN %s_catalog c ON c.id=v.catalog_id JOIN dataset_active_release a ON a.release_id=v.release_id WHERE a.domain='grammar-toeic' AND c.id=:id").formatted(title,english,description,descriptionEn,parent,field,table,table),Map.of("id",id),(rs,n)->new Metadata(new GrammarCatalog(rs.getString("title"),rs.getString("english"),rs.getString("description"),rs.getString("description_en"),rs.getObject("parent_id",UUID.class),rs.getInt("order_index"),rs.getString("access_mode"),rs.getString("required_feature_key"),List.of()),rs.getInt("question_count"))).stream().findFirst();
+        return jdbc.query(("SELECT %s AS title,%s AS english,%s AS description,%s AS description_en,%s AS parent_id,v.order_index,c.access_mode,c.required_feature_key,%s AS icon,%s AS difficulty_level,%s AS catalog_year,(SELECT count(DISTINCT item_id) FROM grammar_membership m WHERE m.%s=v.id) AS question_count FROM %s_version v JOIN %s_catalog c ON c.id=v.catalog_id JOIN dataset_active_release a ON a.release_id=v.release_id WHERE a.domain='grammar-toeic' AND c.id=:id").formatted(title,english,description,descriptionEn,parent,icon,difficulty,year,field,table,table),Map.of("id",id),(rs,n)->new Metadata(new GrammarCatalog(rs.getString("title"),rs.getString("english"),rs.getString("description"),rs.getString("description_en"),rs.getObject("parent_id",UUID.class),rs.getInt("order_index"),rs.getString("access_mode"),rs.getString("required_feature_key"),List.of()),rs.getInt("question_count"),rs.getString("icon"),rs.getObject("order_index",Integer.class),rs.getObject("difficulty_level",Integer.class),rs.getObject("catalog_year",Integer.class))).stream().findFirst();
     }
     public String status(String kind,UUID id) {return jdbc.queryForObject("SELECT publication_status FROM "+table(kind)+"_catalog WHERE id=:id",Map.of("id",id),String.class);}
     @Override
@@ -127,7 +131,11 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
                 rs.getString("access_mode"),
                 rs.getString("required_feature_key"),
                 rs.getString("parent_access_mode"),
-                rs.getString("parent_required_feature_key")
+                rs.getString("parent_required_feature_key"),
+                rs.getString("icon"),
+                rs.getObject("ordering", Integer.class),
+                rs.getObject("difficulty_level", Integer.class),
+                rs.getObject("catalog_year", Integer.class)
             )
         );
     }
@@ -142,6 +150,100 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
         return count == null ? 0L : count;
     }
 
+    @Override
+    public List<DifficultyLevel> listDifficultyLevels() {
+        return jdbc.query("""
+            SELECT d.level,
+                   d.name_vi,
+                   d.description_vi,
+                   count(DISTINCT m.item_id) AS question_count
+            FROM grammar_difficulty_level_version d
+            JOIN dataset_active_release a ON a.release_id = d.release_id AND a.domain = 'grammar-toeic'
+            LEFT JOIN grammar_membership m
+              ON m.release_id = d.release_id
+             AND m.mode = 'difficulty'
+             AND m.difficulty_level = d.level
+            GROUP BY d.level, d.name_vi, d.description_vi
+            ORDER BY d.level
+            """, Map.of(), (rs, n) -> mapDifficultyLevel(
+                rs.getInt("level"),
+                rs.getString("name_vi"),
+                rs.getString("description_vi"),
+                rs.getInt("question_count")
+            ));
+    }
+
+    @Override
+    public Optional<DifficultyLevel> findDifficultyLevel(int level) {
+        return jdbc.query("""
+            SELECT d.level,
+                   d.name_vi,
+                   d.description_vi,
+                   count(DISTINCT m.item_id) AS question_count
+            FROM grammar_difficulty_level_version d
+            JOIN dataset_active_release a ON a.release_id = d.release_id AND a.domain = 'grammar-toeic'
+            LEFT JOIN grammar_membership m
+              ON m.release_id = d.release_id
+             AND m.mode = 'difficulty'
+             AND m.difficulty_level = d.level
+            WHERE d.level = :level
+            GROUP BY d.level, d.name_vi, d.description_vi
+            ORDER BY d.level
+            """, Map.of("level", level), (rs, n) -> mapDifficultyLevel(
+                rs.getInt("level"),
+                rs.getString("name_vi"),
+                rs.getString("description_vi"),
+                rs.getInt("question_count")
+            )).stream().findFirst();
+    }
+
+    @Override
+    public List<GrammarCatalog.QuestionRef> difficultyQuestions(int level) {
+        return jdbc.query("""
+            SELECT DISTINCT m.item_id, min(m.order_index) AS ordering
+            FROM grammar_membership m
+            JOIN dataset_active_release a ON a.release_id = m.release_id AND a.domain = 'grammar-toeic'
+            WHERE m.mode = 'difficulty'
+              AND m.difficulty_level = :level
+            GROUP BY m.item_id
+            ORDER BY ordering, m.item_id
+            """, Map.of("level", level), (rs, n) -> new GrammarCatalog.QuestionRef(
+                rs.getObject("item_id", UUID.class),
+                null
+            ));
+    }
+
+    private static DifficultyLevel mapDifficultyLevel(
+        int level,
+        String nameVi,
+        String descriptionVi,
+        int questionCount
+    ) {
+        return new DifficultyLevel(
+            level,
+            difficultyCatalogId(level),
+            nameVi,
+            difficultyNameEn(level),
+            descriptionVi,
+            questionCount
+        );
+    }
+
+    public static UUID difficultyCatalogId(int level) {
+        return UUID.nameUUIDFromBytes(("grammar:difficulty:" + level).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String difficultyNameEn(int level) {
+        return switch (level) {
+            case 1 -> "Easy";
+            case 2 -> "Basic";
+            case 3 -> "Intermediate";
+            case 4 -> "Hard";
+            case 5 -> "Very Hard";
+            default -> "Level " + level;
+        };
+    }
+
     private String publishedQuery(String kind, boolean count) {
         String table = table(kind);
         String title = kind.equals("bank") ? "v.name" : "v.title_vi";
@@ -149,6 +251,9 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
         String description = kind.equals("bank") ? "NULL::text" : "v.description_vi";
         String descriptionEn = kind.equals("bank") ? "NULL::text" : "v.description_en";
         String parent = kind.equals("subtopic") ? "v.topic_catalog_id" : "NULL::uuid";
+        String iconExpr = kind.equals("topic") ? "v.icon" : "NULL::text";
+        String difficultyExpr = kind.equals("subtopic") ? "v.difficulty_level" : "NULL::integer";
+        String yearExpr = kind.equals("bank") ? "v.year" : "NULL::integer";
         String member = switch (kind) {
             case "topic" -> "topic_version_id";
             case "subtopic" -> "subtopic_version_id";
@@ -188,8 +293,8 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
         String selectClause = count
             ? "count(*)"
             : isSubtopic
-                ? "c.id, c.title, c.title_en, c.description, c.description_en, c.parent_id, c.question_count, c.access_mode, c.required_feature_key, pt.access_mode AS parent_access_mode, pt.required_feature_key AS parent_required_feature_key"
-                : "c.id, c.title, c.title_en, c.description, c.description_en, c.parent_id, c.question_count, c.access_mode, c.required_feature_key, NULL::varchar AS parent_access_mode, NULL::varchar AS parent_required_feature_key";
+                ? "c.id, c.title, c.title_en, c.description, c.description_en, c.parent_id, c.question_count, c.access_mode, c.required_feature_key, pt.access_mode AS parent_access_mode, pt.required_feature_key AS parent_required_feature_key, c.icon, c.ordering, c.difficulty_level, c.catalog_year"
+                : "c.id, c.title, c.title_en, c.description, c.description_en, c.parent_id, c.question_count, c.access_mode, c.required_feature_key, NULL::varchar AS parent_access_mode, NULL::varchar AS parent_required_feature_key, c.icon, c.ordering, c.difficulty_level, c.catalog_year";
 
         String joinTopics = isSubtopic ? "JOIN published_topics pt ON pt.id = c.parent_id" : "";
         String orderClause = count ? "" : "ORDER BY c.ordering, c.id LIMIT :size OFFSET :offset";
@@ -206,7 +311,10 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
                     CASE WHEN p.id IS NOT NULL THEN p.content->>'requiredFeatureKey' ELSE c.required_feature_key END AS required_feature_key,
                     CASE WHEN p.id IS NOT NULL THEN jsonb_array_length(p.content->'questions')
                          ELSE (SELECT count(DISTINCT item_id) FROM grammar_membership m WHERE m.%s = v.id) END AS question_count,
-                    CASE WHEN p.id IS NOT NULL THEN CAST(p.content->>'orderIndex' AS integer) ELSE v.order_index END AS ordering
+                    CASE WHEN p.id IS NOT NULL THEN CAST(p.content->>'orderIndex' AS integer) ELSE v.order_index END AS ordering,
+                    %s AS icon,
+                    %s AS difficulty_level,
+                    %s AS catalog_year
                 FROM %s_version v
                 JOIN %s_catalog c ON c.id = v.catalog_id
                 JOIN dataset_active_release a ON a.release_id = v.release_id
@@ -228,7 +336,10 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
                     p.content->>'accessMode' AS access_mode,
                     p.content->>'requiredFeatureKey' AS required_feature_key,
                     jsonb_array_length(p.content->'questions') AS question_count,
-                    CAST(p.content->>'orderIndex' AS integer) AS ordering
+                    CAST(p.content->>'orderIndex' AS integer) AS ordering,
+                    NULL::text AS icon,
+                    NULL::integer AS difficulty_level,
+                    NULL::integer AS catalog_year
                 FROM content_document d
                 JOIN content_publication p ON p.id = d.publication_id
                 WHERE d.namespace = :ns
@@ -242,7 +353,8 @@ public class JdbcGrammarCatalogSource implements GrammarCatalogSource {
             WHERE (CAST(:parent AS uuid) IS NULL OR c.parent_id = :parent)
             %s
             """.formatted(
-            topicsCte, title, titleEn, description, descriptionEn, parent, member, table, table, table,
+            topicsCte, title, titleEn, description, descriptionEn, parent, member,
+            iconExpr, difficultyExpr, yearExpr, table, table, table,
             selectClause, joinTopics, orderClause
         );
     }
