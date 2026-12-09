@@ -34,15 +34,16 @@ jest.mock('@/providers/AppThemeProvider', () => ({
   useOptionalAppTheme: () => ({
     mode: 'light',
     colors: {
-      foreground: 'foreground',
-      mutedForeground: 'mutedForeground',
-      primary: 'primary',
-      primaryForeground: 'primaryForeground',
-      accent: 'accent',
-      success: 'success',
-      warning: 'warning',
-      destructive: 'destructive',
-      info: 'info',
+      foreground: 'black',
+      mutedForeground: 'gray',
+      border: 'lightgray',
+      primary: 'blue',
+      primaryForeground: 'white',
+      accent: 'purple',
+      success: 'green',
+      warning: 'orange',
+      destructive: 'red',
+      info: 'teal',
     },
   }),
 }));
@@ -228,7 +229,7 @@ beforeEach(() => {
   };
 });
 
-it('AudioPlayerBar triggers play, seek -5s/+5s, speed preset selection, and A-B loop toggle', async () => {
+it('AudioPlayerBar triggers play, compact speed cycle, and A-B loop toggle', async () => {
   const controller: PlaybackController = {
     isPlaying: false,
     isLoading: false,
@@ -250,15 +251,8 @@ it('AudioPlayerBar triggers play, seek -5s/+5s, speed preset selection, and A-B 
   await fireEvent.press(view.getByRole('button', { name: 'media.play' }));
   expect(controller.play).toHaveBeenCalledTimes(1);
 
-  await fireEvent.press(view.getByRole('button', { name: 'media.seekBackward' }));
-  expect(controller.seekTo).toHaveBeenCalledWith(5000);
-
-  await fireEvent.press(view.getByRole('button', { name: 'media.seekForward' }));
-  expect(controller.seekTo).toHaveBeenCalledWith(15000);
-
   await fireEvent.press(view.getByRole('button', { name: 'media.speedRate:1' }));
-  await fireEvent.press(view.getByRole('button', { name: 'media.speedRate:1.5' }));
-  expect(controller.setRate).toHaveBeenCalledWith(1.5);
+  expect(controller.setRate).toHaveBeenCalledWith(1.25);
 
   await fireEvent.press(view.getByRole('button', { name: 'media.loopSetA' }));
   await view.rerender(
@@ -703,4 +697,84 @@ it('useAudioRecorder restores allowsRecording=false on prepare failure, unmount,
   expect(mockSetAudioModeAsync).toHaveBeenLastCalledWith(expect.objectContaining({
     allowsRecording: false,
   }));
+});
+
+it('useAudioPlayer suppresses stale didJustFinish across source replace until newly loaded', async () => {
+  mockPlayerStatus = {
+    ...mockPlayerStatus,
+    isLoaded: true,
+    playing: false,
+    currentTime: 0,
+    duration: 10,
+    didJustFinish: false,
+  };
+  let controller!: ReturnType<typeof useAudioPlayer>;
+  function QueueTrackHarness({ sourceUri }: { sourceUri: string }) {
+    controller = useAudioPlayer({ sourceUri });
+    return null;
+  }
+
+  const view = await render(<QueueTrackHarness sourceUri="file:///cache/clip-1.mp3" />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(controller.didJustFinish).toBe(false);
+
+  // Clip 1 finishes normally.
+  mockPlayerStatus = {
+    ...mockPlayerStatus,
+    isLoaded: true,
+    playing: false,
+    currentTime: 10,
+    duration: 10,
+    didJustFinish: true,
+  };
+  await view.rerender(<QueueTrackHarness sourceUri="file:///cache/clip-1.mp3" />);
+  expect(controller.didJustFinish).toBe(true);
+
+  // Switch to clip 2 while ExoPlayer status briefly still reports stale isLoaded: true & didJustFinish: true.
+  mockPlayerStatus = {
+    ...mockPlayerStatus,
+    isLoaded: true,
+    playing: false,
+    currentTime: 24,
+    duration: 24,
+    didJustFinish: true,
+  };
+  await view.rerender(<QueueTrackHarness sourceUri="file:///cache/clip-2.mp3" />);
+  await act(async () => {
+    await Promise.resolve();
+  });
+  expect(mockPlayerInstance.replace).toHaveBeenCalledWith('file:///cache/clip-2.mp3');
+  expect(controller.isLoading).toBe(true);
+  expect(controller.positionMs).toBe(0);
+  expect(controller.didJustFinish).toBe(false);
+  mockPlayerInstance.play.mockClear();
+  await act(async () => {
+    await controller.play();
+  });
+  expect(mockPlayerInstance.play).not.toHaveBeenCalled();
+
+  // Once clip 2 settles loaded with didJustFinish: false and later finishes cleanly, it emits true again.
+  mockPlayerStatus = {
+    ...mockPlayerStatus,
+    isLoaded: true,
+    didJustFinish: false,
+    currentTime: 0,
+    duration: 12,
+  };
+  await view.rerender(<QueueTrackHarness sourceUri="file:///cache/clip-2.mp3" />);
+  expect(controller.didJustFinish).toBe(false);
+
+  mockPlayerStatus = {
+    ...mockPlayerStatus,
+    isLoaded: true,
+    didJustFinish: true,
+    currentTime: 12,
+    duration: 12,
+  };
+  await view.rerender(<QueueTrackHarness sourceUri="file:///cache/clip-2.mp3" />);
+  expect(controller.didJustFinish).toBe(true);
+
+  await view.unmount();
 });

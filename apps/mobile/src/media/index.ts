@@ -1,6 +1,7 @@
 export * from './types';
 export * from './audio-cache';
 export * from './use-audio-player';
+export * from './use-playback-position';
 export * from './audio-player-bar';
 export * from './youtube-player';
 export * from './auth-image';

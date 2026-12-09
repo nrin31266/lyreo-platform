@@ -22,6 +22,7 @@ export type AuthImageProps = {
   auth?: MediaAuthAdapter;
   contentFit?: ImageProps['contentFit'];
   cachePolicy?: ImageProps['cachePolicy'];
+  transition?: number;
   className?: string;
   style?: ImageProps['style'];
 };
@@ -45,6 +46,7 @@ export function AuthImage({
   auth: authOverride,
   contentFit = 'cover',
   cachePolicy = 'disk',
+  transition = 150,
   className,
   style,
 }: AuthImageProps) {
@@ -219,7 +221,7 @@ export function AuthImage({
       accessibilityLabel={locked ? undefined : accessibilityLabel}
       contentFit={contentFit}
       cachePolicy={cachePolicy}
-      transition={150}
+      transition={transition}
       onError={handleError}
       style={{ width: '100%', height: '100%' }}
       className={locked ? 'opacity-85' : undefined}

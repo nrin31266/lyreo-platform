@@ -16,6 +16,7 @@ import {
   type MediaErrorInfo,
   normalizeLoopRange,
   type PlaybackController,
+  type PlaybackPositionListener,
 } from './types';
 
 export type UseAudioPlayerOptions = {
@@ -27,20 +28,76 @@ export type UseAudioPlayerOptions = {
   isFocused?: boolean;
   updateInterval?: number;
   keepAudioSessionActive?: boolean;
+  /**
+   * When false, keeps high-frequency `currentTime` updates out of React state
+   * (consumers should read `subscribePosition` / `getPositionMs`). Defaults to true.
+   */
+  emitPositionState?: boolean;
   auth?: MediaAuthAdapter;
 };
 
 export type UseAudioPlayerResult = PlaybackController & {
   localUri: string | null;
+  didJustFinish: boolean;
   retry: () => void;
 };
+
+type RawPlayerStatus = {
+  currentTime: number;
+  duration: number;
+  playing: boolean;
+  isLoaded: boolean;
+  didJustFinish: boolean;
+  error?: string | null;
+};
+
+type DiscretePlayerStatus = {
+  durationMs: number;
+  playing: boolean;
+  isLoaded: boolean;
+  didJustFinish: boolean;
+  error: string | null;
+};
+
+const DEFAULT_DISCRETE_STATUS: DiscretePlayerStatus = {
+  durationMs: 0,
+  playing: false,
+  isLoaded: false,
+  didJustFinish: false,
+  error: null,
+};
+
+const NOOP_STATUS_PLAYER = {
+  id: '__lyreo-noop-audio-player__',
+  addListener: () => ({ remove: () => undefined }),
+  removeAllListeners: () => undefined,
+  emit: () => undefined,
+  listenerCount: () => 0,
+  currentStatus: {
+    id: '__lyreo-noop-audio-player__',
+    currentTime: 0,
+    duration: 0,
+    playing: false,
+    isLoaded: false,
+    isBuffering: false,
+    didJustFinish: false,
+    playbackRate: 1,
+    shouldCorrectPitch: false,
+    mute: false,
+    loop: false,
+    reasonForWaitingToPlay: '',
+    timeControlStatus: 'paused',
+  },
+} as unknown as ReturnType<typeof useExpoAudioPlayer>;
 
 const LOOP_SEEK_COOLDOWN_MS = 180;
 
 function mapCacheErrorToMediaError(error: unknown): MediaErrorInfo {
   if (error instanceof AudioCacheError) {
     const code: MediaErrorCode =
-      error.kind === 'purged' || error.kind === 'server' ? 'network' : error.kind;
+      error.kind === 'purged' || error.kind === 'server' || error.kind === 'cancelled'
+        ? 'network'
+        : error.kind;
     return {
       code,
       status: error.status,
@@ -65,6 +122,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     isFocused = true,
     updateInterval = 100,
     keepAudioSessionActive,
+    emitPositionState = true,
     auth: authOverride,
   } = options;
 
@@ -91,9 +149,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     [bundledSource, keepAudioSessionActive, updateInterval],
   );
   const player = useExpoAudioPlayer(bundledSource, playerOptions);
-  const status = useAudioPlayerStatus(player);
+  const canListenNatively = typeof (player as { addListener?: unknown }).addListener === 'function';
+  const useNativeListenerMode = !emitPositionState && canListenNatively;
+  const hookStatus = useAudioPlayerStatus(useNativeListenerMode ? NOOP_STATUS_PLAYER : player);
+  const [discreteStatus, setDiscreteStatus] = useState<DiscretePlayerStatus>(DEFAULT_DISCRETE_STATUS);
+  const positionListenersRef = useRef<Set<PlaybackPositionListener>>(new Set());
 
   const [localUri, setLocalUri] = useState<string | null>(null);
+  const [replacingUri, setReplacingUri] = useState<string | null>(null);
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<MediaErrorInfo | null>(null);
   const [playbackRate, setPlaybackRateState] = useState<number>(() =>
@@ -108,6 +171,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   rateRef.current = playbackRate;
   const loopRangeRef = useRef(loopRange);
   loopRangeRef.current = loopRange;
+  const isDownloadingRef = useRef(isDownloading);
+  isDownloadingRef.current = isDownloading;
   const appliedRateRef = useRef<number | null>(null);
   const loadedUriRef = useRef<string | number | null>(bundledSource);
   const hasUserRateOverrideRef = useRef(false);
@@ -117,6 +182,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   const mountedRef = useRef(true);
   const isFocusedRef = useRef(isFocused);
   isFocusedRef.current = isFocused;
+  // Keeps old track status/didJustFinish isolated while ExoPlayer swaps media sources asynchronously.
+  const replacingUriRef = useRef<string | null>(null);
+  replacingUriRef.current = replacingUri;
+  const sawUnloadedDuringReplaceRef = useRef(false);
+  const replaceStartedAtRef = useRef(0);
 
   const syncPlaybackRate = useCallback(
     (nextRate: number) => {
@@ -163,6 +233,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     if (typeof sourceUri === 'number') {
       loadedUriRef.current = sourceUri;
       appliedRateRef.current = null;
+      replacingUriRef.current = null;
+      sawUnloadedDuringReplaceRef.current = false;
+      setReplacingUri(null);
       setLocalUri(null);
       setIsDownloading(false);
       setDownloadError(null);
@@ -170,6 +243,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     }
 
     if (!sourceUri) {
+      replacingUriRef.current = null;
+      sawUnloadedDuringReplaceRef.current = false;
+      setReplacingUri(null);
       setLocalUri(null);
       setIsDownloading(false);
       setDownloadError(null);
@@ -192,41 +268,87 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       setDownloadError(null);
       try {
         if (loadedUriRef.current !== sourceUri) {
+          if (loadedUriRef.current !== null) {
+            try {
+              player.pause();
+            } catch {
+              // Ignore pause failures during track swap.
+            }
+          }
           loadedUriRef.current = sourceUri;
           appliedRateRef.current = null;
+          sawUnloadedDuringReplaceRef.current = false;
+          replaceStartedAtRef.current = Date.now();
+          replacingUriRef.current = sourceUri;
+          setReplacingUri(sourceUri);
           player.replace(sourceUri);
         }
         syncPlaybackRate(rateRef.current);
       } catch (err) {
+        replacingUriRef.current = null;
+        sawUnloadedDuringReplaceRef.current = false;
+        setReplacingUri(null);
         setDownloadError(mapCacheErrorToMediaError(err));
       }
       return;
     }
 
+    if (loadedUriRef.current !== null) {
+      loadedUriRef.current = null;
+      appliedRateRef.current = null;
+      try {
+        player.pause();
+      } catch {
+        // Ignore cleanup errors when switching tracks.
+      }
+    }
+    replacingUriRef.current = null;
+    sawUnloadedDuringReplaceRef.current = false;
+    setReplacingUri(null);
     setIsDownloading(true);
     setDownloadError(null);
     setLocalUri(null);
+    const controller = new AbortController();
 
-    void getCachedAudioUri(sourceUri, auth, { cacheKey, ttlMs })
+    void getCachedAudioUri(sourceUri, auth, { cacheKey, ttlMs, signal: controller.signal })
       .then((fileUri) => {
         if (!mountedRef.current || requestIdRef.current !== requestId) return;
         setLocalUri(fileUri);
         setIsDownloading(false);
         if (loadedUriRef.current !== fileUri) {
+          if (loadedUriRef.current !== null) {
+            try {
+              player.pause();
+            } catch {
+              // Ignore pause failures during track swap.
+            }
+          }
           loadedUriRef.current = fileUri;
           appliedRateRef.current = null;
+          sawUnloadedDuringReplaceRef.current = false;
+          replaceStartedAtRef.current = Date.now();
+          replacingUriRef.current = fileUri;
+          setReplacingUri(fileUri);
           player.replace(fileUri);
         }
         syncPlaybackRate(rateRef.current);
       })
       .catch((error: unknown) => {
-        if (!mountedRef.current || requestIdRef.current !== requestId) return;
+        if (
+          !mountedRef.current
+          || requestIdRef.current !== requestId
+          || controller.signal.aborted
+          || (error instanceof AudioCacheError && error.kind === 'cancelled')
+        ) {
+          return;
+        }
         setIsDownloading(false);
         setDownloadError(mapCacheErrorToMediaError(error));
       });
 
     return () => {
       requestIdRef.current += 1;
+      controller.abort();
     };
   }, [auth, cacheKey, player, reloadNonce, sourceUri, syncPlaybackRate, ttlMs]);
 
@@ -270,37 +392,183 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     };
   }, [player]);
 
-  const positionMs = Number.isFinite(status.currentTime)
-    ? Math.max(0, Math.round(status.currentTime * 1000))
-    : 0;
-  const durationMs = Number.isFinite(status.duration)
-    ? Math.max(0, Math.round(status.duration * 1000))
-    : 0;
+  const positionMsRef = useRef(0);
+  const durationMsRef = useRef(0);
+  const freshDidJustFinishRef = useRef(false);
 
-  useEffect(() => {
-    if (!loopRange) return;
-    if (status.didJustFinish) {
-      lastLoopSeekAtRef.current = Date.now();
-      void player.seekTo(loopRange.startMs / 1000).then(() => {
-        player.play();
-      });
-      return;
-    }
-
-    if (!status.playing) return;
-    const action = computeAbLoopAction(positionMs, loopRange);
-    if (action.shouldSeek) {
-      const now = Date.now();
-      if (now - lastLoopSeekAtRef.current >= LOOP_SEEK_COOLDOWN_MS) {
-        lastLoopSeekAtRef.current = now;
-        void player.seekTo(action.targetMs / 1000);
+  const notifyPositionListeners = useCallback((nextPosMs: number) => {
+    for (const listener of positionListenersRef.current) {
+      try {
+        listener(nextPosMs);
+      } catch {
+        // Isolate subscriber failures from audio loop.
       }
     }
-  }, [loopRange, player, positionMs, status.didJustFinish, status.playing]);
+  }, []);
+
+  const getPositionMs = useCallback(() => positionMsRef.current, []);
+  const subscribePosition = useCallback((listener: PlaybackPositionListener) => {
+    positionListenersRef.current.add(listener);
+    return () => {
+      positionListenersRef.current.delete(listener);
+    };
+  }, []);
+
+  const evaluateReplacingAndLoop = useCallback(
+    (rawStatus: RawPlayerStatus) => {
+      const replacing = replacingUriRef.current;
+      if (replacing) {
+        if (!rawStatus.isLoaded) {
+          sawUnloadedDuringReplaceRef.current = true;
+          return true;
+        }
+        if (rawStatus.didJustFinish) {
+          return true;
+        }
+        if (sawUnloadedDuringReplaceRef.current || rawStatus.currentTime < 0.5 || rawStatus.playing) {
+          replacingUriRef.current = null;
+          sawUnloadedDuringReplaceRef.current = false;
+          setReplacingUri(null);
+        } else {
+          return true;
+        }
+      }
+
+      const rawPosMs = Number.isFinite(rawStatus.currentTime)
+        ? Math.max(0, Math.round(rawStatus.currentTime * 1000))
+        : 0;
+      const activeLoop = loopRangeRef.current;
+      const didFinish = Boolean(rawStatus.didJustFinish && !isDownloadingRef.current);
+      if (activeLoop) {
+        if (didFinish) {
+          lastLoopSeekAtRef.current = Date.now();
+          void player.seekTo(activeLoop.startMs / 1000).then(() => {
+            player.play();
+          });
+          return false;
+        }
+        if (rawStatus.playing) {
+          const action = computeAbLoopAction(rawPosMs, activeLoop);
+          if (action.shouldSeek) {
+            const now = Date.now();
+            if (now - lastLoopSeekAtRef.current >= LOOP_SEEK_COOLDOWN_MS) {
+              lastLoopSeekAtRef.current = now;
+              void player.seekTo(action.targetMs / 1000);
+            }
+          }
+        }
+      }
+      return false;
+    },
+    [player],
+  );
+
+  // Safety timeout in case ExoPlayer finishes replacing quietly without emitting intermediate states.
+  useEffect(() => {
+    if (!replacingUri) return;
+    positionMsRef.current = 0;
+    notifyPositionListeners(0);
+    const elapsed = Date.now() - replaceStartedAtRef.current;
+    const remaining = Math.max(0, 450 - elapsed);
+    const timer = setTimeout(() => {
+      if (replacingUriRef.current === replacingUri) {
+        replacingUriRef.current = null;
+        sawUnloadedDuringReplaceRef.current = false;
+        setReplacingUri(null);
+      }
+    }, remaining);
+    return () => clearTimeout(timer);
+  }, [notifyPositionListeners, replacingUri]);
+
+  // Native listener mode: zero React root re-renders on `currentTime` ticks.
+  useEffect(() => {
+    if (!useNativeListenerMode) return;
+    const sub = (player as unknown as {
+      addListener: (event: string, cb: (status: RawPlayerStatus) => void) => { remove: () => void };
+    }).addListener('playbackStatusUpdate', (nextStatus) => {
+      if (!mountedRef.current) return;
+      const stillReplacing = evaluateReplacingAndLoop(nextStatus);
+      const nextDurationMs = Number.isFinite(nextStatus.duration)
+        ? Math.max(0, Math.round(nextStatus.duration * 1000))
+        : 0;
+      const nextPosMs = stillReplacing || !Number.isFinite(nextStatus.currentTime)
+        ? 0
+        : Math.max(0, Math.round(nextStatus.currentTime * 1000));
+      if (nextPosMs !== positionMsRef.current) {
+        positionMsRef.current = nextPosMs;
+        notifyPositionListeners(nextPosMs);
+      }
+      durationMsRef.current = stillReplacing ? 0 : nextDurationMs;
+      const nextError = nextStatus.error ?? null;
+      const nextPlaying = Boolean(nextStatus.playing);
+      const nextLoaded = Boolean(nextStatus.isLoaded);
+      const nextFinished = Boolean(nextStatus.didJustFinish);
+      setDiscreteStatus((prev) => {
+        if (
+          prev.durationMs === nextDurationMs
+          && prev.playing === nextPlaying
+          && prev.isLoaded === nextLoaded
+          && prev.didJustFinish === nextFinished
+          && prev.error === nextError
+        ) {
+          return prev;
+        }
+        return {
+          durationMs: nextDurationMs,
+          playing: nextPlaying,
+          isLoaded: nextLoaded,
+          didJustFinish: nextFinished,
+          error: nextError,
+        };
+      });
+    });
+    return () => {
+      sub?.remove?.();
+    };
+  }, [evaluateReplacingAndLoop, notifyPositionListeners, player, useNativeListenerMode]);
+
+  // Fallback React-state mode (used when `emitPositionState` is true or player mock has no `addListener`).
+  useEffect(() => {
+    if (useNativeListenerMode) return;
+    const stillReplacing = evaluateReplacingAndLoop(hookStatus as RawPlayerStatus);
+    const nextPosMs = stillReplacing || !Number.isFinite(hookStatus.currentTime)
+      ? 0
+      : Math.max(0, Math.round(hookStatus.currentTime * 1000));
+    if (nextPosMs !== positionMsRef.current) {
+      positionMsRef.current = nextPosMs;
+      notifyPositionListeners(nextPosMs);
+    }
+  }, [evaluateReplacingAndLoop, hookStatus, notifyPositionListeners, useNativeListenerMode]);
+
+  const effectiveStatus = useNativeListenerMode ? discreteStatus : hookStatus;
+  const rawDurationMs = useNativeListenerMode
+    ? discreteStatus.durationMs
+    : Number.isFinite(hookStatus.duration)
+      ? Math.max(0, Math.round(hookStatus.duration * 1000))
+      : 0;
+  const isReplacing = replacingUri !== null;
+  // In native listener mode keep exported `positionMs` constant so `audioController` memo
+  // never invalidates on playback ticks; live consumers read `getPositionMs` / `subscribePosition`.
+  const positionMs = useNativeListenerMode
+    ? 0
+    : isReplacing
+      ? 0
+      : Number.isFinite(hookStatus.currentTime)
+        ? Math.max(0, Math.round(hookStatus.currentTime * 1000))
+        : 0;
+  const durationMs = isReplacing ? 0 : rawDurationMs;
+  const freshDidJustFinish = Boolean(effectiveStatus.didJustFinish && !isDownloading && !isReplacing);
+  if (useNativeListenerMode) {
+    if (isReplacing) positionMsRef.current = 0;
+  } else {
+    positionMsRef.current = positionMs;
+  }
+  durationMsRef.current = durationMs;
+  freshDidJustFinishRef.current = freshDidJustFinish;
 
   const hasSource = Boolean(localUri) || bundledSource !== null;
   const play = useCallback(async (playOptions?: { fromStart?: boolean }) => {
-    if (!hasSource || downloadError || !mountedRef.current || !isFocusedRef.current) return;
+    if (!hasSource || downloadError || !mountedRef.current || !isFocusedRef.current || replacingUriRef.current !== null) return;
     const playGeneration = ++playGenerationRef.current;
     await ensurePlaybackAudioMode().catch(() => undefined);
     if (
@@ -312,11 +580,16 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     ) {
       return;
     }
+    const curPos = positionMsRef.current;
+    const curDur = durationMsRef.current;
+    const didFinish = freshDidJustFinishRef.current;
     const atEnd =
       !loopRangeRef.current
-      && (status.didJustFinish || (durationMs > 0 && positionMs >= Math.max(0, durationMs - 40)));
-    if (playOptions?.fromStart || atEnd) {
+      && (didFinish || (curDur > 0 && curPos >= Math.max(0, curDur - 40)));
+    if ((playOptions?.fromStart && (didFinish || curPos >= 50)) || atEnd) {
       await player.seekTo(0);
+      positionMsRef.current = 0;
+      notifyPositionListeners(0);
       if (
         !mountedRef.current
         || playGenerationRef.current !== playGeneration
@@ -327,7 +600,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     }
     syncPlaybackRate(rateRef.current);
     player.play();
-  }, [downloadError, durationMs, hasSource, player, positionMs, status.didJustFinish, syncPlaybackRate]);
+  }, [downloadError, hasSource, notifyPositionListeners, player, syncPlaybackRate]);
 
   const pause = useCallback(() => {
     playGenerationRef.current += 1;
@@ -336,10 +609,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   const seekTo = useCallback(
     async (targetMs: number) => {
-      const clampedMs = Math.max(0, durationMs > 0 ? Math.min(durationMs, targetMs) : targetMs);
+      const curDur = durationMsRef.current;
+      const clampedMs = Math.max(0, curDur > 0 ? Math.min(curDur, targetMs) : targetMs);
+      positionMsRef.current = clampedMs;
+      notifyPositionListeners(clampedMs);
       await player.seekTo(clampedMs / 1000);
     },
-    [durationMs, player],
+    [notifyPositionListeners, player],
   );
 
   const setRate = useCallback(
@@ -377,17 +653,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
 
   const runtimeError: MediaErrorInfo | null = useMemo(() => {
     if (downloadError) return downloadError;
-    if (status.error) {
-      return { code: 'playback', message: status.error };
+    if (effectiveStatus.error) {
+      return { code: 'playback', message: effectiveStatus.error };
     }
     return null;
-  }, [downloadError, status.error]);
+  }, [downloadError, effectiveStatus.error]);
 
-  const isLoading = isDownloading || (hasSource && !status.isLoaded && !runtimeError);
+  const isLoading = isDownloading || isReplacing || (hasSource && !effectiveStatus.isLoaded && !runtimeError);
 
   return {
     localUri,
-    isPlaying: Boolean(status.playing),
+    didJustFinish: freshDidJustFinish,
+    isPlaying: isReplacing ? false : Boolean(effectiveStatus.playing),
     isLoading,
     positionMs,
     durationMs,
@@ -400,6 +677,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     setRate,
     setLoopRange,
     clearLoopRange,
+    getPositionMs,
+    subscribePosition,
     retry,
   };
 }
