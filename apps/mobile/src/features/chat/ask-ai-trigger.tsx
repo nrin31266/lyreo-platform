@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react-native';
+import { MessageSquare } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -49,7 +49,7 @@ export function AskAiTrigger({
       variant={variant}
       className={className}
       disabled={disabled || !onPress}
-      leftIcon={<Icon icon={Sparkles} size="inline" tone="primary" />}
+      leftIcon={<Icon icon={MessageSquare} size="inline" tone="primary" />}
       onPress={() => onPress?.(context)}
     >
       {resolvedLabel}

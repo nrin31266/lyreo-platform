@@ -50,7 +50,7 @@ export function LexiconSenseCard({ entry, sense, mode, number, highlighted, save
           key={`${sense.id}-${saved}`}
           item={input}
           saved={saved}
-          disabled={tooLong || saved || cooldown > 0}
+          disabled={tooLong || cooldown > 0}
           variant="outline"
           size="sm"
           className="min-h-12"

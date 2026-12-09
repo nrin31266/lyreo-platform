@@ -6,10 +6,8 @@ import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import {
-  DifficultyLevelBadge,
-  DifficultyStrengthBars,
-} from '@/features/assessment/components/difficulty-level-badge';
+import { DifficultyStrengthBars } from '@/features/assessment/components/difficulty-level-badge';
+import { cn } from '@/lib/utils';
 import { difficultyLevelTitle } from '../grammar-presentation';
 import type { GrammarDifficultyLevel } from '../grammar-types';
 
@@ -17,12 +15,18 @@ type GrammarDifficultyCardProps = {
   item: GrammarDifficultyLevel;
   onPress: (item: GrammarDifficultyLevel) => void;
   onQuickStart?: (item: GrammarDifficultyLevel) => void;
+  grouped?: boolean;
+  isFirst?: boolean;
+  isLast?: boolean;
 };
 
 export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
   item,
   onPress,
   onQuickStart,
+  grouped = false,
+  isFirst = false,
+  isLast = false,
 }: GrammarDifficultyCardProps) {
   const { t, i18n } = useTranslation('mobile');
   const label = difficultyLevelTitle(item, i18n.language);
@@ -42,22 +46,29 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
         count: item.questionCount,
       })}
       onPress={() => onPress(item)}
-      className="mb-2.5 min-h-16 flex-row items-center gap-3 rounded-2xl border border-border/60 bg-surface px-3.5 py-3 active:opacity-80"
+      className={cn(
+        'min-h-[64px] flex-row items-center gap-3 bg-surface px-3.5 py-2.5',
+        grouped
+          ? cn(
+              'border-x border-border/70',
+              isFirst && 'rounded-t-lg border-t',
+              isLast && 'mb-2 rounded-b-lg border-b',
+              !isLast && 'border-b border-border/40',
+            )
+          : 'mb-2 rounded-lg border border-border/70',
+      )}
     >
-      <View className="h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-subtle">
+      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted/70">
         <DifficultyStrengthBars level={item.level} />
       </View>
 
-      <View className="min-w-0 flex-1 gap-1">
-        <View className="flex-row flex-wrap items-center gap-2">
-          <DifficultyLevelBadge
-            level={item.level}
-            label={`${t('grammar.levelPrefix', { level: item.level })} · ${label}`}
-          />
-          <Text variant="caption" numeric className="font-medium text-muted-foreground">
-            {t('grammar.questionCount', { count: item.questionCount })}
-          </Text>
-        </View>
+      <View className="min-w-0 flex-1 gap-0.5">
+        <Text variant="body" className="font-semibold text-foreground" numberOfLines={1}>
+          {`${t('grammar.levelPrefix', { level: item.level })} · ${label}`}
+        </Text>
+        <Text variant="caption" numeric className="font-medium text-muted-foreground">
+          {t('grammar.questionCount', { count: item.questionCount })}
+        </Text>
         {description ? (
           <Text variant="caption" numberOfLines={2}>
             {description}
@@ -68,7 +79,9 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
       {onQuickStart && item.questionCount > 0 ? (
         <Button
           size="sm"
-          variant="outline"
+          variant="soft"
+          shape="pill"
+          className="shrink-0 px-3"
           leftIcon={<Icon icon={Play} size="inline" tone="primary" />}
           onPress={() => onQuickStart(item)}
         >

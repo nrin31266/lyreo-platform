@@ -139,7 +139,9 @@ export function FlashcardAnswer({ entry, unitId, senseIndex, audio, audioDisable
         </View>
       ) : null}
       <View className="flex-row justify-end">
-        {sense ? <SaveWordButton item={entrySaveInput(entry, unitId, senseIndex)} disabled={disabled || isSaved || saved.isLoading}
+        {sense ? <SaveWordButton item={entrySaveInput(entry, unitId, senseIndex)}
+          cardId={target[0] ? (saved.cardIdByTargetKey?.get(savedTargetKey(target[0])) ?? null) : null}
+          disabled={disabled || saved.isLoading || saved.isError}
           onError={setSaveError} onSaved={() => setSaveError(null)} saved={isSaved} variant="ghost" iconOnly /> : null}
         <IconButton icon={<Icon icon={BookOpen} size="inline" tone="muted" />} accessibilityLabel={t('vocabularyFlashcards.openEntry')} disabled={disabled} onPress={onOpenEntry} />
       </View>

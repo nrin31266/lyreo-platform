@@ -1,69 +1,123 @@
-import { useState, useCallback } from 'react';
-import { FlatList, ScrollView, View, useWindowDimensions } from 'react-native';
-import { ArrowRight, ChevronRight } from 'lucide-react-native';
+import { useState, useCallback, useMemo } from 'react';
+import { FlatList, View, useWindowDimensions } from 'react-native';
+import { ChevronRight, Layers } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { AnimatedPressable } from '@/components/ui/animated-pressable';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
-import { EmptyState } from '@/components/states/empty-state';
 import { Screen } from '@/components/ui/screen';
-import { ScreenHeader } from '@/components/ui/screen-header';
+import { SectionHeader } from '@/components/ui/section-header';
 import { Text } from '@/components/ui/text';
+import { UnderlineTabs } from '@/components/ui/underline-tabs';
+import { EmptyState } from '@/components/states/empty-state';
 import { AuthImage } from '@/media/auth-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LexiconEntryPoint } from '@/features/lexicon/components/lexicon-entry-point';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { PlanBadge, planLabelKey } from '@/features/entitlement/plan-badge';
 import { useEntitlements } from '@/features/entitlement/use-entitlements';
-import { buildVocabularyPackRoute } from '@/navigation/routes';
+import { buildVocabularyDueRoute, buildVocabularyPackRoute } from '@/navigation/routes';
 import { cn } from '@/lib/utils';
 import { layout, spacing } from '@/theme';
 import { catalogColumns, screenGutter } from '@/theme/layout';
+import { ScrollView } from 'react-native';
+import { useVocabularyDueSummary } from './collections-queries';
 import { packTitle, protectedPackCover } from './study-presentation';
 import { useVocabularyPacks } from './study-queries';
 import type { StudyPack } from './study-types';
-import { coreMediaUrl, StudyFailure, StudyLoading, VocabularyProgress } from './components/study-shared';
+import { PersonalNotebookPanel } from './components/personal-notebook-panel';
+import { PracticeResumeBanner } from './components/practice-resume-banner';
+import { StudyFailure, StudyLoading, VocabularyProgress, coreMediaUrl } from './components/study-shared';
+
+type VocabularyHubTab = 'catalog' | 'notebook';
+
+type PackListEntry =
+  | { kind: 'section'; key: string; title: string }
+  | { kind: 'item'; key: string; item: StudyPack; inProgress: boolean; isFirst: boolean; isLast: boolean };
+
+function toGroupedPacks(packs: StudyPack[], inProgress: boolean): PackListEntry[] {
+  return packs.map((item, idx) => ({
+    kind: 'item',
+    key: item.id,
+    item,
+    inProgress,
+    isFirst: idx === 0,
+    isLast: idx === packs.length - 1,
+  }));
+}
 
 export function VocabularyPacksScreen() {
   const { t, i18n } = useTranslation('mobile');
   const router = useRouter(), query = useVocabularyPacks(), entitlements = useEntitlements(), insets = useSafeAreaInsets();
+  const dueSummary = useVocabularyDueSummary();
+  const [tab, setTab] = useState<VocabularyHubTab>('catalog');
+  const [notebookMounted, setNotebookMounted] = useState(false);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const { fontScale, width } = useWindowDimensions();
   const contentWidth = Math.min(layout.catalogWidth, width - 2 * screenGutter(width) - insets.left - insets.right);
   const columns = width < layout.wideWidth ? 1 : catalogColumns(contentWidth, fontScale);
   const tileWidth = (contentWidth - (columns - 1) * spacing.control) / columns;
   const [lockedPack, setLockedPack] = useState<StudyPack | null>(null);
+
+  const totalDue = typeof dueSummary.data?.total === 'number' ? dueSummary.data.total : 0;
+
+  const handleTabChange = useCallback((nextTab: VocabularyHubTab) => {
+    if (nextTab === 'notebook') setNotebookMounted(true);
+    setTab(nextTab);
+  }, []);
+
+  const handleManualRefresh = useCallback(async () => {
+    setManualRefreshing(true);
+    try {
+      await Promise.all([query.refetch(), dueSummary.refetch()]);
+    } finally {
+      setManualRefreshing(false);
+    }
+  }, [dueSummary, query]);
+
   const isPackLocked = useCallback((pack: StudyPack) => pack.locked || (pack.accessMode === 'FEATURE'
     && (entitlements.isLoading || entitlements.isError || !entitlements.getFeature(pack.requiredFeatureKey ?? 'vocabulary.plus-packs')?.granted)),
   [entitlements.getFeature, entitlements.isError, entitlements.isLoading]);
   const openPack = useCallback((pack: StudyPack) => {
     if (isPackLocked(pack)) setLockedPack(pack); else router.push(buildVocabularyPackRoute(pack.id));
   }, [isPackLocked, router]);
-  const progressing = (query.data ?? []).filter(pack => pack.completedEntries > 0 && pack.completedEntries < pack.entryCount);
-  const catalog = (query.data ?? []).filter(pack => !progressing.includes(pack));
-  const progressingWidth = progressing.length === 1 ? contentWidth : Math.min(Math.max(tileWidth, 260), contentWidth);
-  const packCard = (item: StudyPack, cardWidth: number, horizontal: boolean, inProgress = false) => {
+
+  const rawPacks = Array.isArray(query.data) ? query.data : [];
+  const progressing = useMemo(
+    () => rawPacks.filter(pack => pack.completedEntries > 0 && pack.completedEntries < pack.entryCount),
+    [rawPacks],
+  );
+  const catalog = useMemo(
+    () => rawPacks.filter(pack => !(pack.completedEntries > 0 && pack.completedEntries < pack.entryCount)),
+    [rawPacks],
+  );
+
+  const sectionedEntries = useMemo<PackListEntry[]>(() => {
+    if (columns > 1) {
+      return toGroupedPacks(rawPacks, false);
+    }
+    const entries: PackListEntry[] = [];
+    if (progressing.length > 0) {
+      entries.push({ kind: 'section', key: 'sec-progressing', title: t('vocabularyStudy.inProgressPacks') });
+      entries.push(...toGroupedPacks(progressing, true));
+    }
+    if (catalog.length > 0) {
+      entries.push({ kind: 'section', key: 'sec-catalog', title: t('vocabularyStudy.packs') });
+      entries.push(...toGroupedPacks(catalog, false));
+    }
+    return entries;
+  }, [catalog, columns, progressing, rawPacks, t]);
+
+  const renderPackContent = (item: StudyPack, horizontal: boolean, inProgress = false) => {
     const title = packTitle(item, i18n.language);
     const plan = item.accessMode === 'FEATURE' ? 'PLUS' : 'FREE';
     const locked = isPackLocked(item);
     const completed = item.entryCount > 0 && item.completedEntries >= item.entryCount;
 
     return (
-      <Card
-        padding={inProgress || !horizontal ? 'sm' : 'none'}
-        className={cn(
-          'border-0',
-          horizontal ? 'flex-row items-center gap-3' : 'gap-2',
-          inProgress ? 'bg-primary-subtle' : horizontal && 'rounded-none bg-background py-2',
-        )}
-        style={{ width: cardWidth }}
-        onPress={() => openPack(item)}
-        accessibilityLabel={t('vocabularyStudy.a11y.pack', {
-          title, access: t(planLabelKey[plan]), units: item.unitCount, entries: item.entryCount,
-          state: t(locked ? 'vocabularyStudy.a11y.locked' : 'vocabularyStudy.a11y.available'),
-          completed: item.completedEntries,
-        })}
-        accessibilityHint={t(locked ? 'vocabularyStudy.a11y.upgradeHint' : 'vocabularyStudy.a11y.packHint')}
-      >
+      <>
         <AuthImage
           uri={coreMediaUrl(protectedPackCover(item))}
           cacheKey={`vocabulary-cover:${item.id}:${item.coverImageId}`}
@@ -73,40 +127,171 @@ export function VocabularyPacksScreen() {
           contentFit="cover"
           accessibilityLabel={title}
           className="rounded-md"
-          style={horizontal ? { width: inProgress ? 64 : 56, height: inProgress ? 64 : 56 } : { width: '100%', aspectRatio: 1.6 }}
+          style={horizontal ? { width: 52, height: 52 } : { width: '100%', aspectRatio: 1.65 }}
         />
         <View className="min-w-0 flex-1 gap-1">
-          <Text variant={inProgress ? 'h3' : 'body'} className="font-semibold">{title}</Text>
+          <Text variant="body" className="font-semibold text-foreground">{title}</Text>
           <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-            <Text variant="caption">{t('vocabularyStudy.packCounts', { units: item.unitCount, entries: item.entryCount })}</Text>
+            <Text variant="caption" className="text-muted-foreground">
+              {t('vocabularyStudy.packCounts', { units: item.unitCount, entries: item.entryCount })}
+            </Text>
             <PlanBadge plan={plan} />
           </View>
           {inProgress ? <VocabularyProgress completed={item.completedEntries} total={item.entryCount} compact /> : null}
-          {completed ? <Text variant="caption" className="font-medium text-success">{t('vocabularyStudy.completed')}</Text> : null}
+          {completed ? <Text variant="caption" className="font-semibold text-success">{t('vocabularyStudy.completed')}</Text> : null}
         </View>
-        {horizontal ? <Icon icon={inProgress ? ArrowRight : ChevronRight} tone={inProgress ? 'primary' : 'muted'} size="inline" /> : null}
-      </Card>
+        {horizontal ? <Icon icon={ChevronRight} tone={inProgress ? 'primary' : 'muted'} size="inline" /> : null}
+      </>
     );
   };
-  return <Screen scroll={false} edges={['top']} contentWidth="catalog">
-    <FlatList key={columns} numColumns={columns} data={catalog} keyExtractor={item => item.id} refreshing={query.isRefetching} onRefresh={() => void query.refetch()}
-      columnWrapperStyle={columns > 1 ? { gap: spacing.control } : undefined}
-      contentContainerStyle={{ paddingBottom: spacing.lg, gap: columns > 1 ? spacing.control : spacing.xs, flexGrow: 1 }}
-      ListHeaderComponent={<View className="gap-3 pb-1">
-        <ScreenHeader title={t('tabs.vocabularyTitle')} />
-        <LexiconEntryPoint compact />
-        {progressing.length ? <View className="gap-2"><Text variant="h3" accessibilityRole="header">{t('vocabularyStudy.inProgressPacks')}</Text>
-          {progressing.length === 1 ? packCard(progressing[0], progressingWidth, true, true) : (
-            <ScrollView horizontal contentContainerStyle={{ gap: spacing.control }}>
-              {progressing.map(item => <View key={item.id}>{packCard(item, progressingWidth, true, true)}</View>)}
-            </ScrollView>
-          )}
-        </View> : null}
-        <Text variant="h3" accessibilityRole="header">{t('vocabularyStudy.packs')}</Text>
-        {query.error ? <StudyFailure error={query.error} onRetry={() => void query.refetch()} /> : null}
-      </View>}
-      ListEmptyComponent={query.isPending ? <StudyLoading /> : query.isError || progressing.length ? null : <EmptyState title={t('vocabularyStudy.emptyPacks')} message={t('vocabularyStudy.emptyPacksMessage')} />}
-      renderItem={({ item }) => packCard(item, tileWidth, columns === 1)} />
-    <UpgradePromptSheet open={lockedPack !== null} onClose={() => setLockedPack(null)} featureAccess={entitlements.getFeature(lockedPack?.requiredFeatureKey ?? 'vocabulary.plus-packs')} featureLabel={lockedPack ? packTitle(lockedPack, i18n.language) : undefined} />
-  </Screen>;
+
+  const packA11yProps = (item: StudyPack) => {
+    const title = packTitle(item, i18n.language);
+    const plan = item.accessMode === 'FEATURE' ? 'PLUS' : 'FREE';
+    const locked = isPackLocked(item);
+    return {
+      accessibilityLabel: t('vocabularyStudy.a11y.pack', {
+        title, access: t(planLabelKey[plan]), units: item.unitCount, entries: item.entryCount,
+        state: t(locked ? 'vocabularyStudy.a11y.locked' : 'vocabularyStudy.a11y.available'),
+        completed: item.completedEntries,
+      }),
+      accessibilityHint: t(locked ? 'vocabularyStudy.a11y.upgradeHint' : 'vocabularyStudy.a11y.packHint'),
+    };
+  };
+
+  return (
+    <Screen scroll={false} edges={['top']} contentWidth="catalog">
+      <View className="gap-1.5 pb-1.5">
+        <Text variant="h1" accessibilityRole="header">{t('tabs.vocabularyTitle')}</Text>
+        <UnderlineTabs
+          value={tab}
+          onValueChange={handleTabChange}
+          accessibilityLabel={t('tabs.vocabularyTitle')}
+          options={[
+            { value: 'catalog', label: t('vocabularyHub.catalogTab') },
+            {
+              value: 'notebook',
+              label: t('vocabularyHub.notebookTab'),
+              badge: totalDue > 0 ? totalDue : null,
+            },
+          ]}
+        />
+      </View>
+
+      {notebookMounted ? (
+        <ScrollView
+          style={{ display: tab === 'notebook' ? 'flex' : 'none', flex: 1 }}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={{ paddingBottom: spacing.lg }}
+        >
+          <PersonalNotebookPanel />
+        </ScrollView>
+      ) : null}
+
+      <FlatList
+        key={columns}
+        style={{ display: tab === 'catalog' ? 'flex' : 'none', flex: 1 }}
+        showsVerticalScrollIndicator={false}
+        numColumns={columns}
+        data={sectionedEntries}
+        keyExtractor={entry => entry.key}
+        refreshing={manualRefreshing}
+        onRefresh={() => void handleManualRefresh()}
+        columnWrapperStyle={columns > 1 ? { gap: spacing.control } : undefined}
+        contentContainerStyle={{ paddingBottom: spacing.lg, gap: columns > 1 ? spacing.control : 0, flexGrow: 1 }}
+        ListHeaderComponent={
+          <View className="gap-2.5 pb-1.5">
+            <LexiconEntryPoint compact />
+            {!query.isPending ? (
+              <>
+                <PracticeResumeBanner />
+                {totalDue > 0 ? (
+                  <AnimatedPressable
+                    accessibilityRole="button"
+                    className="flex-row items-center gap-2.5 rounded-lg border border-border/70 bg-primary-subtle px-3 py-2.5"
+                    onPress={() => router.push(buildVocabularyDueRoute())}
+                  >
+                    <View className="h-9 w-9 items-center justify-center rounded-md bg-surface">
+                      <Icon icon={Layers} size="inline" tone="primary" />
+                    </View>
+                    <View className="min-w-0 flex-1 gap-0.5">
+                      <Text className="font-semibold text-foreground" numberOfLines={1}>
+                        {t('vocabularyHub.dueReminderTitle', { count: totalDue })}
+                      </Text>
+                      <Text variant="caption" className="text-muted-foreground" numberOfLines={1}>
+                        {t('vocabularyHub.dueReminderSubtitle')}
+                      </Text>
+                    </View>
+                    <Button
+                      size="sm"
+                      onPress={() => router.push(buildVocabularyDueRoute())}
+                    >
+                      {t('vocabularyHub.dueReminderCta')}
+                    </Button>
+                  </AnimatedPressable>
+                ) : null}
+              </>
+            ) : null}
+            {query.isError ? <StudyFailure error={query.error} onRetry={() => void query.refetch()} /> : null}
+          </View>
+        }
+        ListEmptyComponent={
+          query.isPending
+            ? <StudyLoading variant="list" />
+            : query.isError
+              ? null
+              : <EmptyState title={t('vocabularyStudy.emptyPacks')} message={t('vocabularyStudy.emptyPacksMessage')} />
+        }
+        renderItem={({ item: entry }) => {
+          if (entry.kind === 'section') {
+            return (
+              <View className="pb-1.5 pt-2.5">
+                <SectionHeader title={entry.title} />
+              </View>
+            );
+          }
+          const pack = entry.item;
+          const isGridInProgress = pack.completedEntries > 0 && pack.completedEntries < pack.entryCount;
+          if (columns > 1) {
+            return (
+              <Card
+                padding="sm"
+                className={cn(
+                  'gap-2 rounded-lg border',
+                  isGridInProgress ? 'border-border bg-primary-subtle' : 'border-border/70 bg-surface',
+                )}
+                style={{ width: tileWidth }}
+                onPress={() => openPack(pack)}
+                {...packA11yProps(pack)}
+              >
+                {renderPackContent(pack, false, isGridInProgress)}
+              </Card>
+            );
+          }
+          return (
+            <AnimatedPressable
+              accessibilityRole="button"
+              onPress={() => openPack(pack)}
+              className={cn(
+                'min-h-[68px] flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
+                entry.isFirst && 'rounded-t-lg border-t',
+                entry.isLast && 'mb-2 rounded-b-lg border-b',
+                !entry.isLast && 'border-b border-border/40',
+              )}
+              {...packA11yProps(pack)}
+            >
+              {renderPackContent(pack, true, entry.inProgress)}
+            </AnimatedPressable>
+          );
+        }}
+      />
+
+      <UpgradePromptSheet
+        open={lockedPack !== null}
+        onClose={() => setLockedPack(null)}
+        featureAccess={entitlements.getFeature(lockedPack?.requiredFeatureKey ?? 'vocabulary.plus-packs')}
+        featureLabel={lockedPack ? packTitle(lockedPack, i18n.language) : undefined}
+      />
+    </Screen>
+  );
 }

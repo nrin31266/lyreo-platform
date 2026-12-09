@@ -24,11 +24,14 @@ jest.mock('@/providers/AppThemeProvider', () => ({
   useOptionalAppTheme: () => ({ colors: {} }),
 }));
 jest.mock('lucide-react-native', () => ({
+  ArrowUpRight: () => null,
   Bookmark: () => null,
   BookmarkCheck: () => null,
+  Check: () => null,
+  Crown: () => null,
   Lock: () => null,
+  MessageSquare: () => null,
   ShieldAlert: () => null,
-  Sparkles: () => null,
   X: () => null,
 }));
 jest.mock('@/api/api-provider', () => ({

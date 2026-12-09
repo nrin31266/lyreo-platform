@@ -43,6 +43,24 @@ export function ChoiceRow({
           ? 'text-primary-subtle-foreground'
           : undefined;
 
+  const markerBgClass =
+    state === 'correct'
+      ? 'bg-success'
+      : state === 'wrong'
+        ? 'bg-destructive'
+        : selected
+          ? 'bg-primary'
+          : 'bg-muted';
+
+  const markerTextClass =
+    state === 'correct'
+      ? 'text-success-foreground'
+      : state === 'wrong'
+        ? 'text-destructive-foreground'
+        : selected
+          ? 'text-primary-foreground'
+          : 'text-foreground';
+
   return (
     <Pressable
       accessibilityRole="radio"
@@ -51,12 +69,14 @@ export function ChoiceRow({
       disabled={disabled}
       onPress={onPress}
       className={cn(
-        'min-h-12 flex-row items-center gap-3 rounded-lg border px-3 py-2.5 active:opacity-75 disabled:opacity-50',
+        'min-h-12 flex-row items-center gap-3 rounded-md border px-3.5 py-3 active:opacity-80 disabled:opacity-50',
         borderBgClass,
       )}
     >
       {marker ? (
-        <Text variant="caption" className="rounded-md bg-muted px-2 py-1 font-bold">{marker}</Text>
+        <View className={cn('h-7 w-7 shrink-0 items-center justify-center rounded-full', markerBgClass)}>
+          <Text variant="caption" className={cn('font-bold', markerTextClass)}>{marker}</Text>
+        </View>
       ) : null}
       <View className="min-w-0 flex-1 gap-0.5">
         <Text className={cn('font-semibold', labelColorClass)}>{label}</Text>

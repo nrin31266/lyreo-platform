@@ -3,6 +3,7 @@ import { AppState, Linking } from 'react-native';
 import { Avatar } from '@/components/ui/avatar';
 import { AudioPlayerBar } from '@/media/audio-player-bar';
 import { AudioRecorderControl } from '@/media/audio-recorder-control';
+import { resetAudioSessionModeForTests } from '@/media/audio-session';
 import { AuthImage } from '@/media/auth-image';
 import type { PlaybackController } from '@/media/types';
 import { useAudioPlayer } from '@/media/use-audio-player';
@@ -202,6 +203,7 @@ jest.mock('expo-file-system', () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  resetAudioSessionModeForTests();
   mockYoutubeIframeProps.length = 0;
   mockExpoImageProps.length = 0;
   mockNetInfoConnected = true;
@@ -577,6 +579,7 @@ it('useAudioPlayer replays from 0 after completion and aborts stale async loads/
   expect(mockPlayerInstance.play).toHaveBeenCalledTimes(1);
 
   // Pause while play()'s setAudioModeAsync is pending prevents playback from resuming.
+  resetAudioSessionModeForTests();
   let resolveAudioMode!: () => void;
   mockSetAudioModeAsync.mockImplementationOnce(
     () => new Promise<undefined>((resolve) => { resolveAudioMode = () => resolve(undefined); }),
@@ -593,6 +596,24 @@ it('useAudioPlayer replays from 0 after completion and aborts stale async loads/
   });
   expect(mockPlayerInstance.play).not.toHaveBeenCalled();
   await view.unmount();
+
+  // Deduplicates setAudioModeAsync and skips setPlaybackRate at normal 1.0x speed.
+  resetAudioSessionModeForTests();
+  mockSetAudioModeAsync.mockClear();
+  mockPlayerInstance.setPlaybackRate.mockClear();
+  let rateController!: ReturnType<typeof useAudioPlayer>;
+  function RateHarness() {
+    rateController = useAudioPlayer({ sourceUri: 21, defaultPlaybackSpeed: 1.0 });
+    return null;
+  }
+  const rateView = await render(<RateHarness />);
+  await act(async () => {
+    await rateController.play();
+    await rateController.play({ fromStart: true });
+  });
+  expect(mockSetAudioModeAsync).toHaveBeenCalledTimes(1);
+  expect(mockPlayerInstance.setPlaybackRate).not.toHaveBeenCalled();
+  await rateView.unmount();
 
   // Unmounting during pending download does not call player.replace afterward.
   let resolveDownload!: (uri: string) => void;

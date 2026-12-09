@@ -61,7 +61,7 @@ export function Dialog({ open, onClose, title, children, mascot, footer }: Dialo
           style={{ paddingTop: top + spacing.md, paddingBottom: bottom + spacing.md, paddingLeft: left + spacing.gutter, paddingRight: right + spacing.gutter }}
         >
           <Animated.View
-            className="max-h-full w-full self-center gap-3 rounded-2xl border border-border bg-surface-elevated p-4"
+            className="max-h-full w-full self-center gap-3 rounded-lg border border-border bg-surface-elevated p-4"
             style={[{ maxWidth: layout.formWidth }, panel]}
           >
             <View className="flex-row items-center gap-2">

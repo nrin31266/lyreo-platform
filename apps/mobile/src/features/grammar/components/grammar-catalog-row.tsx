@@ -1,9 +1,8 @@
-import { Calendar, ChevronRight } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
-import { Badge } from '@/components/ui/badge';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { DifficultyLevelBadge } from '@/features/assessment/components/difficulty-level-badge';
@@ -22,6 +21,9 @@ type GrammarCatalogRowProps = {
   locked: boolean;
   onPress: (item: GrammarCatalogItem) => void;
   rightSlot?: React.ReactNode;
+  grouped?: boolean;
+  isFirst?: boolean;
+  isLast?: boolean;
 };
 
 export const GrammarCatalogRow = memo(function GrammarCatalogRow({
@@ -29,6 +31,9 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
   locked,
   onPress,
   rightSlot,
+  grouped = false,
+  isFirst = false,
+  isLast = false,
 }: GrammarCatalogRowProps) {
   const { t, i18n } = useTranslation('mobile');
   const title = grammarTitle(item, i18n.language);
@@ -46,7 +51,15 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
       })}
       onPress={() => onPress(item)}
       className={cn(
-        'mb-2.5 min-h-16 flex-row items-center gap-3 rounded-2xl border border-border/60 bg-surface px-3.5 py-3 active:opacity-80',
+        'min-h-[60px] flex-row items-center gap-3 bg-surface px-3.5 py-2.5',
+        grouped
+          ? cn(
+              'border-x border-border/70',
+              isFirst && 'rounded-t-lg border-t',
+              isLast && 'mb-2 rounded-b-lg border-b',
+              !isLast && 'border-b border-border/40',
+            )
+          : 'mb-2 rounded-lg border border-border/70',
         locked && 'opacity-85',
       )}
     >
@@ -66,7 +79,7 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
         />
       )}
 
-      <View className="min-w-0 flex-1 gap-1.5">
+      <View className="min-w-0 flex-1 gap-1">
         <Text variant="body" className="font-semibold text-foreground">
           {title}
         </Text>
@@ -87,21 +100,6 @@ export const GrammarCatalogRow = memo(function GrammarCatalogRow({
             <Text variant="caption" className="text-muted-foreground">
               {t('grammar.comingSoonCount')}
             </Text>
-          ) : null}
-          {item.kind === 'bank' && item.year ? (
-            <Badge
-              tone="primary"
-              label={String(item.year)}
-              icon={
-                <Icon
-                  icon={Calendar}
-                  size="inline"
-                  tone="primary"
-                  accessible={false}
-                  importantForAccessibility="no"
-                />
-              }
-            />
           ) : null}
           {item.kind === 'subtopic' && item.difficultyLevel ? (
             <DifficultyLevelBadge level={item.difficultyLevel} />

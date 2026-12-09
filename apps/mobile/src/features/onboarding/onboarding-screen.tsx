@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Minus, Plus, Sparkles } from 'lucide-react-native';
+import { CheckCircle2, Minus, Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -153,7 +153,7 @@ export function OnboardingScreen() {
         <Badge
           label={t('onboarding.resultEyebrow')}
           tone="primary"
-          icon={<Icon icon={Sparkles} tone="primary" size="inline" />}
+          icon={<Icon icon={CheckCircle2} tone="primary" size="inline" />}
         />
         <Text variant="display">{t('onboarding.resultTitle')}</Text>
         <Text className="text-muted-foreground">{t('onboarding.resultSubtitle')}</Text>

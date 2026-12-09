@@ -64,6 +64,10 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/vocabulary-entry.tsx',
     './(app)/vocabulary-flashcards.tsx',
     './(app)/vocabulary-guess.tsx',
+    './(app)/vocabulary-practice.tsx',
+    './(app)/vocabulary-history.tsx',
+    './(app)/vocabulary-collection.tsx',
+    './(app)/vocabulary-due.tsx',
     './(app)/grammar-catalog.tsx',
     './(app)/grammar-session.tsx',
     './(app)/grammar-history.tsx',
@@ -136,6 +140,62 @@ test('APP_ROUTES and CurriculumContext helpers preserve route contracts', () => 
   assert.equal(activityRoute.pathname, '/(app)/lessons/[lessonId]/activities/[activityId]');
   assert.equal(activityRoute.params.activityId, 'activity-3');
   assert.deepEqual(parseCurriculumContext(activityRoute.params.curriculumContext), context);
+});
+
+import {
+  buildVocabularyCollectionRoute,
+  buildVocabularyDueRoute,
+  buildVocabularyHistoryRoute,
+} from '@/navigation/routes';
+import {
+  buildVocabularyModeRoute,
+  buildVocabularyPracticeRoute,
+  parsePracticeLaunch,
+} from '@/navigation/vocabulary-practice-route';
+
+test('vocabulary MOB-13 and MOB-14 route builders produce valid hrefs', () => {
+  const unitId = '11111111-1111-4111-8111-111111111111';
+  const entryId = '22222222-2222-4222-8222-222222222222';
+  const colId = '33333333-3333-4333-8333-333333333333';
+
+  assert.deepEqual(buildVocabularyCollectionRoute(colId), {
+    pathname: APP_ROUTES.vocabulary.collection,
+    params: { collectionId: colId },
+  });
+  assert.deepEqual(buildVocabularyDueRoute({ collectionId: colId, collectionName: 'My List' }), {
+    pathname: APP_ROUTES.vocabulary.due,
+    params: { collectionId: colId, collectionName: 'My List' },
+  });
+  assert.deepEqual(buildVocabularyHistoryRoute({ unitId }), {
+    pathname: APP_ROUTES.vocabulary.history,
+    params: { unitId },
+  });
+
+  const practiceRoute = buildVocabularyPracticeRoute({
+    kind: 'CREATE',
+    input: {
+      scope: { type: 'UNIT', id: unitId },
+      mode: 'MIXED',
+      limit: 10,
+      entryIds: [entryId],
+      autoStart: true,
+    },
+  });
+  assert.equal(practiceRoute.pathname, APP_ROUTES.vocabulary.practice);
+  const parsed = parsePracticeLaunch(practiceRoute.params);
+  assert.equal(parsed?.kind, 'CREATE');
+  if (parsed?.kind === 'CREATE') {
+    assert.deepEqual(parsed.input.entryIds, [entryId]);
+    assert.equal(parsed.input.autoStart, true);
+  }
+  assert.equal(
+    buildVocabularyModeRoute({ scope: { type: 'UNIT', id: unitId }, mode: 'LISTEN_WRITE', limit: 8 }).pathname,
+    APP_ROUTES.vocabulary.practice,
+  );
+  assert.equal(
+    buildVocabularyModeRoute({ scope: { type: 'UNIT', id: unitId }, mode: 'GUESS_WORD', limit: 8 }).pathname,
+    APP_ROUTES.vocabulary.guess,
+  );
 });
 
 test('grammar-route validates topic/subtopic/bank/difficulty and rejects invalid combinations', () => {

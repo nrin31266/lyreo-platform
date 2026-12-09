@@ -21,13 +21,13 @@ import { Icon, type IconTone } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 
-type TileTone = {
+type TileToneSpec = {
   bg: string;
   fg: string;
   icon: IconTone;
 };
 
-const TONE_CLASSES: Readonly<Record<'primary' | 'info' | 'success' | 'accent' | 'warning' | 'destructive', TileTone>> = {
+const TONE_CLASSES: Readonly<Record<'primary' | 'info' | 'success' | 'accent' | 'warning' | 'destructive', TileToneSpec>> = {
   primary: { bg: 'bg-primary-subtle', fg: 'text-primary-subtle-foreground', icon: 'primary' },
   info: { bg: 'bg-info-subtle', fg: 'text-info-subtle-foreground', icon: 'info' },
   success: { bg: 'bg-success-subtle', fg: 'text-success-subtle-foreground', icon: 'success' },
@@ -40,19 +40,27 @@ const TOPIC_SPEC_MAP: Readonly<
   Record<string, { icon: LucideIcon; tone: keyof typeof TONE_CLASSES }>
 > = {
   BookOpen: { icon: BookOpen, tone: 'primary' },
-  FileText: { icon: FileText, tone: 'accent' },
+  FileText: { icon: FileText, tone: 'info' },
   Clock: { icon: Clock, tone: 'info' },
   RefreshCw: { icon: RefreshCw, tone: 'success' },
-  Palette: { icon: Palette, tone: 'warning' },
+  Palette: { icon: Palette, tone: 'accent' },
   Zap: { icon: Zap, tone: 'warning' },
   User: { icon: User, tone: 'info' },
   BarChart: { icon: BarChart3, tone: 'primary' },
   BarChart3: { icon: BarChart3, tone: 'primary' },
-  Link: { icon: Link, tone: 'info' },
+  Link: { icon: Link, tone: 'success' },
   GitBranch: { icon: GitBranch, tone: 'accent' },
   PenTool: { icon: PenTool, tone: 'success' },
   Shuffle: { icon: Shuffle, tone: 'primary' },
   Award: { icon: Award, tone: 'accent' },
+};
+
+const DIFFICULTY_TILE_TONES: Readonly<Record<number, keyof typeof TONE_CLASSES>> = {
+  1: 'success',
+  2: 'info',
+  3: 'primary',
+  4: 'warning',
+  5: 'destructive',
 };
 
 function LockCornerBadge() {
@@ -74,7 +82,7 @@ function LockCornerBadge() {
 }
 
 /**
- * Distinct, warm illustrated badge for grammar topics; keeps artwork visible under lock.
+ * Multi-tone educational tile for grammar topics (Ocean Blue, Sky, Emerald, Amber, Orange).
  */
 export function GrammarTopicIcon({
   iconName,
@@ -94,7 +102,7 @@ export function GrammarTopicIcon({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className={cn(
-        'relative h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
+        'relative h-10 w-10 shrink-0 items-center justify-center rounded-md',
         toneSpec.bg,
       )}
     >
@@ -112,16 +120,8 @@ export function GrammarTopicIcon({
   );
 }
 
-const DIFFICULTY_TILE_TONES: Readonly<Record<number, keyof typeof TONE_CLASSES>> = {
-  1: 'success',
-  2: 'info',
-  3: 'primary',
-  4: 'warning',
-  5: 'destructive',
-};
-
 /**
- * Numbered lesson tile for grammar subtopics; preserves color & lesson order even when locked.
+ * Numbered lesson tile for grammar subtopics, tinted by difficulty level for quick scanning.
  */
 export function GrammarSubtopicTile({
   index,
@@ -142,7 +142,7 @@ export function GrammarSubtopicTile({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className={cn(
-        'relative h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
+        'relative h-10 w-10 shrink-0 items-center justify-center rounded-md',
         toneSpec.bg,
       )}
     >
@@ -175,7 +175,7 @@ export function GrammarBankTile({
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       className={cn(
-        'relative h-11 w-11 shrink-0 items-center justify-center rounded-2xl',
+        'relative h-10 w-10 shrink-0 items-center justify-center rounded-md',
         toneSpec.bg,
       )}
     >

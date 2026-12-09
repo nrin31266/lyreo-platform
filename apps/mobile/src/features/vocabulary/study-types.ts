@@ -1,4 +1,6 @@
-export const PRACTICE_MODES = ['GUESS_WORD', 'CHOOSE_MEANING', 'CHOOSE_WORD', 'LETTER_SCRAMBLE', 'MISSING_LETTERS', 'LISTEN_WRITE', 'CONTEXT_CLOZE', 'MIXED'] as const;
+export const STANDARD_PRACTICE_MODES = ['CHOOSE_MEANING', 'CHOOSE_WORD', 'LETTER_SCRAMBLE', 'MISSING_LETTERS', 'LISTEN_WRITE', 'CONTEXT_CLOZE'] as const;
+export type StandardPracticeMode = typeof STANDARD_PRACTICE_MODES[number];
+export const PRACTICE_MODES = ['GUESS_WORD', ...STANDARD_PRACTICE_MODES, 'MIXED'] as const;
 export type PracticeMode = typeof PRACTICE_MODES[number];
 export type ModeAvailability = Record<PracticeMode, number>;
 export type StudyPack = {
@@ -24,7 +26,6 @@ export type StudyUnitDetail = StudyUnit & { packId: string; modeAvailability: Mo
 export type EntryMediaSlot = 'image' | 'ukAudio' | 'usAudio' | 'exampleAudio' | 'secondExampleAudio';
 export type EntryAudioSlot = Exclude<EntryMediaSlot, 'image'>;
 
-// Launch contracts only. MOB-12/13 own practice; Flashcard study starts in phase 4.
 export type VocabularyStudyScope = { unitId: string; packId?: string } | { packId: string; unitId?: never };
 export type VocabularyPracticeLaunch = VocabularyStudyScope & { mode: PracticeMode; modes?: Exclude<PracticeMode, 'MIXED'>[]; entryIds?: string[]; limit?: number; curriculumContext?: import('@/navigation/routes').CurriculumContext };
-export type VocabularyFlashcardLaunch = VocabularyStudyScope & { scope: 'DUE_AND_NEW' | 'ALL'; limit: number };
+export type VocabularyFlashcardLaunch = VocabularyStudyScope & { scope: 'DUE_AND_NEW' | 'ALL'; limit: number; autoStart?: boolean };

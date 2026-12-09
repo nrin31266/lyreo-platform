@@ -1,26 +1,27 @@
 import { cva, type VariantProps } from 'class-variance-authority';
 import type { ComponentProps, ReactNode } from 'react';
-import { ActivityIndicator, type Pressable, View } from 'react-native';
+import { ActivityIndicator, Platform, type Pressable, View } from 'react-native';
 import { cn } from '../../lib/utils';
 import { AnimatedPressable } from './animated-pressable';
 import { Text } from './text';
 import { useSafeThemeColors } from './use-safe-theme';
 
 const buttonVariants = cva(
-  'flex-row items-center justify-center gap-2 active:opacity-85 disabled:opacity-50',
+  'flex-row items-center justify-center gap-2 disabled:opacity-50',
   {
     variants: {
       variant: {
         default: 'bg-primary',
-        secondary: 'bg-secondary',
+        soft: 'bg-primary-subtle',
+        secondary: 'bg-muted',
         outline: 'border border-border bg-surface',
         ghost: 'bg-transparent',
         destructive: 'bg-destructive',
       },
       size: {
-        xs: 'min-h-8 px-2.5 py-1',
-        sm: 'min-h-10 px-3 py-2',
-        default: 'min-h-12 px-4 py-2',
+        xs: 'min-h-8 px-3 py-1',
+        sm: 'min-h-10 px-3.5 py-1.5',
+        default: 'min-h-12 px-4 py-2.5',
         lg: 'min-h-14 px-5 py-3',
       },
       shape: {
@@ -28,6 +29,10 @@ const buttonVariants = cva(
         pill: 'rounded-full',
       },
     },
+    compoundVariants: [
+      { size: 'xs', shape: 'rounded', className: 'rounded-sm' },
+      { size: 'sm', shape: 'rounded', className: 'rounded-sm' },
+    ],
     defaultVariants: { variant: 'default', size: 'default', shape: 'rounded' },
   },
 );
@@ -36,7 +41,8 @@ const labelVariants = cva('shrink text-center font-semibold', {
   variants: {
     variant: {
       default: 'text-primary-foreground',
-      secondary: 'text-secondary-foreground',
+      soft: 'text-primary-subtle-foreground',
+      secondary: 'text-foreground',
       outline: 'text-foreground',
       ghost: 'text-foreground',
       destructive: 'text-destructive-foreground',
@@ -54,7 +60,8 @@ const labelVariants = cva('shrink text-center font-semibold', {
 const sizeHitSlop = { xs: 8, sm: 4, default: 0, lg: 0 };
 const spinnerColors = {
   default: 'primaryForeground',
-  secondary: 'secondaryForeground',
+  soft: 'primary',
+  secondary: 'foreground',
   outline: 'foreground',
   ghost: 'foreground',
   destructive: 'destructiveForeground',
@@ -80,10 +87,11 @@ export function Button({
   fullWidth = false,
   loading = false,
   disabled,
-  haptic = variant === 'default',
+  haptic = variant === 'default' || variant === 'soft',
   leftIcon,
   rightIcon,
   onPress,
+  style,
   children,
   accessibilityRole = 'button',
   accessibilityState,
@@ -91,6 +99,25 @@ export function Button({
 }: ButtonProps) {
   const isDisabled = Boolean(disabled || loading);
   const colors = useSafeThemeColors();
+  const resolvedVariant = variant ?? 'default';
+  const elevatedShadow =
+    resolvedVariant === 'default' && !isDisabled
+      ? Platform.select({
+          ios: {
+            shadowColor: colors.primary,
+            shadowOpacity: 0.22,
+            shadowRadius: 8,
+            shadowOffset: { width: 0, height: 3 },
+          },
+          android: { elevation: 2 },
+        })
+      : undefined;
+
+  const resolvedStyle: ButtonProps['style'] = elevatedShadow
+    ? typeof style === 'function'
+      ? (state) => [elevatedShadow, style(state)]
+      : [elevatedShadow, style]
+    : style;
 
   return (
     <AnimatedPressable
@@ -99,12 +126,13 @@ export function Button({
       accessibilityState={{ ...accessibilityState, disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       className={cn(buttonVariants({ variant, size, shape }), fullWidth && 'w-full', className)}
+      style={resolvedStyle}
       hitSlop={props.hitSlop ?? sizeHitSlop[size ?? 'default']}
       haptic={haptic}
       onPress={onPress}
     >
       {loading ? (
-        <ActivityIndicator size="small" color={colors[spinnerColors[variant ?? 'default']]} />
+        <ActivityIndicator size="small" color={colors[spinnerColors[resolvedVariant]]} />
       ) : leftIcon}
       {typeof children === 'string' || typeof children === 'number' ? (
         <Text className={cn(labelVariants({ variant, size }), labelClassName)}>

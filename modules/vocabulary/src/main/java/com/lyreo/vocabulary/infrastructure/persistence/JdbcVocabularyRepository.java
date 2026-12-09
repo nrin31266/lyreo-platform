@@ -171,6 +171,43 @@ public class JdbcVocabularyRepository implements VocabularyRepository {
     }
 
     @Override
+    public List<VocabularyCard> duePageByCollection(UUID learnerId, UUID collectionId, Instant now, int offset, int limit) {
+        return jdbc.query("""
+            SELECT c.*
+            FROM vocabulary_card c
+            JOIN vocabulary_collection_item ci ON ci.card_id = c.id
+            WHERE c.learner_id = :learner
+              AND ci.collection_id = :collectionId
+              AND c.suspended_at IS NULL
+              AND c.next_review_at <= :now
+            ORDER BY c.next_review_at, c.id
+            LIMIT :limit OFFSET :offset
+            """, new MapSqlParameterSource()
+            .addValue("learner", learnerId)
+            .addValue("collectionId", collectionId)
+            .addValue("now", Timestamp.from(now))
+            .addValue("limit", limit)
+            .addValue("offset", offset), this::map);
+    }
+
+    @Override
+    public long countDueByCollection(UUID learnerId, UUID collectionId, Instant now) {
+        Long count = jdbc.queryForObject("""
+            SELECT count(*)
+            FROM vocabulary_card c
+            JOIN vocabulary_collection_item ci ON ci.card_id = c.id
+            WHERE c.learner_id = :learner
+              AND ci.collection_id = :collectionId
+              AND c.suspended_at IS NULL
+              AND c.next_review_at <= :now
+            """, new MapSqlParameterSource()
+            .addValue("learner", learnerId)
+            .addValue("collectionId", collectionId)
+            .addValue("now", Timestamp.from(now)), Long.class);
+        return count == null ? 0L : count;
+    }
+
+    @Override
     public boolean deleteCard(UUID learnerId, UUID cardId) {
         return jdbc.update(
             "DELETE FROM vocabulary_card WHERE id = :id AND learner_id = :learner",

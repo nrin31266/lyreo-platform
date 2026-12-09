@@ -80,7 +80,7 @@ export function GrammarQuestionCard({
 
   return (
     <Animated.View key={question.id} entering={entering} className="gap-4">
-      <View className="rounded-2xl border border-border bg-surface p-4">
+      <View className="rounded-lg border border-border bg-surface p-4">
         <GrammarStemText
           text={question.text ?? ''}
           filledText={stemFill}
@@ -119,7 +119,7 @@ export function GrammarQuestionCard({
       {checkedFeedback ? (
         <Animated.View
           entering={entering}
-          className="gap-3 rounded-2xl border border-border bg-surface p-4"
+          className="gap-3 rounded-lg border border-border bg-surface p-4"
         >
           <View className="flex-row items-center gap-2">
             <Icon

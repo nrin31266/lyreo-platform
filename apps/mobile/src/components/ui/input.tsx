@@ -41,7 +41,7 @@ export function Input({
       {label ? <Text className="font-semibold">{label}</Text> : null}
       <View
         className={cn(
-          'min-h-12 flex-row items-center gap-2 rounded-xl border bg-muted/40 pl-3 pr-2',
+          'min-h-12 flex-row items-center gap-2 rounded-md border bg-surface pl-3 pr-2',
           error ? 'border-destructive' : focused ? 'border-ring' : 'border-input',
         )}
       >

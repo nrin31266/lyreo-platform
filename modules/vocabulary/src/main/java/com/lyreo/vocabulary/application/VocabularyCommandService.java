@@ -14,9 +14,11 @@ import com.lyreo.vocabulary.application.port.VocabularyCatalog;
 import com.lyreo.vocabulary.application.port.VocabularyCollectionRepository;
 import com.lyreo.vocabulary.application.port.VocabularyRepository;
 import com.lyreo.vocabulary.domain.VocabularyCard;
+import com.lyreo.vocabulary.domain.VocabularyStudyModels;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.Normalizer;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
 import org.springframework.context.ApplicationEventPublisher;
@@ -217,15 +219,68 @@ public class VocabularyCommandService {
     }
 
     public DuePage duePage(UUID learnerId, int page, int size) {
+        return duePage(learnerId, null, page, size);
+    }
+
+    public DuePage duePage(UUID learnerId, UUID collectionId, int page, int size) {
         if (page < 0 || page > 100000 || size < 1 || size > 100) {
             throw new RequestValidationException("page must be between 0 and 100000 and size between 1 and 100");
         }
+        if (collectionId != null && (collections == null || collections.findCollection(learnerId, collectionId).isEmpty())) {
+            throw new ResourceNotFoundException("Vocabulary collection not found");
+        }
         Instant now = Instant.now();
-        long total = repository.countDue(learnerId, now);
+        long total = collectionId == null
+            ? repository.countDue(learnerId, now)
+            : repository.countDueByCollection(learnerId, collectionId, now);
         List<VocabularyCard> items = total == 0
             ? List.of()
-            : repository.duePage(learnerId, now, page * size, size);
+            : (collectionId == null
+                ? repository.duePage(learnerId, now, page * size, size)
+                : repository.duePageByCollection(learnerId, collectionId, now, page * size, size));
         return new DuePage(items, total, page, size, (long) (page + 1) * size < total);
+    }
+
+    public String classifySrsState(VocabularyCard card, Instant now) {
+        return VocabularyStudyModels.classifySrsState(
+            card.reviewCount(),
+            card.nextReviewAt(),
+            card.stability(),
+            now
+        );
+    }
+
+    public Map<SpacedRepetitionScheduler.Rating, VocabularyStudyModels.IntervalPreview> intervalPreviews(
+        VocabularyCard card,
+        Instant now
+    ) {
+        return computeIntervalPreviews(
+            card.stability(),
+            card.difficulty(),
+            card.reviewCount(),
+            card.lapseCount(),
+            now
+        );
+    }
+
+    private Map<SpacedRepetitionScheduler.Rating, VocabularyStudyModels.IntervalPreview> computeIntervalPreviews(
+        double stability,
+        double difficulty,
+        int reviewCount,
+        int lapseCount,
+        Instant now
+    ) {
+        if (scheduler == null) {
+            return Map.of();
+        }
+        Map<SpacedRepetitionScheduler.Rating, VocabularyStudyModels.IntervalPreview> previews =
+            new EnumMap<>(SpacedRepetitionScheduler.Rating.class);
+        for (SpacedRepetitionScheduler.Rating rating : SpacedRepetitionScheduler.Rating.values()) {
+            var res = scheduler.schedule(stability, difficulty, reviewCount, lapseCount, rating, now);
+            long days = Math.max(1L, Duration.between(now, res.nextReviewAt()).toDays());
+            previews.put(rating, new VocabularyStudyModels.IntervalPreview(res.nextReviewAt(), days));
+        }
+        return previews;
     }
 
     @Transactional
@@ -236,6 +291,17 @@ public class VocabularyCommandService {
     }
 
     public record DuePage(List<VocabularyCard> items, long total, int page, int size, boolean hasMore) {}
+
+    public record CardReviewOutcome(
+        UUID cardId,
+        String srsState,
+        Instant nextReviewAt,
+        double stability,
+        double difficulty,
+        int reviewCount,
+        int lapseCount,
+        Map<SpacedRepetitionScheduler.Rating, VocabularyStudyModels.IntervalPreview> intervalPreviews
+    ) {}
 
     @Transactional
     public SpacedRepetitionScheduler.ScheduleResult review(
@@ -254,6 +320,22 @@ public class VocabularyCommandService {
         Integer expectedReviewCount,
         String idempotencyKey
     ) {
+        CardReviewOutcome outcome = reviewWithDetails(learnerId, cardId, rating, expectedReviewCount, idempotencyKey);
+        return new SpacedRepetitionScheduler.ScheduleResult(
+            outcome.nextReviewAt(),
+            outcome.stability(),
+            outcome.difficulty()
+        );
+    }
+
+    @Transactional
+    public CardReviewOutcome reviewWithDetails(
+        UUID learnerId,
+        UUID cardId,
+        SpacedRepetitionScheduler.Rating rating,
+        Integer expectedReviewCount,
+        String idempotencyKey
+    ) {
         if (expectedReviewCount != null && expectedReviewCount < 0) {
             throw new RequestValidationException("expectedReviewCount must be >= 0");
         }
@@ -263,7 +345,7 @@ public class VocabularyCommandService {
             "vocabulary.card.review",
             idempotencyKey,
             fingerprint,
-            SpacedRepetitionScheduler.ScheduleResult.class,
+            CardReviewOutcome.class,
             () -> {
                 VocabularyCard card = repository.findCardForUpdate(learnerId, cardId)
                     .orElseThrow(() -> new ResourceNotFoundException("Vocabulary card not found: " + cardId));
@@ -290,7 +372,32 @@ public class VocabularyCommandService {
                         at
                     ));
                 }
-                return result;
+                int newReviewCount = card.reviewCount() + 1;
+                int newLapseCount = card.lapseCount() + (rating == SpacedRepetitionScheduler.Rating.AGAIN ? 1 : 0);
+                String srsState = VocabularyStudyModels.classifySrsState(
+                    newReviewCount,
+                    result.nextReviewAt(),
+                    result.stability(),
+                    at
+                );
+                Map<SpacedRepetitionScheduler.Rating, VocabularyStudyModels.IntervalPreview> previews =
+                    computeIntervalPreviews(
+                        result.stability(),
+                        result.difficulty(),
+                        newReviewCount,
+                        newLapseCount,
+                        at
+                    );
+                return new CardReviewOutcome(
+                    card.id(),
+                    srsState,
+                    result.nextReviewAt(),
+                    result.stability(),
+                    result.difficulty(),
+                    newReviewCount,
+                    newLapseCount,
+                    previews
+                );
             }
         );
     }

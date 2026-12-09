@@ -51,21 +51,31 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
         data={hits}
         keyExtractor={resultKey}
         renderItem={renderItem}
+        showsVerticalScrollIndicator={false}
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{ gap: spacing.sm, paddingBottom: spacing.lg, flexGrow: 1 }}
         ListHeaderComponent={hits.length ? <Text variant="caption" className="pb-1 font-medium" accessibilityLiveRegion="polite">{t('lexicon.resultsFor', { query })}</Text> : null}
         ListEmptyComponent={!query ? (
-          <View className="flex-row items-start gap-3 rounded-lg bg-primary-subtle p-4">
-            <View className="min-w-0 flex-1 gap-2">
+          <View className="flex-row items-start gap-3 rounded-lg border border-border/70 bg-primary-subtle p-3.5">
+            <View className="min-w-0 flex-1 gap-1.5">
               <Text variant="h2" className="text-primary-subtle-foreground">{t('lexicon.startTitle')}</Text>
               <Text className="text-primary-subtle-foreground">{t('lexicon.startDescription')}</Text>
             </View>
             <Mascot mood="searching" size="md" />
           </View>
         ) : !valid ? <AlertBanner tone="warning" message={t('lexicon.queryTooLong')} />
-          : busy && !result.data ? <View className="gap-2" accessibilityLabel={t('lexicon.loading')}><Skeleton className="h-24" /><Skeleton className="h-24" /><Skeleton className="h-24" /></View>
+          : busy && !result.data ? (
+            <View className="overflow-hidden rounded-lg border border-border/70 bg-surface" accessibilityLabel={t('lexicon.loading')} accessibilityRole="progressbar">
+              {[0, 1, 2].map((idx) => (
+                <View key={idx} className={`gap-1.5 px-3.5 py-2.5 ${idx < 2 ? 'border-b border-border/40' : ''}`}>
+                  <Skeleton className="h-4 w-2/5 rounded-sm" />
+                  <Skeleton className="h-3 w-4/5 rounded-sm" />
+                </View>
+              ))}
+            </View>
+          )
             : result.isError ? <LexiconErrorState error={result.error} onRetry={() => void result.refetch()} />
               : <EmptyState title={t('lexicon.noResultsTitle')} message={t('lexicon.noResultsDescription', { query })} icon={<Icon icon={Search} tone="primary" />} />}
         ListFooterComponent={result.data && valid && !result.waiting ? (

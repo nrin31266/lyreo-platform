@@ -66,6 +66,7 @@ export function Screen({
     <View className="flex-1 bg-background" style={{ paddingTop: topPadding, paddingBottom: bottomPadding }}>
       <Scroll
         className={cn('flex-1 bg-background', className)}
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           flexGrow: 1,
           ...contentPadding,

@@ -10,15 +10,15 @@ Nguồn giá trị chạy trong app là [semantic.ts](src/theme/semantic.ts) và
 
 | Vai trò | Sáng dịu | Tối | Dùng khi |
 | --- | --- | --- | --- |
-| `background` | `#F6F7FC` | `#111427` | Nền màn hình |
-| `surface` | `#FFFFFF` | `#191D33` | Nhóm cài đặt, danh mục, thanh điều khiển |
-| `surfaceElevated` | `#FFFFFF` | `#272B45` | Lớp nổi cần phân biệt với nền |
-| `foreground` | `#171C34` | `#F4F5FF` | Nội dung chính |
-| `mutedForeground` | `#54607A` | `#ADB5CE` | Gợi ý, ngày giờ, nguồn dẫn |
-| `primary` | `#4F46E5` | `#A5ADFF` | Hành động học chính, focus, lựa chọn |
-| `primarySubtle` | `#EEF2FF` | `#1E1B4B` | Vùng câu mẫu và bề mặt được chọn |
+| `background` | `#F8FAFC` | `#0B1120` | Nền màn hình (Ocean Blue + Slate) |
+| `surface` | `#FFFFFF` | `#131C31` | Nhóm cài đặt, danh mục, thanh điều khiển |
+| `surfaceElevated` | `#FFFFFF` | `#1E293B` | Lớp nổi cần phân biệt với nền |
+| `foreground` | `#0F172A` | `#F8FAFC` | Nội dung chính |
+| `mutedForeground` | `#475569` | `#94A3B8` | Gợi ý, ngày giờ, nguồn dẫn |
+| `primary` | `#2563EB` | `#60A5FA` | Hành động học chính, focus, lựa chọn |
+| `primarySubtle` | `#EFF6FF` | `#172554` | Vùng câu mẫu và bề mặt được chọn |
 | `accent` | `#B45309` | `#FBBF24` | Kim cương, phần thưởng và gói |
-| `input` | `#7D849D` | `#7D849D` | Đường viền trường nhập |
+| `input` | `#64748B` | `#73849E` | Đường viền trường nhập |
 
 Dùng `success` với phản hồi đúng hoặc đã hoàn thành, `warning` với tình trạng cần xem, `destructive` với lỗi hoặc thao tác có hậu quả, `info` với thông tin trung tính. Ghép màu với chữ, dấu chọn, cờ hoặc biểu tượng có tên. Dùng màu chữ tương ứng cho từng bề mặt. Ví dụ, `primarySubtleForeground` đi với `primarySubtle`. Ngưỡng kiểm tra là 4,5:1 cho chữ thường và 3:1 cho viền trường nhập hoặc dấu focus cần nhìn thấy.
 
@@ -70,7 +70,7 @@ Trang chủ đặt biểu trưng Lyreo và ngữ cảnh học bên trái, avatar
 
 ## Elevation & Depth
 
-Nội dung dùng bề mặt đặc và đường ngăn mảnh. Dành một lớp blur nhẹ cho thanh tab, nằm trong lề màn với khoảng trống 8 dp phía trên vùng điều hướng hệ thống. Dùng bề mặt đặc khi thiết bị thiếu hỗ trợ blur. Tab đang chọn có nền và nhãn rõ ràng. Tab Thông báo ở cuối và hiện dấu chấm khi có tin chưa đọc.
+Nội dung dùng bề mặt đặc và đường ngăn mảnh. Thanh tab đáy thiết kế dạng viên thuốc nổi bo tròn (`rounded-full`) gọn nhẹ với pill chọn bên trong từng tab và nhãn 1 dòng; trên Android dùng bề mặt `surface` đặc + `elevation` mượt 60/120fps, trên iOS dùng lớp blur nhẹ ổn định. Tab Thông báo ở cuối và hiện dấu chấm khi có tin chưa đọc. Phân cấp chuyển tab cấp 1 trong màn dùng `UnderlineTabs`, còn bộ lọc phụ/chế độ dùng `Chip` ngang để tránh lồng nhiều `SegmentedControl` thô.
 
 ## Shapes
 
@@ -94,3 +94,23 @@ Kho Từ vựng trình bày một cột ảnh bìa nhỏ trên điện thoại v
 - Dùng token màu, chữ và khoảng cách từ nguồn của Mobile. Giữ một ngôn ngữ icon giữa tab, màn học, cài đặt và thông báo.
 - Kiểm tra bản sáng, tối, tiếng Việt có dấu, tên dài, bàn phím và phóng chữ. Kiểm tra vùng chạm/độ tương phản trên cả nền mặc định và nền có màu.
 - Lấy tiến độ, điểm và quyền từ dữ liệu thật. Ghi rõ dữ liệu mẫu trong UI Kit. Dùng trạng thái lỗi riêng cho yêu cầu tải thất bại.
+
+## Vocabulary Study & Mode-Switching Flow
+
+Từ vựng dùng mô hình **1-chạm để vào học ngay** kết hợp **Sổ từ cá nhân 2 phòng**, ưu tiên giảm số bước trước khi học và giữ nháp tự động 24 giờ khi chuyển chế độ:
+
+```mermaid
+flowchart TD
+    Hub["Tab Từ vựng (2 phòng)"] -->|"Phòng 1: Bộ từ chuẩn"| Catalog["Thư viện Bộ từ + Banner tiếp tục 24h"]
+    Hub -->|"Phòng 2: Sổ từ của tôi"| Notebook["Bộ sưu tập cá nhân + Bộ đếm SRS đến hạn"]
+    Notebook -->|"Ôn ngay (/due)"| DueSRS["Ôn SRS (4 nút đánh giá + hẹn ngày kế)"]
+    Notebook -->|"Mở / Sửa / Chuyển bộ"| CollectionDetail["Chi tiết Bộ sưu tập + Tìm kiếm + Di chuyển thẻ"]
+    Catalog --> PackUnit["Bộ từ / Bài học (Unit)"]
+    PackUnit -->|"1 chạm: Học thẻ ngay"| Flashcards["Flashcards (autoStart -> Thẻ 1)"]
+    PackUnit -->|"1 chạm: Luyện tập ngay"| Mixed["Luyện tập MIXED (autoStart -> Câu 1)"]
+    PackUnit -->|"Chọn chế độ / Tùy chỉnh"| Practice["6 chế độ chuẩn / Đoán từ"]
+    Flashcards <-->|"Pill trên Header: SwitchModeSheet"| Mixed
+    Mixed <-->|"Pill trên Header: SwitchModeSheet (lưu nháp 24h)"| Practice
+    Flashcards -->|"Nút Lưu (1 chạm)"| QuickSave["Lưu vào bộ Đã lưu + Toast kèm nút Đổi bộ"]
+    QuickSave -->|"Chạm Đổi bộ / Đã lưu"| Picker["CollectionPickerSheet (Đa bộ + Tạo bộ mới)"]
+```

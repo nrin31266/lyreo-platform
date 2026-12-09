@@ -1,11 +1,10 @@
 import { useRouter } from 'expo-router';
-import { ArrowRight, Check, ChevronRight, SlidersHorizontal, X } from 'lucide-react-native';
+import { Check, ChevronRight, Play, SlidersHorizontal, X } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, View } from 'react-native';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
-import { LoadingState } from '@/components/states/loading-state';
 import { StudySessionHeader } from '@/components/study/study-session-header';
 import { ActionFooter } from '@/components/ui/action-footer';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
@@ -38,6 +37,7 @@ import {
   type GrammarQuizMode,
 } from '@/navigation/grammar-route';
 import { spacing } from '@/theme';
+import { GrammarListSkeleton } from './components/grammar-list-skeleton';
 import {
   GrammarBankTile,
   GrammarSubtopicTile,
@@ -222,7 +222,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
     return (
       <Screen edges={['top']} contentWidth="reading">
         <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
-        <LoadingState label={t('grammar.loading')} />
+        <GrammarListSkeleton rows={4} />
       </Screen>
     );
   }
@@ -332,7 +332,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
             locked={catalogLocked}
           />
         ) : isDifficulty && difficultyData ? (
-          <View className="h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary-subtle">
+          <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted/70">
             <DifficultyStrengthBars level={difficultyData.level} />
           </View>
         ) : null}
@@ -346,7 +346,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
           ) : null}
           <View className="flex-row flex-wrap items-center gap-2 pt-0.5">
             {!isDifficulty && catalogData?.accessMode === 'FEATURE' ? <PlanBadge plan="PLUS" /> : null}
-            {isDifficulty ? <DifficultyLevelBadge level={difficultyData!.level} /> : null}
+            {isDifficulty ? <DifficultyLevelBadge level={difficultyData!.level} showBars={false} /> : null}
             {!isDifficulty && catalogData?.difficultyLevel ? (
               <DifficultyLevelBadge level={catalogData.difficultyLevel} />
             ) : null}
@@ -374,28 +374,42 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
               }),
             )
           }
-          className="flex-row items-center gap-3 rounded-2xl bg-primary-subtle p-4 active:opacity-80"
+          className="flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5"
         >
-          <Mascot mood="writing" size="sm" />
-          <View className="min-w-0 flex-1 gap-1">
-            <View className="flex-row flex-wrap items-center gap-2">
-              <Text variant="subtitle" className="text-primary-subtle-foreground">
-                {t('grammar.resumeBannerTitle')}
-              </Text>
-              {openRemainingLabel ? (
-                <Badge tone="primary" label={openRemainingLabel} />
-              ) : null}
-            </View>
-            <Text variant="caption" className="text-primary-subtle-foreground">
+          <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
+            <Icon icon={Play} size="control" tone="primary" accessible={false} importantForAccessibility="no" />
+          </View>
+          <View className="min-w-0 flex-1 gap-0.5">
+            <Text variant="body" className="font-bold text-primary-subtle-foreground" numberOfLines={1}>
+              {t('grammar.resumeBannerTitle')}
+            </Text>
+            <Text variant="caption" className="text-primary-subtle-foreground/80" numberOfLines={1}>
+              {openRemainingLabel ? `${openRemainingLabel} · ` : ''}
               {t('grammar.resumeBannerAction')}
             </Text>
           </View>
-          <Icon icon={ArrowRight} tone="primary" accessible={false} importantForAccessibility="no" />
+          <Button
+            size="sm"
+            leftIcon={<Icon icon={Play} size="inline" tone="primaryForeground" />}
+            onPress={() =>
+              router.push(
+                buildGrammarQuizRoute({
+                  kind: 'RESUME',
+                  sessionId: openSession.id,
+                  ...(route.kind !== 'difficulty' && route.curriculumContext
+                    ? { curriculumContext: route.curriculumContext }
+                    : {}),
+                }),
+              )
+            }
+          >
+            {t('vocabularyPractice.resumeBannerCta')}
+          </Button>
         </AnimatedPressable>
       ) : null}
 
       {countPresets.length > 0 ? (
-        <View className="gap-3 rounded-2xl border border-border/60 bg-surface p-4">
+        <View className="gap-3 rounded-lg border border-border/70 bg-surface p-3.5">
           <View className="gap-1.5">
             <Text variant="subtitle">{t('grammar.selectStudyMode')}</Text>
             <SegmentedControl
@@ -486,7 +500,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
   const listFooter = (
     <View className="gap-3 pt-4">
       {route.kind === 'topic' && subtopicsQuery.isLoading ? (
-        <LoadingState label={t('grammar.loading')} />
+        <GrammarListSkeleton rows={3} />
       ) : null}
       {recentSessions.length > 0 ? (
         <View className="gap-1">
@@ -514,6 +528,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
       <FlatList
         data={route.kind === 'topic' ? subtopics : []}
         keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
         ListHeaderComponent={listHeader}
         ListFooterComponent={listFooter}
@@ -523,6 +538,8 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
           const subTitle = grammarTitle(item, i18n.language);
           const isPlus = item.accessMode === 'FEATURE';
           const canSelect = isMixing && !subLocked && item.questionCount > 0;
+          const isFirst = index === 0;
+          const isLast = index === subtopics.length - 1;
 
           return (
             <AnimatedPressable
@@ -536,10 +553,13 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
                   : openSubtopicDetail(item)
               }
               className={cn(
-                'mb-2.5 min-h-16 flex-row items-center gap-3 rounded-2xl border px-3.5 py-3 active:opacity-80',
+                'min-h-[60px] flex-row items-center gap-3 border-x px-3.5 py-2.5',
+                isFirst && 'rounded-t-lg border-t',
+                isLast && 'mb-2 rounded-b-lg border-b',
+                !isLast && 'border-b border-border/40',
                 selected
-                  ? 'border-primary bg-primary-subtle/40'
-                  : 'border-border/60 bg-surface',
+                  ? 'border-primary/40 bg-primary-subtle'
+                  : 'border-border/70 bg-surface',
                 subLocked && 'opacity-85',
               )}
             >
