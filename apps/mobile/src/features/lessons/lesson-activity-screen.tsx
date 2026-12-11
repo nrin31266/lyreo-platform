@@ -20,11 +20,14 @@ import { FlatList, Pressable, ScrollView, Text as RNText, View, useWindowDimensi
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
+import { CurriculumNextStepBar, CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
+import type { CurriculumContext } from '@/navigation/routes';
 import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
 import { BackButton } from '@/components/navigation/back-button';
+import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
 import { Badge } from '@/components/ui/badge';
@@ -43,7 +46,7 @@ import { Text } from '@/components/ui/text';
 import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
 import type { PlaybackController } from '@/media';
 import { formatTimeMs } from '@/media/types';
-import { APP_ROUTES, buildLessonActivityRoute, buildLessonRoute, parseCurriculumContext } from '@/navigation/routes';
+import { APP_ROUTES, buildCurriculumPathRoute, buildLessonActivityRoute, buildLessonRoute, parseCurriculumContext } from '@/navigation/routes';
 import { useLearnerPreferences } from '@/features/preferences/use-learner-preferences';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import {
@@ -288,6 +291,7 @@ function DictationPractice({
   onToggleWordPool,
   onAnnotation,
   isUpdating,
+  curriculumContext,
 }: {
   lessonId: string;
   activityId: string;
@@ -299,6 +303,7 @@ function DictationPractice({
   onToggleWordPool: () => void;
   onAnnotation: (sentence: LessonSentence, annotation: LessonAnnotation) => void;
   isUpdating: boolean;
+  curriculumContext?: CurriculumContext;
 }) {
   const { t } = useTranslation('mobile');
   const colors = useSafeThemeColors();
@@ -663,6 +668,9 @@ function DictationPractice({
       {data.activity.status === 'COMPLETED' || progressResult?.activityCompleted ? (
         <Badge tone="success" label={t('lessons.dictation.activityComplete')} />
       ) : null}
+      {curriculumContext && progressResult?.matched && (
+        progressResult.activityCompleted || data.sentences.every(item => item.attempted)
+      ) ? <CurriculumNextStepBar context={curriculumContext} /> : null}
 
       <Pressable
         accessibilityRole="button"
@@ -754,7 +762,8 @@ export function LessonActivityScreen() {
   const lessonId = Array.isArray(params.lessonId) ? params.lessonId[0] : params.lessonId;
   const activityId = Array.isArray(params.activityId) ? params.activityId[0] : params.activityId;
   const parsedContext = useMemo(() => parseCurriculumContext(params.curriculumContext), [params.curriculumContext]);
-  const curriculumContext = parsedContext?.contentType === 'LESSON' ? parsedContext : undefined;
+  const hasLessonContext = parsedContext?.contentType === 'LESSON';
+  const curriculumContext = hasLessonContext ? parsedContext : undefined;
   const sentenceIds = curriculumContext?.config?.sentenceIds;
   const router = useRouter();
   const client = useApiClient();
@@ -820,7 +829,7 @@ export function LessonActivityScreen() {
         ? previous : undefined,
   });
   const complete = useMutation({
-    mutationFn: () => completeWatchActivity(client, lessonId, activityId, completionKeyRef.current),
+    mutationFn: () => completeWatchActivity(client, lessonId, activityId, completionKeyRef.current, curriculumContext?.itemId),
     onSuccess: async () => {
       completionKeyRef.current = generateIdempotencyKey();
       await Promise.all([
@@ -910,13 +919,29 @@ export function LessonActivityScreen() {
     return <Screen scroll={false} className="justify-center"><LoadingState label={t('lessons.loadingActivity')} /></Screen>;
   }
   const goBack = lessonId ? buildLessonRoute({ lessonId, curriculumContext }) : APP_ROUTES.tabs.learn;
+  if (activityType === 'SHADOWING' && !detail.isError) {
+    return (
+      <Screen>
+        <BackButton label={t('lessons.backToOverview')} fallbackHref={goBack} />
+        {curriculumContext ? <CurriculumStudyBanner context={curriculumContext} /> : null}
+        <EmptyState title={t('lessons.activities.SHADOWING')} message={t('lessons.shadowingUnavailable')}
+          icon={<Icon icon={Mic2} tone="muted" />}
+          action={curriculumContext ? (
+            <Button variant="outline" onPress={() => router.dismissTo(buildCurriculumPathRoute(curriculumContext.pathId))}>
+              {t('curriculum.returnToPath')}
+            </Button>
+          ) : undefined}
+        />
+      </Screen>
+    );
+  }
   if (detail.isError || activity.isError || !detail.data || !activity.data || !supportedActivity) {
     const error = detail.error ?? activity.error;
     const forbidden = error instanceof ApiError && error.kind === 'forbidden' ? error : null;
     return (
       <Screen scroll={false} contentClassName="gap-3">
         <BackButton label={t('lessons.backToOverview')} fallbackHref={goBack} />
-        <ErrorState message={t(forbidden ? 'lessons.lockedMessage' : activityType === 'SHADOWING' ? 'lessons.shadowingUnavailable' : 'lessons.activityLoadFailed')}
+        <ErrorState message={t(forbidden ? 'lessons.lockedMessage' : 'lessons.activityLoadFailed')}
           onRetry={forbidden || (!error && !supportedActivity) ? undefined : () => {
             if (detail.isError) void detail.refetch();
             else void activity.refetch();
@@ -927,7 +952,7 @@ export function LessonActivityScreen() {
     );
   }
 
-  const watchCompleted = complete.isSuccess || activity.data.activity.status === 'COMPLETED';
+  const watchCompleted = complete.isSuccess || (!curriculumContext && activity.data.activity.status === 'COMPLETED');
 
   const libraryBack = curriculumContext ? goBack : APP_ROUTES.tabs.learn;
   const isYouTube = detail.data.sourceType === 'YOUTUBE' && Boolean(detail.data.videoId);
@@ -1010,11 +1035,6 @@ export function LessonActivityScreen() {
               <Icon icon={ArrowLeft} size={20} tone="foreground" accessible={false} />
             </Pressable>
             <View className="min-w-0 flex-1">
-              {curriculumContext?.sectionTitle ? (
-                <Text variant="micro" numberOfLines={1} className="text-muted-foreground">
-                  {curriculumContext.sectionTitle}
-                </Text>
-              ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t('lessons.switchModeTitle')}
@@ -1078,7 +1098,8 @@ export function LessonActivityScreen() {
                     buildLessonActivityRoute({
                       lessonId,
                       activityId: item.id,
-                      curriculumContext,
+                      curriculumContext: curriculumContext?.config?.activityType && curriculumContext.config.activityType !== item.activityType
+                        ? undefined : curriculumContext,
                     }),
                   );
                 }}
@@ -1107,6 +1128,7 @@ export function LessonActivityScreen() {
           })}
       </ScrollView>
 
+      {curriculumContext ? <View className="px-2.5"><CurriculumStudyBanner context={curriculumContext} /></View> : null}
       {activityType === 'DICTATION' ? (
         <KeyboardAwareScrollView
           className="flex-1"
@@ -1126,6 +1148,7 @@ export function LessonActivityScreen() {
             onToggleWordPool={() => setWordPool((prev) => !prev)}
             onAnnotation={openAnnotation}
             isUpdating={activity.isPlaceholderData}
+            curriculumContext={curriculumContext}
           />
         </KeyboardAwareScrollView>
       ) : (
@@ -1166,10 +1189,11 @@ export function LessonActivityScreen() {
             }}
             ListFooterComponent={
               activityType === 'WATCH' ? (
-                <View className="px-3 pt-3">
+                <View className="gap-2 px-3 pt-3">
                   <Button loading={complete.isPending} disabled={watchCompleted} onPress={() => complete.mutate()}>
                     {watchCompleted ? t('lessons.watch.completed') : complete.isError ? t('lessons.watch.retryComplete') : t('lessons.watch.markComplete')}
                   </Button>
+                  {curriculumContext && complete.isSuccess ? <CurriculumNextStepBar context={curriculumContext} /> : null}
                 </View>
               ) : null
             }
@@ -1300,7 +1324,8 @@ export function LessonActivityScreen() {
                             buildLessonActivityRoute({
                               lessonId,
                               activityId: item.id,
-                              curriculumContext,
+                              curriculumContext: curriculumContext?.config?.activityType && curriculumContext.config.activityType !== item.activityType
+                                ? undefined : curriculumContext,
                             }),
                           );
                         }

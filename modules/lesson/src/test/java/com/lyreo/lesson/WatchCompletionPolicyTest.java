@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.contracts.lesson.LessonActivityCompletedEvent;
 import com.lyreo.contracts.lesson.LessonCompletedEvent;
+import com.lyreo.contracts.lesson.CurriculumWatchReplayedEvent;
 import com.lyreo.lesson.application.port.LessonPracticeRepository;
 import com.lyreo.lesson.application.port.LessonPracticeRepository.WatchCompletion;
 import com.lyreo.lesson.application.port.LessonPracticeRepository.WatchTarget;
@@ -27,6 +28,31 @@ import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.databind.ObjectMapper;
 
 class WatchCompletionPolicyTest {
+
+    @Test
+    void explicitCurriculumReplayPublishesOnlyScopedEvidence() {
+        LessonPracticeRepository repository = mock(LessonPracticeRepository.class);
+        List<Object> published = new ArrayList<>();
+        LessonPracticeService service = new LessonPracticeService(
+            repository, new DictationScoringPolicy(), published::add, new ObjectMapper()
+        );
+        UUID learnerId = UUID.randomUUID();
+        UUID lessonId = UUID.randomUUID();
+        UUID watchId = UUID.randomUUID();
+        UUID itemId = UUID.randomUUID();
+        UUID sentenceId = UUID.randomUUID();
+        when(repository.findWatchTarget(lessonId, watchId))
+            .thenReturn(Optional.of(new WatchTarget(lessonId, watchId, "WATCH", 1)));
+        when(repository.completeWatchActivity(learnerId, lessonId, watchId, 1))
+            .thenReturn(new WatchCompletion(1, 1, false));
+        when(repository.findActivitySentenceIds(lessonId, watchId)).thenReturn(List.of(sentenceId));
+
+        service.completeWatch(learnerId, lessonId, watchId, "replay-key", itemId);
+
+        assertThat(published).containsExactly(new CurriculumWatchReplayedEvent(
+            learnerId, lessonId, itemId, List.of(sentenceId)
+        ));
+    }
 
     @Test
     void completeWatchEmitsDurableFactIdsOnlyOnFirstTransition() {

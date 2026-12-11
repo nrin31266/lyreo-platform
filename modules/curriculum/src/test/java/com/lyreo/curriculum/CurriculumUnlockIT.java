@@ -13,6 +13,7 @@ import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.contracts.errors.ResourceNotFoundException;
 import com.lyreo.contracts.errors.StateConflictException;
 import com.lyreo.contracts.grammar.GrammarSessionCompletedEvent;
+import com.lyreo.contracts.lesson.CurriculumWatchReplayedEvent;
 import com.lyreo.contracts.lesson.LessonActivityCompletedEvent;
 import com.lyreo.contracts.lesson.LessonCompletedEvent;
 import com.lyreo.contracts.lesson.LessonSentenceProgressEvent;
@@ -35,6 +36,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -121,6 +123,9 @@ class CurriculumUnlockIT {
     private CurriculumCompletionListener listener;
 
     @Autowired
+    private ApplicationEventPublisher events;
+
+    @Autowired
     private JdbcTemplate jdbc;
 
     @Autowired
@@ -131,6 +136,94 @@ class CurriculumUnlockIT {
     @BeforeEach
     void setupMvc() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void advancesAllFiveItemTypesOnlyWithMatchingEvidenceAfterUnlock() throws Exception {
+        UUID lessonId = UUID.randomUUID();
+        UUID sentenceId = UUID.randomUUID();
+        UUID unitId = UUID.randomUUID();
+        UUID wordId = UUID.randomUUID();
+        UUID grammarId = UUID.randomUUID();
+        UUID subtopicId = UUID.randomUUID();
+        UUID toeicId = UUID.randomUUID();
+        var admin = auth("cur-loop-admin-" + UUID.randomUUID(), "ADMIN");
+        String learnerSubject = "cur-loop-learner-" + UUID.randomUUID();
+        var learner = auth(learnerSubject, "LEARNER");
+        var sections = List.of(Map.of("title", "Study", "position", 1, "items", List.of(
+            loopItem(1, "VOCABULARY_REVIEW", unitId, Map.of("entryIds", List.of(wordId))),
+            loopItem(2, "LESSON", lessonId, Map.of("activityType", "WATCH", "sentenceIds", List.of(sentenceId))),
+            loopItem(3, "GRAMMAR_PRACTICE", grammarId, Map.of("subtopicIds", List.of(subtopicId), "questionCount", 5)),
+            loopItem(4, "TOEIC_DRILL", toeicId, Map.of("parts", List.of(3), "questionCount", 5)),
+            loopItem(5, "TOEIC_TEST", toeicId, Map.of("parts", List.of(3), "questionCount", 5))
+        )));
+        var created = mvc.perform(post("/api/v1/admin/curriculum/paths").with(admin)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(mapper.writeValueAsString(Map.of("code", "loop-" + UUID.randomUUID(),
+                    "name", "Five types", "level", "B1", "status", "PUBLISHED", "sections", sections))))
+            .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID pathId = UUID.fromString(mapper.readTree(created).path("id").asString());
+        var enrolled = mvc.perform(post("/api/v1/curriculum/paths/{id}/enroll", pathId).with(learner))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        UUID watchItem = UUID.fromString(mapper.readTree(enrolled).path("sections").get(0).path("items").get(1).path("id").asString());
+        UUID learnerId = jdbc.queryForObject("SELECT id FROM app_user WHERE keycloak_subject = ?", UUID.class, learnerSubject);
+        var earlyWatch = new LessonActivityCompletedEvent(
+            UUID.randomUUID(), learnerId, lessonId, UUID.randomUUID(), "WATCH", 100, Instant.now(), List.of(sentenceId)
+        );
+        listener.onLessonActivityCompleted(earlyWatch);
+        events.publishEvent(new CurriculumWatchReplayedEvent(learnerId, lessonId, watchItem, List.of(sentenceId)));
+        expectNext(learner, "VOCABULARY_REVIEW");
+
+        listener.onVocabularyUnitCompleted(new VocabularyUnitCompletedEvent(
+            UUID.randomUUID(), learnerId, UUID.randomUUID(), null, 1, 1, Instant.now(), List.of(wordId)
+        ));
+        expectNext(learner, "VOCABULARY_REVIEW");
+        listener.onVocabularyUnitCompleted(new VocabularyUnitCompletedEvent(
+            UUID.randomUUID(), learnerId, UUID.randomUUID(), unitId, 1, 1, Instant.now(), List.of(wordId)
+        ));
+        listener.onLessonActivityCompleted(earlyWatch);
+        events.publishEvent(new CurriculumWatchReplayedEvent(learnerId, lessonId, watchItem, List.of()));
+        expectNext(learner, "LESSON");
+        events.publishEvent(new CurriculumWatchReplayedEvent(learnerId, lessonId, watchItem, List.of(sentenceId)));
+        events.publishEvent(new CurriculumWatchReplayedEvent(learnerId, lessonId, watchItem, List.of(sentenceId)));
+        expectNext(learner, "GRAMMAR_PRACTICE");
+
+        listener.onGrammarSessionCompleted(new GrammarSessionCompletedEvent(
+            UUID.randomUUID(), learnerId, grammarId, "TOPIC", 4, 4, Instant.now(), grammarId, List.of(subtopicId)
+        ));
+        expectNext(learner, "GRAMMAR_PRACTICE");
+        listener.onGrammarSessionCompleted(new GrammarSessionCompletedEvent(
+            UUID.randomUUID(), learnerId, grammarId, "TOPIC", 5, 5, Instant.now(), grammarId, List.of(subtopicId)
+        ));
+        expectNext(learner, "TOEIC_DRILL");
+
+        var earlyFullTest = toeicFact(learnerId, toeicId, "FULL_TEST", 3);
+        listener.onToeicCompleted(earlyFullTest);
+        listener.onToeicCompleted(toeicFact(learnerId, toeicId, "DRILL", 4));
+        expectNext(learner, "TOEIC_DRILL");
+        listener.onToeicCompleted(toeicFact(learnerId, toeicId, "DRILL", 3));
+        listener.onToeicCompleted(earlyFullTest);
+        expectNext(learner, "TOEIC_TEST");
+        listener.onToeicCompleted(toeicFact(learnerId, toeicId, "FULL_TEST", 3));
+        mvc.perform(get("/api/v1/curriculum/paths/{id}", pathId).with(learner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.enrollmentStatus").value("COMPLETED"))
+            .andExpect(jsonPath("$.completedRequiredItems").value(5));
+    }
+
+    private static Map<String, Object> loopItem(int position, String type, UUID reference, Map<String, Object> config) {
+        return Map.of("position", position, "contentType", type, "contentReferenceId", reference,
+            "required", true, "config", config);
+    }
+
+    private void expectNext(RequestPostProcessor learner, String type) throws Exception {
+        mvc.perform(get("/api/v1/curriculum/continue").with(learner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.contentType").value(type));
+    }
+
+    private static ToeicAttemptCompletedEvent toeicFact(UUID learner, UUID catalog, String mode, int part) {
+        return new ToeicAttemptCompletedEvent(learner, UUID.randomUUID(), catalog, mode, 5, 5, 0, 0,
+            null, null, Instant.now(), List.of(new ToeicAttemptCompletedEvent.PartResult(part, 5, 5)));
     }
 
     @Test

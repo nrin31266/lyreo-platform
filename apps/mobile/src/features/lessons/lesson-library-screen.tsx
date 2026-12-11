@@ -35,7 +35,7 @@ import { Text } from '@/components/ui/text';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { cn } from '@/lib/utils';
 import { formatTimeMs } from '@/media/types';
-import { buildLessonActivityRoute, buildLessonRoute } from '@/navigation/routes';
+import { APP_ROUTES, buildLessonActivityRoute, buildLessonRoute } from '@/navigation/routes';
 import {
   getLessonCatalog,
   getLessonCategories,
@@ -349,6 +349,7 @@ export function LessonLibraryScreen() {
   const header = useMemo(() => (
     <View className="gap-3 pb-3">
       <ScreenHeader title={t('lessons.libraryTitle')} description={t('lessons.librarySubtitle')} />
+      <Button variant="outline" onPress={() => router.push(APP_ROUTES.curriculum)}>{t('curriculum.title')}</Button>
       <View className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1">
           <SearchInput
@@ -431,7 +432,7 @@ export function LessonLibraryScreen() {
         </View>
       ) : null}
     </View>
-  ), [activeFilterCount, categoryLabel, channelLabel, filters.categoryId, filters.cefr, filters.channelId, filters.sourceType, openFilterSheet, q, search, t]);
+  ), [activeFilterCount, categoryLabel, channelLabel, filters.categoryId, filters.cefr, filters.channelId, filters.sourceType, openFilterSheet, q, router, search, t]);
 
   return (
     <Screen edges={['top']} scroll={false} padded={false}>

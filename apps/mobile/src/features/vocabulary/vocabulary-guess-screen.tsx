@@ -36,6 +36,7 @@ import { studyErrorKey } from './study-presentation';
 import type { PracticeMode } from './study-types';
 import { useStudyAccess } from './use-study-access';
 import { GuessCurriculumStatus } from './components/guess-curriculum-status';
+import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { GuessQuestion } from './components/guess-question';
 import { GuessSetup } from './components/guess-setup';
 import { GuessSummary } from './components/guess-summary';
@@ -298,6 +299,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
         {launch.curriculumContext ? <GuessCurriculumStatus context={launch.curriculumContext} session={session} /> : null}
         <GuessSummary session={session} onNew={newSession} onBack={() => router.dismissTo(fallback)} audioAllowed={mediaAllowed} />
       </> : q && session ? <>
+        {launch.curriculumContext ? <CurriculumStudyBanner context={launch.curriculumContext} /> : null}
         <StudyProgress current={index + 1} total={session.questions.length}
           label={t('guessWord.questionProgress', { current: index + 1, total: session.questions.length })} />
         <GuessQuestion key={`${session.id}:${q.id}`} question={q} feedback={feedback} answer={session.answers[q.id]} disabled={disabled} audioAllowed={mediaAllowed} imageAllowed={mediaAuthorized} claimAutoplay={claimPronunciation}

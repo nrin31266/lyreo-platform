@@ -4,9 +4,9 @@ import { type PropsWithChildren, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useCoreResource } from '@/api/use-core-resource';
 import { getTabBarSizing, ModernTabBar, tabItems } from '@/components/navigation/modern-tab-bar';
 import { useAppTheme } from '@/providers/AppThemeProvider';
+import { useUnreadNotifications } from '@/features/notifications/use-unread-notifications';
 
 type TabSceneProps = PropsWithChildren<{
   routeKey: string;
@@ -36,8 +36,7 @@ export default function TabsLayout() {
   const { width, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation('mobile');
-  const { resource } = useCoreResource<{ unreadCount: number }>('/api/v1/notifications?size=1');
-  const unreadCount = resource.status === 'ready' ? resource.data.unreadCount : 0;
+  const unreadCount = useUnreadNotifications().data?.unreadCount ?? 0;
   const [targets, setTargets] = useState<Record<string, View>>({});
   const setTarget = useCallback((key: string, target: View) => {
     setTargets(current => current[key] === target ? current : { ...current, [key]: target });

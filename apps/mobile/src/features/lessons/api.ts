@@ -150,6 +150,7 @@ export function completeWatchActivity(
   lessonId: string,
   activityId: string,
   idempotencyKey: string,
+  curriculumItemId?: string,
 ): Promise<{
   activityId: string;
   status: 'COMPLETED';
@@ -158,7 +159,8 @@ export function completeWatchActivity(
   activityCompleted: boolean;
   lessonCompleted: boolean;
 }> {
-  return client.request(`/api/v1/lessons/${lessonId}/activities/${activityId}/complete`, {
+  const scope = curriculumItemId ? `?curriculumItemId=${encodeURIComponent(curriculumItemId)}` : '';
+  return client.request(`/api/v1/lessons/${lessonId}/activities/${activityId}/complete${scope}`, {
     method: 'POST',
     idempotencyKey,
   });
