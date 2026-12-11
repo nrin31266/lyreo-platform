@@ -73,6 +73,9 @@ function AppGateStack() {
       <Stack.Screen name="toeic-session" />
       <Stack.Screen name="toeic-history" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="profile-edit" />
+      <Stack.Screen name="profile-avatar" />
+      <Stack.Screen name="plan" />
       <Stack.Screen name="progress" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="sources" />
