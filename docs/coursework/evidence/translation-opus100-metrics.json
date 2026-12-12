@@ -1,0 +1,110 @@
+{
+  "observations_compat_sha256": "51ce8cd4a7b3a0186974a570b408b6896104964a3487774a8ffa86f46698542f",
+  "digests_8sent": {
+    "A": {
+      "valid": 8,
+      "good": 0,
+      "sha256": "2df60ac196f7689624e8aca198ad28c7c6bd93cf9749a01000fb3b4644bdb9f3"
+    },
+    "B": {
+      "valid": 8,
+      "good": 0,
+      "sha256": "bc8af97dedbb8d1af62e9d1fac3bb9000e9d95c6a919d3e5aa0e1b7179ef58d1"
+    },
+    "C": {
+      "valid": 6,
+      "good": 6,
+      "sha256": "71cc1bcf7424ef0b7200da6990885ed2463685cfefae68a4aac06ab6cff5f210"
+    },
+    "R": {
+      "valid": 6,
+      "good": 6,
+      "sha256": "6071eb94cca9435ef60ecf0de6500eb1b1e587620e8a6623acc420035a5a3776"
+    },
+    "S": {
+      "valid": 6,
+      "good": 6,
+      "sha256": "e30a6085126e69f666a5feee4daec97d9440574fd20704016cac615293af4178"
+    }
+  },
+  "variants": {
+    "B": {
+      "total": 100,
+      "json_valid": 73,
+      "schema_id_valid": 0,
+      "chrfpp_all": 0.0,
+      "minilm_paired": null,
+      "minilm_shifted": null,
+      "minilm_all_missing_0": 0.0,
+      "failure_categories": {
+        "invalid_json": 2,
+        "markdown_fence": 25,
+        "wrong_key_locale": 72,
+        "wrong_schema": 1
+      }
+    },
+    "I": {
+      "total": 100,
+      "json_valid": 84,
+      "schema_id_valid": 0,
+      "chrfpp_all": 0.0,
+      "minilm_paired": null,
+      "minilm_shifted": null,
+      "minilm_all_missing_0": 0.0,
+      "failure_categories": {
+        "invalid_json": 9,
+        "markdown_fence": 7,
+        "wrong_id": 1,
+        "wrong_key_locale": 67,
+        "wrong_schema": 16
+      }
+    },
+    "E": {
+      "total": 100,
+      "json_valid": 69,
+      "schema_id_valid": 66,
+      "chrfpp_all": 17.66,
+      "minilm_paired": 0.681,
+      "minilm_shifted": 0.183,
+      "minilm_all_missing_0": 0.449,
+      "failure_categories": {
+        "invalid_json": 30,
+        "markdown_fence": 1,
+        "ok": 66,
+        "wrong_schema": 3
+      }
+    },
+    "C": {
+      "total": 100,
+      "json_valid": 76,
+      "schema_id_valid": 74,
+      "chrfpp_all": 20.05,
+      "minilm_paired": 0.706,
+      "minilm_shifted": 0.185,
+      "minilm_all_missing_0": 0.522,
+      "failure_categories": {
+        "invalid_json": 24,
+        "ok": 74,
+        "wrong_schema": 2
+      }
+    }
+  },
+  "ec_overlap": {
+    "both_valid": 60,
+    "neither_valid": 20,
+    "e_only_valid": 6,
+    "c_only_valid": 14
+  },
+  "shared_ec_metrics": {
+    "E": {
+      "count": 60,
+      "chrfpp": 26.6,
+      "minilm_cosine": 0.679
+    },
+    "C": {
+      "count": 60,
+      "chrfpp": 25.99,
+      "minilm_cosine": 0.699
+    }
+  }
+}

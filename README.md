@@ -4,9 +4,9 @@ Lyreo is an end-to-end AI-assisted English learning platform covering real-world
 
 ## CS2028 · Project evidence
 
-[Report and assessment map](docs/coursework/final-report.md) · [Development conversations](docs/coursework/ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) · [Learner research](docs/product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai) · [Requirements and tests](docs/coursework/chapter-03.md)
+[Report and assessment map](docs/coursework/final-report.md) · [Development conversations](docs/coursework/evidence/conversations/README.md) · [AI Usage Log](docs/coursework/ai-usage-log.md) · [Learner research](docs/product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai) · [Requirements and tests](docs/coursework/chapter-03.md)
 
-The [speech recognition study](docs/coursework/ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) traces an error in *called off* before translation begins. The [translation experiment](docs/coursework/ai-usage-log.md#đối-chứng-prompt-dịch-câu) shows how valid JSON can still teach the wrong word. The [evaluation appendix](docs/coursework/evaluation.md) separates instruction and example effects across 400 generations and documents a local HTTP load test.
+The [speech recognition study](docs/coursework/ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) and [192-utterance noise robustness benchmark](docs/coursework/evaluation.md#3-độ-bền-nhận-dạng-tiếng-nói-dưới-nhiễu-nền-và-tốc-độ-nói-192-lượt) quantify ASR error modes before translation begins. The [translation experiment](docs/coursework/ai-usage-log.md#đối-chứng-prompt-dịch-câu) and [400-generation OPUS-100 evaluation](docs/coursework/evaluation.md#1-đối-chứng-trên-100-cặp-câu-anhviệt-400-lượt-sinh) package all raw outputs (including rejected JSONs) alongside a [deterministic surface anomaly audit](docs/coursework/evidence/translation-auto-audit.json) and a [live full-stack E2E smoke report](docs/coursework/evidence/fullstack-e2e-smoke.json). Verify all evidence checksums and metrics offline in one command: `python3 tools/research/verify_coursework_evidence.py`.
 
 ## Platform Status
 
@@ -15,7 +15,7 @@ The [speech recognition study](docs/coursework/ai-usage-log.md#nhận-dạng-ti�
 | **Core Service** (`apps/core-service`, `modules/*`, `platform/*`) | Java 25, Spring Boot Modular Monolith, PostgreSQL, Flyway (`V001`–`V024`) | **Operational** — 17 business modules & 7 platform modules enforcing durable jobs, OIDC/RBAC, server-side scoring, and AI orchestration |
 | **AI Service** (`apps/ai-service`) | Python 3.12, FastAPI, WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech, LLM routing | **Operational** — Multi-provider routing (`LOCAL_WHISPERX`, `LOCAL_KOKORO`, `LOCAL_NLP`, `AZURE_SPEECH`, `DEEPSEEK`, `GROQ`, `GEMINI`) |
 | **Admin Web** (`apps/admin-web`) | React, Vite, TypeScript, TanStack Query, shadcn/ui, SSE realtime | **Operational** — 18 operational workspaces including AI Lesson Authoring, Learner Preview, Pronunciation Assessment Pilot, Library & Jobs |
-| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Core learning flows implemented** · [Mobile test evidence and scope](docs/coursework/final-report.md#5-kết-quả-và-cách-kiểm-tra-lại) · OIDC PKCE sign-in, 3-step onboarding, 5-tab shell, Real-world Lessons (Watch & Listen karaoke, DailyDictation progressive check, Shadowing `.m4a` + AI word/IPA scoring), Lexicon dictionary & audio, Vocabulary SRS flashcards / Guess Word / 6 practice modes & collections, Grammar & TOEIC L&R Parts 1–7 runner |
+| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Core learning flows implemented** · [Mobile walkthrough & evidence](docs/coursework/final-report.md#5-kết-quả-và-cách-kiểm-tra-lại) · Core-brokered Keycloak authentication (`/api/v1/auth/*` via Core confidential client), 3-step onboarding, 5-tab shell, Real-world Lessons (Watch & Listen karaoke, DailyDictation progressive check, Shadowing `.m4a` + AI word/IPA scoring), Lexicon dictionary & audio, Vocabulary SRS flashcards / Guess Word / 6 practice modes & collections, Grammar & TOEIC L&R Parts 1–7 runner |
 
 ## Architecture Overview
 
@@ -30,7 +30,7 @@ flowchart TB
   subgraph EDGE["1. Clients & Identity Edge"]
     Mobile["Mobile App\nExpo · React Native"]:::client
     Admin["Admin Workspace\nReact · Vite · SSE"]:::client
-    KC["Keycloak Identity\nOIDC · PKCE · JWKS · RBAC"]:::auth
+    KC["Keycloak Identity\nOIDC · JWKS · RBAC"]:::auth
   end
 
   subgraph CORE["2. Core Service — Spring Boot Modular Monolith (apps/core-service)"]
@@ -46,11 +46,10 @@ flowchart TB
     R2["Cloudflare R2 / Local Blob\nLesson Audio · Recordings"]:::data
   end
 
-  Mobile -->|"PKCE"| KC
-  Admin -->|"PKCE"| KC
-  Mobile -->|"REST (JWT)"| CoreAPI
+  Mobile -->|"Auth & REST (JWT)"| CoreAPI
+  Admin -->|"OIDC PKCE"| KC
   Admin -->|"REST + SSE"| CoreAPI
-  CoreAPI -->|"JWKS"| KC
+  CoreAPI -->|"Confidential Client + JWKS"| KC
   Kernel -->|"Normalized AI Calls"| AI
   Kernel -->|"ACID & Lease Fencing"| PG
   Kernel -->|"Presigned Blobs"| R2
@@ -62,10 +61,20 @@ Core owns business intent, prompts, routing policies, and durable PostgreSQL sta
 
 ### Short Walkthrough Demos
 
-| AI Lesson Authoring, Learner Preview & Live Pronunciation Scoring | Platform Overview, Language Library & Learner Management |
+| AI Lesson Authoring, Learner Preview & Live Pronunciation Scoring | Platform Overview, Language Library & Learner Management | Mobile End-to-End Learning Journey (Android Emulator) |
+|---|---|---|
+| ![AI Lesson Authoring and Pronunciation Pilot Demo](docs/assets/demos/demo-ai-authoring-pronunciation.gif) | ![Platform Walkthrough Demo](docs/assets/demos/demo-platform-walkthrough.gif) | ![Mobile Learning Journey Demo](docs/assets/demos/demo-mobile-learning-journey.gif) |
+| [Watch MP4 (1.2 MB)](docs/assets/demos/demo-ai-authoring-pronunciation.mp4) | [Watch MP4 (1.1 MB)](docs/assets/demos/demo-platform-walkthrough.mp4) | [Watch MP4 (483 KB)](docs/assets/demos/demo-mobile-learning-journey.mp4) |
+
+### Mobile Learner App Screenshots
+
+| Screen | Preview |
 |---|---|
-| ![AI Lesson Authoring and Pronunciation Pilot Demo](docs/assets/demos/demo-ai-authoring-pronunciation.gif) | ![Platform Walkthrough Demo](docs/assets/demos/demo-platform-walkthrough.gif) |
-| [Watch MP4 (1.2 MB)](docs/assets/demos/demo-ai-authoring-pronunciation.mp4) | [Watch MP4 (1.1 MB)](docs/assets/demos/demo-platform-walkthrough.mp4) |
+| **Lesson Library** — Audio/YouTube lessons with per-mode completion progress | ![Mobile Lessons](docs/assets/screenshots/mobile-01-lessons.png) |
+| **Watch & Listen** — Synchronized karaoke playback with inline lexical & grammar notes | ![Mobile Watch & Listen](docs/assets/screenshots/mobile-02-watch-listen.png) |
+| **Dictation Progressive Check** — Word pool and server-verified prefix hint on missing word | ![Mobile Dictation](docs/assets/screenshots/mobile-03-dictation.png) |
+| **Shadowing Studio & Non-Penalizing Retry** — Audio recording, honest no-speech recovery (`Lượt chấm chưa bị trừ`), and re-record flow | ![Mobile Shadowing](docs/assets/screenshots/mobile-04-shadowing.png) |
+| **Lexicon Dictionary & Sense Save** — IPA, pronunciation audio, EN–VI/EN–EN meanings, and per-sense save | ![Mobile Lexicon](docs/assets/screenshots/mobile-05-lexicon.png) |
 
 ### Admin Workspace Screenshots
 

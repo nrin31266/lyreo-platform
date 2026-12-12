@@ -6,30 +6,33 @@ Trường Đại học Công nghệ Thông tin và Truyền thông Việt – H�
 
 Giảng viên phụ trách ThS. Lê Thành Công · Nguyễn Văn Rin (23IT231), Hồ Văn Sơn (23IT235), Huỳnh Tuấn Tú (23IT293)
 
-[Video bài học và phát âm](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Nhật ký AI](ai-usage-log.md) · [Đối chứng dịch và đo tải](evaluation.md) · [Phân tích yêu cầu](chapter-03.md) · [Bảo vệ](defense-guide.md) · [CI của bản báo cáo](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820)
+[Video Admin](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Video Mobile](../assets/demos/demo-mobile-learning-journey.mp4) · [Nhật ký AI & Hội thoại gốc](ai-usage-log.md) · [Thực nghiệm & Độ bền ASR](evaluation.md) · [E2E Smoke xuyên stack](evidence/fullstack-e2e-smoke.json) · [Phân tích yêu cầu](chapter-03.md) · [Bảo vệ](defense-guide.md) · [CI](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820)
+
+> **Kiểm chứng nhanh toàn bộ minh chứng thực nghiệm (offline, < 1s):** `python3 tools/research/verify_coursework_evidence.py` đối chiếu SHA-256 của 18 tệp trong [`docs/coursework/evidence/`](evidence/prompts-manifest.json) và tính lại toàn bộ bảng số liệu từ dữ liệu thô.
 
 ## Tóm tắt
 
-Khi nghe *We called off the meeting*, người học có thể nhận ra từng từ mà vẫn hiểu sai cả câu. Nếu phần mềm chỉ dịch *called* và *off* riêng lẻ, người học mất cơ hội nhận ra cụm *call off* mang nghĩa hủy. Lyreo giữ câu gốc làm điểm nối giữa nghe, tra nghĩa, chép chính tả và nói nhại. Câu này có trong [kiểm thử prompt](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java). Trong [lần chạy nhận dạng tiếng nói](ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp), một trong bốn bản tổng hợp của chính câu đó được nhận dạng thành *We coiled off the meeting*. Nếu người soạn không nghe lại, ngay cả phép so khớp hoàn hảo cũng có thể chấm theo một đáp án sai.
+Lyreo là nền tảng học tiếng Anh AI end-to-end gồm **Core Service** (Spring Boot Modular Monolith, 17 module nghiệp vụ, 7 module nền tảng, 24 Flyway migrations), **AI Service** (FastAPI điều phối WhisperX, Kokoro, eSpeak-ng, Azure Speech và LLM), **Admin Web** (18 workspace) và **Mobile App** (React Native / Expo). Toàn bộ hệ thống gắn kết quanh một câu tiếng Anh xuyên suốt — từ nghe, tra đúng nghĩa theo ngữ cảnh, chép chính tả kiểm tra tiến độ phía server đến nói nhại chấm phát âm từng từ/IPA.
 
-**AI có thể đề xuất nội dung. Ai chịu trách nhiệm khi câu trả lời đúng định dạng nhưng sai nghĩa?** Trong [phép thử dịch câu ngày 13/12](ai-usage-log.md#đối-chứng-prompt-dịch-câu), mô hình giữ nguyên tên Minh và số lượng ba, nhưng dịch *apples* thành *chuối*. Lỗi này qua được phép kiểm tra định dạng. Người soạn cần đối chiếu câu gốc trước khi duyệt.
+**Trọng tâm học thuật CS2028:** *AI có thể sinh câu trả lời đúng định dạng, nhưng hệ thống phần mềm và người chịu trách nhiệm mới đảm bảo câu đó đúng nghĩa và an toàn dữ liệu.* Báo cáo chứng minh ba quyết định kiểm soát đã triển khai và kiểm thử:
+1. **Bảo vệ dữ liệu đã duyệt khi gọi lại AI:** Gán và giữ nguyên ID câu nguồn thay vì cho mô hình đánh số lại từ 1 (`AuthoringContentGeneratorTest`).
+2. **Kiểm soát luồng học ở server:** Chấm tiền tố, phát hiện từ thừa (`DictationProgressiveMatcher`) và ngăn chặn gửi lặp/đọc trộm bản thu bằng khóa idempotency kết hợp lọc `providerRaw` (`LearnerShadowingIT`, xác nhận lại trên stack sống tại [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json)).
+3. **Phân tách đo cấu trúc với đo nghĩa & độ bền âm thanh:** Lưu trọn 400 phản hồi thô OPUS-100 (cả ca lỗi), 192 mẫu ASR dưới 4 mức nhiễu nền và 5 trích đoạn hội thoại đa lượt ngay trong repository để kiểm tra độc lập.
 
-Báo cáo theo dấu ba quyết định có thể kiểm tra độc lập. Khi tạo bài, hệ thống phải gắn kết quả vào đúng câu, kể cả sau khi thử lại. Khi người học chép câu, server xác định phần đã khớp. Khi người học gửi bản thu, hệ thống kiểm soát ai được xem và trường dữ liệu nào được lưu.
-
-Mốc đối chiếu là [main tại 95da63e](https://github.com/nrin31266/lyreo-platform/tree/95da63ea283f77db4ce1caf1de5ed16e87ccd748) ngày 12/12/2026, đã gồm [PR #67](https://github.com/nrin31266/lyreo-platform/pull/67). Video minh họa luồng Admin. Bằng chứng cho Mobile được ghi riêng. Các PR [#65](https://github.com/nrin31266/lyreo-platform/pull/65), [#66](https://github.com/nrin31266/lyreo-platform/pull/66) và [#69](https://github.com/nrin31266/lyreo-platform/pull/69) nằm ngoài mốc này. Phép thử ngày 13/12 bổ sung minh chứng học thuật trên cùng mã ứng dụng, không thay đổi bản triển khai.
+Mốc đối chiếu mã nguồn & CI chính là [main tại 95da63e](https://github.com/nrin31266/lyreo-platform/tree/95da63ea283f77db4ce1caf1de5ed16e87ccd748) (`1.764` test đạt trên GitHub Actions [48912244820](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820)). Các phép đo thực nghiệm bổ sung, đóng gói dữ liệu thô, video walkthrough Mobile và live E2E smoke test được thực hiện ngày 13/12/2026 trên cùng kiến trúc ứng dụng mà không thay đổi logic sản phẩm.
 
 ## Đối chiếu tiêu chí học phần
 
-Theo bảng 6.1 của đề cương CS2028, đồ án chiếm 70% điểm học phần. Mục 10 quy định trọng số bên trong phần đồ án.
+Theo bảng 6.1 của đề cương CS2028, đồ án chiếm 70% điểm học phần; mục 10 quy định trọng số ba nhóm tiêu chí:
 
-| Tiêu chí | Câu hỏi kiểm chứng | Nơi đối chiếu |
+| Tiêu chí | Câu hỏi kiểm chứng | Minh chứng kiểm tra trực tiếp trong repository |
 |---|---|---|
-| CLO2 · 30% | Vì sao chọn công cụ và ngữ cảnh đó? | [Trao đổi gốc từ Antigravity, Codex và Claude Code](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) |
-| CLO2 | Cải tiến prompt đã giúp gì, còn sai ở đâu? | [Đầu ra và mã tái lập](ai-usage-log.md#đối-chứng-prompt-dịch-câu), [thay đổi có lịch sử Git](ai-usage-log.md#một-thay-đổi-prompt-có-lịch-sử-git) |
-| CLO3 · 35% | Yêu cầu bắt nguồn từ đâu, điều gì còn là giả định? | [Chín bài viết của người học](../product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai), [tiêu chí và truy vết](chapter-03.md) |
-| CLO3 | Kiến trúc bảo vệ dữ liệu và xử lý lỗi ra sao? | Mục 3–4, [quyết định kiến trúc](../DECISIONS.md) |
-| CLO4 · 35% | Luồng nào vận hành được và nhóm kiểm tra ra sao? | Mục 5, [video tổng quan](../assets/demos/demo-platform-walkthrough.mp4), [CI](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) |
-| CLO4 | Ai thực hiện, ai giải thích và minh chứng ở đâu? | Mục 6, [phân vai và câu hỏi bảo vệ](defense-guide.md) |
+| **CLO2 · 30%** | Vì sao chọn công cụ, ngữ cảnh đó và phản hồi AI qua nhiều vòng ra sao? | [40 trích đoạn nhật ký](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) · [5 phiên hội thoại gốc đa lượt](evidence/conversations/README.md) |
+| **CLO2** | Cải tiến prompt tác động gì đến cấu trúc và lỗi ngữ nghĩa? | [400 phản hồi thô OPUS-100](evidence/translation-opus100-400.jsonl) · [Kiểm toán bề mặt](evidence/translation-auto-audit.json) · [Thay đổi prompt trong Git](ai-usage-log.md#một-thay-đổi-prompt-có-lịch-sử-git) |
+| **CLO3 · 35%** | Yêu cầu bắt nguồn từ đâu, giả định nào được kiểm chứng bằng thực nghiệm? | [9 bài học nghe thực tế](../product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai) · [192 lượt ASR đa mức nhiễu](evaluation.md#3-độ-bền-nhận-dạng-tiếng-nói-dưới-nhiễu-nền-và-tốc-độ-nói-192-lượt) · [Truy vết Chapter 3](chapter-03.md) |
+| **CLO3** | Kiến trúc bảo vệ ranh giới module, quyền sở hữu và retry ra sao? | `ArchitectureTest`, `LearnerShadowingIT`, [quyết định ADR](../DECISIONS.md) |
+| **CLO4 · 35%** | Sản phẩm chạy xuyên stack và trên thiết bị thật ra sao? | [Video Admin](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Video Mobile](../assets/demos/demo-mobile-learning-journey.mp4) · [Smoke E2E 6/6](evidence/fullstack-e2e-smoke.json) · [CI 1.764 tests](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) |
+| **CLO4** | Phân công, phối hợp và sẵn sàng phản biện của từng thành viên? | Mục 6 bên dưới · [Kịch bản bảo vệ & 4 câu hỏi trọng tâm](defense-guide.md) |
 
 ## 1. Vấn đề và phạm vi
 
@@ -53,9 +56,9 @@ Nhóm chọn luồng soạn bài, xem trước, thử phát âm và luyện tậ
 
 Trong phiên Antigravity về MOB-09, người phát triển ban đầu báo phụ đề đôi lúc tô sáng sai câu. Sau đó họ chỉ ra lỗi xảy ra trong quảng cáo, rồi thu hẹp tiếp đến quảng cáo đầu video khiến câu chép hoặc nói nhại dừng trước khi kịp phát. Nhờ điều kiện cụ thể này, người đọc có thể kiểm tra bản sửa bằng cách tìm tình huống tín hiệu quảng cáo xuất hiện trong khi metadata vẫn thuộc video chính.
 
-[Trích đoạn gốc](ai-usage-log.md#7-từ-nhận-xét-phụ-đề-lệch-đến-ca-tái-hiện-lỗi) · [Thay đổi trình phát và kiểm thử trong cùng commit](https://github.com/nrin31266/lyreo-platform/commit/5a812ad) · [Test xử lý tiến độ và vị trí dừng](../../apps/mobile/src/test/media-components.test.tsx)
+[Phiên hội thoại gốc](evidence/conversations/03-youtube-ad-timing-repro.md) · [Thay đổi trình phát và kiểm thử trong cùng commit](https://github.com/nrin31266/lyreo-platform/commit/5a812ad) · [Test xử lý tiến độ và vị trí dừng](../../apps/mobile/src/test/media-components.test.tsx)
 
-Nhật ký còn ghi lại hai lần cần phản biện kết quả agent. Với Claude Code, lời báo hoàn thành trang lộ trình được đối chiếu lại bằng trường hợp chọn bộ câu hỏi. Với Codex, người phát triển phải phân biệt việc lật mặt thẻ với chuyển sang thẻ tiếp theo. [Các lượt giao việc, trả lời và phản hồi](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) được trích theo phiên và liên kết với mã nguồn.
+Nhật ký còn ghi lại các phiên phản biện trực tiếp kết quả của agent: trang Curriculum của [Claude Code](evidence/conversations/01-curriculum-false-completion.md), 5 vòng chỉnh vùng chạm flashcard với [Codex](evidence/conversations/02-flashcard-gesture-iteration.md), kiểm toán pipeline âm thanh & công thức chấm phát âm (`91/100` dù âm vị `/dʒ/` chỉ đạt `43`) với [Codex](evidence/conversations/04-audio-pipeline-and-scoring-audit.md), và nghiên cứu UX bằng `agent-reach` với [Antigravity](evidence/conversations/05-mob13-14-ux-research-and-handoff.md). Toàn bộ [40 trích đoạn tóm tắt](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) và 5 bản hội thoại đa lượt đã ẩn thông tin nhạy cảm nằm trực tiếp trong repository.
 
 ### Hai cách tham chiếu cùng một câu
 
@@ -78,17 +81,15 @@ Trong [kiểm thử gửi lại câu](../../modules/lesson/src/test/java/com/lyr
 
 Ở B, mô hình dùng tên trường `vi-VN` thay cho `tr`. Ở C, sáu phản hồi đúng cấu trúc nhưng hai phản hồi thiếu dấu ngoặc. Trong sáu phản hồi đúng cấu trúc có lỗi dịch *apples* nói trên. Vì vậy, nhóm giữ C ở mức thử nghiệm. Kết quả không đo chất lượng các nhà cung cấp đang tích hợp, cũng chưa tách được tác động của chỉ dẫn và ví dụ. [Nhật ký](ai-usage-log.md#đối-chứng-prompt-dịch-câu) công bố từng đầu ra C, cách chấm, trường hợp đổi ID và mã tái lập.
 
-### Kiểm tra lại trên dữ liệu ngoài dự án
+### Kiểm tra lại trên dữ liệu ngoài dự án và lỗi ngữ nghĩa ẩn sau JSON hợp lệ
 
-[Phép đo thứ hai](evaluation.md) dùng 100 cặp Anh–Việt được chọn tái lập từ tập test OPUS-100. Giữ cùng mô hình, nhóm tách riêng hai yếu tố từng thay đổi đồng thời. Với 400 lượt sinh, số phản hồi đúng cấu trúc và ID lần lượt là 0/100 khi dùng B, 0/100 khi chỉ thêm chỉ dẫn, 66/100 khi chỉ thêm ví dụ và 74/100 khi thêm cả hai. So với phương án chỉ có ví dụ, C giúp 14 câu chuyển sang đạt nhưng cũng làm 6 câu mất kết quả hợp lệ.
+[Phép đo thứ hai](evaluation.md#1-đối-chứng-trên-100-cặp-câu-anhviệt-400-lượt-sinh) dùng 100 cặp Anh–Việt từ OPUS-100 (`400` phản hồi thô đóng gói tại [translation-opus100-400.jsonl](evidence/translation-opus100-400.jsonl)). Tỷ lệ đúng cấu trúc và ID tăng từ `0/100` (`B`, `I`) lên `66/100` (`E`) và `74/100` (`C`). Trên 60 câu cùng hợp lệ, `chrF++` nghiêng về `E` (26,60 vs 25,99) còn MiniLM cosine nghiêng về `C` (0,699 vs 0,679), khẳng định chỉ số tự động không đủ để kết luận chất lượng dịch.
 
-Trên 60 câu cả hai phương án cùng trả đúng cấu trúc, chrF++ cao hơn khi chỉ thêm ví dụ (26,60 so với 25,99), còn cosine từ một mô hình đối chiếu riêng cao hơn khi thêm cả hai (0,699 so với 0,679). Có thể khẳng định C trả được nhiều bản dịch đúng định dạng hơn trên mẫu này. Chưa thể khẳng định C dịch đúng nghĩa hơn. Việc duyệt nội dung vẫn cần người đọc song ngữ.
+Kiểm toán bề mặt trên các phản hồi **đã đạt 100% chuẩn JSON & ID** ([translation-auto-audit.json](evidence/translation-auto-audit.json)) cho thấy `24/74` câu của `C` vẫn mang lỗi: `23` câu sót từ tiếng Anh và `2` câu lẫn chữ Hán (như `sample_id=389` trả `"Justin đã缺席了两天。"`), còn biến thể `E` bịa thông tin `"VĐQG Đà Nẵng năm 2023"` ở `sample_id=676`. Nhóm cũng đã chuẩn bị sẵn bộ [chấm mù song ngữ 30 câu](evidence/human-eval-blind-sheet.csv) để bổ sung đánh giá độc lập của con người.
 
-### Khi sai số đến từ cách chấm
+### Độ bền nhận dạng tiếng nói theo giọng nói, tốc độ và mức nhiễu (192 lượt)
 
-Nhóm chạy faster-whisper với trọng số *small.en* trên 48 tệp tổng hợp từ 12 câu, hai giọng và hai tốc độ. Khi chỉ tách chữ cái, số phép sửa là 12 trên 244 từ tham chiếu (WER 4,92%). Đọc lại bản lời cho thấy *five dollars* và *$5* biểu thị cùng số tiền. Sau khi quy đổi hai dạng số đã quan sát, còn 7 phép sửa (2,87%). Đây là hai cách tính trên cùng phản hồi. Mô hình không được huấn luyện lại.
-
-[Chín câu không khớp và mã đo](ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) cho phép xem riêng lỗi chính tả, cách ghi số và lỗi thay từ. Phép đo đánh giá nhận dạng tiếng nói, không đo độ chính xác chấm phát âm của Azure.
+Mở rộng phép thử [48 mẫu sạch](ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) (`4,92%` WER thô → `2,87%` sau chuẩn hóa số, phát hiện *called off* biến thành *coiled off*), nhóm đo thêm **192 lượt** `faster-whisper-small.en` qua 4 điều kiện nhiễu trắng (`clean`, `20 dB`, `10 dB`, `5 dB`) và 2 giọng × 2 tốc độ ([asr-noise-robustness.jsonl](evidence/asr-noise-robustness.jsonl)). WER sau chuẩn hóa số tăng từ **2,87%** (`clean`) lên **10,25%** (`20 dB`), **34,43%** (`10 dB`) và **56,97%** (`5 dB`, riêng `en-gb 210 wpm` tới **70,49%**). Bằng chứng này giải thích lý do Lyreo giữ quy trình duyệt transcript thủ công và thông báo *"Lượt chấm chưa bị trừ"* khi bản thu không nhận ra lời nói.
 
 ## 3. Thiết kế và triển khai
 
@@ -116,7 +117,7 @@ Bảng phân tích các phương án đối chiếu dựa trên [ADR](../DECISIO
 | Hàng đợi PostgreSQL (D-002–005) | Ghi công việc cùng trạng thái nghiệp vụ, chưa cần vận hành broker | Theo dõi thời gian chờ và tranh chấp trước khi cân nhắc broker |
 | Quan hệ và khóa dữ liệu cho ví | Đối soát số dư với giao dịch, phát hiện số dư âm | Phải lập kế hoạch sửa dữ liệu cũ khi siết ràng buộc |
 | Flyway và Hibernate validation (D-007) | Đọc được thứ tự thay đổi schema qua SQL | Mỗi lần đổi schema phải kiểm tra đường nâng cấp |
-| OIDC và PKCE trên client | Tách đăng nhập khỏi API nghiệp vụ | Core vẫn phải kiểm tra chủ sở hữu trên từng thao tác |
+| Admin dùng OIDC PKCE; Mobile qua Core confidential client | Tách đăng nhập khỏi API nghiệp vụ, không lộ client secret xuống thiết bị | Core vẫn phải kiểm tra chủ sở hữu trên từng thao tác |
 | Định tuyến nhà cung cấp ở Core | Có thể thay đổi cấu hình mà không đưa khóa xuống client | Phải đối chiếu ý nghĩa trường kết quả giữa nhà cung cấp |
 | Expo và React Native | Dùng chung luồng học giữa các nền tảng di động | Vẫn phải thử quyền microphone, phát và thu trên thiết bị đích |
 | Chấm ở server | Không trao quyền quyết định điểm cho client | Phải xử lý gửi lặp, mất mạng và phiên cũ |
@@ -215,21 +216,33 @@ Bảng ghi nhận thay đổi trong quá trình phát triển có AI hỗ trợ.
 Bản [trước khi rà soát](https://github.com/nrin31266/lyreo-platform/blob/95da63e/docs/coursework/final-report.md) mô tả `PENDING → CLAIMED` và gắn nhãn “đã tối ưu & kiểm chứng” cho prompt. Đối chiếu với giao thức job và hai phương thức trong [LessonPromptFactoryTest](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java) dẫn đến hai sửa đổi. Sơ đồ dùng tên trạng thái thật. Phần đánh giá phân biệt kiểm tra chuỗi trong prompt với kiểm tra đầu ra mô hình. Đây cũng là cách nhóm rà soát một bản thảo do công cụ AI hỗ trợ tổng hợp.
 
 
+### Phân tách Kiểm thử logic hệ thống và Đánh giá chất lượng AI
+
+| Tầng kiểm chứng | Đối tượng đo | Minh chứng cụ thể | Điều khẳng định được |
+|---|---|---|---|
+| **1. Unit, Modulith & Testcontainers IT** | Ranh giới module, SQL constraints, lease/fencing, idempotency, lọc `providerRaw` | `ArchitectureTest`, `AuthoringIT`, `LearnerShadowingIT` (`682` ca Java) | Toàn vẹn nghiệp vụ, quyền sở hữu dữ liệu và hành vi khi retry/lỗi |
+| **2. Live Full-Stack E2E Smoke** | HTTP thật xuyên Core ↔ PostgreSQL ↔ Keycloak ↔ FastAPI | [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json) (`6/6` bước đạt) + [Video Mobile](../assets/demos/demo-mobile-learning-journey.mp4) | Giao thức xác thực, streaming Byte-Range `206`, idempotency và UX thật hoạt động liên thông |
+| **3. Thực nghiệm AI định lượng cục bộ** | Tuân thủ schema JSON/ID, tốc độ NLP, độ nhạy WER theo nhiễu/giọng | [400 lượt OPUS-100](evidence/translation-opus100-400.jsonl), [192 lượt ASR](evidence/asr-noise-robustness.jsonl), [8.640 req NLP](evidence/nlp-load-trials.json) | Tác động cô lập của cấu trúc prompt, ngưỡng gãy WER khi SNR thấp, độ nhạy socket |
+| **4. Kiểm toán lỗi & Đánh giá con người** | Sai nghĩa dù hợp lệ JSON, giá trị học tập trên người học thật | [Kiểm toán bề mặt](evidence/translation-auto-audit.json), [Bảng chấm mù](evidence/human-eval-blind-sheet.csv), [Quy trình pilot](evidence/usability-pilot-protocol.md) | Phát hiện lỗi ngữ nghĩa ẩn và thiết lập quy trình đo lường thực chứng không tự suy diễn |
+
 ## 5. Kết quả và cách kiểm tra lại
 
-| Từ bản xem trước đến lượt thử | Kết quả quan sát |
+### Minh họa trực quan trên cả hai nền tảng (Admin Web & Mobile App)
+
+| Admin · Xem trước câu và kết quả chấm mẫu | Mobile · Chọn bài, nghe karaoke, chép, nói nhại (kèm retry) và tra từ |
 |---|---|
-| ![Xem trước câu và chú thích](../assets/screenshots/04a-learner-preview.png) | ![Kết quả một lần thử phát âm của Admin](../assets/screenshots/04b-pronunciation-scored.png) |
+| [![Admin Pronunciation Scored](../assets/screenshots/04b-pronunciation-scored.png)](../assets/demos/demo-ai-authoring-pronunciation.mp4) | [![Mobile Learning Journey Demo](../assets/demos/demo-mobile-learning-journey.gif)](../assets/demos/demo-mobile-learning-journey.mp4) |
+| [Xem video Admin MP4 (1,2 MB)](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Xem trước Learner](../assets/screenshots/04a-learner-preview.png) | [Xem video Mobile MP4 (483 KB)](../assets/demos/demo-mobile-learning-journey.mp4) · Ảnh từng bước: [Thư viện](../assets/screenshots/mobile-01-lessons.png) · [Xem & nghe](../assets/screenshots/mobile-02-watch-listen.png) · [Dictation](../assets/screenshots/mobile-03-dictation.png) · [Shadowing Retry](../assets/screenshots/mobile-04-shadowing.png) · [Lexicon](../assets/screenshots/mobile-05-lexicon.png) |
 
-Điểm trong ảnh thuộc một lượt thử. Để đánh giá độ tin cậy của công cụ chấm, cần nhiều bản thu có đánh giá độc lập từ người có chuyên môn. [Video soạn bài](../assets/demos/demo-ai-authoring-pronunciation.mp4) cho thấy thao tác, còn [kiểm thử Shadowing Mobile](../../apps/mobile/src/features/lessons/__tests__/lesson-shadowing.test.tsx) kiểm tra một giao diện khác.
+Trên Mobile chạy thật với stack Core + PostgreSQL + Keycloak + AI Service (`emulator-5554`), luồng đã quay ghi nhận đầy đủ: chuyển thẳng vào câu `0:15` với chú thích *a slice of toast*; gợi ý từng bước `3/6 từ` khi nhập thiếu từ trong Dictation; cơ chế thu âm Shadowing báo *"Không nhận ra giọng nói · Lượt chấm chưa bị trừ"* kèm nút **Thu lại** khi bản thu không có giọng; và tra cứu/lưu nghĩa cụ thể của từ *meeting* trong Lexicon.
 
-### Phạm vi kiểm tra trên từng giao diện
+### Phạm vi kiểm tra và Đe dọa tính hợp lệ (Threats to Validity)
 
-| Luồng | Cách quan sát | Điều chưa thể kết luận |
+| Thành phần | Bằng chứng đã xác minh | Phạm vi hiệu lực (chưa tự động suy rộng) |
 |---|---|---|
-| Admin tạo bài và thử giọng | [Video thao tác](../assets/demos/demo-ai-authoring-pronunciation.mp4), ảnh kết quả và kiểm thử quyền | Độ tin cậy của điểm trên nhiều người nói |
-| Mobile nghe, chép và nói nhại | [Kiểm thử trình phát](../../apps/mobile/src/test/media-components.test.tsx), [Dictation](../../apps/mobile/src/test/lesson-dictation.test.tsx), [Shadowing](../../apps/mobile/src/features/lessons/__tests__/lesson-shadowing.test.tsx) và nhật ký emulator | Hoạt động trên mọi thiết bị vật lý, mạng và phiên bản player |
-| Ôn từ, Grammar, TOEIC | [Các trao đổi và bộ test tương ứng](ai-usage-log.md#kiểm-tra-lại-sau-khi-đọc-lịch-sử) | Hiệu quả học dài hạn và độ ổn định khi tải cao |
+| **Backend & Full-Stack** | `682` test Java (gồm Testcontainers thật) + `6/6` bước [Live E2E Smoke](evidence/fullstack-e2e-smoke.json) | Smoke test chạy với AI Service ở `runtime_mode=mock` và chưa đo tải cao đầu-cuối qua Core/PostgreSQL |
+| **Admin & Mobile UI** | `328` Vitest + `229` Jest + `225` `tsx` + video thao tác trên Android Emulator & Admin Browser | Chưa chạy farm E2E tự động (Playwright/Detox) trên nhiều thiết bị vật lý/iOS |
+| **Mô hình AI & Học thuật** | `400` lượt OPUS-100 + `192` lượt ASR đa nhiễu + `8.640` req NLP đóng gói đủ dữ liệu thô | Qwen 0.5B và eSpeak NG cô lập hành vi prompt/ASR cục bộ, không đại diện độ chính xác tiếng nói tự nhiên hay Azure/Gemini production |
 
 Ngày 13/12, nhóm chạy lại 7 ca Admin và 74 ca Mobile liên quan đến nhật ký phát triển. Cả 81 ca đều đạt. Các số này là lượt kiểm tra lại, không cộng vào bảng CI.
 

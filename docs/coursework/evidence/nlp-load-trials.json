@@ -1,0 +1,206 @@
+{
+  "endpoint": "POST /v1/nlp/analyze",
+  "runtime_mode": "local",
+  "payload": "10 sentences x 'We called off the meeting.' (60 tokens expected)",
+  "warmup_per_worker": 4,
+  "requests_per_trial": 480,
+  "total_measured_requests": 8640,
+  "configs": {
+    "default_socket": {
+      "1": {
+        "concurrency": 1,
+        "trials": [
+          {
+            "trial": 1,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 23.4,
+            "p50_ms": 42.8,
+            "p95_ms": 43.84
+          },
+          {
+            "trial": 2,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 23.5,
+            "p50_ms": 42.23,
+            "p95_ms": 43.83
+          },
+          {
+            "trial": 3,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 23.5,
+            "p50_ms": 42.41,
+            "p95_ms": 43.72
+          }
+        ],
+        "median_req_per_sec": 23.5,
+        "median_p50_ms": 42.41,
+        "median_p95_ms": 43.83
+      },
+      "4": {
+        "concurrency": 4,
+        "trials": [
+          {
+            "trial": 1,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 93.6,
+            "p50_ms": 42.09,
+            "p95_ms": 44.75
+          },
+          {
+            "trial": 2,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 93.1,
+            "p50_ms": 42.69,
+            "p95_ms": 44.61
+          },
+          {
+            "trial": 3,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 92.2,
+            "p50_ms": 42.87,
+            "p95_ms": 45.29
+          }
+        ],
+        "median_req_per_sec": 93.1,
+        "median_p50_ms": 42.69,
+        "median_p95_ms": 44.75
+      },
+      "16": {
+        "concurrency": 16,
+        "trials": [
+          {
+            "trial": 1,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 352.5,
+            "p50_ms": 43.85,
+            "p95_ms": 50.58
+          },
+          {
+            "trial": 2,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 357.4,
+            "p50_ms": 43.7,
+            "p95_ms": 47.84
+          },
+          {
+            "trial": 3,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 348.6,
+            "p50_ms": 43.97,
+            "p95_ms": 50.61
+          }
+        ],
+        "median_req_per_sec": 352.5,
+        "median_p50_ms": 43.85,
+        "median_p95_ms": 50.58
+      }
+    },
+    "tcp_nodelay": {
+      "1": {
+        "concurrency": 1,
+        "trials": [
+          {
+            "trial": 1,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 690.2,
+            "p50_ms": 1.35,
+            "p95_ms": 1.65
+          },
+          {
+            "trial": 2,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 703.5,
+            "p50_ms": 1.31,
+            "p95_ms": 1.51
+          },
+          {
+            "trial": 3,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 710.2,
+            "p50_ms": 1.34,
+            "p95_ms": 1.53
+          }
+        ],
+        "median_req_per_sec": 703.5,
+        "median_p50_ms": 1.34,
+        "median_p95_ms": 1.53
+      },
+      "4": {
+        "concurrency": 4,
+        "trials": [
+          {
+            "trial": 1,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 702.5,
+            "p50_ms": 5.61,
+            "p95_ms": 6.01
+          },
+          {
+            "trial": 2,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 700.2,
+            "p50_ms": 5.62,
+            "p95_ms": 6.09
+          },
+          {
+            "trial": 3,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 695.9,
+            "p50_ms": 5.53,
+            "p95_ms": 6.05
+          }
+        ],
+        "median_req_per_sec": 700.2,
+        "median_p50_ms": 5.61,
+        "median_p95_ms": 6.05
+      },
+      "16": {
+        "concurrency": 16,
+        "trials": [
+          {
+            "trial": 1,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 704.3,
+            "p50_ms": 20.75,
+            "p95_ms": 36.04
+          },
+          {
+            "trial": 2,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 694.5,
+            "p50_ms": 21.47,
+            "p95_ms": 24.22
+          },
+          {
+            "trial": 3,
+            "requests": 480,
+            "passed": 480,
+            "req_per_sec": 674.7,
+            "p50_ms": 21.82,
+            "p95_ms": 38.82
+          }
+        ],
+        "median_req_per_sec": 694.5,
+        "median_p50_ms": 21.47,
+        "median_p95_ms": 36.04
+      }
+    }
+  }
+}

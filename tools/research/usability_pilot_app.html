@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Lyreo CS2028 · Ghi nhận Usability Pilot Mobile</title>
+<style>
+  :root { --bg:#f8fafc; --card:#ffffff; --border:#e2e8f0; --text:#0f172a; --muted:#475569; --accent:#4338ca; }
+  body { font-family: system-ui, -apple-system, sans-serif; background:var(--bg); color:var(--text); margin:0; padding:24px; line-height:1.5; }
+  .wrap { max-width:920px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+  h1 { margin:0 0 8px; font-size:22px; }
+  .muted { color:var(--muted); font-size:14px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; margin-top:10px; }
+  label { display:block; font-size:13px; font-weight:600; margin-bottom:4px; }
+  input, select, textarea { width:100%; box-sizing:border-box; padding:8px 10px; border:1px solid #cbd5e1; border-radius:7px; font-size:14px; font-family:inherit; }
+  button { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:10px 16px; font-weight:600; cursor:pointer; }
+  button.secondary { background:#e2e8f0; color:var(--text); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { border-bottom:1px solid var(--border); padding:8px; text-align:left; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Formative Usability Pilot · Lyreo Mobile</h1>
+    <p class="muted">Ghi nhận kết quả dùng thử thật theo quy trình <code>docs/coursework/evidence/usability-pilot-protocol.md</code>. Nhập từng người tham gia (P01, P02...), bấm <b>Thêm phiên</b>, sau đó <b>Tải usability-pilot-results.json</b>.</p>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Thêm một phiên dùng thử mới</h3>
+    <div class="grid">
+      <div><label>Mã / Tên gọi tắt (không lưu PII)</label><input id="pid" placeholder="vd: P01 · Sơn" /></div>
+      <div><label>Vai trò / Trình độ ước lượng</label><input id="bg" placeholder="vd: Sinh viên năm 4 · B1" /></div>
+      <div><label>Thiết bị chạy thử</label><input id="dev" value="Android Emulator / USB Device" /></div>
+    </div>
+    <div class="grid">
+      <div><label>T1 Nghe & phát lại câu · Hoàn thành?</label><select id="t1_ok"><option value="true">Có</option><option value="false">Không</option></select></div>
+      <div><label>T1 Thời gian (giây)</label><input id="t1_sec" type="number" min="1" value="18" /></div>
+      <div><label>T1 Số lần phải tự kéo thanh tua tay</label><input id="t1_seek" type="number" min="0" value="0" /></div>
+    </div>
+    <div class="grid">
+      <div><label>T2 Dictation (3 câu) · Hoàn thành?</label><select id="t2_ok"><option value="true">Có</option><option value="false">Không</option></select></div>
+      <div><label>T2 Số lần dùng gợi ý tiền tố</label><input id="t2_hint" type="number" min="0" value="1" /></div>
+      <div><label>T2 Số lần mở toàn bộ đáp án</label><input id="t2_rev" type="number" min="0" value="0" /></div>
+    </div>
+    <div class="grid">
+      <div><label>T3 Shadowing + Retry · Hoàn thành?</label><select id="t3_ok"><option value="true">Có</option><option value="false">Không</option></select></div>
+      <div><label>T4 Tra & lưu nghĩa · Hoàn thành?</label><select id="t4_ok"><option value="true">Có</option><option value="false">Không</option></select></div>
+      <div><label>UMUX-Lite Q1: Đáp ứng nhu cầu (1–7)</label><input id="u1" type="number" min="1" max="7" value="6" /></div>
+      <div><label>UMUX-Lite Q2: Dễ sử dụng (1–7)</label><input id="u2" type="number" min="1" max="7" value="6" /></div>
+    </div>
+    <div style="margin-top:12px">
+      <label>Điểm vướng mắc / Ca lỗi thật quan sát được (bắt buộc ghi trung thực)</label>
+      <textarea id="friction" rows="2" placeholder="vd: Chưa quen vị trí nút phát lại câu ở lần đầu; hoặc mạng chậm lúc gửi Shadowing..."></textarea>
+    </div>
+    <div style="margin-top:14px;display:flex;gap:10px;">
+      <button onclick="addRow()">Thêm phiên vào danh sách</button>
+      <button class="secondary" onclick="exportJson()">Tải usability-pilot-results.json</button>
+      <button class="secondary" onclick="clearAll()">Xoá hết</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Danh sách phiên đã ghi (<span id="cnt">0</span>)</h3>
+    <table>
+      <thead><tr><th>Mã</th><th>T1 (s / tua tay)</th><th>T2 (gợi ý / lộ đáp án)</th><th>T3 / T4</th><th>UMUX</th><th>Vướng mắc thật</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</div>
+<script>
+const KEY = "lyreo_cs2028_usability_pilot_v1";
+let rows = JSON.parse(localStorage.getItem(KEY) || "[]");
+
+function save() { localStorage.setItem(KEY, JSON.stringify(rows)); render(); }
+
+function addRow() {
+  const pid = document.getElementById("pid").value.trim();
+  const friction = document.getElementById("friction").value.trim();
+  if (!pid) { alert("Nhập mã người tham gia (vd: P01)"); return; }
+  if (!friction) { alert("Ghi nhận ít nhất 1 nhận xét / vướng mắc thật."); return; }
+  rows.push({
+    participant_id: pid,
+    profile: document.getElementById("bg").value.trim(),
+    device: document.getElementById("dev").value.trim(),
+    recorded_at: new Date().toISOString(),
+    t1_replay_ok: document.getElementById("t1_ok").value === "true",
+    t1_seconds: Number(document.getElementById("t1_sec").value),
+    t1_manual_seeks: Number(document.getElementById("t1_seek").value),
+    t2_dictation_ok: document.getElementById("t2_ok").value === "true",
+    t2_prefix_hints: Number(document.getElementById("t2_hint").value),
+    t2_full_reveals: Number(document.getElementById("t2_rev").value),
+    t3_shadowing_retry_ok: document.getElementById("t3_ok").value === "true",
+    t4_lexicon_save_ok: document.getElementById("t4_ok").value === "true",
+    umux_useful_1_to_7: Number(document.getElementById("u1").value),
+    umux_easy_1_to_7: Number(document.getElementById("u2").value),
+    friction_or_failure: friction
+  });
+  document.getElementById("pid").value = "";
+  document.getElementById("friction").value = "";
+  save();
+}
+
+function delRow(i) { rows.splice(i, 1); save(); }
+function clearAll() { if (confirm("Xoá toàn bộ phiên?")) { rows = []; save(); } }
+
+function render() {
+  document.getElementById("cnt").textContent = rows.length;
+  document.getElementById("rows").innerHTML = rows.map((r, i) => `<tr>
+    <td><b>${esc(r.participant_id)}</b><br><span class="muted">${esc(r.profile)}</span></td>
+    <td>${r.t1_replay_ok?"OK":"FAIL"} · ${r.t1_seconds}s · ${r.t1_manual_seeks} tua</td>
+    <td>${r.t2_dictation_ok?"OK":"FAIL"} · ${r.t2_prefix_hints} gợi ý · ${r.t2_full_reveals} mở đáp án</td>
+    <td>T3:${r.t3_shadowing_retry_ok?"OK":"FAIL"} · T4:${r.t4_lexicon_save_ok?"OK":"FAIL"}</td>
+    <td>${r.umux_useful_1_to_7}/7 · ${r.umux_easy_1_to_7}/7</td>
+    <td>${esc(r.friction_or_failure)}</td>
+    <td><button class="secondary" onclick="delRow(${i})">Xoá</button></td>
+  </tr>`).join("");
+}
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function exportJson() {
+  if (!rows.length) { alert("Chưa có phiên nào."); return; }
+  const payload = { protocol: "usability-pilot-protocol.md", exported_at: new Date().toISOString(), sessions: rows };
+  const blob = new Blob([JSON.stringify(payload, null, 2) + "\n"], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "usability-pilot-results.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+render();
+</script>
+</body>
+</html>

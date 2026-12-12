@@ -1,0 +1,190 @@
+{
+  "clean": {
+    "utterances": 48,
+    "ref_words": 244,
+    "edits_raw": 12,
+    "edits_num_norm": 7,
+    "wer_raw_pct": 4.92,
+    "wer_norm_pct": 2.87,
+    "exact_match_norm": 42,
+    "by_voice_speed": {
+      "en-us_150": {
+        "ref_words": 61,
+        "edits_raw": 1,
+        "edits_num_norm": 1,
+        "wer_raw_pct": 1.64,
+        "wer_norm_pct": 1.64,
+        "exact_match_norm": 11,
+        "median_ms": 1584.4
+      },
+      "en-us_210": {
+        "ref_words": 61,
+        "edits_raw": 3,
+        "edits_num_norm": 1,
+        "wer_raw_pct": 4.92,
+        "wer_norm_pct": 1.64,
+        "exact_match_norm": 11,
+        "median_ms": 1585.9
+      },
+      "en-gb_150": {
+        "ref_words": 61,
+        "edits_raw": 3,
+        "edits_num_norm": 2,
+        "wer_raw_pct": 4.92,
+        "wer_norm_pct": 3.28,
+        "exact_match_norm": 10,
+        "median_ms": 1549.4
+      },
+      "en-gb_210": {
+        "ref_words": 61,
+        "edits_raw": 5,
+        "edits_num_norm": 3,
+        "wer_raw_pct": 8.2,
+        "wer_norm_pct": 4.92,
+        "exact_match_norm": 10,
+        "median_ms": 1542.8
+      }
+    }
+  },
+  "white_noise_20db": {
+    "utterances": 48,
+    "ref_words": 244,
+    "edits_raw": 31,
+    "edits_num_norm": 25,
+    "wer_raw_pct": 12.7,
+    "wer_norm_pct": 10.25,
+    "exact_match_norm": 32,
+    "by_voice_speed": {
+      "en-us_150": {
+        "ref_words": 61,
+        "edits_raw": 9,
+        "edits_num_norm": 7,
+        "wer_raw_pct": 14.75,
+        "wer_norm_pct": 11.48,
+        "exact_match_norm": 8,
+        "median_ms": 1571.2
+      },
+      "en-us_210": {
+        "ref_words": 61,
+        "edits_raw": 7,
+        "edits_num_norm": 4,
+        "wer_raw_pct": 11.48,
+        "wer_norm_pct": 6.56,
+        "exact_match_norm": 10,
+        "median_ms": 1572.0
+      },
+      "en-gb_150": {
+        "ref_words": 61,
+        "edits_raw": 5,
+        "edits_num_norm": 4,
+        "wer_raw_pct": 8.2,
+        "wer_norm_pct": 6.56,
+        "exact_match_norm": 8,
+        "median_ms": 1528.6
+      },
+      "en-gb_210": {
+        "ref_words": 61,
+        "edits_raw": 10,
+        "edits_num_norm": 10,
+        "wer_raw_pct": 16.39,
+        "wer_norm_pct": 16.39,
+        "exact_match_norm": 6,
+        "median_ms": 1555.4
+      }
+    }
+  },
+  "white_noise_10db": {
+    "utterances": 48,
+    "ref_words": 244,
+    "edits_raw": 85,
+    "edits_num_norm": 84,
+    "wer_raw_pct": 34.84,
+    "wer_norm_pct": 34.43,
+    "exact_match_norm": 19,
+    "by_voice_speed": {
+      "en-us_150": {
+        "ref_words": 61,
+        "edits_raw": 18,
+        "edits_num_norm": 18,
+        "wer_raw_pct": 29.51,
+        "wer_norm_pct": 29.51,
+        "exact_match_norm": 6,
+        "median_ms": 1530.2
+      },
+      "en-us_210": {
+        "ref_words": 61,
+        "edits_raw": 22,
+        "edits_num_norm": 21,
+        "wer_raw_pct": 36.07,
+        "wer_norm_pct": 34.43,
+        "exact_match_norm": 5,
+        "median_ms": 1523.9
+      },
+      "en-gb_150": {
+        "ref_words": 61,
+        "edits_raw": 20,
+        "edits_num_norm": 20,
+        "wer_raw_pct": 32.79,
+        "wer_norm_pct": 32.79,
+        "exact_match_norm": 4,
+        "median_ms": 1547.9
+      },
+      "en-gb_210": {
+        "ref_words": 61,
+        "edits_raw": 25,
+        "edits_num_norm": 25,
+        "wer_raw_pct": 40.98,
+        "wer_norm_pct": 40.98,
+        "exact_match_norm": 4,
+        "median_ms": 1579.0
+      }
+    }
+  },
+  "white_noise_5db": {
+    "utterances": 48,
+    "ref_words": 244,
+    "edits_raw": 139,
+    "edits_num_norm": 139,
+    "wer_raw_pct": 56.97,
+    "wer_norm_pct": 56.97,
+    "exact_match_norm": 14,
+    "by_voice_speed": {
+      "en-us_150": {
+        "ref_words": 61,
+        "edits_raw": 23,
+        "edits_num_norm": 23,
+        "wer_raw_pct": 37.7,
+        "wer_norm_pct": 37.7,
+        "exact_match_norm": 6,
+        "median_ms": 1569.6
+      },
+      "en-us_210": {
+        "ref_words": 61,
+        "edits_raw": 41,
+        "edits_num_norm": 41,
+        "wer_raw_pct": 67.21,
+        "wer_norm_pct": 67.21,
+        "exact_match_norm": 2,
+        "median_ms": 1568.6
+      },
+      "en-gb_150": {
+        "ref_words": 61,
+        "edits_raw": 32,
+        "edits_num_norm": 32,
+        "wer_raw_pct": 52.46,
+        "wer_norm_pct": 52.46,
+        "exact_match_norm": 4,
+        "median_ms": 1525.3
+      },
+      "en-gb_210": {
+        "ref_words": 61,
+        "edits_raw": 43,
+        "edits_num_norm": 43,
+        "wer_raw_pct": 70.49,
+        "wer_norm_pct": 70.49,
+        "exact_match_norm": 2,
+        "median_ms": 1535.2
+      }
+    }
+  }
+}

@@ -1,7 +1,8 @@
 # AGENTS.md — Lyreo engineering contract
 
-Lyreo is in the foundation/scaffold phase. Starter code and tests prove development rails,
-not product behavior or feature completeness. Replace scaffold behavior for accepted requirements.
+Lyreo implements end-to-end vertical slices across Core Service (17 business modules, 7 platform modules),
+AI Service, Admin Web, and Mobile. Starter rails and mocked tests verify structural boundaries only;
+every new requirement or behavior change requires owner-doc alignment and fresh behavioral verification.
 
 ## Read for the task
 
