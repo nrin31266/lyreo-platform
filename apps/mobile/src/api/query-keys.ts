@@ -56,6 +56,13 @@ export const queryKeys = {
     detail: (lessonId: string) => ['lessons', 'detail', lessonId] as const,
     activity: (lessonId: string, activityId: string, params?: Record<string, unknown>) =>
       ['lessons', 'detail', lessonId, 'activity', activityId, params ?? {}] as const,
+    attempts: (
+      lessonId: string,
+      params?: { activityId?: string; activityType?: string; sentenceId?: string; page?: number; size?: number },
+    ) => ['lessons', 'detail', lessonId, 'attempts', params ?? {}] as const,
+    shadowingConstraints: (lessonId: string, activityId: string, sentenceId: string, revision: number) =>
+      ['lessons', 'detail', lessonId, 'shadowing', activityId, sentenceId, 'constraints', revision] as const,
+    shadowingAttempt: (attemptId: string) => ['lessons', 'shadowing-attempt', attemptId] as const,
   },
   lexicon: {
     search: (q: string) => ['lexicon', 'search', q] as const,

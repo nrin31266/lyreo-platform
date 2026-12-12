@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PlaybackController } from '@/media/types';
-import { activeSentenceAtBuffered, activeWordAtBuffered } from './lesson-logic';
+import { KARAOKE_LOOKAHEAD_MS, activeWatchSentenceAt, activeWordAtBuffered } from './lesson-logic';
 import type { LessonSentence } from './types';
 
 export type KaraokeCursor = {
@@ -17,11 +17,12 @@ function computeCursor(
   sentences: readonly LessonSentence[],
   positionMs: number,
   enabled: boolean,
+  lookaheadMs: number,
 ): KaraokeCursor {
   if (!enabled || sentences.length === 0) return EMPTY_CURSOR;
-  const sentence = activeSentenceAtBuffered(sentences as LessonSentence[], positionMs);
+  const sentence = activeWatchSentenceAt(sentences as LessonSentence[], positionMs);
   if (!sentence) return EMPTY_CURSOR;
-  const word = activeWordAtBuffered(sentence, positionMs);
+  const word = activeWordAtBuffered(sentence, positionMs, lookaheadMs);
   return {
     activeSentenceId: sentence.id,
     activeWordPosition: word?.position ?? null,
@@ -42,14 +43,16 @@ export function useKaraokeCursor(
   const fallbackPos = controller?.positionMs ?? 0;
   const fallbackPosRef = useRef(fallbackPos);
   fallbackPosRef.current = fallbackPos;
+  const playbackRate = controller?.playbackRate ?? 1;
+  const lookaheadMs = Math.round(KARAOKE_LOOKAHEAD_MS * Math.min(1.5, Math.max(0.75, playbackRate)));
 
   const [cursor, setCursor] = useState<KaraokeCursor>(() =>
-    computeCursor(sentences, getPositionMs ? getPositionMs() : fallbackPos, enabled),
+    computeCursor(sentences, getPositionMs ? getPositionMs() : fallbackPos, enabled, lookaheadMs),
   );
 
   useEffect(() => {
     const sync = (posMs: number) => {
-      const next = computeCursor(sentences, posMs, enabled);
+      const next = computeCursor(sentences, posMs, enabled, lookaheadMs);
       setCursor((prev) => (
         prev.activeSentenceId === next.activeSentenceId
         && prev.activeWordPosition === next.activeWordPosition
@@ -64,18 +67,18 @@ export function useKaraokeCursor(
       return undefined;
     }
     return subscribe(sync);
-  }, [enabled, getPositionMs, sentences, subscribe]);
+  }, [enabled, getPositionMs, lookaheadMs, sentences, subscribe]);
 
   useEffect(() => {
     if (subscribe || !enabled) return;
-    const next = computeCursor(sentences, fallbackPos, enabled);
+    const next = computeCursor(sentences, fallbackPos, enabled, lookaheadMs);
     setCursor((prev) => (
       prev.activeSentenceId === next.activeSentenceId
       && prev.activeWordPosition === next.activeWordPosition
         ? prev
         : next
     ));
-  }, [enabled, fallbackPos, sentences, subscribe]);
+  }, [enabled, fallbackPos, lookaheadMs, sentences, subscribe]);
 
   return cursor;
 }

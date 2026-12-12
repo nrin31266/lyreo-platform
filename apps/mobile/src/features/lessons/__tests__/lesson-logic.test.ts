@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   activeSentenceAtBuffered,
+  activeWatchSentenceAt,
   activeWordAtBuffered,
+  buildAnnotatedWordRuns,
   lessonSentencePlayRange,
 } from '../lesson-logic';
-import type { LessonSentence, LessonWord } from '../types';
+import type { LessonAnnotation, LessonSentence, LessonWord } from '../types';
 
 function makeWord(position: number, startMs: number, endMs: number, surfaceText: string): LessonWord {
   return {
@@ -79,4 +81,62 @@ test('bridges brief <300ms silences between sentences cleanly', () => {
   const s2 = makeSentence({ id: 's-2', position: 1, audioStartMs: 2500, audioEndMs: 3500, words: [] });
   assert.equal(activeSentenceAtBuffered([s1, s2], 2150)?.id, 's-1');
   assert.equal(activeSentenceAtBuffered([s1, s2], 2400), null);
+});
+
+test('activeWatchSentenceAt holds the most recent sentence across longer silences', () => {
+  const s1 = makeSentence({ id: 's-1', audioStartMs: 1000, audioEndMs: 2000, words: [] });
+  const s2 = makeSentence({ id: 's-2', position: 1, audioStartMs: 4500, audioEndMs: 5500, words: [] });
+  assert.equal(activeWatchSentenceAt([s1, s2], 500), null);
+  assert.equal(activeWatchSentenceAt([s1, s2], 3200)?.id, 's-1');
+  assert.equal(activeWatchSentenceAt([s1, s2], 4600)?.id, 's-2');
+});
+
+test('buildAnnotatedWordRuns merges contiguous phrase spans and prefers vocabulary over grammar', () => {
+  const words: LessonWord[] = [
+    { position: 0, surfaceText: 'has', startMs: 0, endMs: 100, charStart: 0, charEnd: 3, tokenStart: 0, tokenEnd: 1, masked: false },
+    { position: 1, surfaceText: 'evolved', startMs: 100, endMs: 200, charStart: 4, charEnd: 11, tokenStart: 1, tokenEnd: 2, masked: false },
+    { position: 2, surfaceText: 'through', startMs: 200, endMs: 300, charStart: 12, charEnd: 19, tokenStart: 2, tokenEnd: 3, masked: false },
+    { position: 3, surfaceText: 'generations', startMs: 300, endMs: 400, charStart: 20, charEnd: 31, tokenStart: 3, tokenEnd: 4, masked: false },
+    { position: 4, surfaceText: 'over', startMs: 400, endMs: 500, charStart: 32, charEnd: 36, tokenStart: 4, tokenEnd: 5, masked: false },
+    { position: 5, surfaceText: 'time', startMs: 500, endMs: 600, charStart: 37, charEnd: 41, tokenStart: 5, tokenEnd: 6, masked: false },
+  ];
+  const vocab: LessonAnnotation = {
+    tokenStart: 1,
+    tokenEnd: 4,
+    surface: 'evolved through generations',
+    label: 'LEXICAL',
+    explanation: 'phát triển qua nhiều thế hệ',
+    importance: null,
+    canonicalForm: null,
+    headwordId: null,
+  };
+  const grammarOverlap: LessonAnnotation = {
+    tokenStart: 0,
+    tokenEnd: 2,
+    surface: 'has evolved',
+    label: 'GRAMMAR',
+    explanation: 'Present perfect',
+    importance: null,
+    canonicalForm: null,
+    headwordId: null,
+  };
+  const grammarTrailing: LessonAnnotation = {
+    tokenStart: 4,
+    tokenEnd: 6,
+    surface: 'over time',
+    label: 'COLLOCATION',
+    explanation: 'theo thời gian',
+    importance: null,
+    canonicalForm: null,
+    headwordId: null,
+  };
+
+  const runs = buildAnnotatedWordRuns(words, [vocab], [grammarOverlap, grammarTrailing]);
+  assert.equal(runs.length, 3);
+  assert.equal(runs[0]?.kind, 'grammar');
+  assert.deepEqual(runs[0]?.words.map((w) => w.surfaceText), ['has']);
+  assert.equal(runs[1]?.kind, 'vocabulary');
+  assert.deepEqual(runs[1]?.words.map((w) => w.surfaceText), ['evolved', 'through', 'generations']);
+  assert.equal(runs[2]?.kind, 'grammar');
+  assert.deepEqual(runs[2]?.words.map((w) => w.surfaceText), ['over', 'time']);
 });

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { cn } from '@/lib/utils';
 
 type SwitchProps = {
@@ -10,10 +10,12 @@ type SwitchProps = {
   disabled?: boolean;
 };
 
+const SWITCH_EASING = Easing.out(Easing.cubic);
+
 export function Switch({ value, onValueChange, accessibilityLabel, disabled = false }: SwitchProps) {
   const x = useSharedValue(value ? 20 : 0);
   useEffect(() => {
-    x.set(withSpring(value ? 20 : 0, { damping: 18, stiffness: 320 }));
+    x.set(withTiming(value ? 20 : 0, { duration: 160, easing: SWITCH_EASING }));
   }, [value, x]);
   const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
 

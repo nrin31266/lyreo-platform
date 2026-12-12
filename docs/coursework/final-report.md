@@ -12,19 +12,19 @@
 | **Học phần** | Chuyên đề 4 — *AI Product Development: End to End* (`CS2028`) · Lớp `AI Product Development (3)` · HK I (2026–2027) |
 | **Giảng viên phụ trách** | ThS. Lê Thành Công |
 | **Tên đề tài** | **Lyreo — Phát triển nền tảng học tiếng Anh** |
-| **Repository** | `lyreo-platform` (Branch `main`, `185` commits, commit `6922094`) |
+| **Repository** | `lyreo-platform` (Branch `main` tại `d575b82`, `223+` commits) |
 
 ### Danh sách thành viên & Tuyên bố phạm vi hoàn thành (Scope Clarity)
 
 | MSSV | Họ và tên | Vai trò & Phân công chính (theo module & PR thực tế) | Tỷ lệ đóng góp |
 |---|---|---|---|
-| `23IT231` | **Nguyễn Văn Rin** | Kiến trúc hệ thống (Spring Modulith), Backend Core (17 business modules, 7 platform modules, 22 Flyway migrations), AI Service (FastAPI, WhisperX, Kokoro TTS, Azure Speech, LLM routing), Admin Lesson Authoring & Pronunciation Pilot, Data Pipelines, CI/CD & Docs Governance | Tích cực / Chủ trì kiến trúc & Core/AI/Admin |
+| `23IT231` | **Nguyễn Văn Rin** | Kiến trúc hệ thống (Spring Modulith), Backend Core (17 business modules, 7 platform modules, 24 Flyway migrations `V001`–`V024`), AI Service (FastAPI, WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech, LLM routing), Admin Lesson Authoring & Pronunciation Pilot, Mobile Core Learning Flows (`MOB-13..17`, `MOB-06..09`: Vocabulary 6 modes/Notebook, Grammar, TOEIC Parts 1–7, Watch Karaoke, DailyDictation progressive check & Shadowing `.m4a`/IPA), Data Pipelines, CI/CD & Docs Governance | Tích cực / Chủ trì kiến trúc, Core/AI/Admin & Mobile Learning |
 | `23IT235` | **Hồ Văn Sơn** | Admin Web Foundation (theme tokens, layout, OIDC PKCE), Mobile Lexicon & Pronunciation Playback (`MOB-10`, PR `#49`), Mobile Vocabulary & SRS Flashcards (`MOB-11`, PR `#50`), Mobile Guess Word (`MOB-12`, PR `#54`) | Tích cực / Admin & Mobile Learning Flows |
-| `23IT293` | **Huỳnh Tuấn Tú** | Mobile Root Navigation & Home Screen Layout (`tu-setupmobile`), Mobile FCM setup (`pr-8`), khởi tạo quy tắc tài liệu dự án | Tích cực / Mobile Shell & Docs |
+| `23IT293` | **Huỳnh Tuấn Tú** | Mobile Root Navigation & Home Screen Layout (`tu-setupmobile`), Mobile FCM setup (`pr-8`), Mobile Learning Paths, Progression & Home (`MOB-18..23`, PR `#65`, `#66`), khởi tạo quy tắc tài liệu dự án | Tích cực / Mobile Shell, Paths, Home & Docs |
 
 **Phạm vi hoàn thành cho Chuyên đề 4 (`CS2028`):**
-- **Hoàn thành đầy đủ phạm vi Chuyên đề 4:** Toàn bộ **Backend Core** (`apps/core-service`, `17` business modules, `7` platform modules, `22` Flyway migrations), **AI Service** (`apps/ai-service` với WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech Pronunciation, multi-provider LLM routing), và **Admin Web** (`apps/admin-web` với `18` phân hệ vận hành, bao gồm **AI Lesson Authoring**, **Learner Preview** và **Pronunciation Assessment Pilot**) đã hoàn thiện và vận hành end-to-end.
-- **Phần mở rộng Mobile App (`apps/mobile`):** Đã tiến **gần hoàn thiện** (hoàn tất OIDC PKCE auth, 3-step onboarding, 5-tab navigation, Lexicon tra từ & phát âm, Vocabulary SRS Flashcards, Guess Word với `20` Jest suites / `165` tests pass) và tiếp tục hoàn thiện nốt các màn hình còn lại cho đợt bảo vệ và học phần Mobile kế tiếp.
+- **Hoàn thành đầy đủ phạm vi Chuyên đề 4:** Toàn bộ **Backend Core** (`apps/core-service`, `17` business modules, `7` platform modules, `24` Flyway migrations), **AI Service** (`apps/ai-service` với WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech Pronunciation, multi-provider LLM routing), và **Admin Web** (`apps/admin-web` với `18` phân hệ vận hành, bao gồm **AI Lesson Authoring**, **Learner Preview** và **Pronunciation Assessment Pilot**) đã hoàn thiện và vận hành end-to-end.
+- **Phần mở rộng Mobile App (`apps/mobile`):** Đã hoàn tất toàn bộ luồng học lõi (OIDC PKCE auth, 3-step onboarding, 5-tab navigation, Bài học thực tế Watch/Dictation/Shadowing `.m4a` + chấm phát âm IPA, Từ điển Lexicon, Từ vựng Flashcard SRS + Guess Word + 6 mode + Sổ từ, Grammar & TOEIC Parts 1–7 full runner với `33` Jest suites / `228` tests + `225` Node/tsx logic tests pass) và đang hợp nhất các PR Lộ trình/Home/Gamification (`PR #65`, `#66`) cùng Analytics & AI Tutor cho đợt bảo vệ và học phần Mobile kế tiếp.
 
 ---
 
@@ -180,7 +180,7 @@ stateDiagram-v2
   FAILED --> [*]
 ```
 
-### 3.4 Relational Database Schema cốt lõi (Flyway `V001`–`V022`)
+### 3.4 Relational Database Schema cốt lõi (Flyway `V001`–`V024`)
 
 ```mermaid
 erDiagram
@@ -265,8 +265,8 @@ flowchart LR
 
   CTX["Context Engineering\nAGENTS.md · docs/README.md\n.agents/skills · CodeGraph"]:::ctx
   BUILD["AI-Assisted Authoring\nDiscovery & PRD · UI & UML\nModular Code · Prompts"]:::build
-  CRITIQUE["Human Critique & PR Review\nPR #47-#54 Fixes\nPrompt v1 -> v2 Iteration"]:::review
-  GATES["Automated Quality Gates\nArchitectureTest · validate_docs\n1,292 Tests · 4-Job CI"]:::gate
+  CRITIQUE["Human Critique & PR Review\nPR #47-#62+ Fixes\nPrompt v1 -> v2 Iteration"]:::review
+  GATES["Automated Quality Gates\nArchitectureTest · validate_docs\n1,769 Tests · 4-Job CI"]:::gate
 
   CTX --> BUILD --> CRITIQUE --> GATES
   CRITIQUE -.->|"Refine context & prompt constraints"| CTX
@@ -282,7 +282,9 @@ Các kết quả do AI sinh ra trong quá trình code đều được kiểm ch�
 | **PR `#48`** (`cb953ba`) | Code UI Mobile Wave 1 còn thiếu xử lý edge case navigation/session và chưa đồng bộ UX polish theo thiết kế. | Strict PR review checklist trên `feat/mobile-wave-1`. | Commit `cb953ba` khắc phục toàn bộ strict review findings, chuẩn hóa flow 5-tab & onboarding, pass 100% Mobile Jest. |
 | **PR `#49` & `#50`** (`4e7324f`, `9c04497`) | Bản nháp đầu của Lexicon (`MOB-10`) và Vocabulary Flashcards (`MOB-11`) cần tối ưu state/audio cache & review feedback. | Review chéo thành viên & đối chiếu với `docs/mobile/HANDOFF_AND_BACKLOG.md`. | Tái cấu trúc qua commits `4e7324f` và `9c04497`, bổ sung unit test cho `Lexicon` và `Vocabulary` trước khi merge. |
 | **PR `#54`** (`2a8abcf`, `6eef3f2`) | Script cài đặt Expo Android sinh xung đột đối số CLI; luồng Guess Word thiếu retry UX. | Chạy thực tế trên Android emulator & test user flow. | Sửa script CLI (`2a8abcf`) và tinh chỉnh retry UX (`6eef3f2`) trước khi merge PR `#54`. |
-| **Static & Arch Guardrails** | Nguy cơ AI import chéo repository nội bộ giữa các module hoặc làm gãy link/ID tài liệu. | Chạy tự động trong CI (`ArchitectureTest.java`, `tooling/validate_docs.py`, `tooling/validate_repo.py`). | `ArchitectureTest` verify Spring Modulith boundaries & ArchUnit; `validate_docs.py` kiểm tra 154 file Markdown không có link gãy hay trùng ID. |
+| **PR `#58`, `#60` & `#62`** (`fab7465`, `c8311d1`, `5124276`) | Bài thi TOEIC còn thiếu audio tổng và hướng dẫn từng Part (`V023`, `V024`); streaming range & SRS lock cần gia cố cạnh tranh; luồng Dictation cần khớp tiến độ từng từ phía server (`check-progress`). | Đối chiếu chuẩn đề thi ETS TOEIC, test tải audio & review code đa tầng. | Bổ sung `V023__toeic_full_listening_audio.sql`, `V024__toeic_shared_directions.sql`, gia cố streaming/SRS (`5124276`), hợp nhất transport engine và chuyển Dictation sang progressive server matcher. |
+| **MOB-09 Shadowing & Lesson UX** (`feat/mob-09-shadowing-and-lesson-ux`) | Payload `providerRaw` từ AI Speech có thể lọt vào `detail_json`; quảng cáo YouTube làm lệch vị trí highlight câu; re-render Karaoke/FlashList gây giật trên Android; `recorder` ghi đè state ở lần thu thứ hai. | Debug thực tế trên Android Emulator `Medium_Phone`, đọc log/trace `LearnerPronunciationJobHandler` & kiểm thử tích hợp. | Lọc sạch `providerRaw` qua `LearnerPronunciationAttempts.sanitizeResult()` (chứng minh bởi `LearnerShadowingIT`), chặn tiến độ khi gặp quảng cáo YouTube, cô lập subscriber `useKaraokeCursor` & memo hóa 3 chế độ học. |
+| **Static & Arch Guardrails** | Nguy cơ AI import chéo repository nội bộ giữa các module hoặc làm gãy link/ID tài liệu. | Chạy tự động trong CI (`ArchitectureTest.java`, `tooling/validate_docs.py`, `tooling/validate_repo.py`). | `ArchitectureTest` verify Spring Modulith boundaries & ArchUnit; `validate_docs.py` kiểm tra `159` file Markdown không có link gãy hay trùng ID. |
 
 ---
 
@@ -302,18 +304,18 @@ Các kết quả do AI sinh ra trong quá trình code đều được kiểm ch�
 
 ### 4.2 Kết quả kiểm thử thực tế & CI/CD (Chương 8)
 
-Toàn bộ lệnh kiểm thử dưới đây được chạy trực tiếp tại commit `6922094` (ngày `2026-12-08`), tổng cộng **1.292 tests pass** với **0 failures**:
+Toàn bộ lệnh kiểm thử dưới đây được chạy trực tiếp ngày `2026-12-12` trên cơ sở `origin/main` (`d575b82`) cùng nhánh `MOB-09`, tổng cộng **1.769 tests pass** (gồm `1.613` unit/logic tests và `156` Spring Boot Testcontainers integration tests) với **0 failures**:
 
 | Lớp kiểm thử | Lệnh thực thi | Kết quả quan sát thực tế | Phạm vi kiểm chứng |
 |---|---|---|---|
-| **Repo & Docs Guardrails** | `make validate` | **PASS** (`Markdown=154`, `Java=600`, `Python=115`, `TS/TSX=480`, `SQL=28`) | Toàn vẹn link/ID docs, compile Python, cấu trúc env & repo rules |
-| **Tooling Scripts** | `make test-tooling` | **60 passed** (`6.38s`) | Validator docs, DB reset safety guards, storage consistency |
-| **Core Service (Java)** | `make test-java` | **506 passed** (`0` fail, `0` skip across `27` Maven modules) | `ArchitectureTest`, HTTP/OpenAPI contracts, domain scoring, SRS, AI routing |
-| **AI Service (Python)** | `make test-ai` | **92 passed**, `2` skipped (`2.66s`) | FastAPI contracts, WhisperX/Kokoro/IPA runtimes, model residency (`2` test live Azure skip khi chạy offline) |
-| **Data Importers** | `make test-data-import` | **141 passed** (`1.93s`) | Import & validate Lexicon (`1.4M+`), Vocabulary (`7,917`), Grammar (`752`), TOEIC (`75` tests) |
-| **Typecheck & Build** | `make typecheck`, `make build-web` | **PASS** (`vite build` in `2.33s`) | TypeScript strict check (Admin + Mobile) & Vite production bundle |
+| **Repo & Docs Guardrails** | `make validate` | **PASS** (`Markdown=159`, `Java=607`, `Python=119`, `TS/TSX=660`, `SQL=30`) | Toàn vẹn link/ID docs, compile Python, bash syntax, cấu trúc env & frontend theme rules |
+| **Tooling Scripts** | `make test-tooling` | **60 passed** (`3.78s`) | Validator docs, DB reset safety guards, storage consistency |
+| **Core Service (Java)** | `make verify-java` | **682 passed** (`526` unit + `156` integration, `0` fail, `0` skip across `27` Maven modules) | `ArchitectureTest`, `FlywayMigrationIT` (`V001`–`V024`), `LearnerShadowingIT`, `GrammarToeicPracticeIT`, HTTP/OpenAPI contracts, domain policies |
+| **AI Service (Python)** | `make test-ai` | **92 passed**, `2` skipped (`1.66s`) | FastAPI contracts, WhisperX/Kokoro/IPA runtimes, model residency (`2` test live Azure skip khi chạy offline) |
+| **Data Importers** | `make test-data-import` | **154 passed** (`2.86s`) | Import & validate Lexicon (`1.4M+`), Vocabulary (`7,917`), Grammar (`752`), TOEIC (`75` tests + full audio/directions) |
+| **Typecheck & Build** | `make typecheck`, `make build-web` | **PASS** (`vite build` in `1.11s`) | TypeScript strict check (Admin + Mobile) & Vite production bundle |
 | **Admin Web Tests** | `make test-frontend` (Admin) | **328 passed** (`64` test files) | Vitest + RTL: Lesson Builder, Timing Editor, Pronunciation Pilot, Jobs SSE, Library |
-| **Mobile App Tests** | `make test-frontend` (Mobile) | **165 passed** (`20` test suites) | Jest: PKCE session, API client, Lexicon, Vocabulary Flashcards, Guess Word |
+| **Mobile App Tests** | `make test-frontend` (Mobile) | **453 passed** (`33` Jest suites / `228` tests + `225` `tsx --test` logic tests) | Jest + tsx: PKCE session, Media/YouTube engine, Watch/Dictation/Shadowing, Lexicon, Vocab SRS & 6 modes, Grammar, TOEIC 1–7 |
 
 Pipeline CI tự động tại [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) chạy song song 4 jobs (`repository-policy`, `java`, `python`, `frontend`) trên mọi PR/push. Chi tiết đối chiếu yêu cầu xem tại [`traceability-snapshot.md`](traceability-snapshot.md) và [`docs/TESTING.md`](../TESTING.md).
 
@@ -324,5 +326,5 @@ Pipeline CI tự động tại [`.github/workflows/ci.yml`](../../.github/workfl
 
 ### 4.4 Phối hợp nhóm & Lộ trình tiếp theo
 
-- **Quy trình làm việc nhóm:** Branch theo feature (`feature/...`, `codex/...`) → Pull Request → Review chéo & AI-assisted code review → CI gates xanh 100% → Merge vào `main`. Lịch sử git ghi nhận đóng góp xuyên suốt từ `09/2026` đến `12/2026` với `185` commits và hơn `54` Pull Requests.
-- **Hạn chế & Hướng phát triển:** Các quyết định mở về ngưỡng KPI sản phẩm và vận hành production được theo dõi minh bạch tại [`docs/requirements/open-questions.md`](../requirements/open-questions.md). Các màn hình mở rộng còn lại của Mobile App (TOEIC full-test runner, analytics dashboard cá nhân) đang được tiếp tục hoàn tất song song để phục vụ bảo vệ và học phần Mobile tiếp theo.
+- **Quy trình làm việc nhóm:** Branch theo feature (`feature/...`, `feat/...`, `codex/...`) → Pull Request → Review chéo & AI-assisted code review → CI gates xanh 100% → Merge vào `main`. Lịch sử git ghi nhận đóng góp xuyên suốt từ `09/2026` đến `12/2026` với `223+` commits trên `main` và hơn `62` Pull Requests.
+- **Hạn chế & Hướng phát triển:** Các quyết định mở về ngưỡng KPI sản phẩm và vận hành production được theo dõi minh bạch tại [`docs/requirements/open-questions.md`](../requirements/open-questions.md). Các màn hình mở rộng còn lại của Mobile App (Curriculum/Home/Gamification trong PR `#65`, `#66`, cùng Analytics dashboard cá nhân và AI Tutor ngữ cảnh) đang được hợp nhất và hoàn tất cho đợt bảo vệ kế tiếp.

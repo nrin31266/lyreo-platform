@@ -3,6 +3,7 @@ import { memo, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import {
   AlertCircle,
+  Info,
   Pause,
   Play,
   Repeat,
@@ -80,11 +81,14 @@ export type LessonTransportBarProps = {
   onPrev: () => void;
   onNext: () => void;
   onTogglePlay: () => void;
+  onReplay?: () => void;
   onToggleLoop: () => void;
   onCycleSpeed?: () => void;
   showProgressStrip?: boolean;
   variant?: 'floating' | 'docked';
   extras?: ReactNode;
+  /** Optional compact button placed immediately to the right of the floating pill. */
+  floatingAccessoryRight?: ReactNode;
 };
 
 /**
@@ -100,19 +104,22 @@ export const LessonTransportBar = memo(function LessonTransportBar({
   onPrev,
   onNext,
   onTogglePlay,
+  onReplay,
   onToggleLoop,
   onCycleSpeed,
   showProgressStrip = false,
   variant = 'docked',
   extras,
+  floatingAccessoryRight,
 }: LessonTransportBarProps) {
   const { t } = useTranslation(['mobile', 'common']);
   const colors = useSafeThemeColors();
 
   const isLoading = Boolean(controller?.isLoading);
+  const isAdPlaying = Boolean(controller?.isAdPlaying);
   const error = controller?.error ?? null;
   const isPlaying = Boolean(controller?.isPlaying);
-  const mediaDisabled = !controller || isLoading || Boolean(error);
+  const mediaDisabled = !controller || isLoading || isAdPlaying || Boolean(error);
   const currentRate = controller?.playbackRate ?? 1;
   const rateLabel = useMemo(() => `${Number(currentRate.toFixed(2))}x`, [currentRate]);
 
@@ -131,8 +138,114 @@ export const LessonTransportBar = memo(function LessonTransportBar({
           ? 'media.audioRateLimited'
           : 'media.audioError';
 
+  const barCard = (
+    <View
+      className={
+        variant === 'floating'
+          ? showProgressStrip
+            ? 'flex-1 items-center rounded-full border border-border px-2 py-1'
+            : 'items-center rounded-full border border-border px-2 py-1'
+          : 'w-full rounded-2xl border border-border/70 bg-surface px-2 py-1.5'
+      }
+      style={variant === 'floating' ? { backgroundColor: colors.surface, elevation: 6 } : undefined}
+    >
+      {showProgressStrip && controller && !error ? (
+        <CompactAudioScrubRow controller={controller} disabled={mediaDisabled} />
+      ) : null}
+
+      <View className="flex-row items-center justify-between gap-1">
+        <View className="flex-row items-center gap-0.5">
+          <IconButton
+            accessibilityLabel={t('lessons.watch.prevSentence')}
+            variant="ghost"
+            size="xs"
+            hitSlop={6}
+            disabled={!canPrev || mediaDisabled}
+            icon={<Icon icon={SkipBack} size={15} />}
+            onPress={onPrev}
+          />
+          <IconButton
+            accessibilityLabel={isRepeating ? t('lessons.dictation.stopRepeat') : t('lessons.dictation.repeatSentence')}
+            variant={isRepeating ? 'default' : 'ghost'}
+            size="xs"
+            hitSlop={6}
+            disabled={!hasRange || mediaDisabled}
+            icon={<Icon icon={Repeat} size={14} tone={isRepeating ? 'primaryForeground' : 'foreground'} />}
+            onPress={onToggleLoop}
+          />
+          {onReplay ? (
+            <IconButton
+              accessibilityLabel={t('lessons.watch.replaySentence')}
+              variant="ghost"
+              size="xs"
+              hitSlop={6}
+              disabled={!hasRange || mediaDisabled}
+              icon={<Icon icon={RotateCcw} size={15} />}
+              onPress={onReplay}
+            />
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={isPlaying ? t('media.pause') : t('media.play')}
+            accessibilityState={{ disabled: mediaDisabled }}
+            disabled={mediaDisabled}
+            onPress={onTogglePlay}
+            className="mx-0.5 h-9 w-9 items-center justify-center rounded-full bg-primary disabled:opacity-45 active:opacity-85"
+          >
+            {isLoading ? (
+              <ActivityIndicator size="small" color={colors.primaryForeground} />
+            ) : (
+              <Icon
+                icon={isPlaying ? Pause : Play}
+                size={17}
+                tone="primaryForeground"
+                accessible={false}
+              />
+            )}
+          </Pressable>
+          <IconButton
+            accessibilityLabel={t('lessons.watch.nextSentence')}
+            variant="ghost"
+            size="xs"
+            hitSlop={6}
+            disabled={!canNext || mediaDisabled}
+            icon={<Icon icon={SkipForward} size={15} />}
+            onPress={onNext}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('media.speedRate', { rate: currentRate })}
+            disabled={mediaDisabled}
+            onPress={handleSpeed}
+            hitSlop={6}
+            className="min-h-8 min-w-[34px] items-center justify-center rounded-full px-1 active:opacity-75 disabled:opacity-40"
+          >
+            <Text variant="micro" numeric className="font-bold text-primary">
+              {rateLabel}
+            </Text>
+          </Pressable>
+        </View>
+
+        {extras ? (
+          <View className="flex-row items-center gap-1">
+            {extras}
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
+
   return (
-    <View className="w-full gap-1.5">
+    <View pointerEvents="box-none" className="w-full gap-1.5">
+      {isAdPlaying && !error ? (
+        <View className="flex-row items-center gap-2 rounded-xl border border-primary/25 bg-primary-subtle px-2.5 py-1.5">
+          <Icon icon={Info} size={14} tone="primary" accessible={false} />
+          <Text variant="micro" numberOfLines={2} className="flex-1 text-primary-subtle-foreground">
+            {t('media.youtubeAdPlaying')}
+          </Text>
+        </View>
+      ) : null}
+
       {error ? (
         <View className="flex-row items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive-subtle px-2.5 py-1.5">
           <View className="min-w-0 flex-1 flex-row items-center gap-1.5">
@@ -154,83 +267,14 @@ export const LessonTransportBar = memo(function LessonTransportBar({
         </View>
       ) : null}
 
-      <View
-        className={
-          variant === 'floating'
-            ? 'items-center self-center rounded-full border border-border px-2.5 py-1.5'
-            : 'w-full rounded-2xl border border-border/70 bg-surface px-2.5 py-1.5'
-        }
-        style={variant === 'floating' ? { backgroundColor: colors.surface, elevation: 6 } : undefined}
-      >
-        {showProgressStrip && controller && !error ? (
-          <CompactAudioScrubRow controller={controller} disabled={mediaDisabled} />
-        ) : null}
-
-        <View className="flex-row items-center justify-between gap-1">
-          <View className="flex-row items-center gap-0.5">
-            <IconButton
-              accessibilityLabel={t('lessons.watch.prevSentence')}
-              variant="ghost"
-              size="sm"
-              disabled={!canPrev || mediaDisabled}
-              icon={<Icon icon={SkipBack} size={16} />}
-              onPress={onPrev}
-            />
-            <IconButton
-              accessibilityLabel={isRepeating ? t('lessons.dictation.stopRepeat') : t('lessons.dictation.repeatSentence')}
-              variant={isRepeating ? 'default' : 'ghost'}
-              size="sm"
-              disabled={!hasRange || mediaDisabled}
-              icon={<Icon icon={Repeat} size={15} tone={isRepeating ? 'primaryForeground' : 'foreground'} />}
-              onPress={onToggleLoop}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={isPlaying ? t('media.pause') : t('media.play')}
-              accessibilityState={{ disabled: mediaDisabled }}
-              disabled={mediaDisabled}
-              onPress={onTogglePlay}
-              className="mx-0.5 h-9 w-9 items-center justify-center rounded-full bg-primary disabled:opacity-45 active:opacity-85"
-            >
-              {isLoading ? (
-                <ActivityIndicator size="small" color={colors.primaryForeground} />
-              ) : (
-                <Icon
-                  icon={isPlaying ? Pause : Play}
-                  size={17}
-                  tone="primaryForeground"
-                  accessible={false}
-                />
-              )}
-            </Pressable>
-            <IconButton
-              accessibilityLabel={t('lessons.watch.nextSentence')}
-              variant="ghost"
-              size="sm"
-              disabled={!canNext || mediaDisabled}
-              icon={<Icon icon={SkipForward} size={16} />}
-              onPress={onNext}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t('media.speedRate', { rate: currentRate })}
-              disabled={!controller}
-              onPress={handleSpeed}
-              className="min-h-8 min-w-[38px] items-center justify-center rounded-full px-1.5 active:opacity-75 disabled:opacity-40"
-            >
-              <Text variant="micro" numeric className="font-bold text-primary">
-                {rateLabel}
-              </Text>
-            </Pressable>
-          </View>
-
-          {extras ? (
-            <View className="flex-row items-center gap-1 pl-1">
-              {extras}
-            </View>
-          ) : null}
+      {variant === 'floating' ? (
+        <View pointerEvents="box-none" className="w-full flex-row items-center justify-center gap-2">
+          {barCard}
+          {floatingAccessoryRight ?? null}
         </View>
-      </View>
+      ) : (
+        barCard
+      )}
     </View>
   );
 });

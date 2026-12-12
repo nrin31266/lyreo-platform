@@ -6,10 +6,10 @@ Lyreo is an end-to-end AI-assisted English learning platform covering real-world
 
 | Component | Stack | Current Status |
 |---|---|---|
-| **Core Service** (`apps/core-service`, `modules/*`, `platform/*`) | Java 25, Spring Boot Modular Monolith, PostgreSQL, Flyway (`V001`–`V022`) | **Operational** — 17 business modules & 7 platform modules enforcing durable jobs, OIDC/RBAC, server-side scoring, and AI orchestration |
+| **Core Service** (`apps/core-service`, `modules/*`, `platform/*`) | Java 25, Spring Boot Modular Monolith, PostgreSQL, Flyway (`V001`–`V024`) | **Operational** — 17 business modules & 7 platform modules enforcing durable jobs, OIDC/RBAC, server-side scoring, and AI orchestration |
 | **AI Service** (`apps/ai-service`) | Python 3.12, FastAPI, WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech, LLM routing | **Operational** — Multi-provider routing (`LOCAL_WHISPERX`, `LOCAL_KOKORO`, `LOCAL_NLP`, `AZURE_SPEECH`, `DEEPSEEK`, `GROQ`, `GEMINI`) |
 | **Admin Web** (`apps/admin-web`) | React, Vite, TypeScript, TanStack Query, shadcn/ui, SSE realtime | **Operational** — 18 operational workspaces including AI Lesson Authoring, Learner Preview, Pronunciation Assessment Pilot, Library & Jobs |
-| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Nearing completion** — OIDC PKCE sign-in, 3-step onboarding, 5-tab shell, Lexicon dictionary & audio, Vocabulary SRS flashcards, and Guess Word live |
+| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Nearing completion** — OIDC PKCE sign-in, 3-step onboarding, 5-tab shell, Real-world Lessons (Watch & Listen karaoke, DailyDictation progressive check, Shadowing `.m4a` + AI word/IPA scoring), Lexicon dictionary & audio, Vocabulary SRS flashcards / Guess Word / 6 practice modes & collections, Grammar & TOEIC L&R Parts 1–7 runner |
 
 ## Architecture Overview
 
@@ -36,7 +36,7 @@ flowchart TB
 
   subgraph BACKING["3. AI Execution Cluster & Durable Data Plane"]
     AI["AI Service (FastAPI)\nWhisperX · Kokoro · eSpeak\nAzure Speech · LLM Routing"]:::ai
-    PG["PostgreSQL 18 + Flyway (V001-V022)\nState · Job Queue · Audit Ledger\n1.4M+ Lexicon · 7.9K Vocab · 75 TOEIC"]:::data
+    PG["PostgreSQL 18 + Flyway (V001-V024)\nState · Job Queue · Audit Ledger\n1.4M+ Lexicon · 7.9K Vocab · 75 TOEIC"]:::data
     R2["Cloudflare R2 / Local Blob\nLesson Audio · Recordings"]:::data
   end
 
@@ -83,10 +83,10 @@ Core owns business intent, prompts, routing policies, and durable PostgreSQL sta
 
 Automated verification runs locally via `Makefile` and on CI via [ci.yml](.github/workflows/ci.yml) (`repository-policy`, `java`, `python`, `frontend`):
 
-- **Repository & Docs Guardrails (`make validate`, `make test-tooling`)**: Markdown link/ID integrity (`154` Markdown files), codebase invariants (`600` Java, `115` Python, `480` TS/TSX, `28` SQL), and `60` Python tooling tests.
-- **Java Modular Monolith (`make test-java`)**: `506` unit & Spring Modulith / ArchUnit architecture tests passing across `27` Maven reactor modules (`ArchitectureTest`, HTTP/OpenAPI contracts, domain policies).
-- **AI Service & Data Importers (`make test-ai`, `make test-data-import`)**: `92` AI capability/runtime tests (`2` live-credential tests skipped offline) and `141` dataset pipeline tests passing.
-- **Admin Web & Mobile (`make typecheck`, `make test-frontend`, `make build-web`)**: `328` Admin Web Vitest tests (`64` files), `165` Mobile Jest tests (`20` suites), full TypeScript typecheck, and Vite production bundle build passing.
+- **Repository & Docs Guardrails (`make validate`, `make test-tooling`)**: Markdown link/ID integrity (`159` Markdown files), codebase invariants (`607` Java, `119` Python, `660` TS/TSX, `30` SQL), and `60` Python tooling tests.
+- **Java Modular Monolith (`make verify-java`)**: `682` tests (`526` unit + `156` integration with Testcontainers) passing across `27` Maven reactor modules (`ArchitectureTest`, `FlywayMigrationIT`, `LearnerShadowingIT`, HTTP/OpenAPI contracts, domain policies).
+- **AI Service & Data Importers (`make test-ai`, `make test-data-import`)**: `92` AI capability/runtime tests (`2` live-credential tests skipped offline) and `154` dataset pipeline tests passing.
+- **Admin Web & Mobile (`make typecheck`, `make test-frontend`, `make build-web`)**: `328` Admin Web Vitest tests (`64` files), `228` Mobile Jest tests (`33` suites) plus `225` Mobile logic tests (`tsx --test`), full TypeScript typecheck, and Vite production bundle build passing.
 
 ## Repository map
 

@@ -143,6 +143,7 @@
       "backToFilters": "Quay lại bộ lọc"
     },
     "switchModeTitle": "Chuyển chế độ học",
+    "chooseModeTitle": "Chọn chế độ luyện tập",
     "currentMode": "Đang học",
     "comingSoon": "Sắp ra mắt",
     "audioLessonBadge": "Bài nghe",
@@ -171,12 +172,35 @@
       "ipa": "IPA cả câu",
       "vocabulary": "Ghi chú từ vựng",
       "grammar": "Ghi chú ngữ pháp",
-      "reveal": "Hiện {{layer}}"
+      "reveal": "Hiện {{layer}}",
+      "tapToLookup": "Chạm để tra nghĩa & lưu từ",
+      "studyNotesEmpty": "Bài học này chưa có ghi chú từ vựng hay ngữ pháp.",
+      "allLessonNotes": "Ghi chú trong bài học",
+      "vocabShort": "Từ vựng",
+      "grammarShort": "Ngữ pháp",
+      "lessonNotesCount": "{{count}} ghi chú trong bài",
+      "tags": {
+        "PHRASAL_VERB": "Cụm động từ",
+        "IDIOM": "Thành ngữ",
+        "COLLOCATION": "Cụm từ tự nhiên",
+        "EXPRESSION": "Cách diễn đạt",
+        "SLANG": "Tiếng lóng",
+        "USAGE": "Cách dùng",
+        "PRONUNCIATION": "Phát âm",
+        "CULTURE": "Văn hóa",
+        "CULTURAL": "Văn hóa",
+        "TIP": "Mẹo học",
+        "LEARNING_TIP": "Mẹo học",
+        "HIGH": "Trọng tâm",
+        "CORE": "Trọng tâm",
+        "KEY": "Trọng tâm"
+      }
     },
     "display": {
       "title": "Hiển thị khi học",
       "sessionNote": "Thay đổi áp dụng cho hoạt động này. Hãy lưu để dùng làm mặc định trên mọi thiết bị.",
       "thoughtGroups": "Vạch chia cụm ý",
+      "thoughtGroupsDesc": "Hiện dấu / ngắt nhịp giữa các cụm từ",
       "karaoke": "Tô sáng karaoke",
       "translation": "Bản dịch",
       "ipa": "IPA cả câu",
@@ -207,7 +231,9 @@
       "tapModeSeek": "Chạm từ: Phát từ chữ này",
       "loopSentenceMode": "Lặp 1 câu",
       "notesButton": "Ghi chú",
-      "fullscreen": "Toàn màn hình"
+      "fullscreen": "Toàn màn hình",
+      "backToCurrent": "Về câu đang phát",
+      "finishedPrompt": "Đã phát hết bài học"
     },
     "dictation": {
       "quickSettings": "Cài đặt nhanh",
@@ -222,7 +248,6 @@
       "wordPoolPill": "Kho từ",
       "properNouns": "Danh từ riêng",
       "sentenceProgress": "Câu {{current}}/{{total}}",
-      "bestScore": "Cao nhất {{score}}%",
       "answerLabel": "Bạn nghe thấy gì?",
       "answerPlaceholder": "Gõ những gì bạn nghe được...",
       "wordPool": "Chạm một từ để thêm",
@@ -245,6 +270,178 @@
       "hideAnswer": "Ẩn đáp án",
       "matchedBadge": "Chuẩn xác!",
       "sentenceListLabel": "Danh sách câu"
+    },
+    "shadowing": {
+      "noSentences": "Hoạt động này chưa có câu nói nhại.",
+      "quotaRemaining": "Còn {{remaining}}/{{limit}} lượt",
+      "quotaExhausted": "Đã hết lượt chấm hôm nay",
+      "quotaResetAt": "Làm mới lúc {{resetAt}} (UTC)",
+      "recordLimit": "Tối đa {{seconds}} giây",
+      "readyToRecord": "Sẵn sàng thu âm",
+      "recordShort": "Ghi âm",
+      "stopShort": "Dừng",
+      "holdShort": "Giữ nói",
+      "previewHint": "Nghe lại trước khi gửi chấm điểm",
+      "submitRecording": "Chấm điểm AI",
+      "submitting": "Đang gửi bản thu…",
+      "reRecord": "Thu lại",
+      "retrySubmit": "Thử gửi lại",
+      "cancelAssessment": "Hủy lượt chấm",
+      "cancelling": "Đang hủy lượt chấm…",
+      "tryAgain": "Luyện lại câu này",
+      "nextSentence": "Câu tiếp →",
+      "sentenceListLabel": "Danh sách câu",
+      "bestScore": "Cao nhất {{score}}%",
+      "passedBadge": "Đạt",
+      "needsPracticeBadge": "Cần luyện thêm",
+      "status": {
+        "QUEUED": "Đang xếp hàng chấm…",
+        "RUNNING": "AI đang phân tích phát âm…",
+        "RETRY_WAIT": "Hệ thống đang thử lại…",
+        "CANCEL_REQUESTED": "Đang yêu cầu hủy…",
+        "CANCELLED": "Đã hủy lượt chấm và hoàn lại lượt.",
+        "FAILED": "Không thể hoàn tất lượt chấm.",
+        "LOADING": "Đang tải kết quả chấm…"
+      },
+      "failure": {
+        "ASSESSMENT_QUOTA": "Dịch vụ chấm phát âm đang bận. Lượt chấm đã được hoàn lại.",
+        "ASSESSMENT_CONFIGURATION": "Dịch vụ chấm phát âm chưa sẵn sàng lúc này. Lượt chấm đã được hoàn lại.",
+        "ASSESSMENT_EXPIRED": "Lượt chấm đã hết hạn trước khi xử lý xong. Lượt chấm đã được hoàn lại.",
+        "ASSESSMENT_PROVIDER_FAILED": "Không thể chấm bản thu này. Lượt chấm đã được hoàn lại.",
+        "ASSESSMENT_INVALID_RESULT": "Kết quả phân tích không hợp lệ. Lượt chấm đã được hoàn lại.",
+        "DEFAULT": "Chấm phát âm thất bại. Lượt chấm đã được hoàn lại."
+      },
+      "errors": {
+        "staleRevision": "Nội dung bài học đã được cập nhật. Hãy tải lại bài để tiếp tục chấm.",
+        "reloadLesson": "Tải lại bài học",
+        "fileTooLarge": "Tệp thu âm vượt quá giới hạn dung lượng (tối đa 8 MiB). Hãy thu câu ngắn gọn hơn.",
+        "invalidRecording": "Không thể đọc tệp thu âm. Hãy thử thu lại.",
+        "rateLimited": "Bạn thao tác hơi nhanh. Vui lòng đợi một chút rồi thử lại.",
+        "submitFailed": "Không gửi được bản thu. Lần thử lại sẽ giữ nguyên mã lượt gửi.",
+        "constraintsFailed": "Không tải được giới hạn thu âm của câu này.",
+        "cancelFailed": "Không thể hủy lượt chấm. Đang kiểm tra lại trạng thái.",
+        "cancelAlreadyFinished": "Lượt chấm đã hoàn tất trước khi hủy.",
+        "loadAttemptFailed": "Không tải được trạng thái lượt chấm.",
+        "audioExpired": "Bản thu âm đã hết hạn sau 24 giờ.",
+        "audioPlayFailed": "Không phát được bản thu âm."
+      },
+      "noSpeechTitle": "Không nhận ra giọng nói",
+      "noSpeechMessage": "Hãy thử nói to, rõ hơn và giữ mic gần hơn ở nơi yên tĩnh.",
+      "quotaReleasedNote": "Lượt chấm chưa bị trừ.",
+      "scores": {
+        "overall": "Tổng thể",
+        "accuracy": "Chính xác",
+        "fluency": "Lưu loát",
+        "completeness": "Đầy đủ"
+      },
+      "wordReview": "Chi tiết từng từ",
+      "tapWordHint": "Chạm vào từng từ bên dưới để xem âm IPA & nghe lại",
+      "prevIssue": "Lỗi trước",
+      "nextIssue": "Lỗi tiếp",
+      "coaching": {
+        "passed": "Nhịp nói và phát âm rõ ràng—bạn có thể sang câu tiếp theo.",
+        "omission": "Bị sót hoặc mờ {{count}} từ—hãy đọc chậm lại một chút và phát âm đủ từng từ.",
+        "mispronunciationWithIpa": "{{count}} từ cần phát âm rõ hơn—hãy ưu tiên sửa âm /{{ipa}}/ trước.",
+        "mispronunciation": "{{count}} từ cần phát âm rõ hơn—chạm vào từ đánh dấu để nghe đối chiếu.",
+        "fluency": "Các từ khá chuẩn, hãy nối câu trôi chảy và ít ngắt quãng hơn.",
+        "general": "Hãy nói to rõ hơn gần micro và giữ nhịp gần với câu mẫu."
+      },
+      "wordTip": {
+        "NONE": "Phát âm chuẩn và rõ ràng.",
+        "MISPRONUNCIATION": "Chạm vào từng âm IPA bên dưới để nghe lại và so với câu mẫu.",
+        "OMISSION": "Từ này bị bỏ sót hoặc quá nhỏ—hãy đọc rõ hơn ở lượt thu sau.",
+        "INSERTION": "Có âm hoặc từ thừa ở đây—hãy đọc bám sát đúng câu mẫu."
+      },
+      "noIssues": "Phát âm chuẩn · Không có lỗi",
+      "issueCount": "{{count}} từ cần chú ý",
+      "word": {
+        "NONE": "Chuẩn",
+        "MISPRONUNCIATION": "Sai phát âm",
+        "OMISSION": "Thiếu từ",
+        "INSERTION": "Thừa từ"
+      },
+      "phonemesTitle": "Âm vị IPA",
+      "playWord": "Nghe từ bạn nói",
+      "playPhoneme": "Nghe âm /{{ipa}}/",
+      "lookupWord": "Tra từ",
+      "noWordAudio": "Không có âm thanh cho từ bị bỏ qua.",
+      "noWordTiming": "Chưa có mốc thời gian để cắt đoạn từ này.",
+      "heardLabel": "AI nghe được",
+      "scoreOutOf100": "{{score}}/100",
+      "compareTitle": "Đối chiếu A/B",
+      "playReference": "Nghe câu mẫu",
+      "pauseReference": "Dừng câu mẫu",
+      "playRecording": "Nghe bản thu",
+      "pauseRecording": "Dừng bản thu",
+      "recordingExpired24h": "Bản thu đã hết hạn sau 24 giờ (điểm và chi tiết IPA vẫn được lưu).",
+      "history": {
+        "button": "Lịch sử",
+        "title": "Lịch sử nói nhại",
+        "thisSentence": "Câu này",
+        "wholeLesson": "Toàn bài",
+        "emptySentence": "Bạn chưa có lượt chấm nào cho câu này.",
+        "emptyLesson": "Bạn chưa có lượt chấm nào trong bài học này.",
+        "loadMore": "Tải thêm",
+        "loadFailed": "Không tải được lịch sử lượt chấm.",
+        "backToList": "Danh sách",
+        "jumpToSentence": "Chuyển tới câu này",
+        "sentenceTag": "Câu {{number}}",
+        "audioAvailableHint": "Còn nghe lại",
+        "audioExpiredHint": "Hết hạn nghe",
+        "loadingDetail": "Đang kiểm tra bản thu…"
+      },
+      "summary": {
+        "title": "Hoàn thành phần Nói nhại!",
+        "subtitle": "Bạn đã đạt ngưỡng từ {{threshold}}% trở lên ở tất cả câu mục tiêu.",
+        "completedCount": "{{completed}}/{{total}} câu đạt",
+        "averageScore": "Trung bình {{score}}%",
+        "practiceWeakest": "Luyện lại câu yếu nhất",
+        "backToOverview": "Về tổng quan",
+        "backToCurriculum": "Quay về lộ trình"
+      }
+    },
+    "settings": {
+      "button": "Cài đặt chế độ",
+      "done": "Xong",
+      "titles": {
+        "WATCH": "Cài đặt · Xem phụ đề",
+        "DICTATION": "Cài đặt · Chép chính tả",
+        "SHADOWING": "Cài đặt · Nói nhại"
+      },
+      "subtitles": {
+        "WATCH": "Lưu riêng cho chế độ Xem phụ đề trên thiết bị này.",
+        "DICTATION": "Lưu riêng cho chế độ Chép chính tả trên thiết bị này.",
+        "SHADOWING": "Lưu riêng cho chế độ Nói nhại trên thiết bị này."
+      },
+      "sections": {
+        "playback": "Phát & Phụ đề nổi",
+        "transcriptDisplay": "Hiển thị lời thoại",
+        "dictationAssist": "Hỗ trợ chép chính tả",
+        "contextLayers": "Thông tin ngữ cảnh",
+        "recordingStudio": "Phòng thu & Câu mẫu",
+        "studyNotes": "Ghi chú từ vựng & ngữ pháp"
+      },
+      "watch": {
+        "autoNextDesc": "Tự chạy tiếp câu kế tiếp thay vì dừng cuối mỗi câu",
+        "karaokeDesc": "Tô sáng từng từ theo nhịp người nói",
+        "videoSubtitleOverlay": "Phụ đề nổi trên video",
+        "videoSubtitleOverlayDesc": "Hiện phụ đề karaoke trực tiếp phía dưới khung video",
+        "showNotes": "Ghi chú từ vựng & ngữ pháp",
+        "showNotesDesc": "Hiện giải thích gọn ngay dưới câu & gạch chân cụm từ",
+        "tapWordAction": "Khi chạm vào từ",
+        "tapLookup": "Tra từ điển",
+        "tapSeek": "Phát từ chữ đó"
+      },
+      "dictation": {
+        "wordPoolDesc": "Hiện các từ gợi ý để chạm điền nhanh hoặc bỏ ra",
+        "autoReplayOnCheck": "Tự phát lại khi kiểm tra sai",
+        "autoReplayOnCheckDesc": "Tự động phát lại câu khi bấm Kiểm tra chưa đúng",
+        "karaokeAnswer": "Tô sáng karaoke ở đáp án"
+      },
+      "shadowing": {
+        "recordingTrigger": "Cách điều khiển mic",
+        "karaokeDesc": "Tô sáng từng từ khi nghe câu mẫu"
+      }
     }
   },
   "progress": {
@@ -586,6 +783,8 @@
     "avatarPlaceholder": "Ảnh đại diện",
     "youtubeOffline": "Bạn đang ngoại tuyến. Hãy kết nối mạng để phát video này.",
     "youtubeError": "Không thể tải video này.",
+    "loadingVideo": "Đang tải video…",
+    "youtubeAdPlaying": "Đang phát quảng cáo YouTube — chờ hết hoặc bấm Bỏ qua trên video",
     "tapToRecord": "Chạm để ghi âm",
     "tapToStop": "Chạm để dừng",
     "holdToRecord": "Giữ để ghi âm",

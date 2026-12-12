@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppState, View } from 'react-native';
+import { ActivityIndicator, AppState, View } from 'react-native';
 import YoutubeIframe, {
   PLAYER_STATES,
   type YoutubeIframeRef,
@@ -41,6 +41,7 @@ export type YouTubePlayerProps = {
   height?: number;
   sourceStartMs?: number;
   sourceEndMs?: number;
+  expectedDurationMs?: number;
   defaultPlaybackSpeed?: number;
   autoPlay?: boolean;
   isOffline?: boolean;
@@ -51,21 +52,67 @@ export type YouTubePlayerProps = {
   /** Edge-to-edge borderless video presentation with optional top/subtitle floating overlays. */
   fullBleed?: boolean;
   subtitleOverlay?: YouTubeSubtitleOverlay | null;
+  subtitleOverlayNode?: React.ReactNode;
   topOverlay?: React.ReactNode;
   onControllerChange?: (controller: PlaybackController) => void;
   onError?: (error: MediaErrorInfo) => void;
   className?: string;
 };
 
-const POLL_INTERVAL_MS = 90;
-const COMMAND_GRACE_MS = 500;
-const PENDING_SEEK_MS = 600;
+const POLL_INTERVAL_MS = 60;
+const COMMAND_GRACE_MS = 600;
+const PENDING_SEEK_MS = 1200;
+// react-native-youtube-iframe sends JSON `{ eventName, meta }` via WebView.postMessage
+// (which lands on `document` on Android and `window` on iOS), while hosted iframe_v2.html
+// switches on raw string payloads on `window` and omits rate/volume handlers.
+const YOUTUBE_MESSAGE_BRIDGE_SCRIPT = `(function () {
+  if (window.__lyreoYtBridgeV2Installed) return;
+  window.__lyreoYtBridgeV2Installed = true;
+  function handleBridgeMessage(event) {
+    try {
+      var raw = event && event.data;
+      if (typeof raw !== 'string' || raw.charCodeAt(0) !== 123) return;
+      var payload = JSON.parse(raw);
+      var p = window.player;
+      if (!p || !payload || !payload.eventName) return;
+      switch (payload.eventName) {
+        case 'playVideo':
+          if (typeof p.playVideo === 'function') p.playVideo();
+          break;
+        case 'pauseVideo':
+          if (typeof p.pauseVideo === 'function') p.pauseVideo();
+          break;
+        case 'muteVideo':
+          if (typeof p.mute === 'function') p.mute();
+          break;
+        case 'unMuteVideo':
+          if (typeof p.unMute === 'function') p.unMute();
+          break;
+        case 'setVolume':
+          if (typeof p.setVolume === 'function' && payload.meta && typeof payload.meta.volume === 'number') {
+            p.setVolume(payload.meta.volume);
+          }
+          break;
+        case 'setPlaybackRate':
+          if (typeof p.setPlaybackRate === 'function' && payload.meta && typeof payload.meta.playbackRate === 'number') {
+            p.setPlaybackRate(payload.meta.playbackRate);
+          }
+          break;
+      }
+    } catch (_) {}
+  }
+  document.addEventListener('message', handleBridgeMessage);
+  window.addEventListener('message', handleBridgeMessage);
+})();
+true;`;
 const YOUTUBE_WEBVIEW_PROPS = {
   androidLayerType: 'hardware' as const,
   allowsFullscreenVideo: true,
   mediaPlaybackRequiresUserAction: false,
   allowsInlineMediaPlayback: true,
   domStorageEnabled: true,
+  injectedJavaScriptBeforeContentLoaded: YOUTUBE_MESSAGE_BRIDGE_SCRIPT,
+  injectedJavaScript: YOUTUBE_MESSAGE_BRIDGE_SCRIPT,
 };
 
 export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
@@ -75,6 +122,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       height = 210,
       sourceStartMs,
       sourceEndMs,
+      expectedDurationMs,
       defaultPlaybackSpeed = 1.0,
       autoPlay = false,
       isOffline: isOfflineProp,
@@ -83,6 +131,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       emitPositionState = true,
       fullBleed = false,
       subtitleOverlay = null,
+      subtitleOverlayNode = null,
       topOverlay = null,
       onControllerChange,
       onError,
@@ -95,6 +144,10 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
 
     const [isReady, setIsReady] = useState(false);
     const [isPlaying, setIsPlaying] = useState(autoPlay);
+    const [isAdPlaying, setIsAdPlaying] = useState(false);
+    const [hasEnded, setHasEnded] = useState(false);
+    const hasEndedRef = useRef(false);
+    hasEndedRef.current = hasEnded;
     const [positionMs, setPositionMs] = useState(sourceStartMs ?? 0);
     const [durationMs, setDurationMs] = useState(
       sourceEndMs != null && sourceStartMs != null
@@ -127,6 +180,34 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     const desiredPlayingRef = useRef(autoPlay);
     const lastCommandAtRef = useRef(0);
     const pendingSeekRef = useRef<{ targetMs: number; expiresAt: number } | null>(null);
+    const pendingReadySeekRef = useRef<number | null>(null);
+    const isReadyRef = useRef(false);
+    isReadyRef.current = isReady;
+    const stopAtMsRef = useRef<number | null>(null);
+    const wasInAdRef = useRef(false);
+    const deferredSeekDuringAdRef = useRef<number | null>(null);
+    const playbackRateRef = useRef(playbackRate);
+    playbackRateRef.current = playbackRate;
+
+    const isAdSnapshot = useCallback(
+      (totalMs: number, videoUrl: string) => {
+        const referenceDurationMs =
+          sourceEndMs ?? expectedDurationMs ?? (durationMsRef.current > 0 ? durationMsRef.current : 0);
+        const adDurationThresholdMs =
+          referenceDurationMs > 0 ? referenceDurationMs - Math.max(3000, referenceDurationMs * 0.05) : 0;
+        const isAdByDuration =
+          totalMs > 0 && adDurationThresholdMs > 0 && totalMs < adDurationThresholdMs;
+        const isAdByUrl = typeof videoUrl === 'string' && videoUrl.length > 0 && !videoUrl.includes(videoId);
+        return isAdByDuration || isAdByUrl;
+      },
+      [expectedDurationMs, sourceEndMs, videoId],
+    );
+
+    const setAdPlayingState = useCallback((nextAd: boolean) => {
+      if (wasInAdRef.current === nextAd) return;
+      wasInAdRef.current = nextAd;
+      setIsAdPlaying(nextAd);
+    }, []);
 
     const notifyPositionListeners = useCallback((nextMs: number) => {
       for (const listener of positionListenersRef.current) {
@@ -194,12 +275,20 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     }, [isFocused]);
 
     useEffect(() => {
+      isReadyRef.current = false;
       setIsReady(false);
       setIframeError(null);
       desiredPlayingRef.current = autoPlay;
       lastCommandAtRef.current = 0;
       pendingSeekRef.current = null;
+      pendingReadySeekRef.current = null;
+      stopAtMsRef.current = null;
+      wasInAdRef.current = false;
+      setIsAdPlaying(false);
+      deferredSeekDuringAdRef.current = null;
       setIsPlaying(autoPlay);
+      setHasEnded(false);
+      hasEndedRef.current = false;
       setLoopRangeState(null);
       loopRangeRef.current = null;
       const initialDur = sourceEndMs != null && sourceStartMs != null
@@ -221,8 +310,24 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         const knownDuration = durationMsRef.current;
         const maxMs = sourceEndMs ?? (knownDuration > 0 ? knownDuration : targetMs);
         const clampedMs = Math.max(minMs, Math.min(maxMs, targetMs));
+        if (!isReadyRef.current) {
+          pendingReadySeekRef.current = clampedMs;
+          positionMsRef.current = clampedMs;
+          notifyPositionListeners(clampedMs);
+          if (emitPositionStateRef.current) {
+            setPositionMs(clampedMs);
+          }
+          return;
+        }
         pendingSeekRef.current = { targetMs: clampedMs, expiresAt: Date.now() + PENDING_SEEK_MS };
+        if (wasInAdRef.current) {
+          deferredSeekDuringAdRef.current = clampedMs;
+        }
         positionMsRef.current = clampedMs;
+        if (sourceEndMs == null || clampedMs < sourceEndMs - 150) {
+          hasEndedRef.current = false;
+          setHasEnded(false);
+        }
         notifyPositionListeners(clampedMs);
         if (emitPositionStateRef.current) {
           setPositionMs(clampedMs);
@@ -233,14 +338,19 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     );
 
     const play = useCallback(() => {
-      if (offline || iframeError) return;
+      if (offline || iframeError || !isReadyRef.current || wasInAdRef.current) return;
       desiredPlayingRef.current = true;
       lastCommandAtRef.current = Date.now();
-      if (sourceStartMs != null && positionMsRef.current < sourceStartMs) {
+      const atSegmentEnd = sourceEndMs != null && positionMsRef.current >= sourceEndMs - 120;
+      if (hasEndedRef.current || atSegmentEnd) {
+        hasEndedRef.current = false;
+        setHasEnded(false);
+        seekTo(sourceStartMs ?? 0);
+      } else if (sourceStartMs != null && positionMsRef.current < sourceStartMs) {
         seekTo(sourceStartMs);
       }
       setIsPlaying(true);
-    }, [iframeError, offline, seekTo, sourceStartMs]);
+    }, [iframeError, offline, seekTo, sourceEndMs, sourceStartMs]);
 
     const pause = useCallback(() => {
       desiredPlayingRef.current = false;
@@ -270,6 +380,10 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       setLoopRangeState(null);
     }, []);
 
+    const setStopAtMs = useCallback((stopMs: number | null) => {
+      stopAtMsRef.current = stopMs != null && Number.isFinite(stopMs) ? Math.max(0, stopMs) : null;
+    }, []);
+
     useEffect(() => {
       if (!isReady || !isPlaying || offline || iframeError) return;
       let active = true;
@@ -277,14 +391,33 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       const timer = setInterval(() => {
         if (!iframeRef.current || polling) return;
         polling = true;
+        const shouldPollVideoUrl = typeof iframeRef.current.getVideoUrl === 'function';
         void Promise.all([
           iframeRef.current.getCurrentTime(),
-          durationMsRef.current > 0 ? Promise.resolve(0) : iframeRef.current.getDuration(),
+          iframeRef.current.getDuration().catch(() => 0),
+          shouldPollVideoUrl ? iframeRef.current.getVideoUrl().catch(() => '') : Promise.resolve(''),
         ])
-          .then(([currentSec, durationSec]) => {
+          .then(([currentSec, durationSec, videoUrl]) => {
             if (!active) return;
             const currentMs = Math.max(0, Math.round(currentSec * 1000));
             const totalMs = Math.max(0, Math.round(durationSec * 1000));
+            if (isAdSnapshot(totalMs, videoUrl)) {
+              setAdPlayingState(true);
+              if (pendingSeekRef.current) {
+                pendingSeekRef.current.expiresAt = Date.now() + PENDING_SEEK_MS;
+                deferredSeekDuringAdRef.current = pendingSeekRef.current.targetMs;
+              }
+              return;
+            }
+            if (wasInAdRef.current) {
+              setAdPlayingState(false);
+              const deferredSeekMs = deferredSeekDuringAdRef.current;
+              deferredSeekDuringAdRef.current = null;
+              if (deferredSeekMs != null) {
+                seekTo(deferredSeekMs);
+                return;
+              }
+            }
             const boundedTotalMs = sourceEndMs != null && sourceStartMs != null
               ? Math.max(0, sourceEndMs - sourceStartMs)
               : totalMs;
@@ -322,13 +455,30 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
               }
             }
 
+            const stopAtMs = stopAtMsRef.current;
+            if (stopAtMs != null && desiredPlayingRef.current && !activeLoop) {
+              const leadMs = Math.round(130 * Math.max(0.5, playbackRateRef.current));
+              if (currentMs >= stopAtMs - leadMs) {
+                stopAtMsRef.current = null;
+                desiredPlayingRef.current = false;
+                lastCommandAtRef.current = Date.now();
+                const snappedMs = stopAtMs;
+                positionMsRef.current = snappedMs;
+                notifyPositionListeners(snappedMs);
+                if (emitPositionStateRef.current) {
+                  setPositionMs(snappedMs);
+                }
+                setIsPlaying(false);
+                return;
+              }
+            }
+
             if (sourceEndMs != null && currentMs >= sourceEndMs) {
               desiredPlayingRef.current = false;
               lastCommandAtRef.current = Date.now();
+              hasEndedRef.current = true;
+              setHasEnded(true);
               setIsPlaying(false);
-              if (sourceStartMs != null) {
-                seekTo(sourceStartMs);
-              }
             }
           })
           .catch(() => undefined)
@@ -341,11 +491,13 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       };
     }, [
       iframeError,
+      isAdSnapshot,
       isPlaying,
       isReady,
       notifyPositionListeners,
       offline,
       seekTo,
+      setAdPlayingState,
       sourceEndMs,
       sourceStartMs,
     ]);
@@ -359,9 +511,15 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
 
     const handleRetry = useCallback(() => {
       setIframeError(null);
+      isReadyRef.current = false;
       setIsReady(false);
+      pendingReadySeekRef.current = null;
+      wasInAdRef.current = false;
+      setIsAdPlaying(false);
       desiredPlayingRef.current = false;
       lastCommandAtRef.current = Date.now();
+      hasEndedRef.current = false;
+      setHasEnded(false);
       setIsPlaying(false);
       setReloadKey((k) => k + 1);
     }, []);
@@ -370,6 +528,8 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       () => ({
         isPlaying,
         isLoading: !isReady && !activeError,
+        isAdPlaying,
+        hasEnded,
         positionMs,
         durationMs,
         playbackRate,
@@ -381,6 +541,8 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         setRate,
         setLoopRange,
         clearLoopRange,
+        setStopAtMs,
+        sourceKind: 'youtube' as const,
         retry: handleRetry,
         getPositionMs,
         subscribePosition,
@@ -391,6 +553,8 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         durationMs,
         getPositionMs,
         handleRetry,
+        hasEnded,
+        isAdPlaying,
         isPlaying,
         isReady,
         loopRange,
@@ -401,6 +565,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         seekTo,
         setLoopRange,
         setRate,
+        setStopAtMs,
         subscribePosition,
       ],
     );
@@ -418,29 +583,38 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
         controls: true,
         fullscreen: true,
         rel: false,
+        showClosedCaptions: false,
+        iv_load_policy: 3,
       }),
       [sourceEndMs, sourceStartMs],
     );
 
     const handleReady = useCallback(() => {
+      isReadyRef.current = true;
       setIsReady(true);
+      setAdPlayingState(false);
       setIframeError(null);
-      if (sourceStartMs != null && sourceStartMs > 0) {
-        iframeRef.current?.seekTo(sourceStartMs / 1000, true);
+      const initialSeekMs = pendingReadySeekRef.current ?? (sourceStartMs != null && sourceStartMs > 0 ? sourceStartMs : null);
+      pendingReadySeekRef.current = null;
+      if (initialSeekMs != null && initialSeekMs > 0) {
+        iframeRef.current?.seekTo(initialSeekMs / 1000, true);
       }
       void iframeRef.current
         ?.getDuration()
         .then((seconds) => {
-          if (Number.isFinite(seconds) && seconds > 0) {
-            const totalMs = sourceEndMs != null && sourceStartMs != null
-              ? Math.max(0, sourceEndMs - sourceStartMs)
-              : Math.round(seconds * 1000);
-            durationMsRef.current = totalMs;
-            setDurationMs(totalMs);
+          if (!Number.isFinite(seconds) || seconds <= 0) return;
+          const rawDurationMs = Math.round(seconds * 1000);
+          if (sourceEndMs == null && isAdSnapshot(rawDurationMs, '')) {
+            return;
           }
+          const totalMs = sourceEndMs != null && sourceStartMs != null
+            ? Math.max(0, sourceEndMs - sourceStartMs)
+            : rawDurationMs;
+          durationMsRef.current = totalMs;
+          setDurationMs(totalMs);
         })
         .catch(() => undefined);
-    }, [sourceEndMs, sourceStartMs]);
+    }, [isAdSnapshot, setAdPlayingState, sourceEndMs, sourceStartMs]);
 
     const handleStateChange = useCallback(
       (state: PLAYER_STATES) => {
@@ -451,23 +625,64 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
           }
           desiredPlayingRef.current = true;
           setIsPlaying(true);
+          if (iframeRef.current) {
+            const pollUrl = typeof iframeRef.current.getVideoUrl === 'function'
+              ? iframeRef.current.getVideoUrl().catch(() => '')
+              : Promise.resolve('');
+            void Promise.all([
+              iframeRef.current.getDuration().catch(() => 0),
+              pollUrl,
+            ]).then(([durSec, url]) => {
+              const totalMs = Math.max(0, Math.round(durSec * 1000));
+              setAdPlayingState(isAdSnapshot(totalMs, url));
+            });
+          }
         } else if (state === PLAYER_STATES.PAUSED || state === PLAYER_STATES.ENDED) {
           if (withinCommandGrace && desiredPlayingRef.current && state !== PLAYER_STATES.ENDED) {
+            return;
+          }
+          if (wasInAdRef.current) {
+            desiredPlayingRef.current = false;
+            setIsPlaying(false);
+            if (state === PLAYER_STATES.ENDED) {
+              setAdPlayingState(false);
+            }
             return;
           }
           const activeLoop = loopRangeRef.current;
           if (state === PLAYER_STATES.ENDED && activeLoop) {
             desiredPlayingRef.current = true;
             lastCommandAtRef.current = Date.now();
+            hasEndedRef.current = false;
+            setHasEnded(false);
             seekTo(activeLoop.startMs);
             setIsPlaying(true);
             return;
           }
           desiredPlayingRef.current = false;
+          if (state === PLAYER_STATES.ENDED) {
+            hasEndedRef.current = true;
+            setHasEnded(true);
+          } else {
+            void iframeRef.current
+              ?.getCurrentTime()
+              .then((sec) => {
+                if (wasInAdRef.current) return;
+                const syncedMs = Math.max(0, Math.round(sec * 1000));
+                if (syncedMs !== positionMsRef.current) {
+                  positionMsRef.current = syncedMs;
+                  notifyPositionListeners(syncedMs);
+                  if (emitPositionStateRef.current) {
+                    setPositionMs(syncedMs);
+                  }
+                }
+              })
+              .catch(() => undefined);
+          }
           setIsPlaying(false);
         }
       },
-      [seekTo],
+      [isAdSnapshot, notifyPositionListeners, seekTo, setAdPlayingState],
     );
 
     const handlePlayerError = useCallback(
@@ -535,12 +750,25 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
               onChangeState={handleStateChange}
               onError={handlePlayerError}
             />
+            {!isReady ? (
+              <View
+                pointerEvents="auto"
+                className="absolute inset-0 z-10 items-center justify-center gap-2 bg-black/75"
+              >
+                <ActivityIndicator color="white" />
+                <Text variant="micro" className="font-medium text-white/85">
+                  {t('media.loadingVideo')}
+                </Text>
+              </View>
+            ) : null}
             {topOverlay ? (
               <View pointerEvents="box-none" className="absolute inset-x-0 top-0 z-20">
                 {topOverlay}
               </View>
             ) : null}
-            {subtitleOverlay?.text ? (
+            {!isReady || isAdPlaying ? null : subtitleOverlayNode ? (
+              subtitleOverlayNode
+            ) : subtitleOverlay?.text ? (
               <View
                 pointerEvents="none"
                 className="absolute inset-x-3 bottom-8 z-10 items-center"

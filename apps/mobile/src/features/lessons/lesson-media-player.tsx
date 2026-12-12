@@ -23,6 +23,7 @@ function normalizeYouTubeController(
     : lessonDurationMs(sourceStartMs, sourceEndMs);
   return {
     ...controller,
+    sourceKind: 'youtube',
     positionMs: toLessonPosition(controller.positionMs, sourceStartMs),
     durationMs,
     loopRange: controller.loopRange
@@ -38,6 +39,9 @@ function normalizeYouTubeController(
           endMs: fromLessonPosition(range.endMs, sourceStartMs),
         }
       : null),
+    setStopAtMs: controller.setStopAtMs
+      ? (stopMs) => controller.setStopAtMs!(stopMs == null ? null : fromLessonPosition(stopMs, sourceStartMs))
+      : undefined,
     getPositionMs: controller.getPositionMs
       ? () => toLessonPosition(controller.getPositionMs!(), sourceStartMs)
       : undefined,
@@ -56,6 +60,7 @@ function LessonYouTubeMedia({
   fullBleed,
   videoHeight,
   subtitleOverlay,
+  subtitleOverlayNode,
   topOverlay,
 }: {
   lesson: LessonDetail;
@@ -66,6 +71,7 @@ function LessonYouTubeMedia({
   fullBleed?: boolean;
   videoHeight?: number;
   subtitleOverlay?: YouTubeSubtitleOverlay | null;
+  subtitleOverlayNode?: ReactNode;
   topOverlay?: ReactNode;
 }) {
   const [youtubeController, setYoutubeController] = useState<PlaybackController | null>(null);
@@ -76,6 +82,14 @@ function LessonYouTubeMedia({
 
   const sourceStartMs = lesson.sourceStartMs ?? 0;
   const sourceEndMs = lesson.sourceEndMs;
+  const expectedDurationMs = useMemo(() => {
+    if (sourceEndMs != null) return sourceEndMs;
+    const maxSentenceEnd = (lesson.sentences ?? []).reduce(
+      (max, item) => (item.audioEndMs != null && item.audioEndMs > max ? item.audioEndMs : max),
+      0,
+    );
+    return maxSentenceEnd > 0 ? maxSentenceEnd : undefined;
+  }, [lesson.sentences, sourceEndMs]);
   const sourceStartMsRef = useRef(sourceStartMs);
   sourceStartMsRef.current = sourceStartMs;
 
@@ -92,15 +106,22 @@ function LessonYouTubeMedia({
     return raw.subscribePosition((rawMs) => listener(toLessonPosition(rawMs, sourceStartMsRef.current)));
   }, []);
 
+  const stableSetStopAtMs = useCallback((stopMs: number | null) => {
+    const raw = rawControllerRef.current;
+    if (!raw?.setStopAtMs) return;
+    raw.setStopAtMs(stopMs == null ? null : fromLessonPosition(stopMs, sourceStartMsRef.current));
+  }, []);
+
   const normalizedYouTube = useMemo(
     () => (youtubeController
       ? {
           ...normalizeYouTubeController(youtubeController, sourceStartMs, sourceEndMs),
+          setStopAtMs: youtubeController.setStopAtMs ? stableSetStopAtMs : undefined,
           getPositionMs: stableGetPositionMs,
           subscribePosition: stableSubscribePosition,
         }
       : null),
-    [sourceEndMs, sourceStartMs, stableGetPositionMs, stableSubscribePosition, youtubeController],
+    [sourceEndMs, sourceStartMs, stableGetPositionMs, stableSetStopAtMs, stableSubscribePosition, youtubeController],
   );
 
   const publishYouTubeController = useCallback((controller: PlaybackController) => {
@@ -120,6 +141,7 @@ function LessonYouTubeMedia({
         height={videoHeight}
         sourceStartMs={lesson.sourceStartMs ?? undefined}
         sourceEndMs={lesson.sourceEndMs ?? undefined}
+        expectedDurationMs={expectedDurationMs}
         defaultPlaybackSpeed={defaultPlaybackSpeed}
         isFocused={isFocused}
         onControllerChange={publishYouTubeController}
@@ -127,6 +149,7 @@ function LessonYouTubeMedia({
         emitPositionState={false}
         fullBleed={fullBleed}
         subtitleOverlay={subtitleOverlay}
+        subtitleOverlayNode={subtitleOverlayNode}
         topOverlay={topOverlay}
       />
       {!hideBarForYouTube && normalizedYouTube ? (
@@ -169,8 +192,10 @@ function LessonAudioMedia({
   });
 
   const audioController = useMemo<PlaybackController>(() => ({
+    sourceKind: 'audio',
     isPlaying: audio.isPlaying,
     isLoading: audio.isLoading,
+    hasEnded: audio.hasEnded,
     positionMs: audio.positionMs,
     durationMs: audio.durationMs,
     playbackRate: audio.playbackRate,
@@ -190,6 +215,7 @@ function LessonAudioMedia({
     audio.durationMs,
     audio.error,
     audio.getPositionMs,
+    audio.hasEnded,
     audio.isLoading,
     audio.isPlaying,
     audio.loopRange,
@@ -229,6 +255,7 @@ export const LessonMediaPlayer = memo(function LessonMediaPlayer({
   fullBleed = false,
   videoHeight,
   subtitleOverlay,
+  subtitleOverlayNode,
   topOverlay,
   compactBar = false,
 }: {
@@ -240,6 +267,7 @@ export const LessonMediaPlayer = memo(function LessonMediaPlayer({
   fullBleed?: boolean;
   videoHeight?: number;
   subtitleOverlay?: YouTubeSubtitleOverlay | null;
+  subtitleOverlayNode?: ReactNode;
   topOverlay?: ReactNode;
   compactBar?: boolean;
 }) {
@@ -257,6 +285,7 @@ export const LessonMediaPlayer = memo(function LessonMediaPlayer({
         fullBleed={fullBleed}
         videoHeight={videoHeight}
         subtitleOverlay={subtitleOverlay}
+        subtitleOverlayNode={subtitleOverlayNode}
         topOverlay={topOverlay}
       />
     );
