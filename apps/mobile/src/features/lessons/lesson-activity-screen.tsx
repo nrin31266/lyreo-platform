@@ -20,6 +20,7 @@ import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
+import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { useLearnerPreferences } from '@/features/preferences/use-learner-preferences';
 import type { PlaybackController } from '@/media';
@@ -141,14 +142,16 @@ export function LessonActivityScreen() {
     controllerRef.current?.clearLoopRange();
     void controllerRef.current?.pause();
     setModeSheetOpen(false);
+    const nextMode = detail.data?.activities.find((item) => item.id === nextActivityId)?.activityType;
+    const requiredMode = curriculumContext?.config?.activityType;
     router.replace(
       buildLessonActivityRoute({
         lessonId,
         activityId: nextActivityId,
-        curriculumContext,
+        curriculumContext: requiredMode && nextMode !== requiredMode ? undefined : curriculumContext,
       }),
     );
-  }, [activityId, curriculumContext, lessonId, router]);
+  }, [activityId, curriculumContext, detail.data, lessonId, router]);
 
   const youtubeTopOverlay = useMemo(() => (
     <View pointerEvents="box-none" className="flex-row items-center justify-between gap-2 px-3 pt-2">
@@ -294,11 +297,6 @@ export function LessonActivityScreen() {
               <Icon icon={ArrowLeft} size={20} tone="foreground" accessible={false} />
             </Pressable>
             <View className="min-w-0 flex-1">
-              {curriculumContext?.sectionTitle ? (
-                <Text variant="micro" numberOfLines={1} className="text-muted-foreground">
-                  {curriculumContext.sectionTitle}
-                </Text>
-              ) : null}
               {modeSwitcherButton('audio')}
             </View>
             <IconButton
@@ -321,6 +319,7 @@ export function LessonActivityScreen() {
         </>
       )}
 
+      {curriculumContext ? <View className="px-2.5"><CurriculumStudyBanner context={curriculumContext} /></View> : null}
       {activityType === 'DICTATION' ? (
         <KeyboardAwareScrollView
           className="flex-1"
@@ -338,6 +337,7 @@ export function LessonActivityScreen() {
             onAnnotation={openAnnotation}
             onLookupWord={openWordTerm}
             isUpdating={activity.isPlaceholderData}
+            curriculumContext={curriculumContext}
           />
         </KeyboardAwareScrollView>
       ) : activityType === 'SHADOWING' ? (
@@ -368,6 +368,7 @@ export function LessonActivityScreen() {
           data={activity.data}
           controller={controller}
           isYouTube={isYouTube}
+          curriculumContext={curriculumContext}
           onAnnotation={openAnnotation}
           onLookupWord={openWord}
         />

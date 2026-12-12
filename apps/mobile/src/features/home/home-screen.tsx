@@ -1,34 +1,87 @@
-import { useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
+import { useRouter, type Href } from 'expo-router';
+import { Bell, BookOpen, Layers, Search, SpellCheck } from 'lucide-react-native';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useCoreResource } from '@/api/use-core-resource';
+import { useApiClient } from '@/api/api-provider';
+import { ApiError } from '@/api/errors';
+import { queryKeys } from '@/api/query-keys';
 import { HomeTopBar } from '@/components/navigation/home-top-bar';
+import { ErrorState } from '@/components/states/error-state';
 import { StudyLaunchCard } from '@/components/study/study-launch-card';
 import { AdaptiveSplit } from '@/components/ui/adaptive-split';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
+import { SectionHeader } from '@/components/ui/section-header';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
+import { curriculumContinue } from '@/features/curriculum/curriculum-api';
+import { CurriculumCover, CurriculumProgress } from '@/features/curriculum/curriculum-screens';
+import { useCurriculumLauncher } from '@/features/curriculum/use-curriculum-launcher';
+import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { useEntitlements } from '@/features/entitlement/use-entitlements';
+import { useUnreadNotifications } from '@/features/notifications/use-unread-notifications';
 import { ONBOARDING_GOALS } from '@/features/onboarding/validation';
-import { LearnerProgress } from '@/features/progress/learner-progress';
 import { type GamificationSummary, ProgressSummary } from '@/features/progress/progress-summary';
-import { APP_ROUTES } from '@/navigation/routes';
+import { useVocabularyDueSummary } from '@/features/vocabulary/collections-queries';
+import { useVocabularyPack, useVocabularyPacks } from '@/features/vocabulary/study-queries';
+import { APP_ROUTES, buildLexiconSearchRoute, buildVocabularyDueRoute, buildVocabularyFlashcardRoute } from '@/navigation/routes';
+import { buildVocabularyGuessRoute } from '@/navigation/vocabulary-guess-route';
+
+type HomeWeek = {
+  hasHistory: boolean;
+  week: { activeDays: number; lessonCount: number; vocabularyReviewCount: number; grammarAnswerCount: number; toeicQuestionCount: number };
+};
 
 export function HomeScreen() {
   const { t, i18n } = useTranslation('mobile');
   const router = useRouter();
+  const client = useApiClient();
   const gate = useOptionalLearnerGate();
   const profile = gate?.status === 'ready' ? gate.profile.profile : null;
   const name = profile?.displayName?.trim()
     || (gate?.status === 'ready' ? gate.me.displayName?.trim() : undefined);
-  const { resource: gamification } = useCoreResource<GamificationSummary>('/api/v1/gamification/summary');
-  const { isPlus } = useEntitlements();
-  const summary = gamification.status === 'ready' ? gamification.data : null;
+  const gamification = useQuery({
+    queryKey: queryKeys.gamification.summary(),
+    queryFn: ({ signal }) => client.request<GamificationSummary & { studiedToday: boolean }>('/api/v1/gamification/summary', { signal }),
+  });
+  const analytics = useQuery({
+    queryKey: queryKeys.analytics.overview(),
+    queryFn: ({ signal }) => client.request<HomeWeek>('/api/v1/analytics/overview', { signal }),
+  });
+  const continuation = useQuery(curriculumContinue(client));
+  const next = continuation.data?.hasNext ? continuation.data : null;
+  const launcher = useCurriculumLauncher();
+  const due = useVocabularyDueSummary();
+  const notifications = useUnreadNotifications();
+  const packs = useVocabularyPacks();
+  const available = (packs.data ?? []).filter(pack => !pack.locked && pack.entryCount > 0);
+  const pack = available.find(candidate => candidate.completedEntries > 0 && candidate.completedEntries < candidate.entryCount) ?? available[0];
+  const packDetails = useVocabularyPack(pack?.id ?? null);
+  const { isPlus, getFeature } = useEntitlements();
+  const summary = gamification.data;
   const number = new Intl.NumberFormat(i18n.resolvedLanguage);
   const goal = ONBOARDING_GOALS.find(value => value === profile?.goal && value !== 'UNDECIDED');
   const goalLabel = goal === 'TOEIC' ? goal : goal ? t(`onboarding.goals.${goal}`) : undefined;
   const level = profile?.currentLevel?.match(/^[ABC][12]$/)?.[0];
   const statusLabel = [goalLabel, level].filter(Boolean).join(' · ');
+  const starterTopic = profile?.starterSuggestion?.topic;
+  const forbidden = launcher.error instanceof ApiError && launcher.error.kind === 'forbidden' ? launcher.error : null;
+  const guessRoute = pack && (packDetails.data?.modeAvailability?.GUESS_WORD ?? 0) > 0
+    ? buildVocabularyGuessRoute({ kind: 'CREATE', input: { scope: { type: 'PACK', id: pack.id }, limit: 20, autoStart: true } })
+    : APP_ROUTES.tabs.vocabulary;
+  const flashcardsRoute = pack ? buildVocabularyFlashcardRoute({ packId: pack.id, limit: 30, scope: 'DUE_AND_NEW', autoStart: true })
+    : APP_ROUTES.tabs.vocabulary;
+  const shortcuts = [
+    { key: 'home.shortcutLessons', icon: BookOpen, href: APP_ROUTES.lessons },
+    { key: 'home.shortcutGuess', icon: SpellCheck, href: guessRoute },
+    { key: 'home.shortcutFlashcards', icon: Layers, href: flashcardsRoute },
+    { key: 'home.shortcutDictionary', icon: Search, href: buildLexiconSearchRoute() },
+  ] as const satisfies readonly { key: string; icon: typeof BookOpen; href: Href }[];
+  const week = analytics.data?.week;
 
   return (
     <Screen edges={['top']}>
@@ -58,13 +111,79 @@ export function HomeScreen() {
       <AdaptiveSplit
         primary={(
           <>
-            <StudyLaunchCard href={APP_ROUTES.lessons} title={t('lesson.previewTitle')}
-              action={t('home.sampleAction')} mascot="listening" />
-            {summary ? <ProgressSummary summary={summary} onPress={() => router.push(APP_ROUTES.progress)} /> : null}
+            {continuation.isPending ? <Skeleton className="h-36 w-full" /> : continuation.isError ? (
+              <ErrorState message={t('curriculum.loadFailed')} onRetry={() => void continuation.refetch()} />
+            ) : next ? (
+              <Card className="gap-3">
+                <SectionHeader title={t('home.continueTitle')} />
+                <CurriculumCover pathId={next.pathId} coverUrl={next.coverUrl} />
+                <Text variant="h3">{next.contentTitle || t(`curriculum.types.${next.contentType}`)}</Text>
+                <Text variant="caption">{next.pathName} · {next.sectionTitle}</Text>
+                <CurriculumProgress completed={next.completedRequiredItems} total={next.totalRequiredItems} />
+                {launcher.error && !forbidden ? <Text variant="caption" className="text-destructive">{t('curriculum.launchFailed')}</Text> : null}
+                <Button loading={launcher.pending}
+                  onPress={() => void launcher.launch({ pathId: next.pathId, itemId: next.itemId })}>
+                  {t('home.continueTitle')}
+                </Button>
+              </Card>
+            ) : (
+              <StudyLaunchCard href={APP_ROUTES.curriculum}
+                title={starterTopic && starterTopic !== 'UNDECIDED' ? t('home.starterTitle', { topic: t(`onboarding.goals.${starterTopic}`) }) : t('curriculum.title')}
+                action={t('home.explorePaths')} mascot="listening" />
+            )}
+            {gamification.isPending ? <Skeleton className="h-12 w-full" /> : summary ? (
+              <View className="gap-1">
+                <ProgressSummary summary={summary} onPress={() => router.push(APP_ROUTES.progress)} />
+                {summary.studiedToday ? <Text variant="caption">{t('home.studiedToday')}</Text> : null}
+              </View>
+            ) : <ErrorState onRetry={() => void gamification.refetch()} />}
+            <View className="gap-2">
+              <SectionHeader title={t('home.quickLinks')} />
+              <View className="flex-row flex-wrap gap-2">
+                {shortcuts.map(({ key, icon, href }) => (
+                  <Button key={key} variant="outline" size="sm" onPress={() => router.push(href)}
+                    leftIcon={<Icon icon={icon} size="inline" tone="primary" />}>{t(key)}</Button>
+                ))}
+              </View>
+            </View>
           </>
         )}
-        secondary={<LearnerProgress summary />}
+        secondary={(
+          <View className="gap-3">
+            <SectionHeader title={t('home.weekTitle')} />
+            {analytics.isPending ? <Skeleton className="h-24 w-full" /> : analytics.isError ? (
+              <ErrorState onRetry={() => void analytics.refetch()} />
+            ) : analytics.data.hasHistory && week ? (
+              <Card className="gap-2">
+                <Text variant="subtitle">{t('progress.activeDays', { count: week.activeDays })}</Text>
+                {([
+                  ['home.weekLessons', week.lessonCount], ['home.weekWords', week.vocabularyReviewCount],
+                  ['home.weekGrammar', week.grammarAnswerCount], ['home.weekToeic', week.toeicQuestionCount],
+                ] as const).map(([key, value]) => (
+                  <View key={key} className="flex-row items-center justify-between gap-2">
+                    <Text variant="caption" className="shrink">{t(key)}</Text>
+                    <Text variant="subtitle" numeric>{number.format(value)}</Text>
+                  </View>
+                ))}
+              </Card>
+            ) : <Text variant="caption">{t('home.weekEmpty')}</Text>}
+            {due.isPending ? <Skeleton className="h-12 w-full" /> : due.isError
+              ? <ErrorState onRetry={() => void due.refetch()} />
+              : <Button variant="outline" onPress={() => router.push(buildVocabularyDueRoute())}>
+                {`${t('home.dueTitle')} · ${number.format(due.data.total)}`}
+              </Button>}
+            {notifications.isPending ? <Skeleton className="h-12 w-full" /> : notifications.isError
+              ? <ErrorState onRetry={() => void notifications.refetch()} />
+              : <Button variant="outline" onPress={() => router.navigate(APP_ROUTES.tabs.notifications)}
+                leftIcon={<Icon icon={Bell} size="inline" tone="primary" />}>
+                {`${t('home.notifications')} · ${t(notifications.data.unreadCount ? 'home.unread' : 'home.noUnread',
+                  { count: notifications.data.unreadCount })}`}
+              </Button>}
+          </View>
+        )}
       />
+      <UpgradePromptSheet open={Boolean(forbidden)} error={forbidden} onClose={launcher.reset}
+        featureAccess={forbidden?.featureKey ? getFeature(forbidden.featureKey) : null} />
     </Screen>
   );
 }

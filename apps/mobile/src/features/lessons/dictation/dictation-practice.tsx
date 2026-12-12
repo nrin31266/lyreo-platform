@@ -23,6 +23,8 @@ import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
 import { cn } from '@/lib/utils';
+import { CurriculumNextStepBar } from '@/features/curriculum/curriculum-study';
+import type { CurriculumContext } from '@/navigation/routes';
 import type { PlaybackController } from '@/media';
 import { formatTimeMs } from '@/media/types';
 import { checkDictationProgress } from '../api';
@@ -63,6 +65,7 @@ export const DictationPractice = memo(function DictationPractice({
   onAnnotation,
   onLookupWord,
   isUpdating,
+  curriculumContext,
 }: {
   lessonId: string;
   activityId: string;
@@ -72,6 +75,7 @@ export const DictationPractice = memo(function DictationPractice({
   onAnnotation: (sentence: LessonSentence, annotation: LessonAnnotation) => void;
   onLookupWord?: (sentence: LessonSentence, term: string) => void;
   isUpdating: boolean;
+  curriculumContext?: CurriculumContext;
 }) {
   const { t } = useTranslation(['mobile', 'common']);
   const colors = useSafeThemeColors();
@@ -633,6 +637,9 @@ export const DictationPractice = memo(function DictationPractice({
       {data.activity.status === 'COMPLETED' || progressResult?.activityCompleted ? (
         <Badge tone="success" label={t('lessons.dictation.activityComplete')} />
       ) : null}
+      {curriculumContext && progressResult?.matched && (
+        progressResult.activityCompleted || data.sentences.every((sentence) => sentence.attempted)
+      ) ? <CurriculumNextStepBar context={curriculumContext} /> : null}
 
       <Sheet
         open={sentencePickerOpen}

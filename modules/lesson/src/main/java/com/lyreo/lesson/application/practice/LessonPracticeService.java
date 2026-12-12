@@ -4,6 +4,7 @@ import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.contracts.errors.ResourceNotFoundException;
 import com.lyreo.contracts.lesson.LessonActivityCompletedEvent;
 import com.lyreo.contracts.lesson.LessonCompletedEvent;
+import com.lyreo.contracts.lesson.CurriculumWatchReplayedEvent;
 import com.lyreo.contracts.lesson.LessonSentenceProgressEvent;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureKey;
@@ -190,19 +191,31 @@ public class LessonPracticeService {
         UUID activityId,
         String idempotencyKey
     ) {
+        return completeWatch(learnerId, lessonId, activityId, idempotencyKey, null);
+    }
+
+    @Transactional
+    public WatchCompletionResult completeWatch(
+        UUID learnerId,
+        UUID lessonId,
+        UUID activityId,
+        String idempotencyKey,
+        UUID curriculumItemId
+    ) {
         validateIdempotencyKey(idempotencyKey);
         enforceLessonAccess(learnerId, lessonId);
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotency == null) {
-            return executeCompleteWatch(learnerId, lessonId, activityId);
+            return executeCompleteWatch(learnerId, lessonId, activityId, curriculumItemId);
         }
         String fingerprint = lessonId + ":" + activityId + ":WATCH";
+        if (curriculumItemId != null) fingerprint += ":" + curriculumItemId;
         return idempotency.execute(
             learnerId,
             WATCH_OPERATION,
             idempotencyKey,
             fingerprint,
             WatchCompletionResult.class,
-            () -> executeCompleteWatch(learnerId, lessonId, activityId)
+            () -> executeCompleteWatch(learnerId, lessonId, activityId, curriculumItemId)
         );
     }
 
@@ -315,7 +328,8 @@ public class LessonPracticeService {
     private WatchCompletionResult executeCompleteWatch(
         UUID learnerId,
         UUID lessonId,
-        UUID activityId
+        UUID activityId,
+        UUID curriculumItemId
     ) {
         var target = repository.findWatchTarget(lessonId, activityId)
             .orElseThrow(() -> new ResourceNotFoundException("Lesson activity not found"));
@@ -341,6 +355,10 @@ public class LessonPracticeService {
                 100,
                 occurredAt,
                 sentenceIds
+            ));
+        } else if (curriculumItemId != null) {
+            events.publishEvent(new CurriculumWatchReplayedEvent(
+                learnerId, lessonId, curriculumItemId, repository.findActivitySentenceIds(lessonId, activityId)
             ));
         }
 

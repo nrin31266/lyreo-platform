@@ -55,6 +55,25 @@
     "gateError": "Không thể xác minh hồ sơ học viên. Hãy kiểm tra kết nối và thử lại."
   },
   "home": {
+    "continueTitle": "Tiếp tục học",
+    "starterTitle": "Bắt đầu với {{topic}}",
+    "explorePaths": "Khám phá lộ trình",
+    "quickLinks": "Luyện nhanh",
+    "shortcutLessons": "Bài học",
+    "shortcutGuess": "Đoán từ",
+    "shortcutFlashcards": "Thẻ từ",
+    "shortcutDictionary": "Từ điển",
+    "weekTitle": "7 ngày vừa qua",
+    "weekEmpty": "Hoạt động sẽ xuất hiện ở đây sau khi bạn luyện tập.",
+    "weekLessons": "Bài học",
+    "weekWords": "Lượt ôn từ",
+    "weekGrammar": "Câu ngữ pháp",
+    "weekToeic": "Câu TOEIC",
+    "dueTitle": "Từ đến hạn ôn",
+    "notifications": "Thông báo",
+    "unread": "{{count}} chưa đọc",
+    "noUnread": "Đã đọc hết",
+    "studiedToday": "Đã học hôm nay",
     "sampleAction": "Mở bài học mẫu",
     "devTools": "Công cụ lập trình",
     "mediaLab": "Media Lab",
@@ -77,6 +96,54 @@
     "sampleMeaning": "Bạn có muốn đi uống cà phê sau giờ làm không?",
     "ipaTitle": "Phiên âm IPA"
   },
+    "curriculum": {
+      "title": "Lộ trình học",
+      "description": "Học theo từng chặng phù hợp với mục tiêu của bạn.",
+      "empty": "Chưa có lộ trình nào",
+      "emptyPath": "Lộ trình này chưa có hoạt động",
+      "loadFailed": "Không thể tải lộ trình.",
+      "enroll": "Tham gia lộ trình",
+      "start": "Bắt đầu lộ trình",
+      "enrollFailed": "Không thể tham gia lộ trình. Hãy thử lại.",
+      "checkAccess": "Xem quyền truy cập",
+      "continue": "Tiếp tục lộ trình",
+      "next": "Học mục tiếp theo",
+      "returnToPath": "Về lộ trình",
+      "locked": "Đã khóa",
+      "required": "Bắt buộc",
+      "optional": "Nhánh phụ",
+      "progress": "{{completed}} / {{total}} mục bắt buộc",
+      "unavailable": "Lộ trình này không khả dụng.",
+      "launchFailed": "Không thể mở hoạt động. Kiểm tra trạng thái và thử lại.",
+      "updating": "Đang kiểm tra tiến độ lộ trình…",
+      "notCompleted": "Hoạt động này chưa đạt mục tiêu của lộ trình.",
+      "completed": "Đã hoàn thành mục lộ trình",
+      "pathCompleted": "Bạn đã hoàn thành lộ trình này.",
+      "targets": {
+        "sentences": "{{count}} câu mục tiêu",
+        "entries": "{{count}} từ mục tiêu",
+        "subtopics": "{{count}} chủ đề con",
+        "questions": "{{count}} câu hỏi",
+        "parts": "Part {{parts}}"
+      },
+      "enrollment": {
+        "ACTIVE": "Đã tham gia",
+        "COMPLETED": "Đã hoàn thành"
+      },
+      "itemStatus": {
+        "LOCKED": "Đã khóa",
+        "UNLOCKED": "Có thể học",
+        "IN_PROGRESS": "Đang học",
+        "COMPLETED": "Đã hoàn thành"
+      },
+      "types": {
+        "LESSON": "Bài học",
+        "VOCABULARY_REVIEW": "Luyện từ vựng",
+        "GRAMMAR_PRACTICE": "Luyện ngữ pháp",
+        "TOEIC_DRILL": "Luyện TOEIC",
+        "TOEIC_TEST": "Thi thử TOEIC"
+      }
+    },
   "lessons": {
     "libraryTitle": "Thư viện bài học",
     "librarySubtitle": "Tìm một bài học rồi chọn cách bạn muốn luyện tập.",

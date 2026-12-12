@@ -55,6 +55,25 @@
     "gateError": "We could not verify your learner profile. Check your connection and try again."
   },
   "home": {
+    "continueTitle": "Continue learning",
+    "starterTitle": "Start with {{topic}}",
+    "explorePaths": "Explore learning paths",
+    "quickLinks": "Quick practice",
+    "shortcutLessons": "Lessons",
+    "shortcutGuess": "Guess a word",
+    "shortcutFlashcards": "Flashcards",
+    "shortcutDictionary": "Dictionary",
+    "weekTitle": "Your last 7 days",
+    "weekEmpty": "Your activity will appear here after you practise.",
+    "weekLessons": "Lessons",
+    "weekWords": "Word reviews",
+    "weekGrammar": "Grammar answers",
+    "weekToeic": "TOEIC questions",
+    "dueTitle": "Words due for review",
+    "notifications": "Notifications",
+    "unread": "{{count}} unread",
+    "noUnread": "All caught up",
+    "studiedToday": "Studied today",
     "sampleAction": "Open sample lesson",
     "devTools": "Developer tools",
     "mediaLab": "Media Lab",
@@ -77,6 +96,54 @@
     "sampleMeaning": "Would you like to go for a coffee after work?",
     "ipaTitle": "Pronunciation (IPA)"
   },
+    "curriculum": {
+      "title": "Learning paths",
+      "description": "Follow a sequence of lessons and practice for your goal.",
+      "empty": "No learning paths available yet",
+      "emptyPath": "This path has no activities yet",
+      "loadFailed": "Could not load the learning path.",
+      "enroll": "Join this path",
+      "start": "Start this path",
+      "enrollFailed": "Could not join this path. Try again.",
+      "checkAccess": "View access options",
+      "continue": "Continue the path",
+      "next": "Study the next item",
+      "returnToPath": "Back to learning path",
+      "locked": "Locked",
+      "required": "Required",
+      "optional": "Optional branch",
+      "progress": "{{completed}} of {{total}} required items",
+      "unavailable": "This learning path is unavailable.",
+      "launchFailed": "Could not open this activity. Check its availability and try again.",
+      "updating": "Checking your path progress…",
+      "notCompleted": "This activity has not yet met the path goal.",
+      "completed": "Path item completed",
+      "pathCompleted": "You completed this learning path.",
+      "targets": {
+        "sentences": "{{count}} target sentences",
+        "entries": "{{count}} target words",
+        "subtopics": "{{count}} target subtopics",
+        "questions": "{{count}} questions",
+        "parts": "Parts {{parts}}"
+      },
+      "enrollment": {
+        "ACTIVE": "Enrolled",
+        "COMPLETED": "Completed"
+      },
+      "itemStatus": {
+        "LOCKED": "Locked",
+        "UNLOCKED": "Ready to study",
+        "IN_PROGRESS": "In progress",
+        "COMPLETED": "Completed"
+      },
+      "types": {
+        "LESSON": "Lesson",
+        "VOCABULARY_REVIEW": "Vocabulary practice",
+        "GRAMMAR_PRACTICE": "Grammar practice",
+        "TOEIC_DRILL": "TOEIC drill",
+        "TOEIC_TEST": "TOEIC full test"
+      }
+    },
   "lessons": {
     "libraryTitle": "Lesson library",
     "librarySubtitle": "Find a lesson, then choose how you want to practise.",
