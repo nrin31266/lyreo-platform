@@ -185,7 +185,7 @@ public class LearnerPronunciationAttempts {
         );
     }
 
-    private static JsonNode sanitizeResult(JsonNode result) {
+    static JsonNode sanitizeResult(JsonNode result) {
         if (result instanceof ObjectNode obj && obj.has("providerRaw")) {
             ObjectNode copy = obj.deepCopy();
             copy.remove("providerRaw");

@@ -143,6 +143,7 @@
       "backToFilters": "Back to filters"
     },
     "switchModeTitle": "Switch study mode",
+    "chooseModeTitle": "Choose practice mode",
     "currentMode": "Current",
     "comingSoon": "Coming soon",
     "audioLessonBadge": "Audio lesson",
@@ -171,12 +172,35 @@
       "ipa": "Sentence IPA",
       "vocabulary": "Vocabulary notes",
       "grammar": "Grammar notes",
-      "reveal": "Show {{layer}}"
+      "reveal": "Show {{layer}}",
+      "tapToLookup": "Tap to look up & save",
+      "studyNotesEmpty": "No vocabulary or grammar notes in this lesson yet.",
+      "allLessonNotes": "Notes across this lesson",
+      "vocabShort": "Vocab",
+      "grammarShort": "Grammar",
+      "lessonNotesCount": "{{count}} notes in this lesson",
+      "tags": {
+        "PHRASAL_VERB": "Phrasal verb",
+        "IDIOM": "Idiom",
+        "COLLOCATION": "Collocation",
+        "EXPRESSION": "Expression",
+        "SLANG": "Slang",
+        "USAGE": "Usage",
+        "PRONUNCIATION": "Pronunciation",
+        "CULTURE": "Culture",
+        "CULTURAL": "Culture",
+        "TIP": "Study tip",
+        "LEARNING_TIP": "Study tip",
+        "HIGH": "Key",
+        "CORE": "Key",
+        "KEY": "Key"
+      }
     },
     "display": {
       "title": "Study display",
       "sessionNote": "Changes apply to this activity. Save them to use as your default on every device.",
       "thoughtGroups": "Thought-group separators",
+      "thoughtGroupsDesc": "Show / marks between natural speech chunks",
       "karaoke": "Karaoke highlighting",
       "translation": "Translation",
       "ipa": "Sentence IPA",
@@ -207,7 +231,9 @@
       "tapModeSeek": "Tap word: Play from word",
       "loopSentenceMode": "Loop sentence",
       "notesButton": "Notes",
-      "fullscreen": "Fullscreen"
+      "fullscreen": "Fullscreen",
+      "backToCurrent": "Back to current",
+      "finishedPrompt": "Reached the end of lesson"
     },
     "dictation": {
       "quickSettings": "Quick settings",
@@ -222,7 +248,6 @@
       "wordPoolPill": "Word pool",
       "properNouns": "Proper nouns",
       "sentenceProgress": "Sentence {{current}} of {{total}}",
-      "bestScore": "Best {{score}}%",
       "answerLabel": "What did you hear?",
       "answerPlaceholder": "Type what you hear...",
       "wordPool": "Tap a word to add it",
@@ -245,6 +270,178 @@
       "hideAnswer": "Hide answer",
       "matchedBadge": "Exact match!",
       "sentenceListLabel": "Sentence list"
+    },
+    "shadowing": {
+      "noSentences": "This shadowing activity has no available sentences.",
+      "quotaRemaining": "{{remaining}}/{{limit}} left",
+      "quotaExhausted": "Daily quota reached",
+      "quotaResetAt": "Resets at {{resetAt}} (UTC)",
+      "recordLimit": "Up to {{seconds}}s",
+      "readyToRecord": "Ready to record",
+      "recordShort": "Record",
+      "stopShort": "Stop",
+      "holdShort": "Hold",
+      "previewHint": "Preview before AI scoring",
+      "submitRecording": "Score with AI",
+      "submitting": "Uploading recording…",
+      "reRecord": "Record again",
+      "retrySubmit": "Retry upload",
+      "cancelAssessment": "Cancel assessment",
+      "cancelling": "Cancelling…",
+      "tryAgain": "Practice this sentence again",
+      "nextSentence": "Next →",
+      "sentenceListLabel": "Sentence list",
+      "bestScore": "Best {{score}}%",
+      "passedBadge": "Passed",
+      "needsPracticeBadge": "Keep practicing",
+      "status": {
+        "QUEUED": "Queued for assessment…",
+        "RUNNING": "AI is analyzing pronunciation…",
+        "RETRY_WAIT": "Retrying assessment…",
+        "CANCEL_REQUESTED": "Cancelling assessment…",
+        "CANCELLED": "Assessment cancelled. Your quota was released.",
+        "FAILED": "Could not complete assessment.",
+        "LOADING": "Loading assessment status…"
+      },
+      "failure": {
+        "ASSESSMENT_QUOTA": "Speech assessment service is busy. Your quota was released.",
+        "ASSESSMENT_CONFIGURATION": "Speech assessment is unavailable right now. Your quota was released.",
+        "ASSESSMENT_EXPIRED": "The assessment expired before completion. Your quota was released.",
+        "ASSESSMENT_PROVIDER_FAILED": "Could not assess this recording. Your quota was released.",
+        "ASSESSMENT_INVALID_RESULT": "Assessment returned an invalid result. Your quota was released.",
+        "DEFAULT": "Pronunciation assessment failed. Your quota was released."
+      },
+      "errors": {
+        "staleRevision": "Lesson content has changed. Reload the lesson to continue.",
+        "reloadLesson": "Reload lesson",
+        "fileTooLarge": "Recording exceeds the upload limit (max 8 MiB). Try a shorter recording.",
+        "invalidRecording": "Could not decode the recording. Please record again.",
+        "rateLimited": "Too many requests. Please wait a moment and try again.",
+        "submitFailed": "Upload failed. Retrying will reuse the same attempt key.",
+        "constraintsFailed": "Could not load recording limits for this sentence.",
+        "cancelFailed": "Could not cancel assessment. Refreshing status.",
+        "cancelAlreadyFinished": "The assessment finished before cancellation.",
+        "loadAttemptFailed": "Could not load assessment status.",
+        "audioExpired": "This recording expired after 24 hours.",
+        "audioPlayFailed": "Could not play the recording."
+      },
+      "noSpeechTitle": "No speech detected",
+      "noSpeechMessage": "Speak clearly closer to your microphone in a quiet spot and try again.",
+      "quotaReleasedNote": "Your quota was not charged.",
+      "scores": {
+        "overall": "Overall",
+        "accuracy": "Accuracy",
+        "fluency": "Fluency",
+        "completeness": "Completeness"
+      },
+      "wordReview": "Word-by-word breakdown",
+      "tapWordHint": "Tap any word below to inspect IPA phonemes & replay",
+      "prevIssue": "Previous issue",
+      "nextIssue": "Next issue",
+      "coaching": {
+        "passed": "Clear rhythm and pronunciation—ready for the next sentence.",
+        "omission": "{{count}} words were skipped or too soft—slow down slightly and speak every word.",
+        "mispronunciationWithIpa": "{{count}} words need clearer pronunciation—focus on /{{ipa}}/ first.",
+        "mispronunciation": "{{count}} words need clearer pronunciation—tap any highlighted word to compare.",
+        "fluency": "Words sound clear—link them together with fewer pauses.",
+        "general": "Speak clearly close to the mic and match the model sentence pace."
+      },
+      "wordTip": {
+        "NONE": "Clear pronunciation.",
+        "MISPRONUNCIATION": "Tap the weak IPA sounds below to hear your pronunciation vs. the model.",
+        "OMISSION": "This word was skipped or too quiet—pronounce it clearly next take.",
+        "INSERTION": "Extra sound detected here—follow the exact written sentence."
+      },
+      "noIssues": "Great pronunciation · No issues",
+      "issueCount": "{{count}} words to review",
+      "word": {
+        "NONE": "Clear",
+        "MISPRONUNCIATION": "Mispronounced",
+        "OMISSION": "Omitted",
+        "INSERTION": "Extra"
+      },
+      "phonemesTitle": "IPA phonemes",
+      "playWord": "Hear your word",
+      "playPhoneme": "Hear /{{ipa}}/",
+      "lookupWord": "Look up",
+      "noWordAudio": "No audio slice for an omitted word.",
+      "noWordTiming": "Timing data is unavailable for this word.",
+      "heardLabel": "AI heard",
+      "scoreOutOf100": "{{score}}/100",
+      "compareTitle": "A/B Comparison",
+      "playReference": "Play model",
+      "pauseReference": "Pause model",
+      "playRecording": "Play yours",
+      "pauseRecording": "Pause yours",
+      "recordingExpired24h": "Recording expired after 24 hours (scores and IPA feedback are preserved).",
+      "history": {
+        "button": "History",
+        "title": "Shadowing history",
+        "thisSentence": "This sentence",
+        "wholeLesson": "Whole lesson",
+        "emptySentence": "No scored attempts for this sentence yet.",
+        "emptyLesson": "No scored attempts in this lesson yet.",
+        "loadMore": "Load more",
+        "loadFailed": "Could not load attempt history.",
+        "backToList": "History list",
+        "jumpToSentence": "Jump to sentence",
+        "sentenceTag": "Sentence {{number}}",
+        "audioAvailableHint": "Audio available",
+        "audioExpiredHint": "Audio expired",
+        "loadingDetail": "Checking recording availability…"
+      },
+      "summary": {
+        "title": "Shadowing completed!",
+        "subtitle": "You scored {{threshold}}% or higher on every target sentence.",
+        "completedCount": "{{completed}}/{{total}} passed",
+        "averageScore": "Average {{score}}%",
+        "practiceWeakest": "Practice weakest sentence",
+        "backToOverview": "Lesson overview",
+        "backToCurriculum": "Back to path"
+      }
+    },
+    "settings": {
+      "button": "Mode settings",
+      "done": "Done",
+      "titles": {
+        "WATCH": "Settings · Captions",
+        "DICTATION": "Settings · Dictation",
+        "SHADOWING": "Settings · Shadowing"
+      },
+      "subtitles": {
+        "WATCH": "Saved independently for Captions mode on this device.",
+        "DICTATION": "Saved independently for Dictation mode on this device.",
+        "SHADOWING": "Saved independently for Shadowing mode on this device."
+      },
+      "sections": {
+        "playback": "Playback & Subtitles",
+        "transcriptDisplay": "Transcript display",
+        "dictationAssist": "Dictation assistance",
+        "contextLayers": "Context layers",
+        "recordingStudio": "Studio & Reference",
+        "studyNotes": "Vocabulary & grammar notes"
+      },
+      "watch": {
+        "autoNextDesc": "Play continuously through sentences instead of pausing after each",
+        "karaokeDesc": "Highlight each spoken word in real time",
+        "videoSubtitleOverlay": "Subtitle overlay on video",
+        "videoSubtitleOverlayDesc": "Show live karaoke captions over the bottom of the video",
+        "showNotes": "Vocabulary & grammar notes",
+        "showNotesDesc": "Show concise inline notes & phrase underlines in the transcript",
+        "tapWordAction": "When tapping a word",
+        "tapLookup": "Look up word",
+        "tapSeek": "Play from word"
+      },
+      "dictation": {
+        "wordPoolDesc": "Show clickable word chips with used-state highlights",
+        "autoReplayOnCheck": "Auto-replay on wrong check",
+        "autoReplayOnCheckDesc": "Automatically replay the sentence if your check has errors",
+        "karaokeAnswer": "Karaoke highlight on revealed answer"
+      },
+      "shadowing": {
+        "recordingTrigger": "Recording trigger",
+        "karaokeDesc": "Highlight each spoken word while playing the reference"
+      }
     }
   },
   "progress": {
@@ -586,6 +783,8 @@
     "avatarPlaceholder": "Profile photo",
     "youtubeOffline": "You are offline. Connect to the internet to play this video.",
     "youtubeError": "This video could not be loaded.",
+    "loadingVideo": "Loading video…",
+    "youtubeAdPlaying": "YouTube ad playing — wait or tap Skip on the video",
     "tapToRecord": "Tap to record",
     "tapToStop": "Tap to stop",
     "holdToRecord": "Hold to record",

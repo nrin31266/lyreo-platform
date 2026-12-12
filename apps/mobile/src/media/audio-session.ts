@@ -46,6 +46,13 @@ async function applyAudioMode(kind: Exclude<AudioSessionModeKind, 'none'>, force
 }
 
 /**
+ * Returns true when playback audio mode is already active natively.
+ */
+export function isPlaybackAudioModeReady(): boolean {
+  return currentMode === 'playback';
+}
+
+/**
  * Ensures playback audio mode is active without redundant native session renegotiation between clips.
  */
 export function ensurePlaybackAudioMode(force = false): Promise<void> {
