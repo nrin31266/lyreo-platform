@@ -51,12 +51,12 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 ### Prompt Engineering · Sơn
 
 6. **Thay đổi quan trọng nhất trong prompt là gì?** Ràng buộc phạm vi nhiệm vụ, câu nguồn và hình dạng kết quả. Có thể chỉ trực tiếp ba phần trong [hai prompt Java](ai-usage-log.md#hai-prompt-từ-mã-nguồn).
-7. **Tại sao đánh số từ 0?** Để kết quả tham chiếu vị trí trong danh sách đầu vào. Chỉ số chỉ có nghĩa với chính danh sách đó.
+7. **Có phải mọi prompt đều đếm từ 0?** Factory dùng chỉ số từ 0. Trình soạn Admin truyền ID câu từ 1, giữ ID gốc kể cả khi chỉ gửi lại một phần bài.
 8. **Prompt nào có thể tái tạo nguyên văn?** Hai prompt Java có lệnh in trực tiếp. Các cặp giao việc là bản hệ thống hóa, không có transcript cũ để đối chiếu từng chữ.
 9. **Khi nào dùng few-shot?** Khi mô tả bằng lời còn mơ hồ. PE-10 dùng hai ví dụ phân biệt thiếu từ với thừa từ.
 10. **Context Engineering có làm prompt dài hơn không?** Có thể ngắn hơn. Với lỗi lưu nghĩa, cung cấp đúng quy tắc sở hữu dữ liệu và test hai nghĩa hữu ích hơn đưa toàn bộ repo.
 11. **Vì sao không yêu cầu model tự tạo câu luyện ngữ pháp?** Chú thích giải thích câu đang học. Bài luyện cần nguồn câu hỏi và đáp án do ngân hàng quản lý.
-12. **Có thể kết luận prompt mới tốt hơn bao nhiêu phần trăm?** Chưa thể. Muốn so sánh cần cùng tập câu, cùng cấu hình và thang chấm độc lập.
+12. **Thêm ví dụ có giúp không?** Trong [phép thử dịch](ai-usage-log.md#đối-chứng-prompt-dịch-câu), C khớp cấu trúc 6/8 so với 0/8 ở B. C cũng đổi táo thành chuối và làm hỏng hai chuỗi JSON. Chưa có điểm dịch độc lập hoặc bằng chứng cho phép triển khai C.
 13. **Agent Reach và Context7 giúp gì?** Tìm mã nguồn gốc và tài liệu thư viện. Ví dụ khi kiểm tra Modulith, vẫn cần đọc test dự án để biết quy tắc nào đang chạy.
 
 ### Kiến trúc · Rin
@@ -99,4 +99,4 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 
 38. **Có thể khẳng định chạy production ổn định chưa?** Chưa có đo tải dài hạn và diễn tập phục hồi trong hồ sơ. Cấu hình triển khai và CI mới trả lời một phần.
 39. **Điều gì có thể làm nhóm đổi thiết kế gợi ý?** Nếu người học hoàn tất nhanh hơn nhưng nhận diện cụm kém hơn trong câu mới, cần xem lại mức tiết lộ đáp án.
-40. **Nếu chỉ có thêm một tuần?** Ưu tiên tập câu độc lập, kiểm tra các lỗi ngữ nghĩa và quan sát một lượt học có sự đồng ý. Báo cáo cả ca sai và giới hạn mẫu.
+40. **Nếu chỉ có thêm một tuần?** Ưu tiên người chấm song ngữ độc lập, kiểm tra các lỗi ngữ nghĩa và quan sát một lượt học có sự đồng ý. Báo cáo cả ca sai và giới hạn mẫu.

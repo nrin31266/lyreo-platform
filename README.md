@@ -2,6 +2,10 @@
 
 Lyreo is an end-to-end AI-assisted English learning platform covering real-world listening & speaking lessons (Dictation, Shadowing, karaoke word alignment, contextual notes), a 1.4M+ headword Lexicon dictionary, CEFR-organized Vocabulary with SRS flashcards & Guess Word practice, Grammar & TOEIC L&R question banks, curriculum learning paths, and server-authoritative gamification.
 
+## CS2028 · Project evidence
+
+Start with the [report and assessment map](docs/coursework/final-report.md). The [translation experiment](docs/coursework/ai-usage-log.md#đối-chứng-prompt-dịch-câu) includes the prompts, eight held-out sentences, model responses and a replay script. It shows why a response can match the expected JSON structure and still teach the wrong word. The [requirements matrix](docs/coursework/chapter-03.md) links each selected behavior to its implementation and tests.
+
 ## Platform Status
 
 | Component | Stack | Current Status |
