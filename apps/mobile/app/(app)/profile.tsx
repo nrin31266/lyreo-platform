@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Bell, BookOpen, ChartNoAxesCombined, LogOut, Monitor, Moon, SlidersHorizontal, Sun } from 'lucide-react-native';
+import { Bell, BookOpen, ChartNoAxesCombined, Crown, LogOut, Monitor, Moon, Pencil, SlidersHorizontal, Sun } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -71,6 +71,12 @@ export default function ProfileScreen() {
             <Text variant="caption" className="font-medium text-muted-foreground">{summary}</Text>
           </>
         ) : null}
+        {profile?.toeicTargetScore != null ? <Text variant="caption" numeric>{t('profile.toeicGoal', { score: profile.toeicTargetScore })}</Text> : null}
+        {profile ? <View className="flex-row flex-wrap gap-2">
+          <Button size="sm" variant="outline" onPress={() => router.push(APP_ROUTES.profileEdit)}>{t('profile.edit')}</Button>
+          <Button size="sm" variant="ghost" leftIcon={<Icon icon={Pencil} size="inline" tone="muted" />}
+            onPress={() => router.push(APP_ROUTES.profileAvatar)}>{t('profile.changeAvatar')}</Button>
+        </View> : null}
       </Card>
 
       <View className="gap-3">
@@ -103,6 +109,9 @@ export default function ProfileScreen() {
       </View>
 
       <ListSection>
+        <ListItem title={t('plan.title')} left={<Icon icon={Crown} tone="accent" />} showChevron
+          onPress={() => router.push(APP_ROUTES.plan)} />
+        <Divider className="mx-4" />
         <ListItem title={t('tabs.progressLink')} left={<Icon icon={ChartNoAxesCombined} tone="primary" />} showChevron
           onPress={() => router.push(APP_ROUTES.progress)} />
         <Divider className="mx-4" />
