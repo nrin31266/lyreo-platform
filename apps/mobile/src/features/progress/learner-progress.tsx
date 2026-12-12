@@ -1,6 +1,6 @@
 import { weaknessMessageKey } from '@lyreo/i18n';
-import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useCoreResource } from '@/api/use-core-resource';
@@ -66,7 +66,13 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
     [language],
   );
   const number = useMemo(() => new Intl.NumberFormat(language), [language]);
-  useEffect(() => () => activeRequest.current?.abort(), []);
+  useFocusEffect(useCallback(() => {
+    setLaunching(null);
+    return () => {
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
+  }, []));
 
   async function openWeakness(item: LearnerWeakness, key: string) {
     if (activeRequest.current) return;
@@ -80,8 +86,10 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
     } catch (error) {
       if (!controller.signal.aborted) setLaunchError(error);
     } finally {
-      activeRequest.current = null;
-      if (!controller.signal.aborted) setLaunching(null);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        setLaunching(null);
+      }
     }
   }
 
@@ -94,41 +102,17 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
   return (
     <>
       {resource.error ? <ErrorState onRetry={reload} /> : null}
-      {!summary ? (
-        <>
-          {data.hasHistory ? (
-            <>
-              {data.today ? <ActivitySection title={t('progress.today')} window={data.today} /> : null}
-              <ActivitySection title={t('progress.week')} window={data.week} />
-            </>
-          ) : <EmptyState title={t('progress.noActivity')} message={t('progress.noActivityHelp')} />}
-          <SectionHeader title={t('progress.skills')} />
-          <Card className="gap-2.5">
-            {Object.entries(skillLabels).map(([skillCode, key]) => {
-              const skill = skills.get(skillCode);
-              const noSample = !skill || skill.sampleCount === 0;
-              return <View key={skillCode} className="gap-1 border-b border-border py-2">
-                <View className="flex-row items-start justify-between gap-3">
-                  <Text variant="body" className="flex-1">{t(key)}</Text>
-                  {noSample ? null : <Text variant="body" className="font-semibold" numeric>{percent.format(skill.score / 100)}</Text>}
-                </View>
-                {noSample ? <Text variant="caption">{t('progress.noSkillSamples')}</Text>
-                  : Number.isFinite(skill.sampleCount) ? <Text variant="caption" numeric>{t('progress.skillSamples', { samples: number.format(skill.sampleCount) })}</Text> : null}
-              </View>;
-            })}
-          </Card>
-        </>
-      ) : null}
+      {!summary ? data.hasHistory ? <ActivitySection today={data.today} week={data.week} />
+        : <EmptyState title={t('progress.noActivity')} message={t('progress.noActivityHelp')} /> : null}
       {weaknesses.length === 0 ? (
         <EmptyState title={t('common:weakness.title')} message={t('common:weakness.empty')} />
       ) : (
         <>
           <SectionHeader title={t('common:weakness.title')} />
           <Card padding={summary ? 'sm' : 'md'} className="gap-3">
-            {!summary ? <Text variant="caption">{t('common:weakness.help')}</Text> : null}
             {Boolean(launchError) && !forbidden ? <Text variant="caption" accessibilityLiveRegion="polite"
               className="text-destructive">{t('progress.practiceFailed')}</Text> : null}
-            {weaknesses.map((item) => {
+            {weaknesses.map((item, index) => {
               const key = `${item.weaknessType}:${item.weaknessKey}`;
               const label = language?.startsWith('vi') ? item.label : item.labelEn ?? item.label;
               const title = label && label !== item.weaknessKey ? label : t(
@@ -137,7 +121,7 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
               );
               const tone = item.severity >= 50 ? 'destructive' : 'warning';
               return (
-                <View key={key} className="gap-1.5">
+                <View key={key} className={index ? 'gap-2 border-t border-border pt-3' : 'gap-2'}>
                   <View className="flex-row flex-wrap items-start justify-between gap-x-2 gap-y-1">
                     <View className="min-w-[120px] flex-1 gap-0.5">
                       <Text variant={summary ? 'body' : 'h3'} className="font-semibold">{title}</Text>
@@ -146,7 +130,8 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
                     <Badge tone={tone} label={t('progress.weaknessSeverity', { severity: percent.format(item.severity / 100) })} />
                   </View>
                   <ProgressBar className="h-1" value={item.severity} tone={tone} accessibilityLabel={title} />
-                  {supportsWeaknessAction(item.weaknessType) ? <Button size="sm" variant="outline" className="self-start"
+                  {supportsWeaknessAction(item.weaknessType) ? <Button size="sm" variant="outline" className="min-h-12 self-start"
+                    accessibilityLabel={t('progress.practiceNamedSkill', { skill: title })}
                     disabled={Boolean(launching)} loading={launching === key} onPress={() => void openWeakness(item, key)}>
                     {t('progress.practiceWeakness')}
                   </Button> : null}
@@ -156,24 +141,51 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
           </Card>
         </>
       )}
+      {!summary ? <>
+        <SectionHeader title={t('progress.skills')} />
+        <Card className="py-1">
+          {Object.entries(skillLabels).map(([skillCode, key], index) => {
+            const skill = skills.get(skillCode);
+            const hasSample = Boolean(skill && Number.isFinite(skill.sampleCount) && skill.sampleCount > 0);
+            return <View key={skillCode} className={index ? 'flex-row items-center gap-3 border-t border-border py-2' : 'flex-row items-center gap-3 py-2'}>
+              <View className="min-w-0 flex-1">
+                <Text variant="body">{t(key)}</Text>
+                <Text variant="caption" numeric>
+                  {skill && hasSample ? t('progress.skillSamples', { samples: number.format(skill.sampleCount) }) : t('progress.noSkillSamples')}
+                </Text>
+              </View>
+              {skill && hasSample ? <Text numeric className="font-semibold text-primary">{percent.format(skill.score / 100)}</Text> : null}
+            </View>;
+          })}
+        </Card>
+      </> : null}
       {forbidden ? <UpgradePromptSheet open error={forbidden} onClose={() => setLaunchError(null)} /> : null}
     </>
   );
 }
 
-function ActivitySection({ title, window }: { title: string; window: ActivityWindow }) {
+function ActivitySection({ today, week }: { today?: ActivityWindow; week: ActivityWindow }) {
   const { t, i18n } = useTranslation('mobile');
   const number = new Intl.NumberFormat(i18n.resolvedLanguage);
+  const periods = today ? [{ label: t('progress.today'), data: today }, { label: t('progress.week'), data: week }]
+    : [{ label: t('progress.week'), data: week }];
+  const rows = [...activityMetrics, ['activeDays', 'progress.activeDaysLabel'] as const];
   return <>
-    <SectionHeader title={title} />
-    <Card className="gap-2.5">
-      <Text variant="caption" numeric>{t('progress.activeDays', { count: window.activeDays })}</Text>
-      {activityMetrics.map(([field, label]) => Number.isFinite(window[field]) ? (
-        <View key={field} className="flex-row justify-between gap-3">
-          <Text variant="caption" className="flex-1">{t(label)}</Text>
-          <Text variant="body" numeric>{number.format(window[field])}</Text>
-        </View>
-      ) : null)}
+    <SectionHeader title={t('progress.activity')} />
+    <Card padding="sm" className="overflow-hidden py-0">
+      <View className="flex-row items-center gap-2 py-3" importantForAccessibility="no-hide-descendants">
+        <Text variant="caption" className="min-w-0 flex-[2]">UTC</Text>
+        {periods.map(({ label }) => <Text key={label} variant="caption" className="flex-1 text-right font-semibold text-foreground">{label}</Text>)}
+      </View>
+      {rows.filter(([field]) => periods.some(({ data }) => Number.isFinite(data[field]))).map(([field, key]) => {
+        const label = t(key);
+        const values = periods.map(({ label: period, data }) => ({ period, value: Number.isFinite(data[field]) ? number.format(data[field]) : null }));
+        return <View key={field} accessible accessibilityLabel={[label, ...values.map(({ period, value }) => `${period}: ${value ?? t('progress.noData')}`)].join(', ')}
+          className="flex-row items-center gap-2 border-t border-border py-2">
+          <Text variant="caption" className="min-w-0 flex-[2] text-foreground">{label}</Text>
+          {values.map(({ period, value }) => <Text key={period} numeric className="flex-1 text-right font-semibold">{value ?? '–'}</Text>)}
+        </View>;
+      })}
     </Card>
   </>;
 }

@@ -145,6 +145,23 @@ it('retains the session queue across cache invalidation, resets flip, and AGAIN 
  expect(mockStop).toHaveBeenCalled(); expect(mockGuard.prevent).toBe(false);
  await view.unmount();
 });
+
+it('can browse cards in both directions and resets the reveal without recording a review', async () => {
+ const items = [card(), { ...card('second'), term: 'banana' }];
+ const request = requestHandler(undefined, items);
+ const { view } = await open(request);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.nextCard' }));
+ expect(await view.findByText('banana')).toBeTruthy();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.flip' }));
+ expect(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' })).toBeTruthy();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.previousCard' }));
+ expect(await view.findByText('apple')).toBeTruthy();
+ expect(view.queryByRole('button', { name: /vocabularyFlashcards.ratings.GOOD/ })).toBeNull();
+ expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
+ await view.unmount();
+});
+
 it('acknowledges a restored receipt without resending or counting it in a new session', async () => {
  mockPending = { version: 1, learnerId: 'learner', backend: 'local', key: 'saved-key', entryId, unitId, packId, rating: 'HARD', expectedReviewCount: 0, createdAt: 1, receipt: { ...card(), packId, reviewCount: 1 } };
  const request = requestHandler(); const { view } = await open(request);

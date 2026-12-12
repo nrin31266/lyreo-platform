@@ -86,7 +86,7 @@ Các mẫu dùng chung ở [components/ui](src/components/ui) và [components/st
 
 Kho Từ vựng trình bày một cột ảnh bìa nhỏ trên điện thoại và dùng lưới khi màn đủ rộng. Bề mặt chàm dịu đánh dấu bộ đang học. Danh mục dùng nhãn cho bộ đã hoàn thành. Chi tiết bộ dùng thanh mảnh và tỉ lệ cạnh nhau, với câu mô tả đầy đủ cho trình đọc màn hình.
 
-[Thẻ ghi hai mặt](src/components/study/flip-card.tsx) giữ cùng khung khi lật. Chạm từ, nghĩa hoặc ví dụ để đổi mặt, vuốt ngang để chuyển thẻ. Ảnh nằm ở mặt trước. Mặt sau hiện một nghĩa và một ví dụ, kèm tiếng Việt nếu có. Bốn nút đánh giá ghi lượt ôn. Nguồn và giấy phép Từ vựng nằm trong Hồ sơ cạnh Cài đặt.
+[Thẻ ghi hai mặt](src/components/study/flip-card.tsx) giữ cùng khung khi lật. Chạm từ, nghĩa hoặc ví dụ để đổi mặt. Trong phiên của bộ từ, nút Thẻ trước và Thẻ sau chuyển giữa các thẻ còn lại mà không ghi lượt ôn. Ảnh nằm ở mặt trước. Mặt sau hiện một nghĩa và một ví dụ, kèm tiếng Việt nếu có. Bốn nút đánh giá ghi lượt ôn. Nguồn và giấy phép Từ vựng nằm trong Hồ sơ cạnh Cài đặt.
 
 ## Do's and Don'ts
 

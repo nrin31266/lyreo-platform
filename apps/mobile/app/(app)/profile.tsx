@@ -107,6 +107,9 @@ export default function ProfileScreen() {
         <ListItem title={t('tabs.progressLink')} left={<Icon icon={ChartNoAxesCombined} tone="primary" />} showChevron
           onPress={() => router.push(APP_ROUTES.progress)} />
         <Divider className="mx-4" />
+        <ListItem title={t('chat.tutor')} left={<Icon icon={MessageSquare} tone="primary" />} showChevron
+          onPress={() => router.push(APP_ROUTES.tutor)} />
+        <Divider className="mx-4" />
         <ListItem title={t('tabs.notificationsLink')} left={<Icon icon={Bell} tone="primary" />} showChevron
           onPress={() => router.dismissTo(APP_ROUTES.tabs.notifications)} />
         <Divider className="mx-4" />
@@ -115,9 +118,6 @@ export default function ProfileScreen() {
         <Divider className="mx-4" />
         <ListItem title={t('vocabularyStudy.attribution')} left={<Icon icon={BookOpen} tone="primary" />} showChevron
           onPress={() => router.push(APP_ROUTES.sources)} />
-        <Divider className="mx-4" />
-        <ListItem title={t('chat.tutor')} left={<Icon icon={MessageSquare} tone="primary" />} showChevron
-          onPress={() => router.push(APP_ROUTES.tutor)} />
       </ListSection>
 
       <Button

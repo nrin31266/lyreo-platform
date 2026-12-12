@@ -1,8 +1,6 @@
 import { useRouter } from 'expo-router';
 import { type PropsWithChildren, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
-import { Button } from '@/components/ui/button';
 import { Sheet } from '@/components/ui/sheet';
 import { APP_ROUTES } from '@/navigation/routes';
 import type { AskAiContext } from './tutor-api';
@@ -21,14 +19,12 @@ export function TutorProvider({ children }: PropsWithChildren) {
 
   return <TutorLauncherContext.Provider value={open}>
     {children}
-    <Sheet open={Boolean(sheet)} title={t('chat.tutor')} closeLabel={t('common:actions.close')} onClose={close}>
-      {sheet ? <View className="gap-3 pb-2">
-        <TutorThread key={sheet.key} studyContext={sheet.context} />
-        <Button variant="ghost" onPress={() => {
+    <Sheet open={Boolean(sheet)} title={t('chat.tutor')} closeLabel={t('common:actions.close')} onClose={close}
+      scrollable={false} className="h-[82%]" contentClassName="min-h-0 flex-1">
+      {sheet ? <TutorThread key={sheet.key} studyContext={sheet.context} onOpenHistory={() => {
           close();
           router.push(APP_ROUTES.tutor);
-        }}>{t('chat.openHistory')}</Button>
-      </View> : null}
+      }} /> : null}
     </Sheet>
   </TutorLauncherContext.Provider>;
 }
