@@ -248,7 +248,7 @@ def main() -> None:
     # Poll briefly up to 10s so background worker runs; accept terminal or in-flight status honestly
     view_status = None
     view_body = {}
-    for _ in range(10):
+    for _ in range(40):
         st_v, vb, _ = http_json("GET", f"{core}/api/v1/shadowing-attempts/{attempt_id}", token=token1)
         if st_v == 200:
             view_body = vb
@@ -267,6 +267,10 @@ def main() -> None:
         "first_error_detail": s1_body.get("detail") or s1_body.get("title") if st_s1 != 202 else None,
         "idempotent_same_attempt_id": same_attempt,
         "polled_job_status": view_status,
+        "assessment_outcome": (view_body.get("result") or {}).get("outcome"),
+        "assessment_overall_score": ((view_body.get("result") or {}).get("scores") or {}).get("overall"),
+        "assessment_scored_words": len((view_body.get("result") or {}).get("words") or []),
+        "attempt_top_level_keys": sorted(view_body.keys()),
         "provider_raw_absent": no_provider_raw,
         "cross_learner_access_status": st_other,
         "latencies_ms": [ms_s1, ms_s2, ms_other],

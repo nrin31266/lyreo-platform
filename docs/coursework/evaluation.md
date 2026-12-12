@@ -38,7 +38,7 @@ Mô hình cục bộ Qwen2.5-0.5B-Instruct, revision và cấu hình sinh giữ 
 
 Chỉ dẫn riêng (`I`) giảm bao Markdown từ 25 xuống 7 nhưng vẫn có **67/100** ca dùng sai tên khóa (hoặc không đúng `{"tr":...}`). Chỉ khi có ví dụ few-shot (`E` và `C`), mô hình mới tuân thủ đúng khóa `tr` và kiểu cặp `[1, "..."]`.
 
-### Kiểm toán lỗi bề mặt trên các đầu ra hợp lệ & chuẩn bị chấm mù song ngữ
+### Kiểm toán lỗi bề mặt trên các đầu ra hợp lệ
 
 Để kiểm chứng lập luận *"JSON hợp lệ vẫn có thể sai nghĩa"*, nhóm chạy bộ kiểm toán tất định trên các đầu ra đạt chuẩn cấu trúc tại [translation-auto-audit.json](evidence/translation-auto-audit.json) (đây là kiểm tra tự động dựa trên quy tắc bề mặt, **không thay thế** người chấm song ngữ):
 
@@ -51,7 +51,6 @@ Hai phản ví dụ tiêu biểu trong gói dữ liệu thô (`schema_id_valid=t
 - **`sample_id=389`** (*"Justin's been absent for the past two days."*): trả `{"tr":[[1,"Justin đã缺席了两天。"]]}` — hợp lệ JSON và đúng ID, nhưng lẫn chữ Hán giữa câu tiếng Việt.
 - **`sample_id=676`** (*"Game 5 Jamsil Stadium Division Finals Game 5"*): biến thể E trả `"Giải đấu 5 vòng loại Giải bóng đá VĐQG Đà Nẵng mùa giải năm 2023."` — bịa thông tin hoàn toàn nhưng vẫn qua được mọi bộ lọc cấu trúc.
 
-Để có đánh giá chất lượng dịch độc lập từ con người, nhóm đã tạo bộ chấm mù 30 cặp câu phân tầng (đã ẩn nhãn `E`/`C`) tại [human-eval-blind-sheet.csv](evidence/human-eval-blind-sheet.csv) cùng công cụ chấm nhanh [human_eval_app.html](../../tools/research/human_eval_app.html) và script tính đồng thuận Cohen's κ [analyze_human_eval.py](../../tools/research/analyze_human_eval.py).
 
 ### So sánh nội dung trên cùng mẫu
 
@@ -233,17 +232,17 @@ Mở rộng phép thử [48 mẫu sạch](ai-usage-log.md#nhận-dạng-tiếng-
 
 ## 4. Kiểm thử E2E xuyên stack thật (`fullstack-e2e-smoke.json`)
 
-Để bổ sung cho các bộ kiểm thử dùng mock API/Testcontainers, [smoke_fullstack_e2e.py](../../tools/research/smoke_fullstack_e2e.py) chạy trực tiếp trên stack local sống gồm **Core Service (`:8080`) + PostgreSQL 18 + Keycloak 26 (`:8081`) + FastAPI AI Service (`:8000`, chế độ `runtime_mode=mock`)** tại commit `8bd4f23`. Báo cáo không chứa token nằm tại [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json):
+Để bổ sung cho các bộ kiểm thử dùng mock API/Testcontainers, [smoke_fullstack_e2e.py](../../tools/research/smoke_fullstack_e2e.py) chạy trực tiếp trên stack local sống gồm **Core Service (`:8080`) + PostgreSQL 18 + Keycloak 26 (`:8081`) + FastAPI AI Service (`:8000`, chế độ `runtime_mode=live`, Azure Speech thật)** tại commit `71725d6d`. Báo cáo không chứa token nằm tại [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json):
 
 | Bước | Hành vi kiểm chứng trực tiếp qua HTTP thật | Kết quả quan sát |
 |---|---|---|
-| 0–1. Auth Core ↔ Keycloak | `POST /api/v1/auth/login` (learner 1) & `/register` (learner 2) | `200 OK` (49,2 ms), `201 Created` (104,8 ms) |
+| 0–1. Auth Core ↔ Keycloak | `POST /api/v1/auth/login` (learner 1) & `/register` (learner 2) | `200 OK` (64,2 ms), `201 Created` (97,9 ms) |
 | 2. Catalog & Audio Range | `GET /api/v1/lessons/{id}/audio` với header `Range: bytes=0-1023` | `206 Partial Content`, `bytes 0-1023/926478` |
 | 3. Dictation Matcher | Gửi thiếu từ, gửi thừa 1 từ cuối, gửi câu đúng tới `check-progress` | Thiếu → gợi ý (`matched=false`); thừa → `firstWrongWordIndex=6`; đúng → `matched=true` |
-| 4. Shadowing Idempotency & Privacy | Gửi 2 lần cùng `Idempotency-Key`; tài khoản 2 đọc `attemptId` của tài khoản 1 | Cả 2 trả `202` cùng `attemptId`, job `SUCCEEDED`, không lộ `providerRaw`, tài khoản 2 nhận `404` |
+| 4. Shadowing Idempotency & Privacy | Gửi 2 lần cùng `Idempotency-Key`; tài khoản 2 đọc `attemptId` của tài khoản 1 | Cả 2 trả `202` cùng `attemptId`, job `SUCCEEDED` với `outcome=SCORED`, điểm tổng `85,3` do Azure Speech chấm (qua AI Service ở `live`), không lộ `providerRaw`, tài khoản 2 nhận `404` |
 | 5. Lexicon → Vocabulary | Tra `"meeting"` (`GET /api/v1/lexicon/search`), lưu đúng `lexiconSenseId`, kiểm tra lại status | `200 OK`, `saved_verified=true` |
 
-Phạm vi lưu ý: phép smoke này xác nhận luồng HTTP, PostgreSQL ACID, lease/worker và ranh giới bảo mật trên stack thật; bước thực thi FastAPI trong lần chạy dùng `runtime_mode=mock` nên không dùng để suy ra độ chính xác chấm phát âm của Azure Speech.
+Phạm vi lưu ý: phép smoke này xác nhận luồng HTTP, PostgreSQL ACID, lease/worker, ranh giới bảo mật và một lượt chấm phát âm Azure Speech thật đầu-cuối qua Core. Bản thu là giọng tổng hợp `espeak-ng` (không phải giọng người học), nên điểm `85,3` chỉ chứng minh đường đi dữ liệu hoạt động, không dùng để suy ra độ chính xác của Azure với người học.
 
 ---
 
