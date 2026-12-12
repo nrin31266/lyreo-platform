@@ -6,7 +6,7 @@ Lyreo is an end-to-end AI-assisted English learning platform covering real-world
 
 [Report and assessment map](docs/coursework/final-report.md) · [Development conversations](docs/coursework/ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) · [Learner research](docs/product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai) · [Requirements and tests](docs/coursework/chapter-03.md)
 
-The [speech recognition study](docs/coursework/ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) traces an error in *called off* before translation begins. The [translation experiment](docs/coursework/ai-usage-log.md#đối-chứng-prompt-dịch-câu) shows how valid JSON can still teach the wrong word. Both include the method, observed errors and code to rerun the measurement.
+The [speech recognition study](docs/coursework/ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) traces an error in *called off* before translation begins. The [translation experiment](docs/coursework/ai-usage-log.md#đối-chứng-prompt-dịch-câu) shows how valid JSON can still teach the wrong word. The [evaluation appendix](docs/coursework/evaluation.md) separates instruction and example effects across 400 generations and documents a local HTTP load test.
 
 ## Platform Status
 

@@ -6,7 +6,7 @@
 
 ## Trích đoạn trao đổi trong quá trình phát triển
 
-34 trích đoạn trong ngoặc kép ở tám mục dưới đây trích từ lời giao việc và phản hồi còn lưu của **Antigravity, Codex và Claude Code** trong workspace Lyreo. Giữ nguyên cách gõ, kể cả lỗi chính tả. Mỗi đoạn chỉ trích phần liên quan, bỏ thông tin máy, ảnh đính kèm và nội dung ngoài phạm vi. Mốc giờ dùng UTC+7. Các lượt trao đổi diễn ra trong năm 2026. Bản ghi đầy đủ nằm trên máy phát triển. Liên kết Git công khai cho phép kiểm tra thay đổi kỹ thuật và test đi kèm.
+40 trích đoạn trong ngoặc kép ở chín mục dưới đây trích từ lời giao việc và phản hồi còn lưu của **Antigravity, Codex và Claude Code** trong workspace Lyreo. Giữ nguyên cách gõ, kể cả lỗi chính tả. Mỗi đoạn chỉ trích phần liên quan, bỏ thông tin máy, ảnh đính kèm và nội dung ngoài phạm vi. Mốc giờ dùng UTC+7. Các lượt trao đổi diễn ra trong năm 2026. Bản ghi đầy đủ nằm trên máy phát triển. Liên kết Git công khai cho phép kiểm tra thay đổi kỹ thuật và test đi kèm.
 
 ### 1. Kiểm tra sai nghĩa trước khi sửa dữ liệu
 
@@ -87,6 +87,17 @@ Quyết định kỹ thuật là phân biệt tiến độ quảng cáo với th
 
 Lượt đầu mô tả đường đi của dữ liệu. Hai lượt hỏi tiếp tách tốc độ phát, cao độ và tham số thu. Trong [use-audio-player.ts](../../apps/mobile/src/media/use-audio-player.ts), `syncPlaybackRate` dùng ngưỡng sai khác 0,01 quanh tốc độ 1×. [use-audio-recorder.ts](../../apps/mobile/src/media/use-audio-recorder.ts) đặt 44.100 Hz và 64.000 bit/s. Đây là cấu hình yêu cầu, không phải đo đạc tín hiệu từ microphone trên mọi thiết bị.
 
+### 9. Kiểm tra phạm vi, hợp đồng và quy trình cài đặt
+
+Một số yêu cầu còn lưu ở phần mở đầu phiên Codex và lịch sử **Antigravity CLI**. Nhóm đối chiếu theo workspace và đầu việc. Không suy ra danh tính thành viên từ tên tài khoản hoặc tính hai lần một yêu cầu được chuyển qua công cụ khác.
+
+| Phiên | Lời giao việc | Cách kiểm tra kết quả |
+|---|---|---|
+| Codex · 27/09/2026 · Nhập dữ liệu | “Hãy triển khai end-to-end Production Data Import foundation vào codebase thật.” và “Trước khi sửa code, hãy inspect implementation hiện tại, conventions, module boundaries, migrations, tests và tooling rồi tự chọn cách triển khai sạch nhất phù hợp repository.” | Đối chiếu [quy trình dữ liệu](../DATA_PIPELINES.md) với [test dry-run và bảo toàn ngữ cảnh](../../tools/data-import/tests/test_clean_importers.py). Chạy thử phải cho biết phạm vi dữ liệu trước khi áp dụng |
+| Antigravity CLI · Đánh Giá Kiến Trúc Tài Liệu | “Scope cực hẹp. Không mở lại architecture cleanup, không rename thêm folder, không thêm framework, không refactor unrelated code.” và “verify Job cancel `202` success semantics vẫn đúng” | [JobControllerTest](../../apps/core-service/src/test/java/com/lyreo/platform/web/JobControllerTest.java) phân biệt chấp nhận hủy (202), không tìm thấy (404) và không thể hủy (409). Chấp nhận yêu cầu chưa đồng nghĩa công việc đã hủy xong |
+| Antigravity CLI · Refactoring Repository Validation Workflow | “mobile-android-install phải thật sự chỉ build/install.” | [Script cài đặt](../../apps/mobile/scripts/android-install.sh) dùng `--no-bundler`. [2a8abcf](https://github.com/nrin31266/lyreo-platform/commit/2a8abcf) xử lý xung đột đối số với cổng Metro |
+| Antigravity CLI · Cải Tiến Giao Diện Lộ Trình | “nên sửa thêm nút lưu lộ trình chỉ cho ấn khi có thay đổi” | [CurriculumPage.test.tsx](../../apps/admin-web/src/pages/curriculum/CurriculumPage.test.tsx) kiểm tra nút lưu khi chưa chỉnh sửa. Đây là một tiêu chí mới, khác yêu cầu tạo mã đã nêu ở phiên Claude Code |
+
 ### Kiểm tra lại sau khi đọc lịch sử
 
 Ngày 13/12/2026 chạy lại **81 ca đạt**. Bảy ca Vitest ở trang Curriculum, 65 ca Jest ở Flashcard, Media và Dictation, 7 ca Jest ở Grammar và Vocabulary Practice, 2 ca logic đồng hồ TOEIC. Các ca này thuộc bộ frontend đã có, không cộng thêm vào tổng CI. Các lệnh chạy từ thư mục gốc sau khi cài dependencies.
@@ -102,6 +113,14 @@ Ngày 13/12/2026 chạy lại **81 ca đạt**. Bảy ca Vitest ở trang Curric
 (cd apps/mobile && ./node_modules/.bin/tsx --test src/features/toeic/__tests__/toeic-wall-clock.test.ts)
 ```
 
+
+Cùng ngày, chạy thêm sáu ca trong `JobControllerTest` và hai ca importer được chọn, tất cả đều đạt. Hai lệnh này không thực hiện nhập dữ liệu vào hệ thống đang chạy.
+
+```bash
+./mvnw -B -pl apps/core-service -am -Dtest=JobControllerTest -Dsurefire.failIfNoSpecifiedTests=false test
+(cd tools/data-import && .venv/bin/python -m pytest -q tests/test_clean_importers.py \
+  -k 'lexicon_dry_run_includes_all_canonical_collections or lexicon_translation_preserves_internal_context_without_inference')
+```
 
 ## Đối chứng prompt dịch câu
 
@@ -152,7 +171,7 @@ Khi câu thứ nhất đã lưu, lần chạy lại có thể bắt đầu bằn
 
 Ngay cả khi giữ đúng ID, bản dịch *3 apples* đổi thành *3 trái dưa hấu* ở R và *3 quả chuối* ở S. Việc thay ID giúp phát hiện độ nhạy với ngữ cảnh. Tám câu đã dùng lại chỉ là phép kiểm tra bổ sung, không tăng cỡ mẫu độc lập.
 
-**Quyết định sau kiểm tra.** Chưa đề xuất đưa C vào ứng dụng. Khi duyệt cần đối chiếu chủ thể, hành động, phủ định, số lượng và đối tượng với câu gốc. Hướng đánh giá tiếp theo là tách riêng chỉ dẫn tên khóa và phần ví dụ, thử lô nhiều câu với ID không liên tiếp, rồi nhờ người đánh giá song ngữ chấm ẩn tên biến thể. Chưa thể suy ra chất lượng của các nhà cung cấp Lyreo từ mô hình nhỏ này.
+**Quyết định sau kiểm tra.** Chưa đề xuất đưa C vào ứng dụng. Khi duyệt cần đối chiếu chủ thể, hành động, phủ định, số lượng và đối tượng với câu gốc. Ở [lần thử mở rộng trên 100 cặp câu](evaluation.md), nhóm đã tách riêng chỉ dẫn tên khóa và phần ví dụ. Lô nhiều câu với ID không liên tiếp và đánh giá song ngữ ẩn tên biến thể vẫn là hai bước tiếp theo. Chưa thể suy ra chất lượng của các nhà cung cấp Lyreo từ mô hình nhỏ này.
 
 ### Tái lập phép đo
 

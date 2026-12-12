@@ -6,7 +6,7 @@ Trường Đại học Công nghệ Thông tin và Truyền thông Việt – H�
 
 Giảng viên phụ trách ThS. Lê Thành Công · Nguyễn Văn Rin (23IT231), Hồ Văn Sơn (23IT235), Huỳnh Tuấn Tú (23IT293)
 
-[Video bài học và phát âm](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Nhật ký AI](ai-usage-log.md) · [Phân tích yêu cầu](chapter-03.md) · [Bảo vệ](defense-guide.md) · [CI của bản báo cáo](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820)
+[Video bài học và phát âm](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Nhật ký AI](ai-usage-log.md) · [Đối chứng dịch và đo tải](evaluation.md) · [Phân tích yêu cầu](chapter-03.md) · [Bảo vệ](defense-guide.md) · [CI của bản báo cáo](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820)
 
 ## Tóm tắt
 
@@ -77,6 +77,12 @@ Trong [kiểm thử gửi lại câu](../../modules/lesson/src/test/java/com/lyr
 | C · B bổ sung chỉ dẫn tên khóa và hai ví dụ | 6/8 | 6/8 |
 
 Ở B, mô hình dùng tên trường `vi-VN` thay cho `tr`. Ở C, sáu phản hồi đúng cấu trúc nhưng hai phản hồi thiếu dấu ngoặc. Trong sáu phản hồi đúng cấu trúc có lỗi dịch *apples* nói trên. Vì vậy, nhóm giữ C ở mức thử nghiệm. Kết quả không đo chất lượng các nhà cung cấp đang tích hợp, cũng chưa tách được tác động của chỉ dẫn và ví dụ. [Nhật ký](ai-usage-log.md#đối-chứng-prompt-dịch-câu) công bố từng đầu ra C, cách chấm, trường hợp đổi ID và mã tái lập.
+
+### Kiểm tra lại trên dữ liệu ngoài dự án
+
+[Phép đo thứ hai](evaluation.md) dùng 100 cặp Anh–Việt được chọn tái lập từ tập test OPUS-100. Giữ cùng mô hình, nhóm tách riêng hai yếu tố từng thay đổi đồng thời. Với 400 lượt sinh, số phản hồi đúng cấu trúc và ID lần lượt là 0/100 khi dùng B, 0/100 khi chỉ thêm chỉ dẫn, 66/100 khi chỉ thêm ví dụ và 74/100 khi thêm cả hai. So với phương án chỉ có ví dụ, C giúp 14 câu chuyển sang đạt nhưng cũng làm 6 câu mất kết quả hợp lệ.
+
+Trên 60 câu cả hai phương án cùng trả đúng cấu trúc, chrF++ cao hơn khi chỉ thêm ví dụ (26,60 so với 25,99), còn cosine từ một mô hình đối chiếu riêng cao hơn khi thêm cả hai (0,699 so với 0,679). Có thể khẳng định C trả được nhiều bản dịch đúng định dạng hơn trên mẫu này. Chưa thể khẳng định C dịch đúng nghĩa hơn. Việc duyệt nội dung vẫn cần người đọc song ngữ.
 
 ### Khi sai số đến từ cách chấm
 
@@ -263,6 +269,10 @@ Ngày 13/12, bốn lớp kiểm thử chạy lại trên máy phát triển có 
 | [DictationProgressiveMatcherTest](../../modules/lesson/src/test/java/com/lyreo/lesson/DictationProgressiveMatcherTest.java) | 5 | Tiền tố, từ thừa, chuẩn hóa và thời điểm hiện câu |
 
 Cờ cuối cho phép các module phụ thuộc không có lớp được chọn. Khi kiểm tra kết quả cần tìm đủ bốn tên lớp và số ca từng lớp trong log, tránh chỉ đọc dòng Maven thành công.
+
+### Đo tải một tác vụ thực của AI Service
+
+[Phép đo cục bộ](evaluation.md#2-đo-thời-gian-phản-hồi-của-ai-service) gửi 8.640 yêu cầu được tính vào thống kê cho tác vụ tách từ, ngoài phần làm nóng. Tất cả đều trả thành công, đúng runtime và số token. Ở cấu hình socket bật TCP_NODELAY, khi tăng từ 4 lên 16 tác vụ đồng thời, trung vị p95 tăng từ 7,14 lên 38,30 ms trong khi thông lượng giảm từ 631,6 xuống 611,8 yêu cầu/giây. Không chọn mức đồng thời cao chỉ vì có thể gửi nhiều yêu cầu cùng lúc. Cần đo lại với tải và môi trường triển khai thực tế trước khi quyết định cấu hình.
 
 ### Tái lập và vận hành
 

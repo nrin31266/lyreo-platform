@@ -56,7 +56,7 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 9. **Khi nào dùng few-shot?** Khi mô tả bằng lời còn mơ hồ. PE-10 dùng hai ví dụ phân biệt thiếu từ với thừa từ.
 10. **Context Engineering có làm prompt dài hơn không?** Có thể ngắn hơn. Với lỗi lưu nghĩa, cung cấp đúng quy tắc sở hữu dữ liệu và test hai nghĩa hữu ích hơn đưa toàn bộ repo.
 11. **Vì sao không yêu cầu model tự tạo câu luyện ngữ pháp?** Chú thích giải thích câu đang học. Bài luyện cần nguồn câu hỏi và đáp án do ngân hàng quản lý.
-12. **Thêm ví dụ có giúp không?** Trong [phép thử dịch](ai-usage-log.md#đối-chứng-prompt-dịch-câu), C khớp cấu trúc 6/8 so với 0/8 ở B. C cũng đổi táo thành chuối và làm hỏng hai chuỗi JSON. Chưa có điểm dịch độc lập hoặc bằng chứng cho phép triển khai C.
+12. **Thêm ví dụ có giúp không?** Trong [phép thử dịch](ai-usage-log.md#đối-chứng-prompt-dịch-câu), C khớp cấu trúc 6/8 so với 0/8 ở B. C cũng đổi táo thành chuối và làm hỏng hai chuỗi JSON. Ở [lần mở rộng](evaluation.md) C đạt 74/100 về cấu trúc. Hai chỉ số tự động xếp hạng khác nhau trên 60 câu chung.
 13. **Agent Reach và Context7 giúp gì?** Tìm mã nguồn gốc và tài liệu thư viện. Ví dụ khi kiểm tra Modulith, vẫn cần đọc test dự án để biết quy tắc nào đang chạy.
 
 ### Kiến trúc · Rin
@@ -97,6 +97,6 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 
 ### Giới hạn và hướng tiếp theo · Cả nhóm
 
-38. **Có thể khẳng định chạy production ổn định chưa?** Chưa có đo tải dài hạn và diễn tập phục hồi trong hồ sơ. Cấu hình triển khai và CI mới trả lời một phần.
+38. **Có thể khẳng định chạy production ổn định chưa?** Chưa có đo tải dài hạn và diễn tập phục hồi trong hồ sơ. Nhóm đã [đo tải NLP cục bộ](evaluation.md) nhưng chưa đo các đường đi qua Core, database và nhà cung cấp AI.
 39. **Điều gì có thể làm nhóm đổi thiết kế gợi ý?** Nếu người học hoàn tất nhanh hơn nhưng nhận diện cụm kém hơn trong câu mới, cần xem lại mức tiết lộ đáp án.
 40. **Nếu chỉ có thêm một tuần?** Ưu tiên người chấm song ngữ độc lập, kiểm tra các lỗi ngữ nghĩa và quan sát một lượt học có sự đồng ý. Báo cáo cả ca sai và giới hạn mẫu.
