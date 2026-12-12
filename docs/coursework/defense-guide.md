@@ -44,7 +44,7 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 
 1. **Vì sao mở đầu bằng một từ bị thiếu?** Một lỗi nghe rất nhỏ có thể đảo ý nghĩa. Đây là ví dụ để giải thích giá trị của việc giữ câu và mốc phát cùng nhau.
 2. **Ai là người dùng chính?** Người học tự luyện nhận phản hồi. Người biên soạn kiểm soát chất lượng nguồn và nội dung trước khi đưa vào học.
-3. **Nhóm đã chứng minh nhu cầu chưa?** Chưa có nghiên cứu thực địa trong hồ sơ. Nhóm có giả thuyết, luồng phần mềm và kế hoạch đo ở [Chương 3](chapter-03.md).
+3. **Nhóm đã chứng minh nhu cầu chưa?** Nhóm phân tích [chín bài viết công khai](../product/discovery.md) về khó khăn nghe và chép. Chúng giúp đặt câu hỏi kiểm tra thiết kế, chưa đo tác động của Lyreo trên người dùng.
 4. **Tại sao không chỉ mở phụ đề?** Phụ đề giúp hiểu ngay nhưng lộ toàn bộ câu. Gợi ý theo tiền tố cho phép nghe lại phần còn thiếu trước khi xem hết.
 5. **Đo hiệu quả thế nào?** Cho người học gặp lại cụm trong câu khác sau một ngày, so kết quả với nhóm điều kiện xem cả câu và ghi nhận người bỏ dở.
 
@@ -52,11 +52,11 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 
 6. **Thay đổi quan trọng nhất trong prompt là gì?** Ràng buộc phạm vi nhiệm vụ, câu nguồn và hình dạng kết quả. Có thể chỉ trực tiếp ba phần trong [hai prompt Java](ai-usage-log.md#hai-prompt-từ-mã-nguồn).
 7. **Có phải mọi prompt đều đếm từ 0?** Factory dùng chỉ số từ 0. Trình soạn Admin truyền ID câu từ 1, giữ ID gốc kể cả khi chỉ gửi lại một phần bài.
-8. **Prompt nào có thể tái tạo nguyên văn?** Hai prompt Java có lệnh in trực tiếp. Các cặp giao việc là bản hệ thống hóa, không có transcript cũ để đối chiếu từng chữ.
+8. **Prompt nào có thể tái tạo nguyên văn?** Nhật ký có [trích đoạn trao đổi gốc](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) từ ba công cụ và hai prompt Java có lệnh in trực tiếp. Phần PE là bài tập viết prompt.
 9. **Khi nào dùng few-shot?** Khi mô tả bằng lời còn mơ hồ. PE-10 dùng hai ví dụ phân biệt thiếu từ với thừa từ.
 10. **Context Engineering có làm prompt dài hơn không?** Có thể ngắn hơn. Với lỗi lưu nghĩa, cung cấp đúng quy tắc sở hữu dữ liệu và test hai nghĩa hữu ích hơn đưa toàn bộ repo.
 11. **Vì sao không yêu cầu model tự tạo câu luyện ngữ pháp?** Chú thích giải thích câu đang học. Bài luyện cần nguồn câu hỏi và đáp án do ngân hàng quản lý.
-12. **Thêm ví dụ có giúp không?** Trong [phép thử dịch](ai-usage-log.md#đối-chứng-prompt-dịch-câu), C khớp cấu trúc 6/8 so với 0/8 ở B. C cũng đổi táo thành chuối và làm hỏng hai chuỗi JSON. Chưa có điểm dịch độc lập hoặc bằng chứng cho phép triển khai C.
+12. **Thêm ví dụ có giúp không?** Trong [phép thử dịch](ai-usage-log.md#đối-chứng-prompt-dịch-câu), C khớp cấu trúc 6/8 so với 0/8 ở B. C cũng đổi táo thành chuối và làm hỏng hai chuỗi JSON. Ở [lần mở rộng](evaluation.md) C đạt 74/100 về cấu trúc. Hai chỉ số tự động xếp hạng khác nhau trên 60 câu chung.
 13. **Agent Reach và Context7 giúp gì?** Tìm mã nguồn gốc và tài liệu thư viện. Ví dụ khi kiểm tra Modulith, vẫn cần đọc test dự án để biết quy tắc nào đang chạy.
 
 ### Kiến trúc · Rin
@@ -78,7 +78,7 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 25. **Phát hiện thiếu sót trong tài liệu AI bằng cách nào?** So sơ đồ cũ với [enum trạng thái](../../platform/jobs/src/main/java/com/lyreo/platform/jobs/domain/BackgroundJobStatus.java). Sơ đồ cũ đưa bước nhận việc thành trạng thái riêng.
 26. **Tại sao không chỉ ẩn providerRaw trên UI?** Trường vẫn có thể được ghi vào cơ sở dữ liệu. Kiểm thử cần đọc dữ liệu đã lưu.
 27. **Xóa mọi trường thô có an toàn hơn không?** Phải xét vai trò. Admin tạo lượt thử có nhu cầu chẩn đoán riêng. Learner nhận dữ liệu phục vụ học tập.
-28. **Điểm phát âm cao có chứng minh model chính xác?** Một lần chấm chỉ chứng minh có kết quả cho bản thu. Cần đối chiếu với người chấm độc lập trên nhiều bản thu.
+28. **Điểm phát âm cao có chứng minh model chính xác?** Một lần chấm chỉ cho biết kết quả của bản thu đó. Phép đo WER kiểm tra bản lời, không kiểm tra điểm âm vị. Cần đối chiếu với người chấm độc lập trên nhiều bản thu.
 
 ### Kiểm thử và dữ liệu · Tú và Rin
 
@@ -97,6 +97,6 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 
 ### Giới hạn và hướng tiếp theo · Cả nhóm
 
-38. **Có thể khẳng định chạy production ổn định chưa?** Chưa có đo tải dài hạn và diễn tập phục hồi trong hồ sơ. Cấu hình triển khai và CI mới trả lời một phần.
+38. **Có thể khẳng định chạy production ổn định chưa?** Chưa có đo tải dài hạn và diễn tập phục hồi trong hồ sơ. Nhóm đã [đo tải NLP cục bộ](evaluation.md) nhưng chưa đo các đường đi qua Core, database và nhà cung cấp AI.
 39. **Điều gì có thể làm nhóm đổi thiết kế gợi ý?** Nếu người học hoàn tất nhanh hơn nhưng nhận diện cụm kém hơn trong câu mới, cần xem lại mức tiết lộ đáp án.
 40. **Nếu chỉ có thêm một tuần?** Ưu tiên người chấm song ngữ độc lập, kiểm tra các lỗi ngữ nghĩa và quan sát một lượt học có sự đồng ý. Báo cáo cả ca sai và giới hạn mẫu.

@@ -6,9 +6,17 @@ Chương này giải thích cách phân tích yêu cầu cho bản `95da63e`. M�
 
 ## 3.1 Khám phá vấn đề
 
-**Tình huống giả định.** Một người học nghe *We called off the meeting*. Bạn nghe được *called* nhưng bỏ sót *off*. Đọc toàn bộ phụ đề ngay có thể giúp hiểu câu, đồng thời làm mất cơ hội tự nghe ra từ bị thiếu. Nếu chỉ nhận điểm tổng, bạn vẫn chưa biết nên nghe lại đoạn nào.
+**Một nút lùi mười giây có thể quá dài cho một từ bị bỏ lỡ.** Trong [bài viết D2](https://www.reddit.com/r/languagelearning/comments/gmkggi/anyone_regularly_do_dictation_here/), người học muốn nghe một câu hoặc vài từ, nhưng mỗi lần lùi video phải nghe lại cả khoảng mười giây. [D1](https://www.reddit.com/r/languagelearning/comments/a8q10f/transcription_technique_pause_and_go_or_all_at/) lại cho thấy có người muốn nghe cả đoạn trước rồi mới quay lại chỗ trống. Hai cách học này cần hai phạm vi phát lại.
 
-Từ tình huống này, nhóm tách ba vấn đề thường bị gộp vào yêu cầu “AI chữa bài”. Người học cần nghe lại đúng đoạn, biết phần đã khớp và hiểu nghĩa của cụm trong câu. Chỉ vấn đề thứ ba cần cân nhắc sinh giải thích bằng mô hình. Hai vấn đề đầu có thể kiểm tra bằng mốc thời gian và quy tắc so khớp.
+Ngày 13/12/2026, nhóm dùng Agent Reach sàng lọc 16 bài đăng và phân tích chín bài có mô tả trải nghiệm trực tiếp. [Bảng nguồn E1–E5, D1–D4](../product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai) ghi cách chọn, lý do loại và câu hỏi kiểm chứng. Đây là đối chiếu sau triển khai, không phải phỏng vấn người đã sử dụng Lyreo.
+
+| Quan sát | Quyết định cần đánh giá | Cách kiểm tra phần mềm và phần còn phải quan sát |
+|---|---|---|
+| E1, D2 · Lặp câu, khó tua đúng đoạn | Cho phát lại câu và vẫn giữ luồng nghe toàn bài | [Test media](../../apps/mobile/src/test/media-components.test.tsx) kiểm tra giới hạn phát. Đo thêm số lần phải chỉnh tay |
+| E2, E4, D4 · Phụ đề giúp hiểu nhưng có người muốn thử nghe trước | Tách gợi ý tiền tố khỏi xem cả câu | [Test Dictation](../../apps/mobile/src/test/lesson-dictation.test.tsx) kiểm tra hiện gợi ý trước khi mở đáp án. Đo lại bằng câu mới |
+| E3, E5 · Giao tiếp tốt vẫn có thể gặp khó với lời phim | Giữ cùng nguồn khi so hai kiểu gợi ý | Tách lỗi bản lời máy tạo khỏi lỗi nghe của học viên bằng cách duyệt câu tham chiếu trước |
+
+Ví dụ xuyên suốt là *We called off the meeting*. Thiếu *off* có thể làm mất nghĩa hủy cuộc họp. [Phép đo nhận dạng](ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) còn ghi nhận một trường hợp hệ thống nghe nhầm *called* thành *coiled*. Nếu dùng thẳng câu đó làm đáp án, lỗi có thể nằm ở dữ liệu tham chiếu trước khi người học bắt đầu.
 
 | Người liên quan | Mục tiêu | Xung đột cần xử lý |
 |---|---|---|
@@ -17,7 +25,7 @@ Từ tình huống này, nhóm tách ba vấn đề thường bị gộp vào y�
 | Người vận hành | Tìm được bước lỗi, kiểm soát chi phí | Ghi mọi payload để debug có thể làm lộ nội dung riêng |
 | Nhóm phát triển | Tái tạo lỗi khi nhà cung cấp không sẵn sàng | Fixture xác nhận logic ứng dụng nhưng không đo độ chính xác dịch vụ |
 
-Nguồn cho phân tích là [hồ sơ khám phá](../product/discovery.md), [PRD](../product/prd.md) và các luồng phần mềm. Chưa có dữ liệu phỏng vấn để kết luận mức độ phổ biến của vấn đề. AI hỗ trợ gom nhóm nhu cầu. Người phân tích phải bác bỏ persona có nhân khẩu học hoặc phát biểu không có nguồn.
+Các nhu cầu biên soạn và vận hành lấy từ [PRD](../product/prd.md) và quy trình phần mềm. Mẫu khảo sát công khai chỉ hỗ trợ phân tích việc nghe và chép lời, chưa xác nhận các nhu cầu của Admin.
 
 ## 3.2 PRD và ưu tiên
 
