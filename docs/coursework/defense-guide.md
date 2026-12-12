@@ -4,7 +4,7 @@
 
 ## Chuẩn bị
 
-Mở sẵn [bài soạn](../assets/screenshots/03a-lesson-builder.png), [bản xem trước](../assets/screenshots/04a-learner-preview.png), [lượt chấm mẫu](../assets/screenshots/04b-pronunciation-scored.png), [video](../assets/demos/demo-ai-authoring-pronunciation.mp4) và [log CI](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820). Chuẩn bị bài đã xử lý, tài khoản demo đúng vai trò và thiết bị được phép thu. Kiểm tra âm lượng, quyền microphone, mạng và trạng thái dịch vụ. Đóng thông báo cá nhân, trang cấu hình, khóa dịch vụ và log có thông tin riêng.
+Mở sẵn [bài soạn](../assets/screenshots/03a-lesson-builder.png), [bản xem trước](../assets/screenshots/04a-learner-preview.png), [lượt chấm mẫu](../assets/screenshots/04b-pronunciation-scored.png), [video Admin](../assets/demos/demo-ai-authoring-pronunciation.mp4), [video Mobile](../assets/demos/demo-mobile-learning-journey.mp4), [báo cáo E2E Smoke](evidence/fullstack-e2e-smoke.json) và [log CI](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820). Chạy trước `python3 tools/research/verify_coursework_evidence.py` để xác nhận toàn bộ 18 tệp minh chứng khớp SHA-256. Chuẩn bị bài đã xử lý, tài khoản demo đúng vai trò và thiết bị được phép thu. Kiểm tra âm lượng, quyền microphone, mạng và trạng thái dịch vụ. Đóng thông báo cá nhân, trang cấu hình, khóa dịch vụ và log có thông tin riêng.
 
 Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đọc đúng câu đang có trên màn hình. Nếu Mobile và Admin dùng hai bài khác nhau, giới thiệu rõ từng ví dụ. Không hứa bản nháp vừa tạo đã được phát hành cho người học.
 
@@ -37,6 +37,25 @@ Dùng *We called off the meeting* làm câu dẫn từ test. Khi thao tác, đ�
 **Khi có sự cố.** Nếu mất mạng, chuyển sang MP4 đã tải sẵn. Nếu không có quyền thu, dùng tệp mẫu hợp lệ. Nếu provider chưa trả kết quả, giữ nguyên trạng thái chờ và mở ảnh lượt trước. Nếu mất cả thiết bị, mở mã kiểm thử cho nhánh đang trình bày. Nói chính xác bước vừa quan sát trực tiếp và bước dùng tư liệu.
 
 **Câu kết.** “Điều nhóm kiểm tra được hôm nay là cách phần mềm tạo và bảo vệ một lượt học. Để kết luận người học tiến bộ, bước tiếp theo là cho họ dùng lại cụm từ trong một câu chưa từng gặp.”
+
+## 4 câu hỏi phản biện trọng tâm từ hội đồng
+
+Đây là bốn điểm giám khảo thường yêu cầu mở mã nguồn và dữ liệu gốc để giải thích trực tiếp tại buổi bảo vệ:
+
+| Câu hỏi giám khảo | Tệp mở trực tiếp tại chỗ | Nội dung chốt |
+|---|---|---|
+| **1. Vì sao JSON hợp lệ vẫn có thể sai nghĩa?** | [translation-auto-audit.json](evidence/translation-auto-audit.json) và [translation-opus100-400.jsonl](evidence/translation-opus100-400.jsonl) | Chỉ dẫn + ví dụ giúp `C` đạt `74/100` đúng cấu trúc JSON & ID, nhưng kiểm toán vẫn bắt gặp `24/74` ca có lỗi bề mặt — tiêu biểu là `sample_id=389` lẫn chữ Hán (`"Justin đã缺席了两天。"`) và `sample_id=676` bịa `"VĐQG Đà Nẵng 2023"` trong JSON hoàn toàn hợp lệ. |
+| **2. Bảo vệ câu đã duyệt khi AI trả sai ID như thế nào?** | [AuthoringContentGeneratorTest.java](../../modules/lesson/src/test/java/com/lyreo/lesson/AuthoringContentGeneratorTest.java) (`retryRequiresOriginalSentenceIdsAndRejectsRenumberedRows`) | Khi câu 1 đã duyệt và retry chỉ gửi câu 2, nếu mô hình đánh số lại thành ID `1`, Core từ chối ghi đè câu 1 và báo thiếu bản dịch câu 2. Ngoài ra worker phải còn lease hợp lệ lúc ghi checkpoint (`AuthoringIT`). |
+| **3. Tránh trừ quota hai lần khi gửi lặp ra sao?** | [LearnerShadowingIT.java](../../modules/speech-assessment/src/test/java/com/lyreo/speechassessment/LearnerShadowingIT.java) · [V010 SQL](../../apps/core-service/src/main/resources/db/migration/V010__learner_platform_core.sql) · [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json) | Bảng `learner_pronunciation_attempt` ràng buộc `UNIQUE(learner_id, idempotency_key)`. Gửi lại cùng khóa trả về cùng `attemptId` (`202`) và giữ nguyên quota đã đặt; nếu nhận dạng thất bại do không có giọng nói, ứng dụng báo *"Lượt chấm chưa bị trừ"*. |
+| **4. Test nào kiểm tra logic hệ thống, phép đo nào đo chất lượng AI?** | [Bảng phân tách 4 tầng trong Báo cáo](final-report.md#phân-tách-kiểm-thử-logic-hệ-thống-và-đánh-giá-chất-lượng-ai) | Bộ `1.764` test CI + `smoke_fullstack_e2e.py` kiểm chứng ranh giới module, quyền sở hữu, retry và HTTP/DB thật (dùng mock/fixture AI). Chất lượng AI được đo riêng bằng `400` lượt OPUS-100, `192` lượt ASR đa nhiễu và công cụ chấm mù `human_eval_app.html`. |
+
+## Phân công bảo vệ theo quyết định kỹ thuật & lỗi đã xử lý
+
+| Thành viên | Quyết định kiến trúc trình bày | Ca lỗi thực tế đã xử lý & kiểm thử đối chiếu |
+|---|---|---|
+| **Nguyễn Văn Rin · 23IT231** | Tách Core Modular Monolith (Spring Modulith + PostgreSQL durable lease) khỏi FastAPI stateless execution (`D-001`, `D-004`, `D-015`) | Chặn rò `providerRaw` vào `detail_json` (`LearnerShadowingIT`), chặn YouTube pre-roll ad làm lệch highlight/cắt sớm câu ([5a812ad](https://github.com/nrin31266/lyreo-platform/commit/5a812ad)), sửa `expo/fetch` FormData khi upload `.m4a` |
+| **Hồ Văn Sơn · 23IT235** | Phân tách `Lexicon` (từ điển dùng chung) khỏi `Vocabulary` (card cá nhân hóa theo từng `lexiconSenseId`) | Xử lý race condition phát âm từ điển ([4e7324f](https://github.com/nrin31266/lyreo-platform/commit/4e7324f)), tách duyệt lật thẻ khỏi chấm SRS qua 5 vòng phản hồi ([afb923f](https://github.com/nrin31266/lyreo-platform/commit/afb923f), [9c04497](https://github.com/nrin31266/lyreo-platform/commit/9c04497)), bổ sung retry Guess Word ([6eef3f2](https://github.com/nrin31266/lyreo-platform/commit/6eef3f2)) |
+| **Huỳnh Tuấn Tú · 23IT293** | Chuẩn hóa 3 chế độ luyện bài học và tách tiến độ gợi ý Dictation phía server khỏi việc hoàn tất bài | Xử lý đồng bộ tiến độ câu & karaoke khi người học gõ thiếu/thừa từ ([794dbed](https://github.com/nrin31266/lyreo-platform/commit/794dbed)), chuẩn hóa luồng điều hướng 5 tab & filter thư viện bài học ([06437e1](https://github.com/nrin31266/lyreo-platform/commit/06437e1)) |
 
 ## 40 câu hỏi luyện phản biện
 

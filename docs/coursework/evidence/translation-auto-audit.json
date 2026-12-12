@@ -1,0 +1,276 @@
+{
+  "note": "Automated deterministic surface audit on schema-valid outputs; not a substitute for human bilingual evaluation.",
+  "variants": {
+    "E": {
+      "valid_rows_audited": 66,
+      "rows_with_any_flag": 21,
+      "flag_counts": {
+        "cjk_or_non_latin_leak": 2,
+        "number_mismatch": 1,
+        "untranslated_english_token": 19
+      },
+      "sample_flagged_rows": [
+        {
+          "sample_id": 1720,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "suit"
+          ],
+          "source_en": "Actually, I was thinking this would be the perfect opportunity to let our sub-zero guest try out his new suit.",
+          "extracted_vi": "Đó là cơ hội tốt để chúng ta thử xem bộ suit của bạn.",
+          "reference_vi": "Thật ra, tôi nghĩ đây là cơ hội hoàn hảo để vị khách băng giá của ta thử bộ đồ mới của hắn."
+        },
+        {
+          "sample_id": 389,
+          "flags": [
+            "cjk_or_non_latin_leak",
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "justin"
+          ],
+          "source_en": "Justin's been absent for the past two days.",
+          "extracted_vi": "Justin đã缺席了两天。",
+          "reference_vi": "Justin đã vắng mặt hai hôm nay."
+        },
+        {
+          "sample_id": 1411,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "xiang"
+          ],
+          "source_en": "Let's bring Xiang back.",
+          "extracted_vi": "Rất tiếc, chúng ta muốn đưa Xiang về.",
+          "reference_vi": "Hãy đưa Tương trở lại"
+        },
+        {
+          "sample_id": 1984,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "cool",
+            "coolest"
+          ],
+          "source_en": "Coolest toy I ever had. I know a train that magnetically levitates is inherently cool, but still, the color's kinda bumming me out.",
+          "extracted_vi": "Toy tôi có coolest của tôi. Tôi biết một chiếc xe điện tử mạ kim loại không thể nào không phải là rất cool, nhưng màu sắc lại hơi làm tôi cảm thấy buồn bã.",
+          "reference_vi": "Món đồ chơi ngầu nhất mà tôi từng có. màu sắc của nó thực sự khiến tôi thất vọng."
+        },
+        {
+          "sample_id": 676,
+          "flags": [
+            "number_mismatch"
+          ],
+          "copied_tokens": [],
+          "source_en": "Game 5 Jamsil Stadium Division Finals Game 5",
+          "extracted_vi": "Giải đấu 5 vòng loại Giải bóng đá VĐQG Đà Nẵng mùa giải năm 2023.",
+          "reference_vi": "NC Dino đấu với Những chú gấu Doosan chúng ta sắp bắt đầu trận đấu"
+        },
+        {
+          "sample_id": 308,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "conway",
+            "david"
+          ],
+          "source_en": "* Conway, David (2010).",
+          "extracted_vi": "Conway, David (2010).",
+          "reference_vi": "* Conway, David (2010)."
+        },
+        {
+          "sample_id": 1065,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "zize"
+          ],
+          "source_en": "We have just enough water to get us to In Zize.",
+          "extracted_vi": "Vì vậy, chúng ta còn đủ nước để đến Zize.",
+          "reference_vi": "Ta chỉ còn vừa đủ nước để quay về In Zire."
+        },
+        {
+          "sample_id": 455,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "cerambycidae",
+            "lepturges",
+            "zonula"
+          ],
+          "source_en": "Lepturges zonula is a species of beetle in the family Cerambycidae.",
+          "extracted_vi": "Lepturges zonula là một loài động vật côn trùng trong families Cerambycidae.",
+          "reference_vi": "Lepturges zonula là một loài bọ cánh cứng trong họ Cerambycidae."
+        },
+        {
+          "sample_id": 487,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "just",
+            "matter",
+            "style"
+          ],
+          "source_en": "~ It's just a matter of style ~",
+          "extracted_vi": "It's just a matter of style.",
+          "reference_vi": "Đó chỉ là vấn đề cách chơi"
+        },
+        {
+          "sample_id": 1030,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "william"
+          ],
+          "source_en": "For the love of victory, William, go to sleep.",
+          "extracted_vi": "Trở thành niềm đam mê của chiến thắng, William, hãy đi ngủ.",
+          "reference_vi": "Làm ơn đi William, làm ơn ngủ dùm đi."
+        }
+      ]
+    },
+    "C": {
+      "valid_rows_audited": 74,
+      "rows_with_any_flag": 24,
+      "flag_counts": {
+        "cjk_or_non_latin_leak": 2,
+        "untranslated_english_token": 23
+      },
+      "sample_flagged_rows": [
+        {
+          "sample_id": 1720,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "suit"
+          ],
+          "source_en": "Actually, I was thinking this would be the perfect opportunity to let our sub-zero guest try out his new suit.",
+          "extracted_vi": "Đó là cơ hội tốt để chúng ta thử xem bộ suit của bạn.",
+          "reference_vi": "Thật ra, tôi nghĩ đây là cơ hội hoàn hảo để vị khách băng giá của ta thử bộ đồ mới của hắn."
+        },
+        {
+          "sample_id": 389,
+          "flags": [
+            "cjk_or_non_latin_leak",
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "justin"
+          ],
+          "source_en": "Justin's been absent for the past two days.",
+          "extracted_vi": "Justin đã缺席了两天。",
+          "reference_vi": "Justin đã vắng mặt hai hôm nay."
+        },
+        {
+          "sample_id": 1464,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "brunei",
+            "indonesia",
+            "lanka",
+            "malaysia"
+          ],
+          "source_en": "It is found in Brunei, Indonesia, Malaysia, and Sri Lanka.",
+          "extracted_vi": "Đây được tìm thấy ở Brunei, Indonesia, Malaysia và Sri Lanka.",
+          "reference_vi": "Loài này có ở Brunei, Indonesia, Malaysia, và Sri Lanka."
+        },
+        {
+          "sample_id": 1411,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "xiang"
+          ],
+          "source_en": "Let's bring Xiang back.",
+          "extracted_vi": "Rất vui lòng đưa Xiang lại.",
+          "reference_vi": "Hãy đưa Tương trở lại"
+        },
+        {
+          "sample_id": 1984,
+          "flags": [
+            "cjk_or_non_latin_leak"
+          ],
+          "copied_tokens": [],
+          "source_en": "Coolest toy I ever had. I know a train that magnetically levitates is inherently cool, but still, the color's kinda bumming me out.",
+          "extracted_vi": "Toy tôi最酷的之一。我知道有一节磁吸式列车，本身就很酷，但颜色有点让人不舒服。",
+          "reference_vi": "Món đồ chơi ngầu nhất mà tôi từng có. màu sắc của nó thực sự khiến tôi thất vọng."
+        },
+        {
+          "sample_id": 676,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "jamsil"
+          ],
+          "source_en": "Game 5 Jamsil Stadium Division Finals Game 5",
+          "extracted_vi": "Sân vận động 5 Jamsil đã diễn ra trận đấu thứ 5 của giải hạng mục Jamsil.",
+          "reference_vi": "NC Dino đấu với Những chú gấu Doosan chúng ta sắp bắt đầu trận đấu"
+        },
+        {
+          "sample_id": 308,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "conway",
+            "david"
+          ],
+          "source_en": "* Conway, David (2010).",
+          "extracted_vi": "Conway, David (2010).",
+          "reference_vi": "* Conway, David (2010)."
+        },
+        {
+          "sample_id": 34,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "lamb"
+          ],
+          "source_en": "Shall we, Mrs. Lamb?",
+          "extracted_vi": "Xin chào, cô Mrs. Lamb.",
+          "reference_vi": "Xin mời bà, bà Lamb?"
+        },
+        {
+          "sample_id": 1065,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "zize"
+          ],
+          "source_en": "We have just enough water to get us to In Zize.",
+          "extracted_vi": "Với đủ nước để chúng ta đến Zize.",
+          "reference_vi": "Ta chỉ còn vừa đủ nước để quay về In Zire."
+        },
+        {
+          "sample_id": 455,
+          "flags": [
+            "untranslated_english_token"
+          ],
+          "copied_tokens": [
+            "cerambycidae",
+            "lepturges",
+            "zonula"
+          ],
+          "source_en": "Lepturges zonula is a species of beetle in the family Cerambycidae.",
+          "extracted_vi": "Lepturges zonula là một loài beetles trong families Cerambycidae.",
+          "reference_vi": "Lepturges zonula là một loài bọ cánh cứng trong họ Cerambycidae."
+        }
+      ]
+    }
+  }
+}

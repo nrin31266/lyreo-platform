@@ -1,0 +1,186 @@
+{
+  "description": "Unblinding key for human-eval-blind-sheet.csv and human_eval_app.html. Do not open while grading.",
+  "seed_rule": "sha256('blind-swap-' + sample_id) % 2",
+  "items": {
+    "2": {
+      "item_no": 1,
+      "sample_id": 2,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "1103": {
+      "item_no": 2,
+      "sample_id": 1103,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1634": {
+      "item_no": 3,
+      "sample_id": 1634,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "35": {
+      "item_no": 4,
+      "sample_id": 35,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1613": {
+      "item_no": 5,
+      "sample_id": 1613,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "34": {
+      "item_no": 6,
+      "sample_id": 34,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "1166": {
+      "item_no": 7,
+      "sample_id": 1166,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1411": {
+      "item_no": 8,
+      "sample_id": 1411,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "1341": {
+      "item_no": 9,
+      "sample_id": 1341,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "1555": {
+      "item_no": 10,
+      "sample_id": 1555,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "657": {
+      "item_no": 11,
+      "sample_id": 657,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "601": {
+      "item_no": 12,
+      "sample_id": 601,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1038": {
+      "item_no": 13,
+      "sample_id": 1038,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "919": {
+      "item_no": 14,
+      "sample_id": 919,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "1799": {
+      "item_no": 15,
+      "sample_id": 1799,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1159": {
+      "item_no": 16,
+      "sample_id": 1159,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "687": {
+      "item_no": 17,
+      "sample_id": 687,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "661": {
+      "item_no": 18,
+      "sample_id": 661,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "1976": {
+      "item_no": 19,
+      "sample_id": 1976,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1325": {
+      "item_no": 20,
+      "sample_id": 1325,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "292": {
+      "item_no": 21,
+      "sample_id": 292,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "328": {
+      "item_no": 22,
+      "sample_id": 328,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "381": {
+      "item_no": 23,
+      "sample_id": 381,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1030": {
+      "item_no": 24,
+      "sample_id": 1030,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1065": {
+      "item_no": 25,
+      "sample_id": 1065,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "1173": {
+      "item_no": 26,
+      "sample_id": 1173,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "1139": {
+      "item_no": 27,
+      "sample_id": 1139,
+      "option_a_variant": "C",
+      "option_b_variant": "E"
+    },
+    "254": {
+      "item_no": 28,
+      "sample_id": 254,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "912": {
+      "item_no": 29,
+      "sample_id": 912,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    },
+    "1720": {
+      "item_no": 30,
+      "sample_id": 1720,
+      "option_a_variant": "E",
+      "option_b_variant": "C"
+    }
+  }
+}

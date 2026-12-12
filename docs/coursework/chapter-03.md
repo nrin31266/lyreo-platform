@@ -84,9 +84,15 @@ Các hàng cùng miền dùng chung đặc tả [Lesson](../requirements/lesson.
 | FR-VOC-001 | [Khóa lưu](../../modules/vocabulary/src/main/java/com/lyreo/vocabulary/domain/SavedVocabularyKeys.java) giữ tham chiếu nghĩa | [CollectionIT](../../modules/vocabulary/src/test/java/com/lyreo/vocabulary/SavedVocabularyCollectionIT.java) · so hai nghĩa và hai tài khoản |
 | BR-ASM-001 | Phiên luyện lưu phiên bản để xử lý nộp lặp | [GrammarToeicPracticeIT](../../modules/toeic/src/test/java/com/lyreo/toeic/GrammarToeicPracticeIT.java) · tìm `sessionResumeLookupStaleRevisionExpiredAndConcurrentSubmitIdempotency` |
 
-## 3.6 Đo giá trị học tập
+<a id="36-đo-giá-trị-học-tập"></a>
+## 3.6 Đo giá trị học tập và bằng chứng hành trình thực tế
 
-**Đề xuất kiểm chứng tiếp theo.** Mời người học đồng ý tham gia, dùng hai nhóm câu có độ khó tương đương và đổi thứ tự giữa người tham gia. Một điều kiện cho xem cả câu, điều kiện kia gợi ý theo tiền tố. Giữ số lượt nghe như nhau. Sau một ngày, dùng câu mới chứa cùng cụm để tránh đo khả năng nhớ nguyên văn. Thu cả câu trả lời sai và ý kiến về gợi ý gây khó chịu.
+**Chuẩn bị thực chứng người học và độ bền AI.** Để đưa việc kiểm chứng từ mức đặc tả ra thử nghiệm thực tế, nhóm đã hoàn thiện sẵn ba công cụ và bằng chứng nền:
+- **Thử nghiệm khả dụng Mobile:** Quy trình 4 tác vụ (nghe & phát lại câu, Dictation gợi ý tiền tố, Shadowing thu âm + thử lại, tra & lưu nghĩa) cùng thang UMUX-Lite tại [usability-pilot-protocol.md](evidence/usability-pilot-protocol.md) và [usability_pilot_app.html](../../tools/research/usability_pilot_app.html).
+- **Hành trình thiết bị & xuyên stack thật:** Toàn bộ chuỗi thao tác Mobile được ghi lại qua [video walkthrough Android Emulator](../assets/demos/demo-mobile-learning-journey.mp4) và kiểm chứng đầu-cuối 6 bước trên stack sống tại [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json).
+- **Độ bền giọng nói & tiếng ồn:** Phép đo 192 lượt trong [evaluation.md](evaluation.md#3-độ-bền-nhận-dạng-tiếng-nói-dưới-nhiễu-nền-và-tốc-độ-nói-192-lượt) chứng minh WER tăng từ 2,87% (âm sạch) lên 34,43% (SNR 10 dB) và 56,97% (SNR 5 dB), cung cấp cơ sở định lượng cho quy tắc kiểm duyệt transcript và cơ chế *"Lượt chấm chưa bị trừ"*.
+
+**Thiết kế đo lường hiệu quả dài hạn.** Mời người học đồng ý tham gia, dùng hai nhóm câu có độ khó tương đương và đổi thứ tự giữa người tham gia (gợi ý theo tiền tố so với xem cả câu), giữ nguyên số lượt nghe, rồi kiểm tra hiểu lại cụm từ trong một câu mới sau một ngày để tách việc hiểu nghĩa khỏi trí nhớ nguyên văn.
 
 | Chỉ số đề xuất | Cách đo | Dấu hiệu cần xem lại thiết kế |
 |---|---|---|
@@ -95,4 +101,4 @@ Các hàng cùng miền dùng chung đặc tả [Lesson](../requirements/lesson.
 | Độ trễ phản hồi | Phân vị 95 từ lúc gửi đến khi thấy phản hồi, tách theo thiết bị và mạng | Độ trễ tăng kèm nhiều lần gửi lại |
 | Độ tin cậy khi tạo bài | Số job kết thúc thành công chia số job đã kết thúc, báo riêng hủy và retry | Nhiều lần chạy lại toàn bài khi chỉ một bước lỗi |
 
-Ghi riêng số người bỏ dở và trường hợp không quay lại. Không thu bản ghi âm nếu chỉ đánh giá đọc hiểu. Các ngưỡng cần quyết định sau khi có dữ liệu nền, theo [danh sách câu hỏi mở](../requirements/open-questions.md).
+Ghi riêng số người bỏ dở và trường hợp không quay lại. Không thu bản ghi âm nếu chỉ đánh giá đọc hiểu. Các ngưỡng vận hành sẽ chốt sau khi thu đủ dữ liệu nền từ pilot, theo [danh sách câu hỏi mở](../requirements/open-questions.md).

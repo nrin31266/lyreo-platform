@@ -1,12 +1,16 @@
-# Lyreo · Đối chứng dịch câu và đo tải cục bộ
+# Lyreo · Đánh giá thực nghiệm AI, độ bền ASR và kiểm chứng Full-Stack
 
-[Báo cáo CS2028](final-report.md) · [Nhật ký và prompt gốc](ai-usage-log.md) · Ngày đo 13/12/2026
+[Báo cáo CS2028](final-report.md) · [Nhật ký và hội thoại gốc](ai-usage-log.md) · [Gói minh chứng thô](evidence/prompts-manifest.json) · Ngày cập nhật 13/12/2026
 
-Hai phép đo trả lời hai câu hỏi riêng. Thêm ví dụ vào prompt giúp mô hình tuân thủ cấu trúc hay còn cải thiện nội dung dịch? Khi nhiều yêu cầu cùng gửi vào một tác vụ của AI Service, thời gian phản hồi thay đổi ra sao? Cả hai dùng mã ứng dụng tại [17c157f](https://github.com/nrin31266/lyreo-platform/tree/17c157f), không đổi cấu hình triển khai.
+Tài liệu này tổng hợp bốn nhóm phép đo thực nghiệm có dữ liệu thô đóng gói sẵn trong [`docs/coursework/evidence/`](evidence/prompts-manifest.json). Để đối chiếu toàn bộ SHA-256, phân rã lỗi và bảng số liệu offline trong < 1 giây (không cần GPU hay mạng):
 
-## 1. Đối chứng trên 100 cặp câu Anh–Việt
+```bash
+python3 tools/research/verify_coursework_evidence.py
+```
 
-Trong [lần thử tám câu](ai-usage-log.md#đối-chứng-prompt-dịch-câu), phương án C thay đổi đồng thời chỉ dẫn và ví dụ. Vì vậy, dù kết quả về cấu trúc tốt hơn, chưa thể biết thành phần nào có tác dụng. Lần này nhóm giữ nguyên mô hình, phân tách hai yếu tố và thay tập đánh giá.
+## 1. Đối chứng trên 100 cặp câu Anh–Việt (400 lượt sinh)
+
+Trong [lần thử tám câu](ai-usage-log.md#đối-chứng-prompt-dịch-câu), phương án C thay đổi đồng thời chỉ dẫn và ví dụ. Lần này nhóm giữ nguyên mô hình (`Qwen2.5-0.5B-Instruct`, FP16, greedy decoding), phân tách bốn biến thể (`B`, `I`, `E`, `C`) trên 100 cặp câu độc lập từ OPUS-100 en–vi (`400` phản hồi, không tự sửa JSON, không retry). Toàn bộ phản hồi thô (bao gồm cả 100% ca lỗi bị loại) được lưu tại [translation-opus100-400.jsonl](evidence/translation-opus100-400.jsonl) và tổng hợp trong [translation-opus100-metrics.json](evidence/translation-opus100-metrics.json).
 
 ### Chọn mẫu và cách chấm
 
@@ -23,7 +27,31 @@ Mô hình cục bộ Qwen2.5-0.5B-Instruct, revision và cấu hình sinh giữ 
 
 Đúng cấu trúc đòi hỏi một đối tượng chỉ có khóa `tr`, chứa một cặp gồm ID nguyên 1 và bản dịch không rỗng trong giới hạn của [bộ chấm](ai-usage-log.md#tái-lập-phép-đo). Đây là tiêu chí của phép đo một câu. Phản hồi không khớp được tính là chuỗi trống khi đo mức hữu dụng của toàn bộ luồng. Vì vậy điểm 0 của B và I cho biết bộ chấm không trích được bản dịch đúng hợp đồng. Điểm đó không cho biết mọi câu trong các phản hồi đều sai nghĩa.
 
-**So từng hàng thay vì chỉ so tổng.** E và C cùng đạt ở 60 câu, cùng không đạt ở 20 câu. Thêm chỉ dẫn vào E giúp 14 câu chuyển sang đạt nhưng làm 6 câu chuyển sang không đạt. Chỉ dẫn riêng cho nhiều JSON hợp lệ nhất (84), song không có phản hồi nào của I đáp ứng đủ định dạng.
+**So từng hàng và phân rã lỗi cấu trúc.** E và C cùng đạt ở 60 câu, cùng không đạt ở 20 câu; thêm chỉ dẫn vào E giúp 14 câu chuyển sang đạt nhưng làm 6 câu chuyển sang không đạt. Nhờ lưu nguyên `raw_response` trong [translation-opus100-400.jsonl](evidence/translation-opus100-400.jsonl), bảng dưới phân rã chính xác nguyên nhân thất bại trên cả 400 lượt:
+
+| Biến thể | Đạt (`ok`) | Sai khóa (`vi-VN`/`translation`) | Bao Markdown | JSON cắt/lỗi cú pháp | Sai schema khác | Sai ID |
+|---|---:|---:|---:|---:|---:|---:|
+| B | 0 | 72 | 25 | 2 | 1 | 0 |
+| I | 0 | 67 | 7 | 9 | 16 | 1 |
+| E | 66 | 0 | 1 | 30 | 3 | 0 |
+| C | 74 | 0 | 0 | 24 | 2 | 0 |
+
+Chỉ dẫn riêng (`I`) giảm bao Markdown từ 25 xuống 7 nhưng vẫn có **67/100** ca dùng sai tên khóa (hoặc không đúng `{"tr":...}`). Chỉ khi có ví dụ few-shot (`E` và `C`), mô hình mới tuân thủ đúng khóa `tr` và kiểu cặp `[1, "..."]`.
+
+### Kiểm toán lỗi bề mặt trên các đầu ra hợp lệ & chuẩn bị chấm mù song ngữ
+
+Để kiểm chứng lập luận *"JSON hợp lệ vẫn có thể sai nghĩa"*, nhóm chạy bộ kiểm toán tất định trên các đầu ra đạt chuẩn cấu trúc tại [translation-auto-audit.json](evidence/translation-auto-audit.json) (đây là kiểm tra tự động dựa trên quy tắc bề mặt, **không thay thế** người chấm song ngữ):
+
+| Biến thể (số câu hợp lệ) | Số câu bị gắn cờ | Sót từ tiếng Anh | Lẫn ký tự CJK / ngoài Latin | Lệch số liệu |
+|---|---:|---:|---:|---:|
+| E (66 câu đạt) | 21 | 19 | 2 | 1 |
+| C (74 câu đạt) | 24 | 23 | 2 | 0 |
+
+Hai phản ví dụ tiêu biểu trong gói dữ liệu thô (`schema_id_valid=true`):
+- **`sample_id=389`** (*"Justin's been absent for the past two days."*): trả `{"tr":[[1,"Justin đã缺席了两天。"]]}` — hợp lệ JSON và đúng ID, nhưng lẫn chữ Hán giữa câu tiếng Việt.
+- **`sample_id=676`** (*"Game 5 Jamsil Stadium Division Finals Game 5"*): biến thể E trả `"Giải đấu 5 vòng loại Giải bóng đá VĐQG Đà Nẵng mùa giải năm 2023."` — bịa thông tin hoàn toàn nhưng vẫn qua được mọi bộ lọc cấu trúc.
+
+Để có đánh giá chất lượng dịch độc lập từ con người, nhóm đã tạo bộ chấm mù 30 cặp câu phân tầng (đã ẩn nhãn `E`/`C`) tại [human-eval-blind-sheet.csv](evidence/human-eval-blind-sheet.csv) cùng công cụ chấm nhanh [human_eval_app.html](../../tools/research/human_eval_app.html) và script tính đồng thuận Cohen's κ [analyze_human_eval.py](../../tools/research/analyze_human_eval.py).
 
 ### So sánh nội dung trên cùng mẫu
 
@@ -113,6 +141,8 @@ for k in "EC":
 
 ## 2. Đo thời gian phản hồi của AI Service
 
+Dữ liệu từng lượt cho 8.640 yêu cầu đo được đóng gói tại [nlp-load-trials.json](evidence/nlp-load-trials.json).
+
 **Phạm vi.** Chạy FastAPI của dự án bằng một tiến trình Uvicorn trên loopback với khóa nội bộ tạm. Gửi `POST /v1/nlp/analyze` ở chế độ local, mỗi yêu cầu chứa mười câu *We called off the meeting.* Kiểm tra HTTP thành công, metadata `lightweight-nlp` và đúng 60 token đầu ra. Đây là [bộ tách từ và nhận diện thực thể theo quy tắc](../../apps/ai-service/app/runtime/nlp.py). Không dùng mock, không đo suy luận LLM, Azure, Core hay PostgreSQL.
 
 Máy đo Intel Core i7-11800H, Python 3.12.16, Uvicorn 0.52.4, HTTPX 0.28.1. Một client dùng lại kết nối. Mỗi tác vụ gửi tuần tự và chờ phản hồi trước khi gửi tiếp. Với mỗi mức đồng thời, làm nóng bốn yêu cầu mỗi tác vụ, sau đó đo ba lượt, mỗi lượt 480 yêu cầu. Client và server chạy cùng vòng lặp sự kiện. Máy phát triển còn có tác vụ khác trong lúc đo.
@@ -187,3 +217,35 @@ asyncio.run(main())
 ```
 
 </details>
+
+## 3. Độ bền nhận dạng tiếng nói dưới nhiễu nền và tốc độ nói (192 lượt)
+
+Mở rộng phép thử [48 mẫu sạch](ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp), nhóm đánh giá trực tiếp `faster-whisper-small.en` (CPU `int8`) trên **192 lượt tổng hợp** (`2 giọng en-us/en-gb × 2 tốc độ 150/210 wpm × 4 điều kiện âm thanh × 12 câu`). Nhiễu trắng được trộn tất định bằng `ffmpeg` (`anoisesrc`, seed 42) theo mức SNR hiệu chỉnh RMS trên WAV 16 kHz mono. Toàn bộ 192 dòng thô nằm tại [asr-noise-robustness.jsonl](evidence/asr-noise-robustness.jsonl) và [asr-noise-summary.json](evidence/asr-noise-summary.json).
+
+| Điều kiện thu (48 lượt / mức) | Sửa từ thô (244 từ) | WER thô | WER sau chuẩn hóa số | Số câu khớp đúng (`48` tối đa) | Điểm yếu nhất theo giọng × tốc độ |
+|---|---:|---:|---:|---:|---|
+| Sạch (`clean`) | 12 | 4,92% | **2,87%** | 42/48 | `en-gb 210`: 4,92% |
+| Nhiễu trắng SNR 20 dB | 31 | 12,70% | **10,25%** | 32/48 | `en-gb 210`: 16,39% |
+| Nhiễu trắng SNR 10 dB | 85 | 34,84% | **34,43%** | 19/48 | `en-gb 210`: 40,98% |
+| Nhiễu trắng SNR 5 dB | 139 | 56,97% | **56,97%** | 14/48 | `en-gb 210`: **70,49%** |
+
+**Kết luận thiết kế.** Ở môi trường ồn (SNR ≤ 10 dB) kết hợp tốc độ nói nhanh và giọng Anh–Anh, WER tăng gấp hơn 10 lần (từ 2,87% lên 34,43–70,49%). Kết quả này giải thích vì sao Lyreo **không tự phát hành bản lời ASR** mà bắt buộc có bước duyệt thủ công trước khi mở luyện Dictation/Shadowing, đồng thời trả thông báo không trừ lượt (*"Lượt chấm chưa bị trừ"*) khi đầu vào không nhận ra giọng nói.
+
+## 4. Kiểm thử E2E xuyên stack thật (`fullstack-e2e-smoke.json`)
+
+Để bổ sung cho các bộ kiểm thử dùng mock API/Testcontainers, [smoke_fullstack_e2e.py](../../tools/research/smoke_fullstack_e2e.py) chạy trực tiếp trên stack local sống gồm **Core Service (`:8080`) + PostgreSQL 18 + Keycloak 26 (`:8081`) + FastAPI AI Service (`:8000`, chế độ `runtime_mode=mock`)** tại commit `8bd4f23`. Báo cáo không chứa token nằm tại [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json):
+
+| Bước | Hành vi kiểm chứng trực tiếp qua HTTP thật | Kết quả quan sát |
+|---|---|---|
+| 0–1. Auth Core ↔ Keycloak | `POST /api/v1/auth/login` (learner 1) & `/register` (learner 2) | `200 OK` (49,2 ms), `201 Created` (104,8 ms) |
+| 2. Catalog & Audio Range | `GET /api/v1/lessons/{id}/audio` với header `Range: bytes=0-1023` | `206 Partial Content`, `bytes 0-1023/926478` |
+| 3. Dictation Matcher | Gửi thiếu từ, gửi thừa 1 từ cuối, gửi câu đúng tới `check-progress` | Thiếu → gợi ý (`matched=false`); thừa → `firstWrongWordIndex=6`; đúng → `matched=true` |
+| 4. Shadowing Idempotency & Privacy | Gửi 2 lần cùng `Idempotency-Key`; tài khoản 2 đọc `attemptId` của tài khoản 1 | Cả 2 trả `202` cùng `attemptId`, job `SUCCEEDED`, không lộ `providerRaw`, tài khoản 2 nhận `404` |
+| 5. Lexicon → Vocabulary | Tra `"meeting"` (`GET /api/v1/lexicon/search`), lưu đúng `lexiconSenseId`, kiểm tra lại status | `200 OK`, `saved_verified=true` |
+
+Phạm vi lưu ý: phép smoke này xác nhận luồng HTTP, PostgreSQL ACID, lease/worker và ranh giới bảo mật trên stack thật; bước thực thi FastAPI trong lần chạy dùng `runtime_mode=mock` nên không dùng để suy ra độ chính xác chấm phát âm của Azure Speech.
+
+---
+
+> [!NOTE]
+> **Tổng hợp Phạm vi hiệu lực (Threats to Validity):** (1) Thử nghiệm dịch câu đo trên mô hình nhỏ cục bộ `Qwen2.5-0.5B-Instruct` nhằm tách tác động của cấu trúc prompt, không đại diện cho chất lượng ngữ nghĩa của Gemini/Groq trên luồng production; (2) Thử nghiệm ASR dùng âm tổng hợp `eSpeak NG` + nhiễu trắng chuẩn hóa thay cho giọng người nói tự nhiên trong lớp học; (3) Kết quả đo tải HTTP NLP (`POST /v1/nlp/analyze`, gói dữ liệu thô [nlp-load-trials.json](evidence/nlp-load-trials.json)) chạy trên loopback máy phát triển, không thay thế kiểm thử tải đầu-cuối qua Core/PostgreSQL.

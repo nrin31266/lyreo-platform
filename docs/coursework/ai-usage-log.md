@@ -6,7 +6,14 @@
 
 ## Trích đoạn trao đổi trong quá trình phát triển
 
-40 trích đoạn trong ngoặc kép ở chín mục dưới đây trích từ lời giao việc và phản hồi còn lưu của **Antigravity, Codex và Claude Code** trong workspace Lyreo. Giữ nguyên cách gõ, kể cả lỗi chính tả. Mỗi đoạn chỉ trích phần liên quan, bỏ thông tin máy, ảnh đính kèm và nội dung ngoài phạm vi. Mốc giờ dùng UTC+7. Các lượt trao đổi diễn ra trong năm 2026. Bản ghi đầy đủ nằm trên máy phát triển. Liên kết Git công khai cho phép kiểm tra thay đổi kỹ thuật và test đi kèm.
+40 trích đoạn trong ngoặc kép ở chín mục dưới đây trích từ lời giao việc và phản hồi còn lưu của **Antigravity, Codex và Claude Code** trong workspace Lyreo. Giữ nguyên cách gõ, kể cả lỗi chính tả. Mốc giờ dùng UTC+7 (năm 2026). Để người chấm kiểm tra ngữ cảnh đa lượt ngay trong repository, nhóm đã trích xuất và ẩn thông tin nhạy cảm năm phiên trọng tâm tại [thư mục hội thoại gốc](evidence/conversations/README.md):
+- [Phiên 01 · Curriculum false-completion (Claude Code)](evidence/conversations/01-curriculum-false-completion.md)
+- [Phiên 02 · Flashcard gesture qua nhiều vòng (Codex)](evidence/conversations/02-flashcard-gesture-iteration.md)
+- [Phiên 03 · YouTube pre-roll ad & Shadowing FormData (Antigravity)](evidence/conversations/03-youtube-ad-timing-repro.md)
+- [Phiên 04 · Audio signal pipeline & phản biện ngưỡng chấm (Codex)](evidence/conversations/04-audio-pipeline-and-scoring-audit.md)
+- [Phiên 05 · Nghiên cứu UX `agent-reach` trước khi code MOB-13/14 (Antigravity)](evidence/conversations/05-mob13-14-ux-research-and-handoff.md)
+
+Mọi thay đổi kỹ thuật và kiểm thử đi kèm đều đối chiếu trực tiếp qua liên kết Git công khai.
 
 ### 1. Kiểm tra sai nghĩa trước khi sửa dữ liệu
 
@@ -175,6 +182,8 @@ Ngay cả khi giữ đúng ID, bản dịch *3 apples* đổi thành *3 trái d�
 
 ### Tái lập phép đo
 
+Dữ liệu thô 40 phản hồi (`A`, `B`, `C`, `R`, `S` × 8 câu) và `raw_response` đầy đủ được đóng gói sẵn tại [translation-8sent-raw.jsonl](evidence/translation-8sent-raw.jsonl) kèm manifest [prompts-manifest.json](evidence/prompts-manifest.json). Có thể kiểm tra toàn bộ hàm băm và bảng đếm offline trong chưa tới 1 giây bằng `python3 tools/research/verify_coursework_evidence.py`.
+
 Môi trường quan sát gồm Python 3.12.16, Transformers 4.57.6, PyTorch 2.8.0+cu128, RTX A2000 Laptop GPU, FP16. Mô hình dùng chat template đi kèm, greedy decoding và các giá trị mặc định còn lại của revision đã ghim. Cách gọi tham khảo [model card](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct) và [hướng dẫn sinh văn bản](https://huggingface.co/docs/transformers/v4.57.0/en/generation_strategies).
 
 Khối Python sau chạy độc lập với ứng dụng. Có thể trỏ `LYREO_EVAL_MODEL` tới thư mục trọng số cục bộ cùng revision. Nếu chưa có cache, lệnh tải mô hình từ Hugging Face. Mỗi dòng tổng kết in tên biến thể, số chuỗi JSON hợp lệ, số chuỗi khớp yêu cầu và SHA-256 của tám phản hồi ghép bằng LF theo thứ tự câu. Khác biệt phần cứng hoặc thư viện có thể làm thay đổi kết quả.
@@ -282,6 +291,8 @@ Dùng 12 câu, hai cấu hình giọng eSpeak NG và hai mức tốc độ. Mỗ
 **Kiểm tra độ nhạy của phép đo.** Sau khi thấy kết quả, thay riêng `$5` bằng `five dollars` và `7` bằng `seven` trong bản nhận dạng, trước khi tách từ. Hai lần gặp `$5` giải thích bốn phép xóa, một lần gặp `7` giải thích một phép xóa. Khi tính lại, còn **7/244 phép sửa (2,87%) và 42/48 câu khớp**. Đây là phân tích sau quan sát trên cùng dữ liệu. Không dùng hai thay thế này như quy tắc tổng quát và không thay số đo ban đầu bằng số thấp hơn.
 
 **Hàm ý cho người duyệt bài.** Cụm *called off* có thể thành *coiled off* trước cả bước dịch. Khi một chú thích nghe vô lý, cần nghe lại đoạn gốc và xác minh bản lời trước khi sửa prompt. Cả hai cách tính WER đều không cho biết người học phát âm tốt đến đâu. Bốn cấu hình lặp lại cùng 12 câu, không đại diện cho 48 người nói hoặc môi trường lớp học.
+
+Dữ liệu thô đầy đủ 48 lượt nhận dạng nằm tại [asr-48-observations.jsonl](evidence/asr-48-observations.jsonl). Để kiểm chứng thêm tác động của tiếng ồn nền và tốc độ nói, nhóm đã mở rộng phép đo lên **192 lượt** qua 4 mức SNR; xem kết quả tại [Độ bền nhận dạng tiếng nói dưới nhiễu nền](evaluation.md#3-độ-bền-nhận-dạng-tiếng-nói-dưới-nhiễu-nền-và-tốc-độ-nói-192-lượt).
 
 <details>
 <summary>Thiết lập và mã chạy lại phép đo</summary>
