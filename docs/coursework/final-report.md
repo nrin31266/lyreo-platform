@@ -85,7 +85,7 @@ Trong [kiểm thử gửi lại câu](../../modules/lesson/src/test/java/com/lyr
 
 [Phép đo thứ hai](evaluation.md#1-đối-chứng-trên-100-cặp-câu-anhviệt-400-lượt-sinh) dùng 100 cặp Anh–Việt từ OPUS-100 (`400` phản hồi thô đóng gói tại [translation-opus100-400.jsonl](evidence/translation-opus100-400.jsonl)). Tỷ lệ đúng cấu trúc và ID tăng từ `0/100` (`B`, `I`) lên `66/100` (`E`) và `74/100` (`C`). Trên 60 câu cùng hợp lệ, `chrF++` nghiêng về `E` (26,60 vs 25,99) còn MiniLM cosine nghiêng về `C` (0,699 vs 0,679), khẳng định chỉ số tự động không đủ để kết luận chất lượng dịch.
 
-Kiểm toán bề mặt trên các phản hồi **đã đạt 100% chuẩn JSON & ID** ([translation-auto-audit.json](evidence/translation-auto-audit.json)) cho thấy `24/74` câu của `C` vẫn mang lỗi: `23` câu sót từ tiếng Anh và `2` câu lẫn chữ Hán (như `sample_id=389` trả `"Justin đã缺席了两天。"`), còn biến thể `E` bịa thông tin `"VĐQG Đà Nẵng năm 2023"` ở `sample_id=676`. Nhóm cũng đã chuẩn bị sẵn bộ [chấm mù song ngữ 30 câu](evidence/human-eval-blind-sheet.csv) để bổ sung đánh giá độc lập của con người.
+Kiểm toán bề mặt trên các phản hồi **đã đạt 100% chuẩn JSON & ID** ([translation-auto-audit.json](evidence/translation-auto-audit.json)) cho thấy `24/74` câu của `C` vẫn mang lỗi: `23` câu sót từ tiếng Anh và `2` câu lẫn chữ Hán (như `sample_id=389` trả `"Justin đã缺席了两天。"`), còn biến thể `E` bịa thông tin `"VĐQG Đà Nẵng năm 2023"` ở `sample_id=676`.
 
 ### Độ bền nhận dạng tiếng nói theo giọng nói, tốc độ và mức nhiễu (192 lượt)
 
@@ -223,7 +223,7 @@ Bản [trước khi rà soát](https://github.com/nrin31266/lyreo-platform/blob/
 | **1. Unit, Modulith & Testcontainers IT** | Ranh giới module, SQL constraints, lease/fencing, idempotency, lọc `providerRaw` | `ArchitectureTest`, `AuthoringIT`, `LearnerShadowingIT` (`682` ca Java) | Toàn vẹn nghiệp vụ, quyền sở hữu dữ liệu và hành vi khi retry/lỗi |
 | **2. Live Full-Stack E2E Smoke** | HTTP thật xuyên Core ↔ PostgreSQL ↔ Keycloak ↔ FastAPI | [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json) (`6/6` bước đạt) + [Video Mobile](../assets/demos/demo-mobile-learning-journey.mp4) | Giao thức xác thực, streaming Byte-Range `206`, idempotency và UX thật hoạt động liên thông |
 | **3. Thực nghiệm AI định lượng cục bộ** | Tuân thủ schema JSON/ID, tốc độ NLP, độ nhạy WER theo nhiễu/giọng | [400 lượt OPUS-100](evidence/translation-opus100-400.jsonl), [192 lượt ASR](evidence/asr-noise-robustness.jsonl), [8.640 req NLP](evidence/nlp-load-trials.json) | Tác động cô lập của cấu trúc prompt, ngưỡng gãy WER khi SNR thấp, độ nhạy socket |
-| **4. Kiểm toán lỗi & Đánh giá con người** | Sai nghĩa dù hợp lệ JSON, giá trị học tập trên người học thật | [Kiểm toán bề mặt](evidence/translation-auto-audit.json), [Bảng chấm mù](evidence/human-eval-blind-sheet.csv), [Quy trình pilot](evidence/usability-pilot-protocol.md) | Phát hiện lỗi ngữ nghĩa ẩn và thiết lập quy trình đo lường thực chứng không tự suy diễn |
+| **4. Kiểm toán lỗi bề mặt** | Sai nghĩa dù hợp lệ JSON | [Kiểm toán bề mặt](evidence/translation-auto-audit.json) | Phát hiện lỗi chữ Hán lẫn và nội dung bịa dù qua mọi bộ lọc cấu trúc |
 
 ## 5. Kết quả và cách kiểm tra lại
 
@@ -240,7 +240,7 @@ Trên Mobile chạy thật với stack Core + PostgreSQL + Keycloak + AI Service
 
 | Thành phần | Bằng chứng đã xác minh | Phạm vi hiệu lực (chưa tự động suy rộng) |
 |---|---|---|
-| **Backend & Full-Stack** | `682` test Java (gồm Testcontainers thật) + `6/6` bước [Live E2E Smoke](evidence/fullstack-e2e-smoke.json) | Smoke test chạy với AI Service ở `runtime_mode=mock` và chưa đo tải cao đầu-cuối qua Core/PostgreSQL |
+| **Backend & Full-Stack** | `682` test Java (gồm Testcontainers thật) + `6/6` bước [Live E2E Smoke](evidence/fullstack-e2e-smoke.json) | Smoke test chạy với AI Service ở `runtime_mode=live` (Azure Speech chấm bản thu giọng tổng hợp) và chưa đo tải cao đầu-cuối qua Core/PostgreSQL |
 | **Admin & Mobile UI** | `328` Vitest + `229` Jest + `225` `tsx` + video thao tác trên Android Emulator & Admin Browser | Chưa chạy farm E2E tự động (Playwright/Detox) trên nhiều thiết bị vật lý/iOS |
 | **Mô hình AI & Học thuật** | `400` lượt OPUS-100 + `192` lượt ASR đa nhiễu + `8.640` req NLP đóng gói đủ dữ liệu thô | Qwen 0.5B và eSpeak NG cô lập hành vi prompt/ASR cục bộ, không đại diện độ chính xác tiếng nói tự nhiên hay Azure/Gemini production |
 

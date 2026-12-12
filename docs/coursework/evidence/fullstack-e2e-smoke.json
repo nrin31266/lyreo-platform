@@ -1,27 +1,27 @@
 {
-  "executed_at_utc": "2026-12-12T19:12:32.790750+00:00",
-  "git_head": "8bd4f23",
-  "environment": "local-live-stack (Core + PostgreSQL + Keycloak + FastAPI AI Service runtime_mode=mock)",
-  "ai_runtime_mode": "mock",
+  "executed_at_utc": "2026-12-12T20:14:38.649100+00:00",
+  "git_head": "71725d6d",
+  "environment": "local-live-stack (Core + PostgreSQL + Keycloak + FastAPI AI Service runtime_mode=live)",
+  "ai_runtime_mode": "live",
   "all_passed": true,
   "steps": [
     {
       "step": "0_service_health",
       "passed": true,
       "core_health_status": 200,
-      "core_ms": 197.3,
+      "core_ms": 7.0,
       "ai_health_status": 200,
-      "ai_runtime_mode": "mock",
-      "ai_ms": 1.2
+      "ai_runtime_mode": "live",
+      "ai_ms": 11.9
     },
     {
       "step": "1_core_keycloak_auth",
       "passed": true,
       "learner1_login_status": 200,
-      "learner1_ms": 49.2,
+      "learner1_ms": 64.2,
       "learner2_auth_mode": "register",
       "learner2_status": 201,
-      "learner2_ms": 104.8,
+      "learner2_ms": 97.9,
       "token_type": "Bearer"
     },
     {
@@ -33,7 +33,7 @@
       "audio_range_status": 206,
       "bytes_received": 1024,
       "content_range": "bytes 0-1023/926478",
-      "ms": 401.9
+      "ms": 562.4
     },
     {
       "step": "3_dictation_progressive_check",
@@ -45,9 +45,9 @@
       "extra_first_wrong_idx": 6,
       "exact_matched": true,
       "latencies_ms": [
-        7.7,
-        5.1,
-        23.8
+        20.9,
+        12.6,
+        49.4
       ]
     },
     {
@@ -58,12 +58,33 @@
       "first_error_detail": null,
       "idempotent_same_attempt_id": true,
       "polled_job_status": "SUCCEEDED",
+      "assessment_outcome": "SCORED",
+      "assessment_overall_score": 85.3,
+      "assessment_scored_words": 2,
+      "attempt_top_level_keys": [
+        "activityId",
+        "attemptId",
+        "audioAvailable",
+        "createdAt",
+        "errorCode",
+        "expiresAt",
+        "jobId",
+        "lessonId",
+        "outcome",
+        "overallScore",
+        "recordingPurgedAt",
+        "referenceText",
+        "result",
+        "revision",
+        "sentenceId",
+        "status"
+      ],
       "provider_raw_absent": true,
       "cross_learner_access_status": 404,
       "latencies_ms": [
-        466.8,
-        5.6,
-        21.6
+        579.4,
+        7.6,
+        22.2
       ]
     },
     {
@@ -76,8 +97,8 @@
       "saved_verified": true,
       "cleaned_up_created_card": false,
       "latencies_ms": [
-        8.8,
-        6.6
+        16.1,
+        13.3
       ]
     }
   ]

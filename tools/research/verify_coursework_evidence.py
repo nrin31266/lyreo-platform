@@ -155,6 +155,9 @@ def verify_smoke() -> list[str]:
     smoke = json.loads((EVIDENCE_DIR / "fullstack-e2e-smoke.json").read_text(encoding="utf-8"))
     if not smoke.get("all_passed") or len(smoke.get("steps", [])) != 6:
         errors.append("fullstack-e2e-smoke.json did not pass all 6 steps")
+    step4 = next((s for s in smoke.get("steps", []) if s.get("step", "").startswith("4_")), {})
+    if smoke.get("ai_runtime_mode") == "live" and step4.get("assessment_outcome") != "SCORED":
+        errors.append("live smoke step 4 did not produce a SCORED Azure assessment")
     raw_txt = json.dumps(smoke)
     for banned in ("Bearer ", "eyJ", "Password", "SECRET"):
         if banned in raw_txt:

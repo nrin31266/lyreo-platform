@@ -88,7 +88,6 @@ Các hàng cùng miền dùng chung đặc tả [Lesson](../requirements/lesson.
 ## 3.6 Đo giá trị học tập và bằng chứng hành trình thực tế
 
 **Chuẩn bị thực chứng người học và độ bền AI.** Để đưa việc kiểm chứng từ mức đặc tả ra thử nghiệm thực tế, nhóm đã hoàn thiện sẵn ba công cụ và bằng chứng nền:
-- **Thử nghiệm khả dụng Mobile:** Quy trình 4 tác vụ (nghe & phát lại câu, Dictation gợi ý tiền tố, Shadowing thu âm + thử lại, tra & lưu nghĩa) cùng thang UMUX-Lite tại [usability-pilot-protocol.md](evidence/usability-pilot-protocol.md) và [usability_pilot_app.html](../../tools/research/usability_pilot_app.html).
 - **Hành trình thiết bị & xuyên stack thật:** Toàn bộ chuỗi thao tác Mobile được ghi lại qua [video walkthrough Android Emulator](../assets/demos/demo-mobile-learning-journey.mp4) và kiểm chứng đầu-cuối 6 bước trên stack sống tại [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json).
 - **Độ bền giọng nói & tiếng ồn:** Phép đo 192 lượt trong [evaluation.md](evaluation.md#3-độ-bền-nhận-dạng-tiếng-nói-dưới-nhiễu-nền-và-tốc-độ-nói-192-lượt) chứng minh WER tăng từ 2,87% (âm sạch) lên 34,43% (SNR 10 dB) và 56,97% (SNR 5 dB), cung cấp cơ sở định lượng cho quy tắc kiểm duyệt transcript và cơ chế *"Lượt chấm chưa bị trừ"*.
 

@@ -79,10 +79,8 @@ Giữ **9 trong 16 bài** có mô tả bằng tiếng Anh về chính trải ngh
 
 ## Kế hoạch thu thập bằng chứng tiếp theo
 
-- **Thử nghiệm khả dụng với người học (Formative Usability Pilot):** Quy trình chuẩn 4 tác vụ + UMUX-Lite đã đóng gói sẵn tại [usability-pilot-protocol.md](../coursework/evidence/usability-pilot-protocol.md) cùng biểu mẫu ghi nhận [usability_pilot_app.html](../../tools/research/usability_pilot_app.html) để đo thời gian vào bài, số lần phải kéo thanh tua thủ công, tần suất dùng gợi ý tiền tố và thu thập ca lỗi thật.
-- **Chấm mù song ngữ chất lượng nội dung:** Bộ chấm mù 30 cặp câu tại [human-eval-blind-sheet.csv](../coursework/evidence/human-eval-blind-sheet.csv) và [human_eval_app.html](../../tools/research/human_eval_app.html) chuẩn bị sẵn cho người chấm độc lập đánh giá sai khác ngữ nghĩa mà chỉ số tự động bỏ sót.
 - **Độ bền điều kiện thu & giọng nói:** Nhóm đã bổ sung phép đo 192 lượt ASR qua 4 mức SNR và 2 giọng/tốc độ tại [evaluation.md](../coursework/evaluation.md#3-độ-bền-nhận-dạng-tiếng-nói-dưới-nhiễu-nền-và-tốc-độ-nói-192-lượt); bước tiếp theo cần đối chiếu thêm với bản thu micro thật từ người học và người chấm chuyên môn.
-- **Kiểm chứng hành trình xuyên stack & Mobile:** Chuỗi E2E sống (`Core + PostgreSQL + Keycloak + FastAPI`) đạt 6/6 bước tại [fullstack-e2e-smoke.json](../coursework/evidence/fullstack-e2e-smoke.json), kèm [video walkthrough trên Android Emulator](../assets/demos/demo-mobile-learning-journey.mp4).
+- **Kiểm chứng hành trình xuyên stack & Mobile:** Chuỗi E2E sống (`Core + PostgreSQL + Keycloak + FastAPI`) đạt 6/6 bước (AI Service `live`, gồm một lượt chấm Azure Speech thật) tại [fullstack-e2e-smoke.json](../coursework/evidence/fullstack-e2e-smoke.json), kèm [video walkthrough trên Android Emulator](../assets/demos/demo-mobile-learning-journey.mp4).
 
 Phương pháp ưu tiên học nhu cầu trước giải pháp tham khảo
 [GOV.UK Service Manual](https://www.gov.uk/service-manual/user-research/start-by-learning-user-needs);

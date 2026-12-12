@@ -55,14 +55,11 @@
     "conversations/04-audio-pipeline-and-scoring-audit.md": "37e934f045a8dab7c6a19b80f4b2d4112303b36590fedaaef86bfd6f8352a6d1",
     "conversations/05-mob13-14-ux-research-and-handoff.md": "3448da8c2e9b49db7621012622620601bd79e0f9bf21afc89f11aa4ea1bad08e",
     "conversations/README.md": "141a97e70267754129bf43455b6f4209a8e1de1a12ee5113ff9521533733d8f1",
-    "fullstack-e2e-smoke.json": "7c245a2bfffdcb7febc7e1d2f832ef3eac4d022905a1a9fea95fd6df054b7d57",
-    "human-eval-blind-sheet.csv": "047b3a6e3420c483d943753aa67e76ed43159d207767e9d2636786a571fb0c24",
-    "human-eval-key.json": "c69e627d61a27678d7768286117b7f7c79f209ef982deba14f8536fcd3f01290",
+    "fullstack-e2e-smoke.json": "e0c75dade91c38dee491e47aae687837b5750530e32cf7d78bc6dc229bc38209",
     "nlp-load-trials.json": "33a20ed5f348a3de9e5c78b93aee391c635822e424ce4b4848c3036289bf388d",
     "translation-8sent-raw.jsonl": "41a8fd5746ffe13d3816141cd1353cbbfe51bdd308cd944c3ac9db0662e4a2d0",
     "translation-auto-audit.json": "5ce8f70778387b695995cdd06d8266c5a88f73adccf6ab85aa0533ac57c95adf",
     "translation-opus100-400.jsonl": "f1ebc0a86cde94ae0aec17c5eaff566250fedfe78a75121e6f4564ba8ff682f2",
-    "translation-opus100-metrics.json": "67a1629ee0775424428f2c73246f4b367e1753629261ae9c8ebfecacc242aefa",
-    "usability-pilot-protocol.md": "96aacc2da5cec89166ac0a332fc7300996adabeba86bae1523c8cfd58b879351"
+    "translation-opus100-metrics.json": "67a1629ee0775424428f2c73246f4b367e1753629261ae9c8ebfecacc242aefa"
   }
 }
