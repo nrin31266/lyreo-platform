@@ -4,7 +4,9 @@ Lyreo is an end-to-end AI-assisted English learning platform covering real-world
 
 ## CS2028 · Project evidence
 
-Start with the [report and assessment map](docs/coursework/final-report.md). The [translation experiment](docs/coursework/ai-usage-log.md#đối-chứng-prompt-dịch-câu) includes the prompts, eight held-out sentences, model responses and a replay script. It shows why a response can match the expected JSON structure and still teach the wrong word. The [requirements matrix](docs/coursework/chapter-03.md) links each selected behavior to its implementation and tests.
+[Report and assessment map](docs/coursework/final-report.md) · [Development conversations](docs/coursework/ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) · [Learner research](docs/product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai) · [Requirements and tests](docs/coursework/chapter-03.md)
+
+The [speech recognition study](docs/coursework/ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) traces an error in *called off* before translation begins. The [translation experiment](docs/coursework/ai-usage-log.md#đối-chứng-prompt-dịch-câu) shows how valid JSON can still teach the wrong word. Both include the method, observed errors and code to rerun the measurement.
 
 ## Platform Status
 
@@ -13,7 +15,7 @@ Start with the [report and assessment map](docs/coursework/final-report.md). The
 | **Core Service** (`apps/core-service`, `modules/*`, `platform/*`) | Java 25, Spring Boot Modular Monolith, PostgreSQL, Flyway (`V001`–`V024`) | **Operational** — 17 business modules & 7 platform modules enforcing durable jobs, OIDC/RBAC, server-side scoring, and AI orchestration |
 | **AI Service** (`apps/ai-service`) | Python 3.12, FastAPI, WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech, LLM routing | **Operational** — Multi-provider routing (`LOCAL_WHISPERX`, `LOCAL_KOKORO`, `LOCAL_NLP`, `AZURE_SPEECH`, `DEEPSEEK`, `GROQ`, `GEMINI`) |
 | **Admin Web** (`apps/admin-web`) | React, Vite, TypeScript, TanStack Query, shadcn/ui, SSE realtime | **Operational** — 18 operational workspaces including AI Lesson Authoring, Learner Preview, Pronunciation Assessment Pilot, Library & Jobs |
-| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Nearing completion** — OIDC PKCE sign-in, 3-step onboarding, 5-tab shell, Real-world Lessons (Watch & Listen karaoke, DailyDictation progressive check, Shadowing `.m4a` + AI word/IPA scoring), Lexicon dictionary & audio, Vocabulary SRS flashcards / Guess Word / 6 practice modes & collections, Grammar & TOEIC L&R Parts 1–7 runner |
+| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Core learning flows implemented** · [Mobile test evidence and scope](docs/coursework/final-report.md#5-kết-quả-và-cách-kiểm-tra-lại) · OIDC PKCE sign-in, 3-step onboarding, 5-tab shell, Real-world Lessons (Watch & Listen karaoke, DailyDictation progressive check, Shadowing `.m4a` + AI word/IPA scoring), Lexicon dictionary & audio, Vocabulary SRS flashcards / Guess Word / 6 practice modes & collections, Grammar & TOEIC L&R Parts 1–7 runner |
 
 ## Architecture Overview
 

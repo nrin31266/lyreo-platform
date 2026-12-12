@@ -2,9 +2,106 @@
 
 [Báo cáo](final-report.md) · [Phân tích yêu cầu](chapter-03.md) · [Bảo vệ](defense-guide.md)
 
-**Ba nguồn minh chứng.** [Đối chứng dịch câu](#đối-chứng-prompt-dịch-câu) lưu đầu ra mô hình cục bộ và mã tái lập. [Lịch sử Git](#một-thay-đổi-prompt-có-lịch-sử-git) cho thấy một thay đổi prompt đi cùng kiểm thử. [Hai prompt từ mã nguồn](#hai-prompt-từ-mã-nguồn) là chuỗi xuất trực tiếp từ Java.
+[Trao đổi gốc](#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) · [Dịch câu](#đối-chứng-prompt-dịch-câu) · [Nhận dạng tiếng nói](#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) · [Thay đổi prompt trong Git](#một-thay-đổi-prompt-có-lịch-sử-git) · [Nhật ký theo ngày](#nhật-ký-theo-thời-gian)
 
-**Phạm vi nhật ký.** Mười hai cặp yêu cầu tiếng Việt được tái dựng từ ngữ cảnh công việc, cấu hình agent, diff và kiểm thử để trình bày kỹ thuật đặt câu hỏi. Chúng không phải bản ghi nguyên văn các phiên chat cũ. Các đường dẫn chứng minh kết quả kỹ thuật có thể kiểm tra, không xác nhận một prompt cụ thể đã tạo ra commit. Nhật ký theo ngày ở cuối trang lưu các mốc chạy trước đây.
+## Trích đoạn trao đổi trong quá trình phát triển
+
+34 trích đoạn trong ngoặc kép ở tám mục dưới đây trích từ lời giao việc và phản hồi còn lưu của **Antigravity, Codex và Claude Code** trong workspace Lyreo. Giữ nguyên cách gõ, kể cả lỗi chính tả. Mỗi đoạn chỉ trích phần liên quan, bỏ thông tin máy, ảnh đính kèm và nội dung ngoài phạm vi. Mốc giờ dùng UTC+7. Các lượt trao đổi diễn ra trong năm 2026. Bản ghi đầy đủ nằm trên máy phát triển. Liên kết Git công khai cho phép kiểm tra thay đổi kỹ thuật và test đi kèm.
+
+### 1. Kiểm tra sai nghĩa trước khi sửa dữ liệu
+
+| Nguồn | Lời giao việc |
+|---|---|
+| Antigravity · Project Skill Loading Guide | “Thực hiện read-only deep audit Lexicon pipeline, tập trung vào semantic correctness của Vietnamese alignment.” |
+| Cùng phiên, yêu cầu tiếp theo | “báo cáo chưa ổn lắm chạy thêm tầm 30 từ phổ biến rồi trả báo cáo vào 1 file” |
+| Codex · 13/10/2026 | “Task này CHỈ nghiên cứu và lập implementation plan cho vấn đề semantic correctness của Vietnamese alignment trong Lexicon.” |
+
+Điểm quan trọng là tách việc tìm nguyên nhân khỏi quyền sửa dữ liệu. Yêu cầu mở rộng mẫu là một chỉ dẫn, chưa xác nhận đã kiểm tra đủ 30 từ. Có thể đối chiếu kết quả kỹ thuật ở [PR #31](https://github.com/nrin31266/lyreo-platform/pull/31), [quy ước bản phát hành 1.0.1](https://github.com/nrin31266/lyreo-platform/commit/621c764) và ca `test_lexicon_translation_preserves_internal_context_without_inference` trong [kiểm thử importer](../../tools/data-import/tests/test_clean_importers.py).
+
+### 2. Từ bước tạo bài đến phạm vi chấm thử
+
+- **Codex · 13/11.** “check xem luồng tạo bài học bước 1 và 2 đang ra sao. và lên kế hoạch làm lại luồng 3 trước đó chỉ là codebase cho luồng 3 và chưa chốt.” Cùng yêu cầu này có chỉ định dùng Agent Reach tìm thông tin mô hình.
+- **Codex · 16/11.** “là nó đang dược load kiểu gì nó load lên chạy rôì ngủ chứ không giữ lại hả?(just ask)” Câu hỏi tách vòng đời mô hình khỏi nghiệp vụ soạn bài. Kiểm tra [runtime WhisperX](../../apps/ai-service/app/runtime/whisperx.py) để xác định lúc tải tài nguyên.
+- **Codex · 25/11.** “Thử chấm phát âm Shadowing trên Admin (Admin Pronunciation Assessment Pilot)” và “bỏ qua bước làm trung gian/fallback bằng STT + WhisperX.” Phạm vi thử được xác định riêng cho Admin. [FR-LSN-006A](../requirements/lesson.md) và [AdminPronunciationIT](../../apps/core-service/src/test/java/com/lyreo/database/AdminPronunciationIT.java) cho thấy quyền sở hữu và phiên bản của lượt thử.
+
+### 3. Khi agent báo hoàn thành nhưng người dùng vẫn gặp lỗi
+
+**Claude Code · 27/11/2026 · Curriculum**
+
+| Giờ | Người nói | Trích đoạn |
+|---|---|---|
+| 02:31 | Người phát triển | “làm gọn trang này kèm chỗ khi chọn lát cắt cho từ vựng nó ko hiện để chọn nhỉ?” |
+| 03:18 | Claude Code | “Mình đã hoàn thiện đầy đủ cả 4 hạng mục” |
+| 03:18 | Người phát triển | “cái mã lộ trình nên tự sinh” và “các lát cắt ngữ pháp và toeic còn lỗi gì á chưa quản lí được.” |
+
+Lời báo hoàn thành mới phản ánh nhận định của agent. Phản hồi tiếp theo bổ sung hai nguồn dữ liệu và một yêu cầu tạo mã. [Commit 4c6ef93](https://github.com/nrin31266/lyreo-platform/commit/4c6ef93) thay đổi trang quản lý, hộp chọn và test. Trong [CurriculumPage.test.tsx](../../apps/admin-web/src/pages/curriculum/CurriculumPage.test.tsx), các ca tạo mã, vô hiệu hóa chủ đề không có câu hỏi và giới hạn số câu TOEIC giúp kiểm tra từng hành vi riêng.
+
+### 4. Vào bài nhanh và đổi chế độ mà không mất phiên
+
+**Antigravity · Plan MOB-13 and MOB-14 Features.** Sau khi nêu sáu chế độ luyện và sổ từ, người phát triển hỏi “làm sao họ vào học được nhanh nhất rồi chuyển các chế độ sau cũng đuợc ta cũng ko rõ huhu.” Yêu cầu tiếp theo chuyển từ khảo sát sang thực hiện bằng câu “thôi triển khai all và test đi”.
+
+Một tiêu chí cụ thể hơn chữ “nhanh” là người học có thể đổi chế độ ngay trong phiên, không phát sinh phiên trùng. [Commit d7d0a4c](https://github.com/nrin31266/lyreo-platform/commit/d7d0a4c) và [practice-screens.test.tsx](../../apps/mobile/src/features/vocabulary/__tests__/practice-screens.test.tsx) cho phép kiểm tra thao tác đổi chế độ bằng `PUT /mode`. Thời gian người dùng thực sự cần để vào bài vẫn là đại lượng phải đo riêng.
+
+### 5. Sửa flashcard qua nhiều vòng phản hồi
+
+**Codex · 08/12/2026 · Mobile**
+
+| Giờ | Người nói | Trích đoạn |
+|---|---|---|
+| 01:41 | Người phát triển | “nó chưa giống lật thẻ và thao tác kéo thẻ gì cả” |
+| 01:48 | Người phát triển | “thẻ thường mặt sau nó phải nhiều thông tin chứ ko cần đi ấn mấy cái dưới đâu” |
+| 01:53 | Codex | “Mình đã bỏ bước bấm **Chi tiết**. Lật thẻ là đọc ngay **phiên âm, từ loại, nghĩa và ví dụ**.” |
+| 02:09 | Codex | “Chạm vào từ hoặc ảnh để lật qua lại. Vuốt trái sang thẻ sau, vuốt phải về thẻ trước.” |
+| 02:19 | Người phát triển | “kéo nó chả qua và chỉ thấy lật lại và chạm thẳng thẻ sau nó ko quay về thẻ trước” |
+| 02:23 | Codex | “Mặt sau bỏ ảnh, giữ một nghĩa và một ví dụ song ngữ.” |
+
+Hai lỗi khác nhau xuất hiện trong cùng một thao tác. Nội dung mặt sau có thể đã đúng nhưng vùng nhận chạm vẫn sai. [afb923f](https://github.com/nrin31266/lyreo-platform/commit/afb923f) thay đổi phần trình bày. [fb1a71d](https://github.com/nrin31266/lyreo-platform/commit/fb1a71d) tiếp tục xử lý vùng chạm. [Kiểm thử màn hình](../../apps/mobile/src/features/vocabulary/__tests__/flashcard-screens.test.tsx) tách ca hiển thị một nghĩa và ví dụ khỏi ca chạm nhanh liên tiếp trên toàn thẻ.
+
+### 6. Người phát triển điều chỉnh kế hoạch Grammar và TOEIC
+
+- **Antigravity · Phân Phối Task Dự Án Mobile.** “tôi tháy các câu toeic part 5 nó có phân độ khó kìa nhỉ” rồi “ừ thêm chế độ học toeic part 5 này vào theo độ khó có vẻ hay vào luôn mod ngữ pháp 15 này nhỉ”. Đối chiếu [fab7465](https://github.com/nrin31266/lyreo-platform/commit/fab7465) và [grammar-hub.test.tsx](../../apps/mobile/src/features/grammar/__tests__/grammar-hub.test.tsx) để thấy điểm vào từ giao diện Grammar.
+- **Antigravity · Load Skills MCP Plugin Dự Án.** “Đồng Hồ Wall-Clock 2 Chặng (Listening 45p → Reading 75p)  2 chặng là sao” rồi “tuy 200 câu mà vẫn 120p ngược lại sửa vẫn dược mà ta.” Ý kiến này đặt lại câu hỏi về cách đếm giờ của ứng dụng. [Kiểm thử đồng hồ](../../apps/mobile/src/features/toeic/__tests__/toeic-wall-clock.test.ts) kiểm tra phiên 120 phút còn 90 phút khi mở lại sau 30 phút, đồng thời phân biệt hết giờ làm bài với hết hạn bản nháp. Đây là quy ước của luồng được kiểm thử.
+
+### 7. Từ nhận xét phụ đề lệch đến ca tái hiện lỗi
+
+**Antigravity · MOB-09 Shadowing Trọn Luồng Research**
+
+1. “chế độ phụ đề lâu lâu cảm giác nó active sai câu.” Chưa đủ thông tin để biết thời điểm xảy ra lỗi.
+2. “chỗ nghe phụ đề khi gặp quảng cáo nó còn lỗi tự hight light mấy câu dưới dù còn quảng cáo.” Đã xác định được nguồn thời gian gây nhầm.
+3. “test thêm nha vẫn còn lỗi do chỗ quảng cáo gì đầu video” và ở lượt sau “chép chính tả hay shadowing đều chưa kịp phát câu đã bị dừng.” Ca kiểm tra cần bao gồm cả quảng cáo trước khi phát câu đầu tiên.
+
+Quyết định kỹ thuật là phân biệt tiến độ quảng cáo với thời gian bài học và giữ vị trí cần tua khi quay lại nội dung. Mở [diff 5a812ad](https://github.com/nrin31266/lyreo-platform/commit/5a812ad) và tìm `preserves seek/stopAtMs across ad end` trong [media-components.test.tsx](../../apps/mobile/src/test/media-components.test.tsx). Test mô phỏng tín hiệu từ iframe ngay cả khi metadata vẫn là của video chính. Đây là trường hợp cụ thể mà chỉ đọc thời lượng video có thể bỏ sót.
+
+### 8. Hỏi lại khi agent trả lời chưa đúng trọng tâm
+
+**Codex · 12/12/2026 · Audio**
+
+| Giờ | Người nói | Trích đoạn |
+|---|---|---|
+| 05:51 | Người phát triển | “chưa code, xem audio hệ thống đang xử lí phát như nào” |
+| 05:52 | Codex | “Mobile đang phát audio bài học theo hai luồng.” |
+| 05:53 | Người phát triển | “nó xử lí như nào có thay đổi tham số âm thanh gì ko” |
+| 05:54 | Codex | “Ở tốc độ khác `1×`, app bật pitch correction” |
+| 05:54 | Người phát triển | “xử lí đầu vào và ra âm thanh nó dùng mặc dịnh hệ thống hay custom lại á” |
+| 05:55 | Codex | “App tự đặt **định dạng bản thu và chế độ audio session**.” |
+
+Lượt đầu mô tả đường đi của dữ liệu. Hai lượt hỏi tiếp tách tốc độ phát, cao độ và tham số thu. Trong [use-audio-player.ts](../../apps/mobile/src/media/use-audio-player.ts), `syncPlaybackRate` dùng ngưỡng sai khác 0,01 quanh tốc độ 1×. [use-audio-recorder.ts](../../apps/mobile/src/media/use-audio-recorder.ts) đặt 44.100 Hz và 64.000 bit/s. Đây là cấu hình yêu cầu, không phải đo đạc tín hiệu từ microphone trên mọi thiết bị.
+
+### Kiểm tra lại sau khi đọc lịch sử
+
+Ngày 13/12/2026 chạy lại **81 ca đạt**. Bảy ca Vitest ở trang Curriculum, 65 ca Jest ở Flashcard, Media và Dictation, 7 ca Jest ở Grammar và Vocabulary Practice, 2 ca logic đồng hồ TOEIC. Các ca này thuộc bộ frontend đã có, không cộng thêm vào tổng CI. Các lệnh chạy từ thư mục gốc sau khi cài dependencies.
+
+```bash
+(cd apps/admin-web && ./node_modules/.bin/vitest run src/pages/curriculum/CurriculumPage.test.tsx)
+(cd apps/mobile && ./node_modules/.bin/jest --runInBand --watch=false --runTestsByPath \
+  src/features/vocabulary/__tests__/flashcard-screens.test.tsx \
+  src/test/media-components.test.tsx src/test/lesson-dictation.test.tsx)
+(cd apps/mobile && ./node_modules/.bin/jest --runInBand --watch=false --runTestsByPath \
+  src/features/grammar/__tests__/grammar-hub.test.tsx \
+  src/features/vocabulary/__tests__/practice-screens.test.tsx)
+(cd apps/mobile && ./node_modules/.bin/tsx --test src/features/toeic/__tests__/toeic-wall-clock.test.ts)
+```
+
 
 ## Đối chứng prompt dịch câu
 
@@ -134,6 +231,97 @@ S 6 6 e30a6085126e69f666a5feee4daec97d9440574fd20704016cac615293af4178
 
 </details>
 
+## Nhận dạng tiếng nói trên 48 mẫu tổng hợp
+
+**Ngày 13/12/2026.** Khi bản lời máy nhận dạng khác câu gốc, sai khác đó là mất từ hay chỉ là cách ghi số? Phép đo dưới đây dùng văn bản đầu vào của bộ tổng hợp giọng nói làm tham chiếu. Mục tiêu là kiểm tra sai khác ở tầng nhận dạng trước khi dùng bản lời để soạn bài.
+
+[Lyreo khai báo `small.en`](../../apps/ai-service/app/config.py) cho [WhisperX](../../apps/ai-service/app/runtime/whisperx.py). Để cô lập bước nhận dạng, phép đo gọi trực tiếp faster-whisper với [trọng số small.en](https://huggingface.co/Systran/faster-whisper-small.en/tree/d1d751a5f8271d482d14ca55d9e2deeebbae577f) trên CPU. Không chạy toàn bộ WhisperX, căn thời gian, Azure Pronunciation Assessment hoặc API Lyreo. Không thu âm người dùng.
+
+### Thiết kế và số đo
+
+Dùng 12 câu, hai cấu hình giọng eSpeak NG và hai mức tốc độ. Mỗi tổ hợp có 61 từ tham chiếu. Cột tốc độ là tham số số từ mỗi phút của eSpeak NG. Mỗi tệp được nhận dạng một lần sau một lượt làm nóng. WER là tổng số phép thay, xóa, chèn từ tối thiểu chia tổng số từ tham chiếu. Cách tính ban đầu chuyển về chữ thường và chỉ giữ chuỗi chữ cái a–z. Một câu khớp khi không cần phép sửa nào.
+
+| Giọng | Tốc độ đặt | Số phép sửa | Câu khớp | Trung vị thời gian nhận dạng mỗi câu |
+|---|---:|---:|---:|---:|
+| en-us | 150 | 1/61 | 11/12 | 1728 ms |
+| en-us | 210 | 3/61 | 10/12 | 1770 ms |
+| en-gb | 150 | 3/61 | 9/12 | 1853 ms |
+| en-gb | 210 | 5/61 | 9/12 | 1629 ms |
+| **Tổng** | | **12/244** | **39/48** | |
+
+**WER ban đầu là 4,92%.** Cần đọc lại chín câu không khớp trước khi giải thích con số này.
+
+| Câu tham chiếu | Đầu ra khác biệt | Cấu hình |
+|---|---|---|
+| They are waiting at the station. | They are waving at the station. | en-us 150 và 210 |
+| They are waiting at the station. | by waiting at the station. | en-gb 210 |
+| The ticket costs five dollars. | The ticket costs $5. | en-us 210 và en-gb 210 |
+| The train leaves at seven. | The train leaves at 7. | en-gb 150 |
+| We called off the meeting. | We coiled off the meeting. | en-gb 150 |
+| We ran out of milk. | We run out of milk. | en-gb 150 và 210 |
+
+**Kiểm tra độ nhạy của phép đo.** Sau khi thấy kết quả, thay riêng `$5` bằng `five dollars` và `7` bằng `seven` trong bản nhận dạng, trước khi tách từ. Hai lần gặp `$5` giải thích bốn phép xóa, một lần gặp `7` giải thích một phép xóa. Khi tính lại, còn **7/244 phép sửa (2,87%) và 42/48 câu khớp**. Đây là phân tích sau quan sát trên cùng dữ liệu. Không dùng hai thay thế này như quy tắc tổng quát và không thay số đo ban đầu bằng số thấp hơn.
+
+**Hàm ý cho người duyệt bài.** Cụm *called off* có thể thành *coiled off* trước cả bước dịch. Khi một chú thích nghe vô lý, cần nghe lại đoạn gốc và xác minh bản lời trước khi sửa prompt. Cả hai cách tính WER đều không cho biết người học phát âm tốt đến đâu. Bốn cấu hình lặp lại cùng 12 câu, không đại diện cho 48 người nói hoặc môi trường lớp học.
+
+<details>
+<summary>Thiết lập và mã chạy lại phép đo</summary>
+
+Máy đo dùng Intel Core i7-11800H, eSpeak NG 1.52.0, Python 3.12.16, faster-whisper 1.2.1 và CTranslate2 4.7.1. Mã dùng snapshot đã có trong cache Hugging Face và cần lệnh `espeak-ng`. Thời gian tính từ sau khi có WAV đến khi đọc hết các đoạn nhận dạng. Số đo không bao gồm tổng hợp âm thanh, tải mô hình hay mạng. Không suy ra thông lượng khi nhiều người cùng truy cập.
+
+```python
+import io, re, subprocess, time, statistics
+from faster_whisper import WhisperModel
+from pathlib import Path
+root = Path.home()/".cache/huggingface/hub/models--Systran--faster-whisper-small.en/snapshots"
+model = WhisperModel(str(root/"d1d751a5f8271d482d14ca55d9e2deeebbae577f"),
+                     device="cpu", compute_type="int8", cpu_threads=4)
+lines = [
+    "We called off the meeting.", "Please close the window.",
+    "The train leaves at seven.", "I missed the bus.",
+    "Do not open the door.", "Please turn off the light.",
+    "We ran out of milk.", "The ticket costs five dollars.",
+    "Can you hear me now?", "She has never been there.",
+    "I would like to book a room.", "They are waiting at the station."
+]
+def words(s):
+    return re.findall("[a-z]+", s.lower())
+def distance(a,b):
+    row = list(range(len(b)+1))
+    for i,u in enumerate(a,1):
+        prev,row = row,[i]
+        for j,v in enumerate(b,1):
+            row.append(min(row[-1]+1,prev[j]+1,prev[j-1]+(u!=v)))
+    return row[-1]
+def probe(v,s,line):
+    wav = subprocess.check_output(["espeak-ng","--stdout","-v",v,"-s",str(s),line])
+    start = time.perf_counter()
+    seg,_ = model.transcribe(io.BytesIO(wav),language="en",beam_size=5,
+                             temperature=0.0,condition_on_previous_text=False)
+    text = " ".join(x.text for x in seg).strip()
+    return text, time.perf_counter()-start
+probe("en-us",150,"Ready for the lesson.")
+for voice in ["en-us","en-gb"]:
+    for speed in [150,210]:
+        times,errors = [],[]
+        for line in lines:
+            text,t = probe(voice,speed,line)
+            times.append(t)
+            errors.append(distance(words(line),words(text)))
+            print(line,text,errors[-1],sep=" | ")
+        print(voice,speed,sum(errors),sum(len(words(x)) for x in lines),
+              errors.count(0),round(statistics.median(times)*1000))
+```
+
+Để tính lại sau chuẩn hóa số, đặt dòng sau ngay trước `errors.append` và giữ nguyên các bước khác.
+
+```python
+text = text.replace("$5", "five dollars").replace("7", "seven")
+```
+
+</details>
+
+
 ## Một thay đổi prompt có lịch sử Git
 
 [Commit 70ce7ea](https://github.com/nrin31266/lyreo-platform/commit/70ce7ea) sửa đồng thời chỉ dẫn chọn câu và kiểm thử. Trước đó, câu *“Assess each activity separately”* yêu cầu xét riêng từng hoạt động nhưng chưa giải thích một câu ngắn có thể dùng được hay không. Sau sửa, prompt nêu tiêu chí chép được từ cho Dictation, lặp được cụm nói cho Shadowing, cho ví dụ `[2,"NON_SPEECH"]` và hướng dẫn giữ câu chưa chắc chắn.
@@ -216,7 +404,58 @@ Sentences:
 
 [JdbcLessonEnrichmentWriter](../../modules/lesson/src/main/java/com/lyreo/lesson/infrastructure/persistence/JdbcLessonEnrichmentWriter.java) cho thấy nhánh ghi IPA bỏ qua câu không ánh xạ được và IPA rỗng. Không thể suy rộng kiểm tra đó cho mọi loại chú thích. Hai unit test của factory kiểm tra một số chuỗi bắt buộc. Để đánh giá mô hình, cần giữ riêng tập câu chưa dùng để chỉnh prompt, chạy cùng cấu hình trên từng phiên bản, lưu số ca hợp lệ, sai nghĩa và vượt nhiệm vụ. Báo cáo riêng bất đồng giữa người chấm. Hiện chưa có tỷ lệ đúng ngữ nghĩa được chấm độc lập cho hai tác vụ này.
 
-## Mười hai tình huống cải tiến prompt
+## Nhật ký theo thời gian
+
+### 2026-09-09 — Setup documentation ownership and drift checks
+
+- Công cụ: Codex coding agent; model name/version cụ thể không được giao diện task cung cấp để xác nhận.
+- Nhiệm vụ: đọc execution plan do người dùng cung cấp, kiểm kê repository ở commit
+  `58ca5e7e6f960b4e3f15ddb165fb3169027d7e20`, chuyển master spec sang owner docs, tạo routing,
+  requirements/stories/features/coursework, traceability/gaps và offline docs validator.
+- Input: root `AGENTS.md`, 21 project docs, code/test/config entrypoints liên quan và execution plan
+  ngoài repository. Plan ngoài repo không được biến thành tài liệu bắt buộc đọc về sau.
+- Output: `AGENTS.md`, `docs/README.md`, `docs/DOCUMENTATION.md`, `docs/product/`,
+  `docs/requirements/`, `docs/features/`, `docs/architecture/`, `docs/coursework/`, compatibility page,
+  validator/tests và CI/Makefile wiring.
+- Kiểm tra của AI: `make validate-docs` (`Markdown=62`), `make validate`
+  (`Java=208 Python=24 TS/TSX=49 SQL=8`), 6 checker fixtures, `git diff --check`, master heading
+  comparison `68/68`, alias/CI wiring checks và sáu routing simulations đều chạy exit 0 trong đợt
+  setup. Các gate này không bao gồm Java suite, frontend build/typecheck, native/Docker hay live AI.
+- Human review còn cần: product scope/YouTube, Dictation threshold, KPI/NFR thresholds, privacy/
+  retention, TOEIC score source, Shadowing UX/wiring và mọi mục open trong gaps register.
+
+AI đã hỗ trợ tổ chức, đối chiếu và draft. AI không thực hiện user research, không gọi paid model,
+không tải dataset, không chạy native/live-provider integration và không có quyền tự ký approval sản phẩm.
+
+### 2026-10-25 đến 2026-11-28 — Core Modular Monolith, AI Service & Admin Web Authoring (PR #31–#47)
+
+- Công cụ: AI coding agents (Codex / Claude Code / Antigravity) kết hợp `AGENTS.md`, `.agents/skills/`, MCP và `codegraph.json`.
+- Nhiệm vụ: Xây dựng kiến trúc 17 business modules + 7 platform modules (`V001`–`V021`), dịch vụ AI FastAPI (`WhisperX`, `Kokoro TTS`, `eSpeak-ng`, `Azure Speech`, LLM routing), công cụ import dữ liệu (`Lexicon`, `Vocabulary`, `Grammar`, `TOEIC`), và toàn bộ Admin Web (bao gồm AI Lesson Authoring, Learner Preview và Pronunciation Assessment Pilot).
+- Kiểm chứng của con người: Rà soát PR `#31`–`#47`, bổ sung `V020__pr47_integrity_hardening.sql` và `V021__reconcile_wallets_and_seed_lesson_audio.sql` để khóa toàn vẹn dữ liệu, chạy `ArchitectureTest` và bộ test Core/AI/Admin.
+
+### 2026-11-29 đến 2026-12-03 — Mobile Wave 1, Lexicon & Vocabulary Practice (PR #48–#54)
+
+- Công cụ: AI coding agents hỗ trợ triển khai UI/state theo tài liệu bàn giao `docs/mobile/HANDOFF_AND_BACKLOG.md` và kiểm tra giao diện bằng Playwright/emulator.
+- Nhiệm vụ: Hoàn thiện Mobile Wave 1 (5-tab navigation, OIDC PKCE, 3-step onboarding), Lexicon + phát âm (`MOB-10`), Vocabulary SRS Flashcards (`MOB-11`) và Guess Word (`MOB-12`).
+- Kiểm chứng của con người: Xử lý strict PR review findings (`cb953ba`, `4e7324f`, `9c04497`), sửa lỗi script Android (`2a8abcf`) và retry UX (`6eef3f2`), pass 20 Jest test suites (`165` tests).
+
+### 2026-12-08 — Final Verification, Media Showcase & Coursework Packaging
+
+- Công cụ: Coding agent thực thi kiểm thử thực tế, Playwright/browser automation chụp 13 màn hình Admin Web live tại `localhost:5173`, `ffmpeg` dựng 2 video demo walkthrough (`.gif`/`.mp4`).
+- Kiểm chứng: Chạy đầy đủ `make validate`, `make test-tooling` (`60` passed), `make test-java` (`506` passed across `27` Maven modules), `make test-ai` (`92` passed, `2` skipped), `make test-data-import` (`141` passed), `make typecheck`, `make test-frontend` (Admin `328` passed + Mobile `165` passed), `make build-web` tại commit `6922094`. Tổng hợp báo cáo cuối kỳ tại [final-report.md](final-report.md).
+
+### 2026-12-09 đến 2026-12-12 — Mobile Core Practice (`MOB-13..17`, `MOB-06..09`) & Full Verification
+
+- Công cụ: AI coding agents (Claude Code / Antigravity) phối hợp thiết kế UI (`ui-ux-pro-max`, `impeccable`, `unslop-anything`), Chrome DevTools (tham chiếu DailyDictation), Android Emulator (`Medium_Phone`), và Expo Dev Client.
+- Nhiệm vụ: Hoàn thiện 6 mode luyện từ vựng + Sổ từ (`MOB-13/14`, PR `#60`), Grammar phân cấp (`MOB-15`, PR `#58`), TOEIC L&R Parts 1–7 + full listening audio/shared directions (`MOB-16/17`, `V023`–`V024`, PR `#62`), và trọn luồng Bài học 3 chế độ (Xem & nghe Karaoke + chú thích ngữ cảnh, Chép chính tả từng từ, Nói nhại Shadowing thu `.m4a` + chấm AI từng từ/IPA + lịch sử `MOB-09`).
+- Kiểm chứng của con người: Test trực tiếp trên Android Emulator, vá rò rỉ `providerRaw` trong `LearnerPronunciationJobHandler` (`LearnerShadowingIT`), chặn highlight khi YouTube phát quảng cáo, bỏ badge `100%` dư thừa ở Chép chính tả, và chạy full gate: `make validate` (`Markdown=159`), `make test-tooling` (`60`), `make verify-java` (`682`: `526` unit + `156` integration across `27` modules), `make test-ai` (`92` passed, `2` skipped), `make test-data-import` (`154`), `make typecheck`, `make test-frontend` (`328` Admin + `228` Mobile Jest + `225` Mobile `tsx --test`), `make build-web`.
+
+## Phụ lục thực hành viết prompt
+
+Mười hai cặp dưới đây là bài tập biên soạn lại từ các tình huống trong dự án. Dùng để luyện chuyển yêu cầu chung thành chỉ dẫn kiểm tra được. Trích đoạn nguyên văn của nhóm nằm ở [phần trao đổi gốc](#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển).
+
+<details>
+<summary>Xem 12 cặp yêu cầu ngắn và yêu cầu có thêm ngữ cảnh</summary>
 
 Một yêu cầu ngắn không có ví dụ là điểm khởi đầu zero-shot. Khi quy tắc khó diễn tả, có thể bổ sung các cặp đầu vào và kết quả mong đợi như PE-10 để hướng dẫn theo ví dụ (few-shot). Định dạng có cấu trúc giải quyết cách đọc kết quả. Ngữ cảnh dự án giải quyết câu hỏi ai có quyền quyết định kết quả đó.
 
@@ -340,48 +579,4 @@ Một yêu cầu ngắn không có ví dụ là điểm khởi đầu zero-shot.
 
 **Đối chiếu** — [Run 48912244820](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) cho `682 + 88 + 152 + 328 + 229 + 225 + 60 = 1.764`. Nhật ký local ghi 1.769. Bản báo cáo giữ hai nguồn tách biệt.
 
-## Nhật ký theo thời gian
-
-### 2026-09-09 — Setup documentation ownership and drift checks
-
-- Công cụ: Codex coding agent; model name/version cụ thể không được giao diện task cung cấp để xác nhận.
-- Nhiệm vụ: đọc execution plan do người dùng cung cấp, kiểm kê repository ở commit
-  `58ca5e7e6f960b4e3f15ddb165fb3169027d7e20`, chuyển master spec sang owner docs, tạo routing,
-  requirements/stories/features/coursework, traceability/gaps và offline docs validator.
-- Input: root `AGENTS.md`, 21 project docs, code/test/config entrypoints liên quan và execution plan
-  ngoài repository. Plan ngoài repo không được biến thành tài liệu bắt buộc đọc về sau.
-- Output: `AGENTS.md`, `docs/README.md`, `docs/DOCUMENTATION.md`, `docs/product/`,
-  `docs/requirements/`, `docs/features/`, `docs/architecture/`, `docs/coursework/`, compatibility page,
-  validator/tests và CI/Makefile wiring.
-- Kiểm tra của AI: `make validate-docs` (`Markdown=62`), `make validate`
-  (`Java=208 Python=24 TS/TSX=49 SQL=8`), 6 checker fixtures, `git diff --check`, master heading
-  comparison `68/68`, alias/CI wiring checks và sáu routing simulations đều chạy exit 0 trong đợt
-  setup. Các gate này không bao gồm Java suite, frontend build/typecheck, native/Docker hay live AI.
-- Human review còn cần: product scope/YouTube, Dictation threshold, KPI/NFR thresholds, privacy/
-  retention, TOEIC score source, Shadowing UX/wiring và mọi mục open trong gaps register.
-
-AI đã hỗ trợ tổ chức, đối chiếu và draft. AI không thực hiện user research, không gọi paid model,
-không tải dataset, không chạy native/live-provider integration và không có quyền tự ký approval sản phẩm.
-
-### 2026-10-25 đến 2026-11-28 — Core Modular Monolith, AI Service & Admin Web Authoring (PR #31–#47)
-
-- Công cụ: AI coding agents (Codex / Claude Code / Antigravity) kết hợp `AGENTS.md`, `.agents/skills/`, MCP và `codegraph.json`.
-- Nhiệm vụ: Xây dựng kiến trúc 17 business modules + 7 platform modules (`V001`–`V021`), dịch vụ AI FastAPI (`WhisperX`, `Kokoro TTS`, `eSpeak-ng`, `Azure Speech`, LLM routing), công cụ import dữ liệu (`Lexicon`, `Vocabulary`, `Grammar`, `TOEIC`), và toàn bộ Admin Web (bao gồm AI Lesson Authoring, Learner Preview và Pronunciation Assessment Pilot).
-- Kiểm chứng của con người: Rà soát PR `#31`–`#47`, bổ sung `V020__pr47_integrity_hardening.sql` và `V021__reconcile_wallets_and_seed_lesson_audio.sql` để khóa toàn vẹn dữ liệu, chạy `ArchitectureTest` và bộ test Core/AI/Admin.
-
-### 2026-11-29 đến 2026-12-03 — Mobile Wave 1, Lexicon & Vocabulary Practice (PR #48–#54)
-
-- Công cụ: AI coding agents hỗ trợ triển khai UI/state theo tài liệu bàn giao `docs/mobile/HANDOFF_AND_BACKLOG.md` và kiểm tra giao diện bằng Playwright/emulator.
-- Nhiệm vụ: Hoàn thiện Mobile Wave 1 (5-tab navigation, OIDC PKCE, 3-step onboarding), Lexicon + phát âm (`MOB-10`), Vocabulary SRS Flashcards (`MOB-11`) và Guess Word (`MOB-12`).
-- Kiểm chứng của con người: Xử lý strict PR review findings (`cb953ba`, `4e7324f`, `9c04497`), sửa lỗi script Android (`2a8abcf`) và retry UX (`6eef3f2`), pass 20 Jest test suites (`165` tests).
-
-### 2026-12-08 — Final Verification, Media Showcase & Coursework Packaging
-
-- Công cụ: Coding agent thực thi kiểm thử thực tế, Playwright/browser automation chụp 13 màn hình Admin Web live tại `localhost:5173`, `ffmpeg` dựng 2 video demo walkthrough (`.gif`/`.mp4`).
-- Kiểm chứng: Chạy đầy đủ `make validate`, `make test-tooling` (`60` passed), `make test-java` (`506` passed across `27` Maven modules), `make test-ai` (`92` passed, `2` skipped), `make test-data-import` (`141` passed), `make typecheck`, `make test-frontend` (Admin `328` passed + Mobile `165` passed), `make build-web` tại commit `6922094`. Tổng hợp báo cáo cuối kỳ tại [final-report.md](final-report.md).
-
-### 2026-12-09 đến 2026-12-12 — Mobile Core Practice (`MOB-13..17`, `MOB-06..09`) & Full Verification
-
-- Công cụ: AI coding agents (Claude Code / Antigravity) phối hợp thiết kế UI (`ui-ux-pro-max`, `impeccable`, `unslop-anything`), Chrome DevTools (tham chiếu DailyDictation), Android Emulator (`Medium_Phone`), và Expo Dev Client.
-- Nhiệm vụ: Hoàn thiện 6 mode luyện từ vựng + Sổ từ (`MOB-13/14`, PR `#60`), Grammar phân cấp (`MOB-15`, PR `#58`), TOEIC L&R Parts 1–7 + full listening audio/shared directions (`MOB-16/17`, `V023`–`V024`, PR `#62`), và trọn luồng Bài học 3 chế độ (Xem & nghe Karaoke + chú thích ngữ cảnh, Chép chính tả từng từ, Nói nhại Shadowing thu `.m4a` + chấm AI từng từ/IPA + lịch sử `MOB-09`).
-- Kiểm chứng của con người: Test trực tiếp trên Android Emulator, vá rò rỉ `providerRaw` trong `LearnerPronunciationJobHandler` (`LearnerShadowingIT`), chặn highlight khi YouTube phát quảng cáo, bỏ badge `100%` dư thừa ở Chép chính tả, và chạy full gate: `make validate` (`Markdown=159`), `make test-tooling` (`60`), `make verify-java` (`682`: `526` unit + `156` integration across `27` modules), `make test-ai` (`92` passed, `2` skipped), `make test-data-import` (`154`), `make typecheck`, `make test-frontend` (`328` Admin + `228` Mobile Jest + `225` Mobile `tsx --test`), `make build-web`.
+</details>

@@ -10,7 +10,7 @@ Giảng viên phụ trách ThS. Lê Thành Công · Nguyễn Văn Rin (23IT231),
 
 ## Tóm tắt
 
-Khi nghe *We called off the meeting*, người học có thể nhận ra từng từ mà vẫn hiểu sai cả câu. Nếu phần mềm chỉ dịch *called* và *off* riêng lẻ, người học mất cơ hội nhận ra cụm *call off* mang nghĩa hủy. Lyreo giữ câu gốc làm điểm nối giữa nghe, tra nghĩa, chép chính tả và nói nhại. Đây là câu minh họa lấy từ [kiểm thử prompt](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java).
+Khi nghe *We called off the meeting*, người học có thể nhận ra từng từ mà vẫn hiểu sai cả câu. Nếu phần mềm chỉ dịch *called* và *off* riêng lẻ, người học mất cơ hội nhận ra cụm *call off* mang nghĩa hủy. Lyreo giữ câu gốc làm điểm nối giữa nghe, tra nghĩa, chép chính tả và nói nhại. Câu này có trong [kiểm thử prompt](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java). Trong [lần chạy nhận dạng tiếng nói](ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp), một trong bốn bản tổng hợp của chính câu đó được nhận dạng thành *We coiled off the meeting*. Nếu người soạn không nghe lại, ngay cả phép so khớp hoàn hảo cũng có thể chấm theo một đáp án sai.
 
 **AI có thể đề xuất nội dung. Ai chịu trách nhiệm khi câu trả lời đúng định dạng nhưng sai nghĩa?** Trong [phép thử dịch câu ngày 13/12](ai-usage-log.md#đối-chứng-prompt-dịch-câu), mô hình giữ nguyên tên Minh và số lượng ba, nhưng dịch *apples* thành *chuối*. Lỗi này qua được phép kiểm tra định dạng. Người soạn cần đối chiếu câu gốc trước khi duyệt.
 
@@ -24,14 +24,16 @@ Theo bảng 6.1 của đề cương CS2028, đồ án chiếm 70% điểm học 
 
 | Tiêu chí | Câu hỏi kiểm chứng | Nơi đối chiếu |
 |---|---|---|
-| CLO2 · 30% | Vì sao chọn công cụ và ngữ cảnh đó? | [Nhật ký, quy trình và 12 cặp prompt](ai-usage-log.md) |
+| CLO2 · 30% | Vì sao chọn công cụ và ngữ cảnh đó? | [Trao đổi gốc từ Antigravity, Codex và Claude Code](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) |
 | CLO2 | Cải tiến prompt đã giúp gì, còn sai ở đâu? | [Đầu ra và mã tái lập](ai-usage-log.md#đối-chứng-prompt-dịch-câu), [thay đổi có lịch sử Git](ai-usage-log.md#một-thay-đổi-prompt-có-lịch-sử-git) |
-| CLO3 · 35% | Yêu cầu bắt nguồn từ đâu, điều gì còn là giả định? | [Phân tích, tiêu chí chấp nhận và truy vết](chapter-03.md) |
+| CLO3 · 35% | Yêu cầu bắt nguồn từ đâu, điều gì còn là giả định? | [Chín bài viết của người học](../product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai), [tiêu chí và truy vết](chapter-03.md) |
 | CLO3 | Kiến trúc bảo vệ dữ liệu và xử lý lỗi ra sao? | Mục 3–4, [quyết định kiến trúc](../DECISIONS.md) |
 | CLO4 · 35% | Luồng nào vận hành được và nhóm kiểm tra ra sao? | Mục 5, [video tổng quan](../assets/demos/demo-platform-walkthrough.mp4), [CI](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) |
 | CLO4 | Ai thực hiện, ai giải thích và minh chứng ở đâu? | Mục 6, [phân vai và câu hỏi bảo vệ](defense-guide.md) |
 
 ## 1. Vấn đề và phạm vi
+
+Một người học [mô tả việc tua lại trên Netflix](https://www.reddit.com/r/languagelearning/comments/gmkggi/anyone_regularly_do_dictation_here/) để chép vài từ. Mỗi lần nhấn, video lùi tới mười giây. Trong [khảo sát tư liệu công khai](../product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai), nhóm chọn chín bài từ 16 kết quả để đối chiếu hai quyết định của Lyreo là phát lại theo câu và cho người học chọn lúc xem toàn bộ lời. Các bài phản ánh trải nghiệm với công cụ khác. Mức độ hữu ích trên Lyreo cần được đo trực tiếp.
 
 Người soạn bài cần biến nguồn có sẵn thành nội dung có thể duyệt và sửa. Người học cần biết mình nghe sai ở đâu và nghe lại đúng đoạn đó. Hai nhu cầu dẫn đến một lựa chọn chung là tách **nội dung câu**, **chú thích** và **hoạt động học**. Một câu có thể dùng để nghe mà chưa cần chú thích IPA. Một bản dịch được tạo lại cũng không tự trở thành câu hỏi được phép chấm điểm.
 
@@ -46,6 +48,14 @@ Nhóm chọn luồng soạn bài, xem trước, thử phát âm và luyện tậ
 | Lập trình | Thay đổi theo phạm vi, ví dụ đầu vào | Đọc diff, đối chiếu quyền truy cập, kiểm tra hành vi khi lỗi |
 | Kiểm thử | Ca biên và dữ liệu giả lập | Kiểm tra assertion thực sự quan sát kết quả cần bảo vệ |
 | Tài liệu | Sơ đồ, bảng số liệu, hướng dẫn | So commit, trạng thái, log và ảnh với nhận định trong báo cáo |
+
+### Một vòng phản hồi từ giao diện đến kiểm thử
+
+Trong phiên Antigravity về MOB-09, người phát triển ban đầu báo phụ đề đôi lúc tô sáng sai câu. Sau đó họ chỉ ra lỗi xảy ra trong quảng cáo, rồi thu hẹp tiếp đến quảng cáo đầu video khiến câu chép hoặc nói nhại dừng trước khi kịp phát. Nhờ điều kiện cụ thể này, người đọc có thể kiểm tra bản sửa bằng cách tìm tình huống tín hiệu quảng cáo xuất hiện trong khi metadata vẫn thuộc video chính.
+
+[Trích đoạn gốc](ai-usage-log.md#7-từ-nhận-xét-phụ-đề-lệch-đến-ca-tái-hiện-lỗi) · [Thay đổi trình phát và kiểm thử trong cùng commit](https://github.com/nrin31266/lyreo-platform/commit/5a812ad) · [Test xử lý tiến độ và vị trí dừng](../../apps/mobile/src/test/media-components.test.tsx)
+
+Nhật ký còn ghi lại hai lần cần phản biện kết quả agent. Với Claude Code, lời báo hoàn thành trang lộ trình được đối chiếu lại bằng trường hợp chọn bộ câu hỏi. Với Codex, người phát triển phải phân biệt việc lật mặt thẻ với chuyển sang thẻ tiếp theo. [Các lượt giao việc, trả lời và phản hồi](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) được trích theo phiên và liên kết với mã nguồn.
 
 ### Hai cách tham chiếu cùng một câu
 
@@ -67,6 +77,12 @@ Trong [kiểm thử gửi lại câu](../../modules/lesson/src/test/java/com/lyr
 | C · B bổ sung chỉ dẫn tên khóa và hai ví dụ | 6/8 | 6/8 |
 
 Ở B, mô hình dùng tên trường `vi-VN` thay cho `tr`. Ở C, sáu phản hồi đúng cấu trúc nhưng hai phản hồi thiếu dấu ngoặc. Trong sáu phản hồi đúng cấu trúc có lỗi dịch *apples* nói trên. Vì vậy, nhóm giữ C ở mức thử nghiệm. Kết quả không đo chất lượng các nhà cung cấp đang tích hợp, cũng chưa tách được tác động của chỉ dẫn và ví dụ. [Nhật ký](ai-usage-log.md#đối-chứng-prompt-dịch-câu) công bố từng đầu ra C, cách chấm, trường hợp đổi ID và mã tái lập.
+
+### Khi sai số đến từ cách chấm
+
+Nhóm chạy faster-whisper với trọng số *small.en* trên 48 tệp tổng hợp từ 12 câu, hai giọng và hai tốc độ. Khi chỉ tách chữ cái, số phép sửa là 12 trên 244 từ tham chiếu (WER 4,92%). Đọc lại bản lời cho thấy *five dollars* và *$5* biểu thị cùng số tiền. Sau khi quy đổi hai dạng số đã quan sát, còn 7 phép sửa (2,87%). Đây là hai cách tính trên cùng phản hồi. Mô hình không được huấn luyện lại.
+
+[Chín câu không khớp và mã đo](ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) cho phép xem riêng lỗi chính tả, cách ghi số và lỗi thay từ. Phép đo đánh giá nhận dạng tiếng nói, không đo độ chính xác chấm phát âm của Azure.
 
 ## 3. Thiết kế và triển khai
 
@@ -200,6 +216,16 @@ Bản [trước khi rà soát](https://github.com/nrin31266/lyreo-platform/blob/
 | ![Xem trước câu và chú thích](../assets/screenshots/04a-learner-preview.png) | ![Kết quả một lần thử phát âm của Admin](../assets/screenshots/04b-pronunciation-scored.png) |
 
 Điểm trong ảnh thuộc một lượt thử. Để đánh giá độ tin cậy của công cụ chấm, cần nhiều bản thu có đánh giá độc lập từ người có chuyên môn. [Video soạn bài](../assets/demos/demo-ai-authoring-pronunciation.mp4) cho thấy thao tác, còn [kiểm thử Shadowing Mobile](../../apps/mobile/src/features/lessons/__tests__/lesson-shadowing.test.tsx) kiểm tra một giao diện khác.
+
+### Phạm vi kiểm tra trên từng giao diện
+
+| Luồng | Cách quan sát | Điều chưa thể kết luận |
+|---|---|---|
+| Admin tạo bài và thử giọng | [Video thao tác](../assets/demos/demo-ai-authoring-pronunciation.mp4), ảnh kết quả và kiểm thử quyền | Độ tin cậy của điểm trên nhiều người nói |
+| Mobile nghe, chép và nói nhại | [Kiểm thử trình phát](../../apps/mobile/src/test/media-components.test.tsx), [Dictation](../../apps/mobile/src/test/lesson-dictation.test.tsx), [Shadowing](../../apps/mobile/src/features/lessons/__tests__/lesson-shadowing.test.tsx) và nhật ký emulator | Hoạt động trên mọi thiết bị vật lý, mạng và phiên bản player |
+| Ôn từ, Grammar, TOEIC | [Các trao đổi và bộ test tương ứng](ai-usage-log.md#kiểm-tra-lại-sau-khi-đọc-lịch-sử) | Hiệu quả học dài hạn và độ ổn định khi tải cao |
+
+Ngày 13/12, nhóm chạy lại 7 ca Admin và 74 ca Mobile liên quan đến nhật ký phát triển. Cả 81 ca đều đạt. Các số này là lượt kiểm tra lại, không cộng vào bảng CI.
 
 ### Kết quả theo phiên bản
 
