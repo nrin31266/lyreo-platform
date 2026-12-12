@@ -128,11 +128,12 @@ export function useLessonSentenceTransport({
       intentRef.current === 'playing'
       && Date.now() >= seekGraceUntilRef.current
       && modeRef.current !== 'loopSentence'
+      && !controller?.isAdPlaying
     ) {
       intentRef.current = 'idle';
       intentIdRef.current += 1;
     }
-  }, [controller?.isPlaying, syncTargetRange]);
+  }, [controller?.isAdPlaying, controller?.isPlaying, syncTargetRange]);
 
   // Keep position subscription always attached while controller exists (zero commit-delay overshoot).
   const subscribePosition = controller?.subscribePosition;
@@ -143,6 +144,7 @@ export function useLessonSentenceTransport({
       const target = targetRangeRef.current;
       if (!target) return;
       const activeCtrl = controllerRef.current;
+      if (activeCtrl?.isAdPlaying) return;
       const rate = Math.max(0.5, activeCtrl?.playbackRate ?? 1);
       const leadMs = activeCtrl?.sourceKind === 'youtube' ? Math.round(110 * rate) : 20;
       if (posMs >= target.endMs - leadMs) {

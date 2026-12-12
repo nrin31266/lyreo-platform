@@ -536,6 +536,81 @@ it('YouTubePlayer detects pre-roll ad via expectedDurationMs on full videos with
   }
 });
 
+it('YouTubePlayer detects bridge ad signal despite main-video metadata and preserves seek/stopAtMs across ad end', async () => {
+  jest.useFakeTimers();
+  mockGetYouTubeDuration.mockResolvedValue(293);
+  mockGetYouTubeTime.mockResolvedValue(0);
+  mockGetYouTubeVideoUrl.mockResolvedValue('https://www.youtube.com/watch?v=abc123');
+  const onControllerChange = jest.fn();
+  const view = await render(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={0}
+      sourceEndMs={293000}
+      onControllerChange={onControllerChange}
+    />,
+  );
+  try {
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onReady as () => void)();
+    });
+
+    const ctrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    await act(async () => {
+      ctrl.seekTo(6140);
+      ctrl.setStopAtMs?.(10000);
+      ctrl.play();
+    });
+    mockYouTubeSeekTo.mockClear();
+
+    // Bridge signals pre-roll ad via progressState.allowSeeking=false while API metadata still says 293s + abc123
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onPlaybackQualityChange as (q: string) => void)('__lyreo_ad:1');
+    });
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).isAdPlaying).toBe(true);
+
+    // Ad clock crosses 10000ms (12s): must NOT trigger stopAtMs or leak 12000ms position
+    mockGetYouTubeTime.mockResolvedValue(12);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    const midAdCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    expect(midAdCtrl.isAdPlaying).toBe(true);
+    expect(midAdCtrl.getPositionMs?.()).toBe(6140);
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+
+    // Ad finishes -> PLAYER_STATES.ENDED during ad must keep play=true for main video transition
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onChangeState as (state: string) => void)('ended');
+    });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+
+    // Bridge signals ad ended -> replays deferred seekTo(6140); transient PAUSED during post-ad seek must NOT stop play
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onPlaybackQualityChange as (q: string) => void)('__lyreo_ad:0');
+    });
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).isAdPlaying).toBe(false);
+    expect(mockYouTubeSeekTo).toHaveBeenCalledWith(6.14, true);
+
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onChangeState as (state: string) => void)('paused');
+    });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+
+    // Main video settles near 6.14s, then plays up to 9.9s and pauses cleanly at stopAtMs=10000
+    mockGetYouTubeTime.mockResolvedValue(6.2);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).getPositionMs?.()).toBe(6200);
+
+    mockGetYouTubeTime.mockResolvedValue(9.9);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(false);
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).getPositionMs?.()).toBe(10000);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
 it('keeps the locked thumbnail label accessible in the compact image presentation', async () => {
   const view = await render(<AuthImage locked compactFallback />);
   expect(view.getByLabelText('media.lockedCover')).toBeTruthy();
