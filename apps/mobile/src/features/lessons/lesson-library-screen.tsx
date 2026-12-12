@@ -4,10 +4,9 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import {
   CheckCircle2,
+  ChevronRight,
   Headphones,
-  PenLine,
   Play,
-  PlayCircle,
   SlidersHorizontal,
   X,
 } from 'lucide-react-native';
@@ -23,8 +22,8 @@ import { LoadingState } from '@/components/states/loading-state';
 import { AccessBadge, CefrBadge } from '@/components/study/study-badges';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { ProgressBar } from '@/components/ui/progress-bar';
@@ -43,9 +42,13 @@ import {
   type LessonCatalogFilters,
 } from './api';
 import { LessonFilterSheet, localizedCategoryName } from './components/lesson-filter-sheet';
+import { LessonModePickerSheet, activityModeIcon } from './components/lesson-mode-picker-sheet';
 import type { LessonActivityQuickItem, LessonCatalogItem } from './types';
 
 const PAGE_SIZE = 12;
+const LESSON_LIST_KEY_EXTRACTOR = (item: LessonCatalogItem) => item.id;
+const LESSON_LIST_ITEM_TYPE = (item: LessonCatalogItem) => item.sourceType;
+const LESSON_LIST_CONTENT_STYLE = { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 } as const;
 
 function useDebouncedValue(value: string, delayMs: number) {
   const [debounced, setDebounced] = useState(value);
@@ -58,16 +61,14 @@ function useDebouncedValue(value: string, delayMs: number) {
 
 function playableModesForLesson(lesson: LessonCatalogItem): LessonActivityQuickItem[] {
   return (lesson.activityItems ?? []).filter(
-    (item) => item.activityType === 'WATCH' || item.activityType === 'DICTATION',
+    (item) =>
+      item.activityType === 'WATCH'
+      || item.activityType === 'DICTATION'
+      || item.activityType === 'SHADOWING',
   );
 }
 
-function defaultActivityForLesson(lesson: LessonCatalogItem): LessonActivityQuickItem | undefined {
-  const modes = playableModesForLesson(lesson);
-  return modes.find((item) => item.activityType === 'WATCH') ?? modes[0];
-}
-
-function LessonThumbnail({ lesson }: { lesson: LessonCatalogItem }) {
+const LessonThumbnail = memo(function LessonThumbnail({ lesson }: { lesson: LessonCatalogItem }) {
   const { t } = useTranslation('mobile');
   const [failedUri, setFailedUri] = useState<string | null>(null);
   const isYoutube = lesson.sourceType === 'YOUTUBE';
@@ -129,35 +130,26 @@ function LessonThumbnail({ lesson }: { lesson: LessonCatalogItem }) {
   // Unified editorial Audio cover for AUDIO and TEXT lessons without artwork
   return (
     <View className="relative h-[86px] w-[118px] shrink-0 items-center justify-center overflow-hidden rounded-xl border border-primary/15 bg-primary-subtle/75">
-      <View className="h-11 w-11 items-center justify-center rounded-full bg-surface">
-        <Icon icon={Headphones} size={20} tone="primary" accessible={false} />
+        <View className="h-11 w-11 items-center justify-center rounded-full bg-surface">
+          <Icon icon={Headphones} size={20} tone="primary" accessible={false} />
+        </View>
+        {durationLabel ? (
+          <View className="absolute bottom-1.5 right-1.5 rounded-md bg-surface/95 px-1.5 py-0.5">
+            <Text numeric className="text-[10px] font-semibold text-foreground">
+              {durationLabel}
+            </Text>
+          </View>
+        ) : null}
       </View>
-      {lesson.cefr && lesson.cefr !== 'UNKNOWN' ? (
-        <View className="absolute left-1.5 top-1.5 rounded-full bg-surface px-2 py-0.5">
-          <Text className="text-[10px] font-bold text-primary">
-            {lesson.cefr}
-          </Text>
-        </View>
-      ) : null}
-      {durationLabel ? (
-        <View className="absolute bottom-1.5 right-1.5 rounded-md bg-surface/95 px-1.5 py-0.5">
-          <Text numeric className="text-[10px] font-semibold text-foreground">
-            {durationLabel}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
+    );
+});
 
 const LessonCard = memo(function LessonCard({
   lesson,
-  onOpenLesson,
-  onOpenActivity,
+  onSelectLesson,
 }: {
   lesson: LessonCatalogItem;
-  onOpenLesson: (lesson: LessonCatalogItem) => void;
-  onOpenActivity: (lesson: LessonCatalogItem, activity: LessonActivityQuickItem) => void;
+  onSelectLesson: (lesson: LessonCatalogItem) => void;
 }) {
   const { t } = useTranslation('mobile');
   const playableModes = useMemo(() => playableModesForLesson(lesson), [lesson]);
@@ -174,95 +166,114 @@ const LessonCard = memo(function LessonCard({
   ].filter(Boolean);
 
   return (
-    <Card className="mb-3 gap-3 border border-border/70" padding="md">
-      <AnimatedPressable
+    <Card className="mb-3 border border-border/70" padding="md">
+      <Pressable
         accessibilityRole="button"
-        onPress={() => onOpenLesson(lesson)}
-        className="flex-row items-start gap-3 active:opacity-80"
+        onPress={() => onSelectLesson(lesson)}
+        className="gap-3 active:opacity-80"
       >
-        <LessonThumbnail lesson={lesson} />
-        <View className="min-w-0 flex-1 gap-1.5">
-          <Text variant="subtitle" numberOfLines={2} className="font-bold leading-5 text-foreground">
-            {lesson.title}
-          </Text>
+        <View className="flex-row items-start gap-3">
+          <LessonThumbnail lesson={lesson} />
+          <View className="min-w-0 flex-1 gap-1.5">
+            <Text variant="subtitle" numberOfLines={2} className="font-bold leading-5 text-foreground">
+              {lesson.title}
+            </Text>
 
-          <View className="flex-row flex-wrap items-center gap-1.5">
-            {lesson.sourceType === 'YOUTUBE' && lesson.cefr && lesson.cefr !== 'UNKNOWN' ? (
-              <CefrBadge level={lesson.cefr} />
-            ) : null}
-            {lesson.requiredFeatureKey === 'lesson.plus-lessons' || lesson.locked ? (
-              <AccessBadge
-                plan={lesson.requiredFeatureKey === 'lesson.plus-lessons' ? 'PLUS' : 'FREE'}
-                locked={lesson.locked}
-              />
-            ) : null}
-            {lesson.progress.status === 'COMPLETED' ? (
-              <Badge
-                tone="success"
-                label={t('lessons.status.COMPLETED')}
-                icon={<Icon icon={CheckCircle2} size={11} tone="success" accessible={false} />}
-              />
-            ) : lesson.progress.status === 'IN_PROGRESS' ? (
-              <Badge tone="primary" label={t('lessons.status.IN_PROGRESS')} />
+            <View className="flex-row flex-wrap items-center gap-1.5">
+              {lesson.cefr && lesson.cefr !== 'UNKNOWN' ? (
+                <CefrBadge level={lesson.cefr} />
+              ) : null}
+              {lesson.requiredFeatureKey === 'lesson.plus-lessons' || lesson.locked ? (
+                <AccessBadge
+                  plan={lesson.requiredFeatureKey === 'lesson.plus-lessons' ? 'PLUS' : 'FREE'}
+                  locked={lesson.locked}
+                />
+              ) : null}
+              {lesson.progress.status === 'COMPLETED' ? (
+                <Badge
+                  tone="success"
+                  label={t('lessons.status.COMPLETED')}
+                  icon={<Icon icon={CheckCircle2} size={11} tone="success" accessible={false} />}
+                />
+              ) : lesson.progress.status === 'IN_PROGRESS' ? (
+                <Badge tone="primary" label={t('lessons.status.IN_PROGRESS')} />
+              ) : null}
+            </View>
+
+            {metaParts.length > 0 ? (
+              <Text variant="caption" numberOfLines={1} className="text-muted-foreground">
+                {metaParts.join(' · ')}
+              </Text>
             ) : null}
           </View>
-
-          {metaParts.length > 0 ? (
-            <Text variant="caption" numberOfLines={1} className="text-muted-foreground">
-              {metaParts.join(' · ')}
-            </Text>
-          ) : null}
         </View>
-      </AnimatedPressable>
 
-      {progress > 0 ? (
-        <ProgressBar value={progress} accessibilityLabel={t('lessons.progress')} />
-      ) : null}
+        {playableModes.length > 0 || progress > 0 ? (
+          <View className="gap-2 border-t border-border/45 pt-2.5">
+            {progress > 0 ? (
+              <ProgressBar
+                value={progress}
+                tone={lesson.progress.status === 'COMPLETED' ? 'success' : 'primary'}
+                accessibilityLabel={t('lessons.progress')}
+              />
+            ) : null}
 
-      {playableModes.length > 0 ? (
-        <View className="flex-row gap-2">
-          {playableModes.map((mode) => {
-            const isWatch = mode.activityType === 'WATCH';
-            const completed = mode.status === 'COMPLETED';
-            return (
-              <Button
-                key={mode.id}
-                size="sm"
-                shape="pill"
-                variant={isWatch ? 'default' : 'soft'}
-                className="flex-1"
-                leftIcon={
-                  <Icon
-                    icon={isWatch ? PlayCircle : PenLine}
-                    size="inline"
-                    tone={isWatch ? 'primaryForeground' : 'primary'}
-                  />
-                }
-                rightIcon={
-                  completed ? (
-                    <Icon
-                      icon={CheckCircle2}
-                      size="inline"
-                      tone={isWatch ? 'primaryForeground' : 'success'}
-                    />
-                  ) : undefined
-                }
-                onPress={() => onOpenActivity(lesson, mode)}
-              >
-                <Text
-                  numberOfLines={1}
-                  className={cn(
-                    'px-0.5 text-xs font-semibold',
-                    isWatch ? 'text-primary-foreground' : 'text-primary',
-                  )}
-                >
-                  {t(`lessons.activities.${mode.activityType}`)}
-                </Text>
-              </Button>
-            );
-          })}
-        </View>
-      ) : null}
+            {playableModes.length > 0 ? (
+              <View className="flex-row items-center justify-between gap-2">
+                <View className="min-w-0 flex-1 flex-row items-center gap-3">
+                  {playableModes.map((mode) => {
+                    const ModeIcon = activityModeIcon(mode.activityType);
+                    const isCompleted = mode.status === 'COMPLETED';
+                    const isInProgress = mode.status === 'IN_PROGRESS';
+                    const statusLabel = isCompleted
+                      ? '✓'
+                      : mode.totalItems > 0 && mode.activityType !== 'WATCH'
+                        ? `${mode.completedItems}/${mode.totalItems}`
+                        : null;
+                    return (
+                      <View key={mode.id} className="flex-row items-center gap-1">
+                        <Icon
+                          icon={ModeIcon}
+                          size={13}
+                          tone={isCompleted ? 'success' : isInProgress ? 'primary' : 'muted'}
+                          accessible={false}
+                        />
+                        <Text
+                          variant="micro"
+                          numberOfLines={1}
+                          className={cn(
+                            'font-medium',
+                            isCompleted
+                              ? 'font-semibold text-success'
+                              : isInProgress
+                                ? 'font-semibold text-primary'
+                                : 'text-muted-foreground',
+                          )}
+                        >
+                          {t(`lessons.tabs.${mode.activityType}`)}
+                        </Text>
+                        {statusLabel ? (
+                          <Text
+                            variant="micro"
+                            numeric
+                            className={cn(
+                              'text-[11px] font-bold',
+                              isCompleted ? 'text-success' : 'text-primary',
+                            )}
+                          >
+                            {statusLabel}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+                <Icon icon={ChevronRight} size={16} tone="muted" accessible={false} />
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+      </Pressable>
     </Card>
   );
 });
@@ -276,6 +287,7 @@ export function LessonLibraryScreen() {
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<LessonCatalogFilters>({});
   const [lockedLesson, setLockedLesson] = useState<LessonCatalogItem | null>(null);
+  const [modePickerLesson, setModePickerLesson] = useState<LessonCatalogItem | null>(null);
   const q = useDebouncedValue(search, 300);
   const normalizedFilters = useMemo(() => ({ ...filters, q: q.trim() || undefined }), [filters, q]);
 
@@ -311,26 +323,25 @@ export function LessonLibraryScreen() {
     setDraftFilters({});
   }, []);
 
-  const openLesson = useCallback((lesson: LessonCatalogItem) => {
+  const handleSelectLesson = useCallback((lesson: LessonCatalogItem) => {
     if (lesson.locked) {
       setLockedLesson(lesson);
       return;
     }
-    const primaryActivity = defaultActivityForLesson(lesson);
-    if (primaryActivity) {
-      router.push(buildLessonActivityRoute({ lessonId: lesson.id, activityId: primaryActivity.id }));
+    const modes = playableModesForLesson(lesson);
+    if (modes.length > 0) {
+      setModePickerLesson(lesson);
       return;
     }
     router.push(buildLessonRoute({ lessonId: lesson.id }));
   }, [router]);
 
-  const openActivity = useCallback((lesson: LessonCatalogItem, activity: LessonActivityQuickItem) => {
-    if (lesson.locked) {
-      setLockedLesson(lesson);
-      return;
-    }
-    router.push(buildLessonActivityRoute({ lessonId: lesson.id, activityId: activity.id }));
-  }, [router]);
+  const handleSelectModeFromPicker = useCallback((activityId: string) => {
+    if (!modePickerLesson) return;
+    const lessonId = modePickerLesson.id;
+    setModePickerLesson(null);
+    router.push(buildLessonActivityRoute({ lessonId, activityId }));
+  }, [modePickerLesson, router]);
 
   const categoryLabel = useCallback((id: string) => {
     const category = categories.data?.find((item) => item.id === id);
@@ -343,8 +354,24 @@ export function LessonLibraryScreen() {
   }, [channels.data]);
 
   const renderLesson = useCallback(({ item }: { item: LessonCatalogItem }) => (
-    <LessonCard lesson={item} onOpenLesson={openLesson} onOpenActivity={openActivity} />
-  ), [openActivity, openLesson]);
+    <LessonCard lesson={item} onSelectLesson={handleSelectLesson} />
+  ), [handleSelectLesson]);
+
+  const modePickerModes = useMemo(
+    () => (modePickerLesson ? playableModesForLesson(modePickerLesson) : []),
+    [modePickerLesson],
+  );
+  const lockedLessonError = useMemo(
+    () =>
+      lockedLesson
+        ? new ApiError({
+            kind: 'forbidden',
+            code: 'FEATURE_ENTITLEMENT_REQUIRED',
+            featureKey: lockedLesson.requiredFeatureKey ?? undefined,
+          })
+        : null,
+    [lockedLesson],
+  );
 
   const header = useMemo(() => (
     <View className="gap-3 pb-3">
@@ -438,7 +465,9 @@ export function LessonLibraryScreen() {
     <Screen edges={['top']} scroll={false} padded={false}>
       <FlashList
         data={items}
-        keyExtractor={(item) => item.id}
+        keyExtractor={LESSON_LIST_KEY_EXTRACTOR}
+        getItemType={LESSON_LIST_ITEM_TYPE}
+        drawDistance={400}
         renderItem={renderLesson}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={header}
@@ -447,11 +476,19 @@ export function LessonLibraryScreen() {
             : <EmptyState title={t('lessons.emptyTitle')} message={t('lessons.emptyMessage')} />}
         ListFooterComponent={lessons.isFetchingNextPage ? <LoadingState label={t('lessons.loadingMore')} />
           : lessons.isFetchNextPageError ? <ErrorState message={t('lessons.loadFailed')} onRetry={() => void lessons.fetchNextPage()} /> : null}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 24 }}
+        contentContainerStyle={LESSON_LIST_CONTENT_STYLE}
         onEndReached={() => {
           if (lessons.hasNextPage && !lessons.isFetching && !lessons.isFetchNextPageError) void lessons.fetchNextPage();
         }}
         onEndReachedThreshold={0.4}
+      />
+
+      <LessonModePickerSheet
+        open={Boolean(modePickerLesson)}
+        onClose={() => setModePickerLesson(null)}
+        lesson={modePickerLesson}
+        modes={modePickerModes}
+        onSelectMode={handleSelectModeFromPicker}
       />
 
       <LessonFilterSheet
@@ -473,11 +510,7 @@ export function LessonLibraryScreen() {
         open={Boolean(lockedLesson)}
         onClose={() => setLockedLesson(null)}
         featureLabel={lockedLesson?.title}
-        error={lockedLesson ? new ApiError({
-          kind: 'forbidden',
-          code: 'FEATURE_ENTITLEMENT_REQUIRED',
-          featureKey: lockedLesson.requiredFeatureKey ?? undefined,
-        }) : null}
+        error={lockedLessonError}
       />
     </Screen>
   );

@@ -135,6 +135,7 @@ public class LearnerPronunciationJobHandler implements JobHandler {
                         entitlements.settleQuota(attempt.reservationId());
                     }
                     String transcript = output.path("transcript").asText("");
+                    JsonNode sanitized = LearnerPronunciationAttempts.sanitizeResult(output);
                     shadowingCompletion.recordScoredAttempt(
                         attempt.learnerId(),
                         attempt.lessonId(),
@@ -143,7 +144,7 @@ public class LearnerPronunciationJobHandler implements JobHandler {
                         attempt.id(),
                         finalScore,
                         transcript,
-                        mapper.writeValueAsString(output)
+                        mapper.writeValueAsString(sanitized)
                     );
                     publishAssessmentEvidence(attempt, output);
                 } else {
