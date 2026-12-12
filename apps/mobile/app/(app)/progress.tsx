@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { RecentPractice } from '@/features/progress/recent-practice';
 import { BackButton } from '@/components/navigation/back-button';
 import { Screen } from '@/components/ui/screen';
 import { ScreenHeader } from '@/components/ui/screen-header';
@@ -11,6 +12,7 @@ export default function ProgressScreen() {
       <BackButton label={t('progress.back')} />
       <ScreenHeader title={t('progress.title')} />
       <LearnerProgress />
+      <RecentPractice />
     </Screen>
   );
 }

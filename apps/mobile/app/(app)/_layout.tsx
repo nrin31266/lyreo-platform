@@ -7,6 +7,7 @@ import { LoadingState } from '@/components/states/loading-state';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
 import { LearnerGateProvider, useOptionalLearnerGate } from '@/features/account/learner-gate';
+import { TutorProvider } from '@/features/chat/tutor-provider';
 import { APP_ROUTES } from '@/navigation/routes';
 import { useAppTheme } from '@/providers/AppThemeProvider';
 
@@ -76,6 +77,8 @@ function AppGateStack() {
       <Stack.Screen name="progress" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="sources" />
+      <Stack.Screen name="tutor/index" />
+      <Stack.Screen name="tutor/[conversationId]" />
     </Stack>
   );
 }
@@ -83,7 +86,7 @@ function AppGateStack() {
 export default function AppLayout() {
   return (
     <LearnerGateProvider>
-      <AppGateStack />
+      <TutorProvider><AppGateStack /></TutorProvider>
     </LearnerGateProvider>
   );
 }

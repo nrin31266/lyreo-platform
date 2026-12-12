@@ -67,11 +67,17 @@ export const APP_ROUTES = {
   progress: '/(app)/progress',
   settings: '/(app)/settings',
   sources: '/(app)/sources',
+  tutor: '/(app)/tutor',
+  tutorConversation: '/(app)/tutor/[conversationId]',
   dev: {
     uiKit: '/dev/ui-kit',
     mediaLab: '/dev/media-lab',
   },
 } as const;
+
+export function buildTutorConversationRoute(conversationId: string) {
+  return { pathname: APP_ROUTES.tutorConversation, params: { conversationId } } as const;
+}
 
 export function parseVocabularyId(raw: string | string[] | undefined): string | null {
   const value = Array.isArray(raw) ? (raw.length === 1 ? raw[0] : undefined) : raw;
@@ -96,12 +102,13 @@ export function buildVocabularyCollectionRoute(collectionId: string) {
   return { pathname: APP_ROUTES.vocabulary.collection, params: { collectionId } } as const;
 }
 
-export function buildVocabularyDueRoute(params?: { collectionId?: string; collectionName?: string }) {
+export function buildVocabularyDueRoute(params?: { collectionId?: string; collectionName?: string; focusCardId?: string }) {
   return {
     pathname: APP_ROUTES.vocabulary.due,
     params: {
       ...(params?.collectionId ? { collectionId: params.collectionId } : {}),
       ...(params?.collectionName ? { collectionName: params.collectionName } : {}),
+      ...(params?.focusCardId ? { focusCardId: params.focusCardId } : {}),
     },
   } as const;
 }

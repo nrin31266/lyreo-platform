@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.List;
@@ -56,6 +57,7 @@ public class EnglishTutorController {
             request.learnerLevel(),
             request.question(),
             request.title(),
+            request.context() == null ? null : request.context().toContext(),
             idempotencyKey
         );
         return new AskResponse(
@@ -122,8 +124,22 @@ public class EnglishTutorController {
         @Size(max = 2000)
         String question,
         @Size(max = 120)
-        String title
+        String title,
+        @Valid StudyContextRequest context
     ) {}
+
+    public record StudyContextRequest(
+        @NotBlank @Pattern(regexp = "lesson_sentence|lexicon_entry|grammar_question|toeic_question|vocabulary_entry|general")
+        String sourceType,
+        @Size(max = 120)
+        String title,
+        @Size(max = 1200)
+        String excerpt
+    ) {
+        EnglishTutorService.StudyContext toContext() {
+            return new EnglishTutorService.StudyContext(sourceType, title, excerpt);
+        }
+    }
 
     public record RenameConversationRequest(
         @NotBlank(message = "title is required")

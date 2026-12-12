@@ -5,6 +5,8 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import { Pressable, Text as RNText, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
+import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
+import { useTutorLauncher } from '@/features/chat/tutor-launcher';
 import { generateIdempotencyKey } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { Button } from '@/components/ui/button';
@@ -210,6 +212,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
 });
 
 export const WatchPractice = memo(function WatchPractice({
+  lessonTitle,
   lessonId,
   activityId,
   data,
@@ -218,6 +221,7 @@ export const WatchPractice = memo(function WatchPractice({
   onAnnotation,
   onLookupWord,
 }: {
+  lessonTitle: string;
   lessonId: string;
   activityId: string;
   data: LessonActivity;
@@ -230,6 +234,7 @@ export const WatchPractice = memo(function WatchPractice({
   const client = useApiClient();
   const queryClient = useQueryClient();
   const { settings, patchSettings } = useLessonModeSettings('WATCH');
+  const launchTutor = useTutorLauncher();
 
   const [selectedSentenceId, setSelectedSentenceId] = useState<string | undefined>(
     data.sentences[0]?.id,
@@ -620,6 +625,16 @@ export const WatchPractice = memo(function WatchPractice({
 
   return (
     <View className="flex-1">
+      {launchTutor && currentActiveSentence?.text ? (
+        <View className="px-2.5">
+          <AskAiTrigger variant="ghost" className="self-start" context={{
+            sourceType: 'lesson_sentence', title: lessonTitle, excerpt: currentActiveSentence.text,
+          }} onPress={(context) => {
+            transportRef.current.pause();
+            launchTutor(context);
+          }} />
+        </View>
+      ) : null}
       <FlashList
         ref={transcriptListRef}
         data={sentences}

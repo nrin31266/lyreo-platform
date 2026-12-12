@@ -11,6 +11,7 @@ import { FlatList, Pressable, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
+import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
 import { queryKeys } from '@/api/query-keys';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -616,6 +617,9 @@ export const DictationPractice = memo(function DictationPractice({
                 {displayTranslation}
               </Text>
             ) : null}
+            {displayExpectedText ? <AskAiTrigger variant="ghost" className="self-start" context={{
+              sourceType: 'lesson_sentence', excerpt: displayExpectedText,
+            }} /> : null}
           </View>
         ) : null}
       </Card>

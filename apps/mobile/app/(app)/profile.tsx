@@ -3,6 +3,7 @@ import { Bell, BookOpen, ChartNoAxesCombined, LogOut, Monitor, Moon, SlidersHori
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { MessageSquare } from 'lucide-react-native';
 import { useSession } from '@/auth/use-session';
 import { BackButton } from '@/components/navigation/back-button';
 import { Avatar } from '@/components/ui/avatar';
@@ -114,6 +115,9 @@ export default function ProfileScreen() {
         <Divider className="mx-4" />
         <ListItem title={t('vocabularyStudy.attribution')} left={<Icon icon={BookOpen} tone="primary" />} showChevron
           onPress={() => router.push(APP_ROUTES.sources)} />
+        <Divider className="mx-4" />
+        <ListItem title={t('chat.tutor')} left={<Icon icon={MessageSquare} tone="primary" />} showChevron
+          onPress={() => router.push(APP_ROUTES.tutor)} />
       </ListSection>
 
       <Button

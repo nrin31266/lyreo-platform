@@ -11,6 +11,7 @@ import { Screen } from '@/components/ui/screen';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
+import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
 import { APP_ROUTES, buildLexiconSearchRoute, type LexiconEntryTarget } from '@/navigation/routes';
 import { spacing } from '@/theme';
 import { LexiconErrorState } from './components/lexicon-error-state';
@@ -53,6 +54,7 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
   const locale = i18n.resolvedLanguage ?? i18n.language;
   const [choice, setChoice] = useState<ReadingMode | null>(null);
   const modes = availableReadingModes(entry);
+  const focusedSense = entry.senses.find((sense) => sense.id === senseId) ?? entry.senses[0];
   const mode = choice && modes.includes(choice) ? choice : preferredReadingMode(entry, locale, senseId);
   const groups = senseGroups(entry, mode);
   const reading = entry.pronunciationVariants.find(variant => variant.notation);
@@ -97,6 +99,10 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
       {!modes.includes('en-vi') ? <AlertBanner message={t('lexicon.missingVi')} /> : null}
       {!modes.includes('en-en') ? <AlertBanner message={t('lexicon.missingEn')} /> : null}
       <LexiconPronunciationSection entry={entry} />
+      <AskAiTrigger className="self-start" context={{
+        sourceType: 'lexicon_entry', title: entry.canonicalForm,
+        excerpt: focusedSense?.definitionEn ?? focusedSense?.translationVi ?? undefined,
+      }} />
       <View className="gap-2.5">
         <View className="flex-row items-center justify-between gap-2 px-0.5">
           <Text variant="h2" accessibilityRole="header">{t('lexicon.meanings')}</Text>

@@ -77,6 +77,8 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/toeic-session.tsx',
     './(app)/toeic-history.tsx',
     './(app)/progress.tsx',
+    './(app)/tutor/index.tsx',
+    './(app)/tutor/[conversationId].tsx',
     './(app)/settings.tsx',
     './(app)/sources.tsx',
     './sign-in.tsx',

@@ -8,6 +8,7 @@ export const queryKeys = {
   entitlements: {
     all: () => ['entitlements'] as const,
   },
+  mediaWarmup: () => ['media-warmup'] as const,
   vocabulary: {
     all: () => ['vocabulary'] as const,
     packs: (params?: Record<string, unknown>) => ['vocabulary', 'packs', params ?? {}] as const,

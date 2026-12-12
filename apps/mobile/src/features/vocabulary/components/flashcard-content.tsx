@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { ArrowLeftRight, BookOpen, Link2, Pause, Volume2, VolumeX } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -17,12 +18,16 @@ import { entrySaveInput, primaryMeaning, protectedEntryMedia, studyErrorKey } fr
 import type { EntryAudioSlot, StudyEntry } from '../study-types';
 import { useSavedVocabularyStatus } from '../use-saved-vocabulary-status';
 import type { useVocabularyAudio } from '../use-vocabulary-audio';
+import { useWarmFlashcardImage } from '../use-flashcard-warmup';
 import { coreMediaUrl } from './study-shared';
 
 type Audio = ReturnType<typeof useVocabularyAudio>;
 
 export function FlashcardImage({ entry, size = 88 }: { entry: StudyEntry; size?: number }) {
   const uri = coreMediaUrl(protectedEntryMedia(entry, 'image'));
+  const warmImage = useWarmFlashcardImage(entry);
+  if (uri && warmImage) return <Image source={{ uri: warmImage }} cachePolicy="none" contentFit="contain"
+    style={{ width: size, height: size, borderRadius: 12 }} importantForAccessibility="no" />;
   return uri ? <AuthImage uri={uri} cacheKey={`vocabulary-entry:${entry.id}:${entry.revision}:${entry.imageId}`}
     cachePolicy="memory-disk" transition={0} fallbackVariant="cover" compactFallback contentFit="contain"
     className="rounded-xl" style={{ width: size, height: size }} /> : null;

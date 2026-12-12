@@ -694,6 +694,14 @@ MOB-07/10/11/14 callers. Missing/error results are unknown, not a fabricated uns
     In both the Learner and Admin gamification summaries, `currentStreak` is zero after a full UTC day without study or when there is no history, and `studiedToday` indicates whether `lastStudyDate` matches today's UTC date.
   - Learner Analytics: `GET /api/v1/analytics/overview` (returns localized `label` and `labelEn` for all `weaknessType` categories).
   - Admin Analytics: `GET /api/v1/admin/analytics/summary`, `GET /api/v1/admin/analytics/dashboard?days=7|14|30` (unified operational dashboard KPIs with prior-period deltas, continuous daily series, jobs/AI/account health, content inventory, top curriculum paths, and weakness hotspots), `GET /api/v1/admin/analytics/learners/{learnerId}`, `GET /api/v1/admin/analytics/learners/{learnerId}/study-profile`.
-  - Learner Chat: `POST /api/v1/chat/ask` (supports `Idempotency-Key` replay / `409` conflict), `GET /api/v1/chat/conversations` (paginated `{items, total, page, size, hasMore}` with `lastMessagePreview` & `messageCount`), `GET/PATCH/DELETE /api/v1/chat/conversations/{id}`.
+  - Learner Chat: `POST /api/v1/chat/ask` returns a completed JSON reply and the remaining quota.
+    Its optional `context` contains `sourceType` (`lesson_sentence`, `lexicon_entry`,
+    `grammar_question`, `toeic_question`, `vocabulary_entry` or `general`), optional `title`
+    (120 characters) and optional `excerpt` (1,200 characters).
+    Core uses it as study material and stores the learner's question as entered.
+    `Idempotency-Key` supports replay. Reusing a key with changed question or study context
+    returns `409`. A failed tutor execution releases its quota reservation.
+    `GET /api/v1/chat/conversations` returns paginated `{items, total, page, size, hasMore}` with
+    `lastMessagePreview` and `messageCount`. Owners can `GET/PATCH/DELETE /api/v1/chat/conversations/{id}`.
   - Admin Chat: `GET /api/v1/admin/chat/summary` (privacy-preserving aggregate telemetry & thread metadata only).
   - Admin Content Media: `GET /api/v1/admin/content-media` (`page`, `size`, `query`, `kind`), `POST /api/v1/admin/content-media`, `GET /api/v1/admin/content-media/{id}`, `DELETE /api/v1/admin/content-media/{id}`, `GET /api/v1/admin/content-media/{id}/file`.
