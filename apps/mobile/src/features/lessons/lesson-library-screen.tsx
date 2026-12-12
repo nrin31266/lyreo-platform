@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   CheckCircle2,
   ChevronRight,
@@ -281,8 +281,11 @@ export function LessonLibraryScreen() {
   const { t, i18n } = useTranslation('mobile');
   const client = useApiClient();
   const router = useRouter();
+  const { activity } = useLocalSearchParams<{ activity?: string }>();
+  const routeActivity = activity === 'WATCH' || activity === 'DICTATION' || activity === 'SHADOWING'
+    ? activity : undefined;
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState<LessonCatalogFilters>({});
+  const [filters, setFilters] = useState<LessonCatalogFilters>({ activity: routeActivity });
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [draftFilters, setDraftFilters] = useState<LessonCatalogFilters>({});
   const [lockedLesson, setLockedLesson] = useState<LessonCatalogItem | null>(null);
@@ -290,7 +293,11 @@ export function LessonLibraryScreen() {
   const q = useDebouncedValue(search, 300);
   const normalizedFilters = useMemo(() => ({ ...filters, q: q.trim() || undefined }), [filters, q]);
 
-  const activeFilterCount = [filters.sourceType, filters.cefr, filters.categoryId, filters.channelId].filter(Boolean).length;
+  useEffect(() => {
+    setFilters((previous) => previous.activity === routeActivity ? previous : { ...previous, activity: routeActivity });
+  }, [routeActivity]);
+
+  const activeFilterCount = [filters.activity, filters.sourceType, filters.cefr, filters.categoryId, filters.channelId].filter(Boolean).length;
 
   const categories = useQuery({
     queryKey: [...queryKeys.lessons.all(), 'categories'],
@@ -328,12 +335,17 @@ export function LessonLibraryScreen() {
       return;
     }
     const modes = playableModesForLesson(lesson);
+    const target = filters.activity && modes.find((mode) => mode.activityType === filters.activity);
+    if (target) {
+      router.push(buildLessonActivityRoute({ lessonId: lesson.id, activityId: target.id }));
+      return;
+    }
     if (modes.length > 0) {
       setModePickerLesson(lesson);
       return;
     }
     router.push(buildLessonRoute({ lessonId: lesson.id }));
-  }, [router]);
+  }, [filters.activity, router]);
 
   const handleSelectModeFromPicker = useCallback((activityId: string) => {
     if (!modePickerLesson) return;
@@ -468,7 +480,14 @@ export function LessonLibraryScreen() {
         drawDistance={400}
         renderItem={renderLesson}
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={header}
+        ListHeaderComponent={<>
+          {header}
+          {filters.activity ? <View className="mb-3 self-start">
+            <Chip selected label={t(`lessons.activities.${filters.activity}`, { defaultValue: filters.activity })}
+              icon={<Icon icon={X} size={13} tone="primaryForeground" accessible={false} />}
+              onPress={() => setFilters((prev) => ({ ...prev, activity: undefined }))} />
+          </View> : null}
+        </>}
         ListEmptyComponent={lessons.isLoading ? <LoadingState label={t('lessons.loading')} />
           : lessons.isError ? <ErrorState message={t('lessons.loadFailed')} onRetry={() => void lessons.refetch()} />
             : <EmptyState title={t('lessons.emptyTitle')} message={t('lessons.emptyMessage')} />}

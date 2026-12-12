@@ -2,24 +2,10 @@ import { MessageSquare } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import type { AskAiContext } from './tutor-api';
+import { useTutorLauncher } from './tutor-launcher';
 
-export type AskAiSourceType =
-  | 'lesson_sentence'
-  | 'lexicon_entry'
-  | 'grammar_question'
-  | 'toeic_question'
-  | 'vocabulary_entry'
-  | 'general';
-
-export type AskAiContext = {
-  sourceType: AskAiSourceType;
-  sourceId?: string;
-  title?: string;
-  excerpt?: string;
-  promptHint?: string;
-  learnerLevel?: string;
-  metadata?: Record<string, string | number | boolean | undefined>;
-};
+export type { AskAiContext, AskAiSourceType } from './tutor-api';
 
 export type AskAiTriggerProps = {
   context: AskAiContext;
@@ -41,16 +27,20 @@ export function AskAiTrigger({
   className,
 }: AskAiTriggerProps) {
   const { t } = useTranslation('mobile');
+  const tutor = useTutorLauncher();
+  const launch = onPress ?? tutor;
+  if (!launch) return null;
   const resolvedLabel = label ?? t('chat.askAi');
 
   return (
     <Button
       size={size}
       variant={variant}
+      haptic
       className={className}
-      disabled={disabled || !onPress}
+      disabled={disabled}
       leftIcon={<Icon icon={MessageSquare} size="inline" tone="primary" />}
-      onPress={() => onPress?.(context)}
+      onPress={() => launch(context)}
     >
       {resolvedLabel}
     </Button>

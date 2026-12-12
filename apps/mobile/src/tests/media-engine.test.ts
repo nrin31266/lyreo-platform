@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { registerPurgeHandler, runRegisteredPurgeHandlers } from '../api/purge-registry';
+import { sharedRateLimitTracker } from '../api/rate-limit';
 import { sessionEvents } from '../auth/session-events';
 import {
   type AudioCacheDriver,
@@ -232,6 +233,7 @@ test('audio cache deletes .part and throws typed error on 403, 404, and 429 Retr
 
   nextStatus = 429;
   nextHeaders = { 'retry-after': '42' };
+  const beforeRateLimit = Date.now();
   await assert.rejects(
     () => cache.getCachedAudioUri('https://core.lyreo.test/c.mp3', auth),
     (err) =>
@@ -241,6 +243,8 @@ test('audio cache deletes .part and throws typed error on 403, 404, and 429 Retr
       && err.retryAfterSeconds === 42,
   );
   assert.equal(harness.files.size, 0);
+  assert.ok((sharedRateLimitTracker.getCooldownUntil('media') ?? 0) >= beforeRateLimit + 42_000);
+  sharedRateLimitTracker.clear();
 });
 
 test('audio cache refreshes token once on 401 and retries download once', async () => {

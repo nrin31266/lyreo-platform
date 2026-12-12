@@ -10,8 +10,10 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Text } from '@/components/ui/text';
 import type { AssessmentFeedback, AssessmentGroup } from '@/features/assessment/assessment-types';
 import { AskAiTrigger, type AskAiContext } from '@/features/chat/ask-ai-trigger';
+import { useTutorLauncher } from '@/features/chat/tutor-launcher';
 import { GrammarStemText } from '@/features/grammar/components/grammar-stem-text';
 import { SaveWordButton } from '@/features/vocabulary/save-word-button';
+import { vocabularyNoteEntries } from '@/features/vocabulary/vocabulary-note';
 import { formatStudyText } from '@/lib/format-study-text';
 import { buildLexiconSearchRoute } from '@/navigation/routes';
 import { buildToeicAskAiContext } from '../toeic-presentation';
@@ -27,20 +29,6 @@ export function toeicAnswerLabel(question: AssessmentFeedback) {
     : `${question.answer ?? '—'} → ${question.correctAnswer ?? '—'}`;
 }
 
-function vocabularyEntries(note: string) {
-  const seen = new Set<string>();
-  return note.split(/\r?\n|;/).flatMap((line) => {
-    const match = /^\s*[-•]?\s*([^:=–]{1,80}?)\s*(?:[:=]|\s[–—-]\s)\s*(.+)$/.exec(line);
-    if (!match?.[1] || !match[2]) return [];
-    const term = match[1].trim();
-    if (!term || term.split(/\s+/).length > 8) return [];
-    const key = term.toLowerCase();
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [{ term, meaningVi: match[2].trim() }];
-  });
-}
-
 export const ToeicReviewCard = memo(function ToeicReviewCard({ question, group, sessionId, title, reviewed, flagged, reviewReady, onToggle, onAskAi }: {
   question: AssessmentFeedback; group?: AssessmentGroup; sessionId: string; title: string;
   reviewed: boolean; flagged: boolean; reviewReady: boolean; onToggle: (id: string) => void;
@@ -48,6 +36,8 @@ export const ToeicReviewCard = memo(function ToeicReviewCard({ question, group, 
 }) {
   const { t } = useTranslation('mobile');
   const router = useRouter();
+  const tutor = useTutorLauncher();
+  const launchTutor = onAskAi ?? tutor;
   const [translationsOpen, setTranslationsOpen] = useState(false);
   const status = toeicFeedbackStatus(question);
   const { content } = question;
@@ -58,7 +48,7 @@ export const ToeicReviewCard = memo(function ToeicReviewCard({ question, group, 
     .map((part) => part?.trim())
     .filter((part): part is string => Boolean(part))
     .join('\n') || null;
-  const words = note ? vocabularyEntries(note) : [];
+  const words = note ? vocabularyNoteEntries(note) : [];
   const images = uniqueMedia([...(question.part <= 4 ? group?.media ?? [] : []), ...(content.media ?? [])])
     .filter((asset) => asset.role === 'image');
   const correctText = content.options.find(({ key }) => question.correctAnswer === key)?.text;
@@ -114,6 +104,6 @@ export const ToeicReviewCard = memo(function ToeicReviewCard({ question, group, 
         <SaveWordButton item={{ term: note.trim(), sourceContextType: 'TOEIC', sourceContextId: question.itemId }} />
       </View>}
     </View>}
-    {onAskAi && <AskAiTrigger className="self-start" context={buildToeicAskAiContext(question, group, title)} onPress={onAskAi} />}
+    {launchTutor && <AskAiTrigger className="self-start" context={buildToeicAskAiContext(question, group, title)} onPress={launchTutor} />}
   </View>;
 });

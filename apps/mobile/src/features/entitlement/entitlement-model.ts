@@ -45,7 +45,7 @@ export type UpgradePromptResolution = {
   formattedResetAtUtc?: string;
 };
 
-const utcFormatter = new Intl.DateTimeFormat('en-US', {
+const utcDateOptions: Intl.DateTimeFormatOptions = {
   timeZone: 'UTC',
   year: 'numeric',
   month: 'short',
@@ -53,13 +53,15 @@ const utcFormatter = new Intl.DateTimeFormat('en-US', {
   hour: '2-digit',
   minute: '2-digit',
   hour12: false,
-});
+};
+const utcFormatter = new Intl.DateTimeFormat('en-US', utcDateOptions);
 
-export function formatResetAtUtc(resetAt: string | null | undefined): string | undefined {
+export function formatResetAtUtc(resetAt: string | null | undefined, locale?: string): string | undefined {
   if (!resetAt) return undefined;
   const parsed = new Date(resetAt);
   if (Number.isNaN(parsed.getTime())) return resetAt;
-  return `${utcFormatter.format(parsed)} UTC`;
+  const formatter = locale ? new Intl.DateTimeFormat(locale, utcDateOptions) : utcFormatter;
+  return `${formatter.format(parsed)} UTC`;
 }
 
 export function findFeatureAccess(

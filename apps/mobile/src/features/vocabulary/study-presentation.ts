@@ -1,6 +1,6 @@
 import { ApiError } from '@/api/errors';
 import type { SaveVocabularyItemInput } from './use-save-vocabulary';
-import type { EntryMediaSlot, StudyEntry, StudyPack, StudySense, StudyUnit } from './study-types';
+import type { EntryAudioSlot, EntryMediaSlot, StudyEntry, StudyPack, StudySense, StudyUnit } from './study-types';
 
 export function packTitle(pack: Pick<StudyPack, 'titleEn' | 'titleVi'>, locale: string) {
   return locale.startsWith('vi') ? pack.titleVi?.trim() || pack.titleEn : pack.titleEn || pack.titleVi || '';
@@ -15,6 +15,9 @@ export function protectedEntryMedia(entry: StudyEntry, slot: EntryMediaSlot): st
   const asset = entry[`${slot}Id`];
   const expected = asset ? `/api/v1/vocabulary/entries/${entry.id}/media/${asset}` : null;
   return expected && entry[`${slot}Url`] === expected ? expected : null;
+}
+export function vocabularyAudioCacheKey(entry: StudyEntry, slot: EntryAudioSlot) {
+  return `vocabulary:${entry.id}:${entry.revision}:${entry[`${slot}Id`]}`;
 }
 export function protectedPackCover(pack: StudyPack): string | null {
   const expected = `/api/v1/vocabulary/packs/${pack.id}/cover`;

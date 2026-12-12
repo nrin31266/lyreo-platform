@@ -10,6 +10,7 @@ import com.lyreo.chat.domain.ChatConversationDetail;
 import com.lyreo.chat.domain.ChatMessage;
 import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.contracts.errors.ResourceNotFoundException;
+import com.lyreo.contracts.errors.ServiceUnavailableException;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureKey;
 import com.lyreo.entitlement.api.QuotaReservation;
@@ -91,6 +92,18 @@ public class EnglishTutorService {
         String title,
         String idempotencyKey
     ) {
+        return ask(learnerId, conversationId, learnerLevel, question, title, null, idempotencyKey);
+    }
+
+    public AskResult ask(
+        UUID learnerId,
+        UUID conversationId,
+        String learnerLevel,
+        String question,
+        String title,
+        StudyContext context,
+        String idempotencyKey
+    ) {
         Objects.requireNonNull(learnerId, "learnerId");
         if (question == null || question.isBlank()) {
             throw new RequestValidationException("question is required");
@@ -103,16 +116,19 @@ public class EnglishTutorService {
                 + (learnerLevel != null ? learnerLevel.trim() : "")
                 + ":"
                 + normalizedQuestion;
+            if (context != null) {
+                fingerprint = "study-context-v1:" + fingerprint.length() + ":" + fingerprint + ":" + context.fingerprint();
+            }
             return idempotency.execute(
                 learnerId,
                 "CHAT_ASK",
                 key,
                 fingerprint,
                 AskResult.class,
-                () -> executeAsk(learnerId, conversationId, learnerLevel, normalizedQuestion, title, key)
+                () -> executeAsk(learnerId, conversationId, learnerLevel, normalizedQuestion, title, context)
             );
         }
-        return executeAsk(learnerId, conversationId, learnerLevel, normalizedQuestion, title, idempotencyKey);
+        return executeAsk(learnerId, conversationId, learnerLevel, normalizedQuestion, title, context);
     }
 
     private AskResult executeAsk(
@@ -121,7 +137,7 @@ public class EnglishTutorService {
         String learnerLevel,
         String normalizedQuestion,
         String title,
-        String idempotencyKey
+        StudyContext context
     ) {
         List<ChatMessage> history = List.of();
         if (conversationId != null && chatRepository != null) {
@@ -140,6 +156,9 @@ public class EnglishTutorService {
         try {
             Map<String, Object> input = new LinkedHashMap<>();
             input.put("question", normalizedQuestion);
+            if (context != null) {
+                input.put("studyContext", context.asInput());
+            }
             if (!history.isEmpty()) {
                 List<Map<String, String>> recent = history.stream()
                     .skip(Math.max(0, history.size() - 6))
@@ -282,7 +301,10 @@ public class EnglishTutorService {
         if (text == null) {
             text = result.output().get("text");
         }
-        return text == null ? "" : text.toString();
+        if (!(text instanceof String answer) || answer.isBlank()) {
+            throw new ServiceUnavailableException("TUTOR_EMPTY_REPLY", "The tutor did not return a reply", null);
+        }
+        return answer;
     }
 
     private static String resolveTitle(String title, String question) {
@@ -291,6 +313,25 @@ public class EnglishTutorService {
         }
         String trimmed = question.trim();
         return trimmed.length() <= 80 ? trimmed : trimmed.substring(0, 80);
+    }
+
+    public record StudyContext(String sourceType, String title, String excerpt) {
+        public StudyContext {
+            title = title == null ? "" : title.strip();
+            excerpt = excerpt == null ? "" : excerpt.strip();
+        }
+
+        Map<String, String> asInput() {
+            Map<String, String> input = new LinkedHashMap<>();
+            input.put("sourceType", sourceType);
+            if (!title.isBlank()) input.put("title", title);
+            if (!excerpt.isBlank()) input.put("excerpt", excerpt);
+            return input;
+        }
+
+        String fingerprint() {
+            return sourceType + ":" + title.length() + ":" + title + ":" + excerpt;
+        }
     }
 
     public record AskResult(

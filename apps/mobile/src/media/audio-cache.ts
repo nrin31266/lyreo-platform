@@ -1,5 +1,6 @@
 import { runFullPurgePipeline } from '@/api/full-purge';
 import { registerPurgeHandler } from '@/api/purge-registry';
+import { sharedRateLimitTracker } from '@/api/rate-limit';
 import { sessionEvents } from '@/auth/session-events';
 import { type MediaAuthAdapter, refreshMediaToken } from './types';
 
@@ -686,10 +687,12 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
 
     if (response.status < 200 || response.status >= 300) {
       await cleanupPart();
+      const retryAfterSeconds = parseRetryAfterSeconds(response.headers);
+      if (response.status === 429) sharedRateLimitTracker.recordCooldown('media', retryAfterSeconds);
       throw new AudioCacheError({
         kind: errorKindForStatus(response.status),
         status: response.status,
-        retryAfterSeconds: parseRetryAfterSeconds(response.headers),
+        retryAfterSeconds,
       });
     }
 

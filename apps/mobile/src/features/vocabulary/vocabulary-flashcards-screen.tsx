@@ -47,6 +47,7 @@ import { useVocabularyPack, useVocabularyUnit } from './study-queries';
 import type { PracticeMode } from './study-types';
 import { useStudyAccess } from './use-study-access';
 import { useVocabularyAudio } from './use-vocabulary-audio';
+import { useFlashcardWarmup } from './use-flashcard-warmup';
 import { FlashcardAnswer, FlashcardWord, SrsStateBadge } from './components/flashcard-content';
 import { SrsRatingBar } from './components/srs-rating-bar';
 import { StudyAccessBlocked, StudyFailure, StudyLoading } from './components/study-shared';
@@ -98,6 +99,8 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     queryFn: ({ signal }) => getFlashcards(client, input, signal), retry: false });
   const remaining = (snapshot?.items.length ?? 0) - index;
   const current = snapshot?.items[index + offset], done = Boolean(snapshot && index >= snapshot.items.length), unfinished = Boolean(snapshot && !done);
+  const nextCard = snapshot && remaining > 1 ? snapshot.items[index + (offset + 1) % remaining] : undefined;
+  useFlashcardWarmup(nextCard ? asStudyEntry(nextCard) : undefined, Boolean(current && !pending && !access.blocked));
   const browse = useCallback((direction: -1 | 1) => {
     if (pending || busyRef.current || remaining < 2 || access.blocked) return;
     setOffset(previous => (previous + direction + remaining) % remaining);

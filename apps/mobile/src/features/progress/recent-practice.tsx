@@ -1,0 +1,87 @@
+import { useQuery } from '@tanstack/react-query';
+import { useRouter, type Href } from 'expo-router';
+import { useTranslation } from 'react-i18next';
+import { useApiClient } from '@/api/api-provider';
+import { queryKeys } from '@/api/query-keys';
+import { EmptyState } from '@/components/states/empty-state';
+import { ErrorState } from '@/components/states/error-state';
+import { ListItem } from '@/components/ui/list-item';
+import { ListSection } from '@/components/ui/list-section';
+import { SectionHeader } from '@/components/ui/section-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useAssessmentSessions } from '@/features/assessment/assessment-queries';
+import { listPracticeSessions } from '@/features/vocabulary/study-practice-api';
+import { buildGrammarQuizRoute } from '@/navigation/grammar-route';
+import { APP_ROUTES } from '@/navigation/routes';
+import { buildToeicSessionRoute } from '@/navigation/toeic-route';
+import { buildVocabularyGuessRoute } from '@/navigation/vocabulary-guess-route';
+import { buildVocabularyPracticeRoute } from '@/navigation/vocabulary-practice-route';
+
+const status = 'SUBMITTED' as const;
+const size = 4;
+type RecentEntry = { id: string; label: string; caption: string; href: Href };
+
+export function RecentPractice() {
+  const { t, i18n } = useTranslation('mobile');
+  const router = useRouter();
+  const client = useApiClient();
+  const grammar = useAssessmentSessions({ domain: 'grammar', status, size });
+  const toeic = useAssessmentSessions({ domain: 'toeic', status, size });
+  const vocabulary = useQuery({
+    queryKey: queryKeys.vocabulary.sessionList({ status, size }),
+    queryFn: ({ signal }) => listPracticeSessions(client, { status, size }, signal),
+    refetchOnMount: 'always',
+  });
+  const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' });
+  const caption = (submitted: string | null, created: string, correct?: number | null, total?: number | null) => {
+    const time = date.format(new Date(submitted ?? created));
+    return typeof correct === 'number' && typeof total === 'number' && total > 0
+      ? t('progress.sessionResult', { time, correct, total }) : time;
+  };
+  const sections = [
+    {
+      key: 'vocabulary', title: t('progress.vocabulary'), query: vocabulary, history: APP_ROUTES.vocabulary.history,
+      items: vocabulary.data?.items.map((item): RecentEntry => ({
+        id: item.id,
+        label: item.unitTitle ?? t('progress.vocabulary'),
+        caption: caption(item.submittedAt, item.createdAt, item.correctCount, item.totalCount),
+        href: item.mode === 'GUESS_WORD'
+          ? buildVocabularyGuessRoute({ kind: 'RESUME', sessionId: item.id, unitId: item.unitId ?? undefined })
+          : buildVocabularyPracticeRoute({ kind: 'RESUME', sessionId: item.id, unitId: item.unitId ?? undefined }),
+      })),
+    },
+    {
+      key: 'grammar', title: t('progress.grammar'), query: grammar, history: APP_ROUTES.grammar.history,
+      items: grammar.data?.items.map((item): RecentEntry => ({
+        id: item.id,
+        label: item.title,
+        caption: caption(item.submittedAt, item.createdAt, item.result?.correct, item.result?.total),
+        href: buildGrammarQuizRoute({ kind: 'RESUME', sessionId: item.id }),
+      })),
+    },
+    {
+      key: 'toeic', title: 'TOEIC', query: toeic, history: APP_ROUTES.toeic.history,
+      items: toeic.data?.items.map((item): RecentEntry => ({
+        id: item.id,
+        label: item.title,
+        caption: caption(item.submittedAt, item.createdAt, item.result?.correct, item.result?.total),
+        href: buildToeicSessionRoute({ kind: 'RESUME', sessionId: item.id }),
+      })),
+    },
+  ];
+  const hasHistory = sections.some((section) => section.items?.length);
+  return <>
+    <SectionHeader title={t('progress.recentPractice')} />
+    {!hasHistory && sections.every(({ query }) => query.isSuccess)
+      ? <EmptyState title={t('progress.noRecentPractice')} message={t('progress.noRecentPracticeHelp')} /> : null}
+    {sections.map(({ key, title, history, query, items }) => (
+      <ListSection key={key} title={title}>
+        {query.isPending ? <Skeleton className="m-3 h-12" /> : null}
+        {query.isError ? <ErrorState onRetry={() => void query.refetch()} /> : null}
+        {items?.map((item) => <ListItem key={item.id} title={item.label} subtitle={item.caption}
+          showChevron onPress={() => router.push(item.href)} />)}
+        <ListItem title={t('progress.seeHistory')} showChevron onPress={() => router.push(history)} />
+      </ListSection>
+    ))}
+  </>;
+}

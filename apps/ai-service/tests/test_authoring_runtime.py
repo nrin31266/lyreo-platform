@@ -378,3 +378,19 @@ def test_deepseek_lesson_uses_low_effort_with_bounded_headroom(monkeypatch):
     req.provider = 'DEEPSEEK'
     result = asyncio.run(OpenAICompatibleProvider('https://api.deepseek.com').complete(req, 'test-only'))
     assert result.output['structured'] == {'v': [], 'g': []}
+
+
+def test_tutor_quick_reply_can_fall_back_to_openai(monkeypatch):
+    async def post(self, url, **kwargs):
+        body = kwargs["json"]
+        assert "thinking" not in body
+        assert body["max_completion_tokens"] == 1100
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": {"content": "Here is an example."}, "finish_reason": "stop"}],
+        })
+
+    monkeypatch.setattr(httpx.AsyncClient, "post", post)
+    req = request(options={"thinking": "disabled", "max_output_tokens": 1100})
+    req.provider = "OPENAI"
+    result = asyncio.run(OpenAICompatibleProvider("https://example.invalid").complete(req, "test-only"))
+    assert result.output["content"] == "Here is an example."
