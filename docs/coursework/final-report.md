@@ -12,9 +12,11 @@ Giảng viên phụ trách ThS. Lê Thành Công · Nguyễn Văn Rin (23IT231),
 
 Khi nghe *We called off the meeting*, người học có thể nhận ra từng từ mà vẫn hiểu sai cả câu. Nếu phần mềm chỉ dịch *called* và *off* riêng lẻ, người học mất cơ hội nhận ra cụm *call off* mang nghĩa hủy. Lyreo giữ câu gốc làm điểm nối giữa nghe, tra nghĩa, chép chính tả và nói nhại. Đây là câu minh họa lấy từ [kiểm thử prompt](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java).
 
-Câu hỏi thiết kế xuyên suốt đồ án là **AI được phép đề xuất điều gì và hệ thống phải tự kiểm chứng điều gì?** Khi soạn bài, AI có thể đề xuất chú thích. Khi học, hệ thống cần giữ đúng câu, đúng phiên bản và đúng người sở hữu bản thu. Nhóm trình bày cách phân chia trách nhiệm này qua ba tình huống có thể kiểm tra độc lập trong mã nguồn, kiểm thử và video.
+**AI có thể đề xuất nội dung. Ai chịu trách nhiệm khi câu trả lời đúng định dạng nhưng sai nghĩa?** Trong [phép thử dịch câu ngày 13/12](ai-usage-log.md#đối-chứng-prompt-dịch-câu), mô hình giữ nguyên tên Minh và số lượng ba, nhưng dịch *apples* thành *chuối*. Lỗi này qua được phép kiểm tra định dạng. Người soạn cần đối chiếu câu gốc trước khi duyệt.
 
-Mốc đối chiếu là [main tại 95da63e](https://github.com/nrin31266/lyreo-platform/tree/95da63ea283f77db4ce1caf1de5ed16e87ccd748) ngày 12/12/2026, đã gồm [PR #67](https://github.com/nrin31266/lyreo-platform/pull/67). Video minh họa luồng Admin. Bằng chứng cho Mobile được ghi riêng. Hai PR [#65](https://github.com/nrin31266/lyreo-platform/pull/65) và [#66](https://github.com/nrin31266/lyreo-platform/pull/66) nằm ngoài mốc này.
+Báo cáo theo dấu ba quyết định có thể kiểm tra độc lập. Khi tạo bài, hệ thống phải gắn kết quả vào đúng câu, kể cả sau khi thử lại. Khi người học chép câu, server xác định phần đã khớp. Khi người học gửi bản thu, hệ thống kiểm soát ai được xem và trường dữ liệu nào được lưu.
+
+Mốc đối chiếu là [main tại 95da63e](https://github.com/nrin31266/lyreo-platform/tree/95da63ea283f77db4ce1caf1de5ed16e87ccd748) ngày 12/12/2026, đã gồm [PR #67](https://github.com/nrin31266/lyreo-platform/pull/67). Video minh họa luồng Admin. Bằng chứng cho Mobile được ghi riêng. Các PR [#65](https://github.com/nrin31266/lyreo-platform/pull/65), [#66](https://github.com/nrin31266/lyreo-platform/pull/66) và [#69](https://github.com/nrin31266/lyreo-platform/pull/69) nằm ngoài mốc này. Phép thử ngày 13/12 bổ sung minh chứng học thuật trên cùng mã ứng dụng, không thay đổi bản triển khai.
 
 ## Đối chiếu tiêu chí học phần
 
@@ -23,7 +25,7 @@ Theo bảng 6.1 của đề cương CS2028, đồ án chiếm 70% điểm học 
 | Tiêu chí | Câu hỏi kiểm chứng | Nơi đối chiếu |
 |---|---|---|
 | CLO2 · 30% | Vì sao chọn công cụ và ngữ cảnh đó? | [Nhật ký, quy trình và 12 cặp prompt](ai-usage-log.md) |
-| CLO2 | Có thể tái tạo đầu vào AI và phát hiện vi phạm không? | [Hai prompt chạy từ Java](ai-usage-log.md#hai-prompt-từ-mã-nguồn), mục 4 |
+| CLO2 | Cải tiến prompt đã giúp gì, còn sai ở đâu? | [Đầu ra và mã tái lập](ai-usage-log.md#đối-chứng-prompt-dịch-câu), [thay đổi có lịch sử Git](ai-usage-log.md#một-thay-đổi-prompt-có-lịch-sử-git) |
 | CLO3 · 35% | Yêu cầu bắt nguồn từ đâu, điều gì còn là giả định? | [Phân tích, tiêu chí chấp nhận và truy vết](chapter-03.md) |
 | CLO3 | Kiến trúc bảo vệ dữ liệu và xử lý lỗi ra sao? | Mục 3–4, [quyết định kiến trúc](../DECISIONS.md) |
 | CLO4 · 35% | Luồng nào vận hành được và nhóm kiểm tra ra sao? | Mục 5, [video tổng quan](../assets/demos/demo-platform-walkthrough.mp4), [CI](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) |
@@ -45,7 +47,26 @@ Nhóm chọn luồng soạn bài, xem trước, thử phát âm và luyện tậ
 | Kiểm thử | Ca biên và dữ liệu giả lập | Kiểm tra assertion thực sự quan sát kết quả cần bảo vệ |
 | Tài liệu | Sơ đồ, bảng số liệu, hướng dẫn | So commit, trạng thái, log và ảnh với nhận định trong báo cáo |
 
-Trong sản phẩm, [LessonPromptFactory](../../modules/lesson/src/main/java/com/lyreo/lesson/application/build/LessonPromptFactory.java) mô tả sáu tác vụ gồm dịch, phát hiện từ vựng, ngữ pháp, ngắt cụm, gợi ý học và IPA câu. Lời nhắc đánh số câu từ 0 để gắn kết quả với đầu vào. Với *called off*, cần kiểm tra cả cụm từ và nghĩa theo câu. JSON hợp lệ vẫn có thể chứa cách dịch sai. [Nhật ký AI](ai-usage-log.md) trình bày cách phân biệt kiểm tra cấu trúc với đánh giá ngữ nghĩa.
+### Hai cách tham chiếu cùng một câu
+
+| Luồng | Quy ước | Lỗi cần phát hiện |
+|---|---|---|
+| [LessonPromptFactory](../../modules/lesson/src/main/java/com/lyreo/lesson/application/build/LessonPromptFactory.java) | Sáu tác vụ gồm dịch, từ vựng, ngữ pháp, ngắt cụm, gợi ý và IPA. Câu đầu có chỉ số 0 trong danh sách gửi đi | Không được dùng chỉ số ngoài danh sách. Xem [hai chuỗi xuất từ Java](ai-usage-log.md#hai-prompt-từ-mã-nguồn) |
+| [AuthoringContentGenerator](../../modules/lesson/src/main/java/com/lyreo/lesson/application/authoring/AuthoringContentGenerator.java) | Trình soạn Admin dùng ID từ 1 theo vị trí trong bài. Dịch câu thứ hai vẫn phải trả ID 2 khi lô chỉ còn câu này | Đánh số lại từ 1 có thể gắn bản dịch vào câu đã duyệt |
+
+Trong [kiểm thử gửi lại câu](../../modules/lesson/src/test/java/com/lyreo/lesson/AuthoringContentGeneratorTest.java), câu thứ nhất đã có bản dịch. Mô hình giả lập trả ID 1 khi chỉ câu thứ hai được gửi. Test kiểm tra thông báo thiếu bản dịch câu 2 và xác nhận câu 1 không bị ghi đè. Đếm số dòng trả về sẽ bỏ sót lỗi này.
+
+### Đo tác động của việc sửa prompt
+
+Để kiểm tra đầu ra thực tế ngoài các test giả lập, nhóm dùng Qwen2.5-0.5B-Instruct chạy cục bộ. Hai câu đầu dùng để nhận diện lỗi và soạn ví dụ. Tám câu khác được giữ riêng. Mỗi biến thể chạy một lần cho từng câu, cùng trọng số và cấu hình sinh.
+
+| Chỉ dẫn | JSON đọc được | Đúng cấu trúc dịch và ID |
+|---|---:|---:|
+| A · Chỉ yêu cầu dịch và trả JSON | 8/8 | 0/8 |
+| B · Nội dung prompt chỉ dịch của Admin | 8/8 | 0/8 |
+| C · B bổ sung chỉ dẫn tên khóa và hai ví dụ | 6/8 | 6/8 |
+
+Ở B, mô hình dùng tên trường `vi-VN` thay cho `tr`. Ở C, sáu phản hồi đúng cấu trúc nhưng hai phản hồi thiếu dấu ngoặc. Trong sáu phản hồi đúng cấu trúc có lỗi dịch *apples* nói trên. Vì vậy, nhóm giữ C ở mức thử nghiệm. Kết quả không đo chất lượng các nhà cung cấp đang tích hợp, cũng chưa tách được tác động của chỉ dẫn và ví dụ. [Nhật ký](ai-usage-log.md#đối-chứng-prompt-dịch-câu) công bố từng đầu ra C, cách chấm, trường hợp đổi ID và mã tái lập.
 
 ## 3. Thiết kế và triển khai
 
@@ -198,6 +219,25 @@ Với Java, cộng các dòng tổng kết theo module và giai đoạn, bỏ c�
 
 [Nhật ký local](ai-usage-log.md) cùng ngày ghi 1.769 ca đạt, gồm 92 AI, 154 importer và 228 Mobile Jest. So với local, CI có ít hơn 4 ca AI, 2 ca importer đạt và nhiều hơn 1 ca Jest đạt. Không suy diễn nguyên nhân bỏ qua từ màu xanh của pipeline.
 
+### Kiểm tra tập trung vào các nhận định trong báo cáo
+
+Ngày 13/12, bốn lớp kiểm thử chạy lại trên máy phát triển có **32 ca đạt, không lỗi, không bỏ qua**. Lệnh dưới đây dùng Maven Wrapper từ thư mục gốc. Số ca này trùng phạm vi bộ Java, không cộng vào tổng CI.
+
+```bash
+./mvnw -B -pl modules/lesson -am \
+  -Dtest=AuthoringContentGeneratorTest,LessonPromptFactoryTest,LessonBuildPlannerTest,DictationProgressiveMatcherTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+| Lớp kiểm thử | Số ca | Điều có thể kiểm tra |
+|---|---:|---|
+| [AuthoringContentGeneratorTest](../../modules/lesson/src/test/java/com/lyreo/lesson/AuthoringContentGeneratorTest.java) | 22 | Phản hồi mơ hồ, lô bị cắt, ID khi chạy lại, lựa chọn thủ công |
+| [LessonPromptFactoryTest](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java) | 2 | Chỉ dẫn từ vựng và giới hạn sinh câu hỏi |
+| [LessonBuildPlannerTest](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonBuildPlannerTest.java) | 3 | Điều kiện chạy từng bước xử lý |
+| [DictationProgressiveMatcherTest](../../modules/lesson/src/test/java/com/lyreo/lesson/DictationProgressiveMatcherTest.java) | 5 | Tiền tố, từ thừa, chuẩn hóa và thời điểm hiện câu |
+
+Cờ cuối cho phép các module phụ thuộc không có lớp được chọn. Khi kiểm tra kết quả cần tìm đủ bốn tên lớp và số ca từng lớp trong log, tránh chỉ đọc dòng Maven thành công.
+
 ### Tái lập và vận hành
 
 Theo [hướng dẫn phát triển](../DEVELOPMENT.md), chuẩn bị môi trường cục bộ, dùng `make init-env` và `make setup` theo điều kiện của máy. Đối chiếu [hướng dẫn kiểm thử](../TESTING.md) trước khi chạy `make check`. Mở [Admin](../../apps/admin-web/README.md) với tài khoản đúng quyền. Chọn bài đã chuẩn bị, kiểm tra trạng thái job và câu trước khi thu thử. Nếu nhà cung cấp không sẵn sàng, trình bày bản ghi đã lưu và nêu rõ bước chưa chạy trực tiếp. [Cấu hình Docker](../../infra/docker/README.md) mô tả cách đóng gói. Nhóm chưa dùng kết quả CI để kết luận về tải production.
@@ -210,7 +250,12 @@ Theo [hướng dẫn phát triển](../DEVELOPMENT.md), chuẩn bị môi trư�
 | Hồ Văn Sơn · 23IT235 | Tra từ [b1c6b17](https://github.com/nrin31266/lyreo-platform/commit/b1c6b17), phát âm và phản hồi review [4e7324f](https://github.com/nrin31266/lyreo-platform/commit/4e7324f), flashcard [d5a713a](https://github.com/nrin31266/lyreo-platform/commit/d5a713a), [9c04497](https://github.com/nrin31266/lyreo-platform/commit/9c04497), Guess Word [6eef3f2](https://github.com/nrin31266/lyreo-platform/commit/6eef3f2) | Từ câu sang tra từ, lưu nghĩa và ôn. Giải thích xử lý khi phát âm hoặc thao tác thử lại gặp lỗi |
 | Huỳnh Tuấn Tú · 23IT293 | Điều hướng [06437e1](https://github.com/nrin31266/lyreo-platform/commit/06437e1), thư viện bài học, karaoke và chép chính tả [794dbed](https://github.com/nrin31266/lyreo-platform/commit/794dbed) trong [PR #55](https://github.com/nrin31266/lyreo-platform/pull/55) | Dẫn luồng chọn bài và chép câu. Giải thích liên hệ giữa tiến độ nghe và kết quả server |
 
-Một ví dụ phối hợp là luồng bài học Mobile. Thư viện và chép chính tả của Tú cung cấp điểm vào, thay đổi matcher và transport của Rin xử lý tiến độ. Khi người học cần tra thêm, phần từ điển của Sơn phục vụ nhu cầu tra và phát âm. Lịch sử sửa sau review cho thấy nội dung được chỉnh. Không dùng số commit để suy ra tỷ lệ công sức hoặc tự gán người duyệt. [Kịch bản bảo vệ](defense-guide.md) phân vai để từng người giải thích cả quyết định và giới hạn của phần mình.
+### Dấu vết phối hợp trên cùng sản phẩm
+
+- **Chép chính tả.** Tú thêm [kiểm thử giao diện Dictation](../../apps/mobile/src/test/lesson-dictation.test.tsx) trong `794dbed`. Rin tiếp tục sửa cùng tệp khi thống nhất phát lại và tiến độ ở `5124276`, rồi tích hợp trải nghiệm ba chế độ ở `e6c0ee9`.
+- **Ôn từ.** Sơn cập nhật [kiểm thử flashcard](../../apps/mobile/src/features/vocabulary/__tests__/flashcard-screens.test.tsx) trong `9c04497` và `6eef3f2`. Rin tiếp tục sửa cùng tệp khi mở rộng vùng chạm lật thẻ ở [fb1a71d](https://github.com/nrin31266/lyreo-platform/commit/fb1a71d).
+
+Có thể dùng `git log --no-merges --format="%h %an %s" 95da63e -- <đường-dẫn-tệp>` để kiểm tra tác giả và thứ tự thay đổi. Lịch sử này cho thấy cùng một luồng được nhiều thành viên tiếp tục phát triển. Nó không đo thời lượng làm việc hoặc chứng minh ai đã duyệt từng PR. [Kịch bản bảo vệ](defense-guide.md) là phần luyện tập bổ sung.
 
 ## 7. Trách nhiệm, giới hạn và kết luận
 
