@@ -81,6 +81,8 @@ Core owns business intent, prompts, routing policies, and durable PostgreSQL sta
 
 ## Verification & Quality Gates
 
+[CI snapshot at 95da63e](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) recorded 1,764 passed and 8 skipped. See the [coursework report](docs/coursework/final-report.md) for the breakdown. The counts below describe the separate local verification recorded on 2026-12-12.
+
 Automated verification runs locally via `Makefile` and on CI via [ci.yml](.github/workflows/ci.yml) (`repository-policy`, `java`, `python`, `frontend`):
 
 - **Repository & Docs Guardrails (`make validate`, `make test-tooling`)**: Markdown link/ID integrity (`159` Markdown files), codebase invariants (`607` Java, `119` Python, `660` TS/TSX, `30` SQL), and `60` Python tooling tests.
@@ -175,4 +177,4 @@ The [development guide](docs/DEVELOPMENT.md) explains the local loop; [testing](
 
 ## Local guides
 
-[Core](apps/core-service/README.md) · [AI Service](apps/ai-service/README.md) · [Admin Web](apps/admin-web/README.md) · [Mobile](apps/mobile/README.md) · [Data Import](tools/data-import/README.md) · [Docker](infra/docker/README.md) · [Keycloak](infra/keycloak/README.md) · [Mobile UI](apps/mobile/README.md#ui-theme-ownership) · [i18n](packages/i18n/README.md) · [Coursework Final Report](docs/coursework/final-report.md)
+[Core](apps/core-service/README.md) · [AI Service](apps/ai-service/README.md) · [Admin Web](apps/admin-web/README.md) · [Mobile](apps/mobile/README.md) · [Data Import](tools/data-import/README.md) · [Docker](infra/docker/README.md) · [Keycloak](infra/keycloak/README.md) · [Mobile UI](apps/mobile/README.md#ui-theme-ownership) · [i18n](packages/i18n/README.md) · [CS2028 Report](docs/coursework/final-report.md) · [AI Usage & Prompts](docs/coursework/ai-usage-log.md) · [Defense Guide](docs/coursework/defense-guide.md)

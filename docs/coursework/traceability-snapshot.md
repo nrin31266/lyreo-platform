@@ -1,5 +1,7 @@
 # Traceability snapshot — academic/coursework evidence
 
+For the December 2026 submission, see the [coursework traceability matrix](chapter-03.md) and [report](final-report.md).
+
 > **This is an academic/coursework evidence snapshot.** It is NOT a canonical source of product
 > requirements, implementation status, or architecture truth. Fresh CI/test execution is the
 > current verification evidence.
