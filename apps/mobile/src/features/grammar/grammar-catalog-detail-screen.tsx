@@ -43,6 +43,7 @@ import { cn } from '@/lib/utils';
 import {
   buildGrammarCatalogRoute,
   buildGrammarQuizRoute,
+  leaveGrammar,
   type GrammarCatalogRoute,
   type GrammarQuizMode,
 } from '@/navigation/grammar-route';
@@ -87,6 +88,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
   const entitlements = useEntitlements();
 
   const isDifficulty = route.kind === 'difficulty';
+  const navigateBack = () => leaveGrammar(router, route.kind === 'difficulty' ? undefined : route.curriculumContext);
   const catalogDetailQuery = useGrammarCatalogDetail(
     isDifficulty ? undefined : route.kind,
     isDifficulty ? undefined : route.catalogId,
@@ -262,7 +264,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
   if (isLoading) {
     return (
       <Screen edges={['top']} contentWidth="reading">
-        <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+        <StudySessionHeader backLabel={t('settings.back')} onBack={navigateBack} />
         <GrammarListSkeleton rows={4} />
       </Screen>
     );
@@ -271,7 +273,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
   if (isError || (!isDifficulty && !catalogDetailQuery.data) || (isDifficulty && !difficultyDetailQuery.data)) {
     return (
       <Screen edges={['top']} contentWidth="reading">
-        <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+        <StudySessionHeader backLabel={t('settings.back')} onBack={navigateBack} />
         <ErrorState
           message={t(grammarErrorKey(error))}
           onRetry={() => {
@@ -381,7 +383,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
       <StudySessionHeader
         backLabel={t('settings.back')}
         title={route.kind !== 'difficulty' ? route.parentTitle : undefined}
-        onBack={() => router.back()}
+        onBack={navigateBack}
       />
 
       <View className="flex-row items-start gap-3">

@@ -45,8 +45,8 @@ import type {
 } from '@/features/assessment/assessment-types';
 import { useAssessmentSessionController } from '@/features/assessment/use-assessment-session';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
-import { buildGrammarQuizRoute, type GrammarQuizLaunch } from '@/navigation/grammar-route';
-import { buildCurriculumPathRoute, buildLexiconSearchRoute } from '@/navigation/routes';
+import { buildGrammarQuizRoute, leaveGrammar, type GrammarQuizLaunch } from '@/navigation/grammar-route';
+import { buildLexiconSearchRoute } from '@/navigation/routes';
 import { spacing } from '@/theme';
 import { GrammarQuestionCard } from './components/grammar-question-card';
 import { GrammarReviewCard } from './components/grammar-review-card';
@@ -81,14 +81,17 @@ function reviewBandForAccuracy(accuracy: number): {
   return { mascot: 'coffee-study', ringTone: 'warning', messageKey: 'grammar.review.bandKeepGoing' };
 }
 
-export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) {
+export function GrammarSessionScreen({ launch: initialLaunch }: { launch: GrammarQuizLaunch }) {
   const { t } = useTranslation(['mobile', 'common']);
   const router = useRouter();
   const client = useApiClient();
   const queryClient = useQueryClient();
   const reducedMotion = useReducedMotion();
 
-  const idempotencyKeyRef = useRef<string>(generateIdempotencyKey());
+  // The route keys this screen by the parsed intent. A fresh params object
+  // for the same setup must not replace the current quiz or its retry key.
+  const [launch] = useState(initialLaunch);
+  const [idempotencyKey] = useState(generateIdempotencyKey);
   const quizScrollRef = useRef<ScrollView>(null);
   const reviewListRef = useRef<FlatList<AssessmentFeedback>>(null);
 
@@ -99,14 +102,6 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
   const [createError, setCreateError] = useState<unknown>(null);
   const [createAttempt, setCreateAttempt] = useState(0);
   const [upgradeError, setUpgradeError] = useState<ApiError | null>(null);
-
-  useEffect(() => {
-    idempotencyKeyRef.current = generateIdempotencyKey();
-    setCreatedSession(null);
-    setCreateError(null);
-    setUpgradeError(null);
-    setCreateStatus(launch.kind === 'RESUME' ? 'idle' : 'loading');
-  }, [launch]);
 
   useEffect(() => {
     if (launch.kind === 'RESUME') return;
@@ -122,7 +117,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
                 level: launch.level,
                 limit: launch.limit,
                 mode: launch.mode,
-                idempotencyKey: idempotencyKeyRef.current,
+                idempotencyKey,
               })
             : await startGrammarSession(client, {
                 kind: launch.catalogKind,
@@ -130,7 +125,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
                 limit: launch.limit,
                 mode: launch.mode,
                 subtopicIds: launch.subtopicIds,
-                idempotencyKey: idempotencyKeyRef.current,
+                idempotencyKey,
               });
         if (cancelled) return;
         queryClient.setQueryData(queryKeys.assessment.session(started.id), started);
@@ -153,7 +148,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
     return () => {
       cancelled = true;
     };
-  }, [client, createAttempt, launch, queryClient]);
+  }, [client, createAttempt, idempotencyKey, launch, queryClient]);
 
   const resumeQuery = useQuery({
     queryKey: queryKeys.assessment.session(
@@ -198,8 +193,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
     launch.kind === 'CREATE_DIFFICULTY' ? undefined : launch.curriculumContext;
 
   const navigateBack = useCallback(() => {
-    if (curriculumContext && !router.canGoBack()) router.replace(buildCurriculumPathRoute(curriculumContext.pathId));
-    else router.back();
+    leaveGrammar(router, curriculumContext);
   }, [curriculumContext, router]);
 
   const handleBack = useCallback(async () => {

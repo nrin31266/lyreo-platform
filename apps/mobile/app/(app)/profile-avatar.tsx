@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query';
+import { onlineManager, useMutation } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useNavigation, useRouter } from 'expo-router';
@@ -8,6 +8,7 @@ import { Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
+import { useQueryOnline } from '@/api/use-query-online';
 import { BackButton } from '@/components/navigation/back-button';
 import { ErrorState } from '@/components/states/error-state';
 import { Avatar } from '@/components/ui/avatar';
@@ -44,6 +45,7 @@ export default function ProfileAvatarScreen() {
   const profile = gate?.status === 'ready' ? gate.profile.profile : null;
   const name = profile?.displayName || (gate?.status === 'ready' ? gate.me.displayName || gate.me.email : '') || '';
   const client = useApiClient();
+  const online = useQueryOnline();
   const { width, height, fontScale } = useWindowDimensions();
   // Keep the editor usable when a large header would leave no room to scroll the grid.
   const scrollAll = height < 600 || fontScale >= layout.largeTextScale;
@@ -54,14 +56,18 @@ export default function ProfileAvatarScreen() {
   const [pickerError, setPickerError] = useState<'cameraDenied' | 'photoFailed' | null>(null);
   const working = useRef(false);
   const save = useMutation({
-    mutationFn: (next: Selection) => next.type === 'PRESET'
-      ? updateLearnerProfile(client, { avatarPreset: next.value })
-      : withAvatarJpeg(next.uri, file => {
+    networkMode: 'always',
+    mutationFn: async (next: Selection) => {
+      if (!onlineManager.isOnline()) throw new ApiError({ kind: 'network' });
+      if (next.type === 'PRESET') return updateLearnerProfile(client, { avatarPreset: next.value });
+      return withAvatarJpeg(next.uri, file => {
         // The editor may have closed while native code decoded the photo.
         // Do not start an upload against a later session.
         if (!navigation.isFocused()) throw new Error('Avatar editor closed');
+        if (!onlineManager.isOnline()) throw new ApiError({ kind: 'network' });
         return uploadLearnerAvatar(client, file);
-      }),
+      });
+    },
     onSuccess: profile => {
       gate?.markOnboarded(profile);
       if (navigation.isFocused()) router.dismissTo(APP_ROUTES.profile);
@@ -106,7 +112,7 @@ export default function ProfileAvatarScreen() {
   }
 
   async function submit() {
-    if (!selection || working.current) return;
+    if (!online || !selection || working.current) return;
     working.current = true;
     try {
       await save.mutateAsync(selection);
@@ -175,7 +181,8 @@ export default function ProfileAvatarScreen() {
       {(pickerError || error) ? <Text variant="caption" className="text-destructive" accessibilityLiveRegion="polite">
         {t(`profile.${pickerError ?? avatarError}`)}
       </Text> : null}
-      <Button loading={save.isPending} disabled={!selection || picking} onPress={() => void submit()}>
+      {!online ? <Text variant="caption" accessibilityLiveRegion="polite">{t('profile.offline')}</Text> : null}
+      <Button loading={save.isPending} disabled={!online || !selection || picking} onPress={() => void submit()}>
         {t('common:actions.save')}
       </Button>
     </> : <ErrorState />}

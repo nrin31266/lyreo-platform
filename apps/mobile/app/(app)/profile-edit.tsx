@@ -1,8 +1,10 @@
-import { useMutation } from '@tanstack/react-query';
+import { onlineManager, useMutation } from '@tanstack/react-query';
 import { useNavigation, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useQueryOnline } from '@/api/use-query-online';
+import { ApiError } from '@/api/errors';
 import { BackButton } from '@/components/navigation/back-button';
 import { ErrorState } from '@/components/states/error-state';
 import { Button } from '@/components/ui/button';
@@ -44,6 +46,7 @@ export default function ProfileEditScreen() {
 function ProfileForm({ profile: source, onSaved }: { profile: LearnerProfileDto; onSaved: (profile: LearnerProfileDto) => void }) {
   const { t } = useTranslation(['mobile', 'common']);
   const client = useApiClient();
+  const online = useQueryOnline();
   const router = useRouter();
   const navigation = useNavigation();
   // Compare edits with the originally displayed values, not a background profile refresh.
@@ -57,7 +60,12 @@ function ProfileForm({ profile: source, onSaved }: { profile: LearnerProfileDto;
   const [scoreTouched, setScoreTouched] = useState(false);
   const submitting = useRef(false);
   const save = useMutation({
-    mutationFn: (patch: LearnerProfileEdit) => updateLearnerProfile(client, patch),
+    // Never replay an offline draft after the learner leaves this screen.
+    networkMode: 'always',
+    mutationFn: async (patch: LearnerProfileEdit) => {
+      if (!onlineManager.isOnline()) throw new ApiError({ kind: 'network' });
+      return updateLearnerProfile(client, patch);
+    },
     onSuccess: saved => {
       onSaved(saved);
       if (navigation.isFocused()) router.dismissTo(APP_ROUTES.profile);
@@ -89,7 +97,7 @@ function ProfileForm({ profile: source, onSaved }: { profile: LearnerProfileDto;
 
   async function submit() {
     setAttempted(true);
-    if (!changed || !minutesValid || !scoreValid || submitting.current) return;
+    if (!online || !changed || !minutesValid || !scoreValid || submitting.current) return;
     submitting.current = true;
     try {
       await save.mutateAsync(patch);
@@ -130,8 +138,9 @@ function ProfileForm({ profile: source, onSaved }: { profile: LearnerProfileDto;
         <Text variant="caption" accessibilityLiveRegion="polite">{t('profile.scoreWillClear')}</Text>
       ) : null}
     </View>
-    {save.isError ? <Text variant="caption" className="text-destructive" accessibilityLiveRegion="polite">{t('profile.saveFailed')}</Text> : null}
-    <Button disabled={!changed} loading={save.isPending} onPress={() => void submit()}>{t('common:actions.save')}</Button>
+    {!online ? <Text variant="caption" accessibilityLiveRegion="polite">{t('profile.offline')}</Text>
+      : save.isError ? <Text variant="caption" className="text-destructive" accessibilityLiveRegion="polite">{t('profile.saveFailed')}</Text> : null}
+    <Button disabled={!online || !changed} loading={save.isPending} onPress={() => void submit()}>{t('common:actions.save')}</Button>
     <Sheet open={Boolean(selector)} title={selector ? t(`profile.${selector}`) : ''} onClose={() => setSelector(null)}>
       {selector ? <RadioGroup value={choices[selector]} accessibilityLabel={t(`profile.${selector}`)}
         options={selectors[selector].map(value => ({ value, label: label(selector, value) }))}

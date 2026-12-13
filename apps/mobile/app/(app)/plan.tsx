@@ -2,6 +2,7 @@ import { CheckCircle2, LockKeyhole } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useQueryOnline } from '@/api/use-query-online';
 import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
@@ -65,7 +66,11 @@ function FeatureRow({ feature, first, date }: {
 
 export default function PlanScreen() {
   const { t, i18n } = useTranslation(['mobile', 'common']);
-  const { entitlements, validUntil, features, isError, refetch } = useEntitlements();
+  const online = useQueryOnline();
+  const { entitlements, validUntil, features, isError, isPaused, isFetching, refetch } =
+    useEntitlements({ refetchOnReconnect: 'always' });
+  const offline = !online || isPaused;
+  const retry = () => void refetch({ cancelRefetch: false });
   const date = useMemo(() => new Intl.DateTimeFormat(i18n.resolvedLanguage, {
     dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
   }), [i18n.resolvedLanguage]);
@@ -80,10 +85,10 @@ export default function PlanScreen() {
       <BackButton label={t('settings.back')} fallbackHref={APP_ROUTES.profile} />
       <ScreenHeader title={t('plan.title')}
         action={tier === 'PLUS' || tier === 'FREE' ? <PlanBadge plan={tier} /> : null} />
-      {isError && !entitlements ? <ErrorState onRetry={() => void refetch()} /> : null}
       {entitlements ? <>
-        {isError ? <AlertBanner tone="warning" message={t('plan.stale')}
-          actionLabel={t('common:actions.retry')} onAction={() => void refetch()} /> : null}
+        {offline || isError ? <AlertBanner tone="warning" message={t('plan.stale')}
+          actionLabel={offline ? undefined : t('common:actions.retry')} onAction={retry} />
+          : isFetching ? <Text variant="caption">{t('plan.refreshing')}</Text> : null}
         {expiry ? <Text variant="caption">{t('plan.validUntil', { date: expiry })}</Text> : null}
         {!features.length ? <EmptyState title={t('plan.noFeatures')} /> : null}
         {groups.map(group => group.features.length ? (
@@ -92,7 +97,8 @@ export default function PlanScreen() {
               feature={feature} first={index === 0} date={date} />)}
           </ListSection>
         ) : null)}
-      </> : !isError ? <Skeleton className="h-32 w-full" /> : null}
+      </> : offline ? <AlertBanner tone="warning" message={t('plan.offline')} />
+        : isError ? <ErrorState onRetry={retry} /> : <Skeleton className="h-32 w-full" />}
     </Screen>
   );
 }

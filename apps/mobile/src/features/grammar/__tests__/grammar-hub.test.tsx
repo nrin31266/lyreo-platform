@@ -6,11 +6,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import type { ApiClient } from '@/api/client';
 import { GrammarCatalogDetailScreen } from '../grammar-catalog-detail-screen';
+import { GrammarHistoryScreen } from '../grammar-history-screen';
 import { PracticeHubScreen } from '../practice-hub-screen';
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
+const mockCanGoBack = jest.fn(() => false);
 
 const mockT = (key: string, args?: Record<string, unknown>): string => {
   const cleanKey = key.includes(':') ? key.split(':', 2)[1] : key;
@@ -31,7 +33,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 }));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, back: mockBack, replace: mockReplace }),
+  useRouter: () => ({ push: mockPush, back: mockBack, replace: mockReplace, canGoBack: mockCanGoBack }),
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
 }));
 jest.mock('react-i18next', () => ({
@@ -100,6 +102,21 @@ beforeEach(() => {
 afterEach(() => {
   for (const client of createdClients.splice(0)) {
     client.clear();
+  }
+});
+
+it.each([true, false])('leaves Grammar history by stack or a cold-link fallback (history: %s)', async hasHistory => {
+  mockCanGoBack.mockReturnValueOnce(hasHistory);
+  const request = jest.fn(async () => ({ items: [], hasMore: false, total: 0, page: 0, size: 20 }));
+  jest.mocked(useApiClient).mockReturnValue({ request: request as unknown as ApiClient['request'] });
+  const screen = await renderWithQuery(<GrammarHistoryScreen />);
+  await fireEvent.press(await screen.findByRole('button', { name: 'Back' }));
+  if (hasHistory) {
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+  } else {
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(app)/(tabs)/practice', params: { domain: 'grammar' } });
   }
 });
 

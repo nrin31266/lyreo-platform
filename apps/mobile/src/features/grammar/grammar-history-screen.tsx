@@ -13,7 +13,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { AssessmentSessionCard } from '@/features/assessment/components/assessment-session-card';
 import { useAssessmentSessionsInfinite } from '@/features/assessment/assessment-queries';
 import type { AssessmentSessionStatus } from '@/features/assessment/assessment-types';
-import { buildGrammarQuizRoute } from '@/navigation/grammar-route';
+import { buildGrammarQuizRoute, leaveGrammar } from '@/navigation/grammar-route';
 import { spacing } from '@/theme';
 import { GrammarListSkeleton } from './components/grammar-list-skeleton';
 import { grammarErrorKey } from './grammar-presentation';
@@ -60,7 +60,7 @@ export function GrammarHistoryScreen() {
   const header = useMemo(
     () => (
       <View className="gap-3 pb-2">
-        <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+        <StudySessionHeader backLabel={t('settings.back')} onBack={() => leaveGrammar(router)} />
         <ScreenHeader
           title={t('grammar.historyTitle')}
           description={t('grammar.historySubtitle')}
