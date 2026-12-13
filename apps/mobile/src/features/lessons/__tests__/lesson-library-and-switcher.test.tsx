@@ -7,6 +7,7 @@ import { LessonActivityScreen } from '@/features/lessons/lesson-activity-screen'
 import { LessonLibraryScreen } from '@/features/lessons/lesson-library-screen';
 import { clearLessonModeSettings } from '@/features/lessons/lesson-mode-settings-store';
 import { defaultLearnerPreferences } from '@/features/preferences/api';
+import { APP_ROUTES } from '@/navigation/routes';
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -152,6 +153,21 @@ beforeEach(async () => {
   jest.clearAllMocks();
   mockRouteParams = { lessonId: 'l1', activityId: 'act-watch' };
   await clearLessonModeSettings();
+});
+
+it('opens paths directly from Learn even when there are no standalone lessons, without preloading paths', async () => {
+  const request = jest.fn(async (path: string) => path === '/api/v1/lessons/categories' || path === '/api/v1/lessons/channels'
+    ? [] : { items: [], total: 0, page: 0, size: 12, hasMore: false });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { client, view } = await renderWithClient(<LessonLibraryScreen />);
+  expect(await view.findByText('lessons.emptyTitle')).toBeTruthy();
+  expect(view.getByText('lessons.browsePathsHint')).toBeTruthy();
+  expect(request.mock.calls.some(([path]) => path.includes('/curriculum/'))).toBe(false);
+  await fireEvent.press(view.getByRole('button', { name: 'curriculum.title' }));
+  expect(mockPush).toHaveBeenCalledTimes(1);
+  expect(mockPush).toHaveBeenCalledWith(APP_ROUTES.curriculum);
+  await view.unmount();
+  client.clear();
 });
 
 it('opens the requested Shadowing mode from a weakness link', async () => {
@@ -340,6 +356,7 @@ it.each([false, true])('can switch from Watch to Shadowing (curriculum Watch tar
   await fireEvent.press(switcher);
 
   expect(await view.findByText('lessons.currentMode')).toBeTruthy();
+  expect(Boolean(view.queryByText('curriculumStudy.modeSwitch'))).toBe(scoped);
   expect(view.queryByText('lessons.comingSoon')).toBeNull();
   await fireEvent.press(view.getByText('lessons.activities.SHADOWING'));
 

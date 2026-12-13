@@ -11,7 +11,7 @@ export function useCurriculumLauncher() {
   const cache = useQueryClient();
   const router = useRouter();
   const inFlight = useRef<CurriculumLaunchTarget | null>(null);
-  const { mutateAsync, reset, isPending, error } = useMutation({
+  const { mutateAsync, reset: resetMutation, isPending, error, variables } = useMutation({
     mutationFn: (target: CurriculumLaunchTarget) => resolveCurriculumLaunch(client, cache, target),
     onError: reason => {
       // The continue card may refer to an item removed or completed on another device.
@@ -21,11 +21,12 @@ export function useCurriculumLauncher() {
     },
   });
 
-  useFocusEffect(useCallback(() => () => {
-    // A slow catalog lookup must not pull the learner back after they leave this screen.
+  // Explicit return and navigation blur both retire slow lookups before the router can run.
+  const reset = useCallback(() => {
     inFlight.current = null;
-    reset();
-  }, [reset]));
+    resetMutation();
+  }, [resetMutation]);
+  useFocusEffect(useCallback(() => reset, [reset]));
 
   const launch = useCallback(async (target: CurriculumLaunchTarget, navigation: 'push' | 'replace' = 'push') => {
     if (inFlight.current) return;
@@ -43,5 +44,9 @@ export function useCurriculumLauncher() {
     }
   }, [mutateAsync, router]);
 
-  return { launch, pending: isPending, error, reset };
+  return {
+    launch, pending: isPending, error, reset,
+    pendingItemId: isPending ? variables?.itemId : undefined,
+    errorItemId: error ? variables?.itemId : undefined,
+  };
 }

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useIsFocused, useRouter, type Href } from 'expo-router';
-import { ArrowRight, Bell, BookOpen, Layers, Search, SpellCheck } from 'lucide-react-native';
+import { ArrowRight, Bell, BookOpen, ChevronRight, Layers, Search, SpellCheck } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import { HomeTopBar } from '@/components/navigation/home-top-bar';
 import { ErrorState } from '@/components/states/error-state';
 import { StudyLaunchCard } from '@/components/study/study-launch-card';
 import { AdaptiveSplit } from '@/components/ui/adaptive-split';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
@@ -38,7 +39,7 @@ type HomeWeek = {
 };
 
 export function HomeScreen() {
-  const { t, i18n } = useTranslation('mobile');
+  const { t, i18n } = useTranslation(['mobile', 'common']);
   const router = useRouter();
   const focused = useIsFocused();
   const client = useApiClient();
@@ -69,25 +70,40 @@ export function HomeScreen() {
   const { isPlus, getFeature } = useEntitlements();
   const summary = gamification.data;
   const number = useMemo(() => new Intl.NumberFormat(i18n.resolvedLanguage), [i18n.resolvedLanguage]);
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  const stackPathActions = fontScale >= 1.3 || width < 360;
   const goal = ONBOARDING_GOALS.find(value => value === profile?.goal && value !== 'UNDECIDED');
   const goalLabel = goal === 'TOEIC' ? goal : goal ? t(`onboarding.goals.${goal}`) : undefined;
   const level = profile?.currentLevel?.match(/^[ABC][12]$/)?.[0];
   const statusLabel = [goalLabel, level].filter(Boolean).join(' · ');
-  const starterTopic = profile?.starterSuggestion?.topic;
-  const forbidden = launcher.error instanceof ApiError && launcher.error.kind === 'forbidden' ? launcher.error : null;
+  // No next item can also mean a returning learner has finished or lost access to a path.
+  const starterTopic = continuation.isSuccess && !continuation.isPaused
+    && analytics.isSuccess && !analytics.isPaused && analytics.data.hasHistory === false
+    && profile?.starterSuggestion?.topic === goal ? goal : undefined;
+  const launchError = next && launcher.errorItemId === next.itemId ? launcher.error : null;
+  const forbidden = launchError instanceof ApiError && launchError.kind === 'forbidden' ? launchError : null;
   const guessRoute = pack && (packDetails.data?.modeAvailability?.GUESS_WORD ?? 0) > 0
     ? buildVocabularyGuessRoute({ kind: 'CREATE', input: { scope: { type: 'PACK', id: pack.id }, limit: 20, autoStart: true } })
     : APP_ROUTES.tabs.vocabulary;
   const flashcardsRoute = pack ? buildVocabularyFlashcardRoute({ packId: pack.id, limit: 30, scope: 'DUE_AND_NEW', autoStart: true })
     : APP_ROUTES.tabs.vocabulary;
   const shortcuts = [
-    { key: 'home.shortcutLessons', icon: BookOpen, href: APP_ROUTES.lessons },
+    { key: 'home.shortcutLessons', icon: BookOpen, href: APP_ROUTES.tabs.learn },
     { key: 'home.shortcutGuess', icon: SpellCheck, href: guessRoute },
     { key: 'home.shortcutFlashcards', icon: Layers, href: flashcardsRoute },
     { key: 'home.shortcutDictionary', icon: Search, href: buildLexiconSearchRoute() },
   ] as const satisfies readonly { key: string; icon: typeof BookOpen; href: Href }[];
   const week = analytics.data?.week;
+  const pathHeader = (
+    <View className="flex-row flex-wrap items-center justify-between gap-x-2">
+      <Text variant="eyebrow">{next ? t(`curriculum.types.${next.contentType}`) : t('curriculum.title')}</Text>
+      <Button size="sm" variant="ghost" className="min-h-11 px-1" labelClassName="text-primary"
+        rightIcon={<Icon icon={ChevronRight} size="inline" tone="primary" />}
+        onPress={() => router.push(APP_ROUTES.curriculum)}>
+        {t('home.allPaths')}
+      </Button>
+    </View>
+  );
 
   return (
     <Screen edges={['top']}>
@@ -117,28 +133,37 @@ export function HomeScreen() {
       <AdaptiveSplit
         primary={(
           <>
-            {continuation.isPending ? <Skeleton className="h-36 w-full" /> : continuation.isError ? (
-              <ErrorState message={t('curriculum.loadFailed')} onRetry={() => void continuation.refetch()} />
+            {continuation.isPaused ? (
+              <AlertBanner tone="warning" message={t('home.continuePaused')} />
+            ) : continuation.isError ? (
+              <AlertBanner tone="warning" message={t(next ? 'home.continueStale' : 'home.continueUnavailable')}
+                actionLabel={t('common:actions.retry')} onAction={() => void continuation.refetch({ cancelRefetch: false })} />
+            ) : null}
+            {continuation.isLoading ? (
+              <Card className="gap-3 border-primary/25 pt-1">
+                {pathHeader}
+                <Skeleton className="h-36 w-full" />
+              </Card>
             ) : next ? (
-              <Card className="gap-3 border-primary/25">
+              <Card className="gap-3 border-primary/25 pt-1">
+                {pathHeader}
                 <View className="flex-row items-center gap-3">
                   <View className="min-w-0 flex-1 gap-1">
-                    <Text variant="eyebrow">{t(`curriculum.types.${next.contentType}`)}</Text>
                     <Text variant="h3" accessibilityRole="header">{next.contentTitle || next.sectionTitle}</Text>
                     <Text variant="caption">{next.pathName}{next.contentTitle ? ` · ${next.sectionTitle}` : ''}</Text>
                   </View>
                   <CurriculumCover pathId={next.pathId} coverUrl={next.coverUrl} compact />
                 </View>
                 <CurriculumProgress completed={next.completedRequiredItems} total={next.totalRequiredItems} />
-                {launcher.error && !forbidden ? (
+                {launchError && !forbidden ? (
                   <Text accessibilityLiveRegion="polite" variant="caption" className="text-destructive">
                     {t('curriculum.launchFailed')}
                   </Text>
                 ) : null}
-                <View className={fontScale >= 1.3 ? 'gap-2' : 'flex-row items-center gap-2'}>
-                  <Button className={fontScale >= 1.3 ? undefined : 'flex-1'} loading={launcher.pending}
+                <View className={stackPathActions ? 'gap-2' : 'flex-row items-center gap-2'}>
+                  <Button className={stackPathActions ? undefined : 'flex-1'} loading={launcher.pending} disabled={continuation.isPaused}
                     rightIcon={<Icon icon={ArrowRight} size="inline" tone="primaryForeground" />}
-                    onPress={() => void launcher.launch({ pathId: next.pathId, itemId: next.itemId })}>
+                    onPress={() => void launcher.launch({ pathId: next.pathId, itemId: next.itemId, requireSuggested: true })}>
                     {t('home.continueTitle')}
                   </Button>
                   <Button variant="ghost" labelClassName="text-primary" className="px-2"
@@ -149,7 +174,7 @@ export function HomeScreen() {
               </Card>
             ) : (
               <StudyLaunchCard href={APP_ROUTES.curriculum}
-                title={starterTopic && starterTopic !== 'UNDECIDED' ? t('home.starterTitle', { topic: t(`onboarding.goals.${starterTopic}`) }) : t('curriculum.title')}
+                title={starterTopic ? t('home.starterTitle', { topic: t(`onboarding.goals.${starterTopic}`) }) : t('curriculum.title')}
                 action={t('home.explorePaths')} mascot="listening" />
             )}
             {gamification.isPending ? <Skeleton className="h-12 w-full" /> : summary ? (
@@ -167,7 +192,7 @@ export function HomeScreen() {
                     labelClassName="text-left"
                     loading={key === 'home.shortcutGuess' ? packs.isPending || (Boolean(pack) && packDetails.isPending)
                       : key === 'home.shortcutFlashcards' && packs.isPending}
-                    onPress={() => router.push(href)}
+                    onPress={() => href === APP_ROUTES.tabs.learn ? router.navigate(href) : router.push(href)}
                     leftIcon={<Icon icon={icon} size="inline" tone="primary" />}>{t(key)}</Button>
                 ))}
               </View>

@@ -400,28 +400,27 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
             />
           </View>
 
+          {curriculumContext ? <CurriculumNextStepBar context={curriculumContext}
+            matchesOutcome={path => readGrammarCurriculumStatus(path, curriculumContext, activeSession) === 'completed'} /> : null}
           <View className="flex-row flex-wrap gap-2">
             {launch.kind !== 'RESUME' ? (
               <Button
                 className="flex-1"
-                leftIcon={<Icon icon={RotateCcw} size="inline" tone="primaryForeground" />}
+                variant={curriculumContext ? 'outline' : 'default'}
+                leftIcon={<Icon icon={RotateCcw} size="inline" tone={curriculumContext ? 'primary' : 'primaryForeground'} />}
                 onPress={handleRetrySameSetup}
               >
                 {t('grammar.retryQuiz')}
               </Button>
             ) : null}
-            <Button
-              className="flex-1"
-              variant="outline"
-              onPress={() => router.back()}
-            >
-              {t('settings.back')}
-            </Button>
+            {!curriculumContext ? (
+              <Button className="flex-1" variant="outline" onPress={() => router.back()}>
+                {t('settings.back')}
+              </Button>
+            ) : null}
           </View>
         </View>
 
-        {curriculumContext ? <CurriculumNextStepBar context={curriculumContext}
-          matchesOutcome={path => readGrammarCurriculumStatus(path, curriculumContext, activeSession) === 'completed'} /> : null}
         <View className="flex-row flex-wrap gap-2">
           <Chip
             label={t('grammar.review.filterAll', { count: allFeedback.length })}

@@ -1,5 +1,5 @@
 import { fireEvent, within } from '@testing-library/react-native';
-import { mockPush, renderToeic } from './toeic-test-harness';
+import { mockPush, mockReplace, renderToeic } from './toeic-test-harness';
 import { ToeicHubTab } from '../components/toeic-hub-tab';
 import { ToeicCatalogDetailScreen } from '../toeic-catalog-detail-screen';
 import { ToeicCollectionScreen } from '../toeic-collection-screen';
@@ -216,5 +216,23 @@ it('guards against duplicate OPEN sessions on TOEIC detail and renders FULL_TEST
   expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({
     params: expect.objectContaining({ testId, kind: 'CREATE_FULL_TEST' }),
   }));
+  await detail.unmount();
+});
+
+it('shows the assigned full test and waits for an explicit start before replacing path setup', async () => {
+  const curriculumContext = {
+    pathId: '10000000-0000-4000-8000-000000000101', itemId: '10000000-0000-4000-8000-000000000102',
+    sectionTitle: 'Exam preparation', contentType: 'TOEIC_TEST' as const, config: { parts: [2, 5] },
+  };
+  const request = jest.fn(async (path: string) => path.endsWith(testId) ? catalog : { items: [] });
+  const detail = await renderToeic(<ToeicCatalogDetailScreen route={{ testId, curriculumContext }} />, request);
+  expect(await detail.findByText('Exam preparation')).toBeTruthy();
+  expect(detail.queryByText('Part drill')).toBeNull();
+  expect(mockReplace).not.toHaveBeenCalled();
+  await fireEvent.press(detail.getByText('Start full test'));
+  expect(mockReplace).toHaveBeenCalledWith(expect.objectContaining({
+    params: expect.objectContaining({ testId, kind: 'CREATE_FULL_TEST', curriculumContext: JSON.stringify(curriculumContext) }),
+  }));
+  expect(mockPush).not.toHaveBeenCalled();
   await detail.unmount();
 });
