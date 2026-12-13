@@ -508,3 +508,16 @@ it('PracticeModeStrip on PACK ignores unit OPEN sessions and PracticeResumeBanne
   );
   await banner.unmount();
 });
+
+it('returns cold mixed practice to its curriculum path instead of the vocabulary unit', async () => {
+  const request = jest.fn(async () => unit());
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const screen = await render(<Wrapper><VocabularyPracticeScreen launch={{
+    kind: 'CREATE', input: { scope: { type: 'UNIT', id: unitId }, mode: 'MIXED', limit: 2 },
+    curriculumContext: { pathId: 'path', itemId: 'step', contentType: 'VOCABULARY_REVIEW' },
+  }} /></Wrapper>);
+  await fireEvent.press(await screen.findByText('lexicon.back'));
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(app)/curriculum/[pathId]', params: { pathId: 'path' } });
+  await screen.unmount();
+});

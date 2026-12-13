@@ -245,9 +245,12 @@ it('keeps recovery visible for a failed optional row and retries that row, not t
   await fireEvent.press(view.getByRole('button', { name: /Week one/ }));
   expect(view.queryByText('Optional review')).toBeNull();
   await fireEvent.press(view.getByText('common:actions.retry'));
-  await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+  // Navigation can resolve before React Query publishes the new mutation state to the screen.
+  await waitFor(() => {
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(view.queryByText('curriculum.launchFailed')).toBeNull();
+  });
   expect(mockPush.mock.calls[0][0].params.lessonId).toBe('review');
-  expect(view.queryByText('curriculum.launchFailed')).toBeNull();
   await view.unmount();
 });
 
@@ -263,8 +266,10 @@ it('does not launch a stale recommendation or retry a removed item', async () =>
   expect(mockPush).not.toHaveBeenCalled();
   expect(view.queryByText('A short introduction')).toBeNull();
   await fireEvent.press(view.getByText('curriculum.recheck'));
-  await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(view.queryByText('curriculum.launchFailed')).toBeNull();
+  });
   expect(mockPush).not.toHaveBeenCalled();
-  expect(view.queryByText('curriculum.launchFailed')).toBeNull();
   await view.unmount();
 });

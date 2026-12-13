@@ -29,7 +29,7 @@ import { useAssessmentSessionController } from '@/features/assessment/use-assess
 import { CurriculumNextStepBar, CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { AudioPlayerBar } from '@/media/audio-player-bar';
-import { APP_ROUTES, type CurriculumContext } from '@/navigation/routes';
+import { APP_ROUTES, buildCurriculumPathRoute, type CurriculumContext } from '@/navigation/routes';
 import { buildToeicSessionRoute, parseToeicSessionLaunch, type ToeicSessionLaunch } from '@/navigation/toeic-route';
 import { ToeicAudioBar } from './components/toeic-audio-bar';
 import { ToeicDirectionScreen } from './components/toeic-direction-screen';
@@ -47,6 +47,10 @@ import { useToeicReviewProgress } from './toeic-review-progress-store';
 import { buildToeicReviewModel, buildToeicSteps, expandWrongPlacementsToCompleteGroups, resolveNextStepMediaAssets, resolveToeicCurriculumStatus } from './toeic-session-model';
 import { computeWallClockSnapshot, createToeicClock, type ToeicWallClockRecord } from './toeic-wall-clock';
 import { useToeicAudioQueue } from './use-toeic-audio-queue';
+
+function sessionFallback(context?: CurriculumContext) {
+  return context ? buildCurriculumPathRoute(context.pathId) : APP_ROUTES.tabs.practice;
+}
 
 export function ToeicSessionScreen({ launch }: { launch: ToeicSessionLaunch }) {
   const { t } = useTranslation('mobile');
@@ -83,8 +87,8 @@ export function ToeicSessionScreen({ launch }: { launch: ToeicSessionLaunch }) {
 
   const navigateBack = useCallback(() => {
     if (router.canGoBack()) router.back();
-    else router.replace(APP_ROUTES.tabs.practice);
-  }, [router]);
+    else router.replace(sessionFallback(intent.curriculumContext));
+  }, [intent.curriculumContext, router]);
 
   if (initial?.domain === 'toeic') return <ToeicWorkspace key={initial.id} initial={initial} launch={intent} />;
   const failure = intent.kind === 'RESUME' ? resume.error : error;
@@ -311,7 +315,7 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
   }
   const navigateBack = () => {
     if (router.canGoBack()) router.back();
-    else router.replace(APP_ROUTES.tabs.practice);
+    else router.replace(sessionFallback(context));
   };
   if (session.status !== 'OPEN' || expired || Date.now() >= expiresAt) {
     return <Screen>
@@ -555,7 +559,7 @@ function ToeicReview({ session, flags, context }: {
       onBack={() => {
         if (focus) setFocus(null);
         else if (router.canGoBack()) router.back();
-        else router.replace(APP_ROUTES.tabs.practice);
+        else router.replace(sessionFallback(context));
       }} />
     {focus ? <ToeicFocusedReview focus={focus} setFocus={setFocus} session={session} model={model} flags={flags}
       reviewed={progress.ids} reviewReady={progress.ready} onToggle={progress.toggle} autoTranscript={progress.autoTranscript}

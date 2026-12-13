@@ -33,7 +33,7 @@ jest.mock('@/features/account/learner-gate', () => ({
   useOptionalLearnerGate: () => ({ status: 'ready', me: { id: require('./toeic-fixtures').learnerId }, profile: { profile: { toeicTargetScore: 750 } } }),
 }));
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, replace: mockReplace, back: mockBack, navigate: mockPush }),
+  useRouter: () => ({ canGoBack: () => false, push: mockPush, replace: mockReplace, back: mockBack, navigate: mockPush }),
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
 }));
 jest.mock('expo-router/react-navigation', () => ({

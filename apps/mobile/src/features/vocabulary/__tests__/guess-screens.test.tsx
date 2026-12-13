@@ -13,6 +13,7 @@ import { clonePractice } from '../practice-types';
 import type { GuessLaunch } from '@/navigation/vocabulary-guess-route';
 import { practiceIds as ids, practiceSession, practiceFeedback, practiceStart } from './practice-fixtures';
 import { unit, pack, entry } from './study-fixtures';
+const mockCanGoBack = jest.fn(() => true);
 const mockBack = jest.fn(), mockReplace = jest.fn(), mockDismiss = jest.fn(), mockDispatch = jest.fn(), mockAudio = jest.fn(), mockPronunciation = jest.fn(), mockImage = jest.fn();
 let mockCoordinator: PracticeSessionCoordinator, mockRecord: PracticeRecord | null = null, mockGranted = true, mockAudioReady = true;
 let mockGuard: { prevent: boolean; callback: (value: unknown) => void };
@@ -25,7 +26,7 @@ jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://local' }) }));
 jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: () => ({ status: 'ready', me: { id: '10000000-0000-4000-8000-000000000001' } }) }));
 jest.mock('../practice-session-store', () => ({ getPracticeCoordinator: () => mockCoordinator }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ back: mockBack, replace: mockReplace, canGoBack: () => true, dismissTo: mockDismiss }),
+jest.mock('expo-router', () => ({ useRouter: () => ({ back: mockBack, replace: mockReplace, canGoBack: mockCanGoBack, dismissTo: mockDismiss }),
   useNavigation: () => ({ dispatch: mockDispatch }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
 jest.mock('expo-router/react-navigation', () => ({ usePreventRemove: (prevent: boolean, callback: (value: unknown) => void) => { mockGuard = { prevent, callback }; } }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: mockT, i18n: { language: 'en' } }) }));
@@ -411,5 +412,16 @@ it('shows typed letters and warns about length while keeping Check available', a
   expect(view.getByText('This word has 5 letters or digits.')).toBeTruthy();
   expect(view.getByText('a')).toBeTruthy();
   expect(view.getByRole('button', { name: 'Check answer' })).toBeEnabled();
+  await view.unmount();
+});
+
+it('keeps the path as the cold-start fallback after switching to guess mode', async () => {
+  apiHarness();
+  const { view } = await open({ ...launch,
+    curriculumContext: { pathId: ids.pack, itemId: ids.key, contentType: 'VOCABULARY_REVIEW' },
+  });
+  mockCanGoBack.mockReturnValueOnce(false);
+  await fireEvent.press(view.getByText(mockT('lexicon.back')));
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(app)/curriculum/[pathId]', params: { pathId: ids.pack } });
   await view.unmount();
 });
