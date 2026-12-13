@@ -12,6 +12,6 @@ export function useUnreadNotifications() {
     staleTime: 15_000,
   });
   const { refetch } = query;
-  useFocusEffect(useCallback(() => { void refetch(); }, [refetch]));
+  useFocusEffect(useCallback(() => { void refetch({ cancelRefetch: false }); }, [refetch]));
   return query;
 }

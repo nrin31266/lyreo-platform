@@ -57,6 +57,7 @@
   "home": {
     "continueTitle": "Tiếp tục học",
     "starterTitle": "Bắt đầu với {{topic}}",
+    "viewPath": "Xem lộ trình",
     "explorePaths": "Khám phá lộ trình",
     "quickLinks": "Luyện nhanh",
     "shortcutLessons": "Bài học",
@@ -116,7 +117,8 @@
       "unavailable": "Lộ trình này không khả dụng.",
       "launchFailed": "Không thể mở hoạt động. Kiểm tra trạng thái và thử lại.",
       "updating": "Đang kiểm tra tiến độ lộ trình…",
-      "notCompleted": "Hoạt động này chưa đạt mục tiêu của lộ trình.",
+      "recheck": "Kiểm tra lại tiến độ",
+      "notCompleted": "Chưa xác nhận được tiến độ. Bạn có thể kiểm tra lại mà không cần nộp lại bài.",
       "completed": "Đã hoàn thành mục lộ trình",
       "pathCompleted": "Bạn đã hoàn thành lộ trình này.",
       "targets": {
@@ -124,6 +126,7 @@
         "entries": "{{count}} từ mục tiêu",
         "subtopics": "{{count}} chủ đề con",
         "questions": "{{count}} câu hỏi",
+        "minimumQuestions": "Ít nhất {{count}} câu hỏi",
         "parts": "Part {{parts}}"
       },
       "enrollment": {

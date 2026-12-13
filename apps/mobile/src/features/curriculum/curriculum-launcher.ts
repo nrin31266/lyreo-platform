@@ -30,6 +30,7 @@ export async function resolveCurriculumLaunch(
   target: CurriculumLaunchTarget,
 ): Promise<Href> {
   const path = await cache.fetchQuery({ ...curriculumPath(client, target.pathId), staleTime: 0 });
+  if (path.id !== target.pathId) throw new ApiError({ kind: 'conflict' });
   if (path.locked) {
     throw new ApiError({ kind: 'forbidden', code: 'FEATURE_ENTITLEMENT_REQUIRED',
       featureKey: path.requiredFeatureKey ?? undefined });
@@ -59,6 +60,8 @@ export async function routeForCurriculumItem(
         queryKey: queryKeys.lessons.detail(id),
         queryFn: ({ signal }) => getLessonDetail(client, id, signal),
       });
+      if (lesson.locked) throw new ApiError({ kind: 'forbidden', code: 'FEATURE_ENTITLEMENT_REQUIRED',
+        featureKey: lesson.requiredFeatureKey ?? undefined });
       const activity = lesson.activities.find(entry => entry.enabled && entry.activityType === config.activityType);
       if (!activity) throw new ApiError({ kind: 'notFound' });
       return buildLessonActivityRoute({ lessonId: id, activityId: activity.id, curriculumContext: context });
@@ -97,7 +100,10 @@ export async function routeForCurriculumItem(
       throw new ApiError({ kind: 'notFound' });
     }
     case 'TOEIC_DRILL': {
-      const catalog = await fetchToeicCatalogDetail(client, id);
+      const catalog = await cache.fetchQuery({
+        queryKey: queryKeys.toeic.detail(id),
+        queryFn: ({ signal }) => fetchToeicCatalogDetail(client, id, signal),
+      });
       if (catalog.locked) throw new ApiError({ kind: 'forbidden', code: 'FEATURE_ENTITLEMENT_REQUIRED',
         featureKey: catalog.requiredFeatureKey ?? undefined });
       const parts = config.parts ?? catalog.parts.map(entry => entry.part);

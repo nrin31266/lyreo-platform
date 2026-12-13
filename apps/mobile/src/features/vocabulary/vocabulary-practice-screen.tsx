@@ -191,7 +191,8 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
     if (session && session.status === 'OPEN' && !expired && !entryIds?.length && autoStart) {
       if (mode === activeMode) return;
       const maxAvail = availability?.[mode] ?? session.questions.length;
-      const limit = Math.max(1, Math.min(20, maxAvail || session.questions.length));
+      const limit = Math.max(1, launch?.curriculumContext?.config?.entryIds?.length ?? 0,
+        Math.min(20, maxAvail || session.questions.length));
       await executeInPlaceModeSwitch(mode, limit);
       return;
     }

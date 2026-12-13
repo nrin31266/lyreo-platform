@@ -36,6 +36,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
+import { CurriculumNextStepBar } from '@/features/curriculum/curriculum-study';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { type PlaybackController, formatTimeMs } from '@/media/types';
 import { type AudioRecorderController, useAudioRecorder } from '@/media/use-audio-recorder';
@@ -1069,18 +1070,15 @@ export const ShadowingPractice = memo(function ShadowingPractice({
             >
               {t('lessons.shadowing.summary.practiceWeakest')}
             </Button>
-            <Button
-              size="sm"
-              className="flex-1"
-              onPress={onNavigateBack}
-            >
-              {t(
-                curriculumContext
-                  ? 'lessons.shadowing.summary.backToCurriculum'
-                  : 'lessons.shadowing.summary.backToOverview',
-              )}
-            </Button>
+            {!curriculumContext ? (
+              <Button size="sm" className="flex-1" onPress={onNavigateBack}>
+                {t('lessons.shadowing.summary.backToOverview')}
+              </Button>
+            ) : null}
           </View>
+          {curriculumContext ? (
+            <CurriculumNextStepBar context={curriculumContext} />
+          ) : null}
         </Card>
       ) : null}
 

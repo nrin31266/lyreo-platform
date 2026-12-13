@@ -186,6 +186,10 @@ it.each([
   expect(view.queryByText('home.devTools')).toBeNull();
   if (isPlus) {
     expect(view.getByText('Travel listening')).toBeTruthy();
+    await fireEvent.press(view.getByRole('button', { name: 'home.viewPath' }));
+    expect(mockPush).toHaveBeenLastCalledWith({
+      pathname: '/(app)/curriculum/[pathId]', params: { pathId: 'path-1' },
+    });
     await fireEvent.press(view.getByRole('button', { name: 'home.continueTitle' }));
     await waitFor(() => expect(mockPush).toHaveBeenLastCalledWith(expect.objectContaining({
       pathname: '/(app)/lessons/[lessonId]',

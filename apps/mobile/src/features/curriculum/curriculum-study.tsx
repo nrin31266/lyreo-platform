@@ -26,7 +26,8 @@ export function CurriculumStudyBanner({ context }: { context: CurriculumContext 
     config?.entryIds?.length ? t('curriculum.targets.entries', { count: config.entryIds.length }) : null,
     config?.subtopicIds?.length ? t('curriculum.targets.subtopics', { count: config.subtopicIds.length }) : null,
     config?.parts?.length ? t('curriculum.targets.parts', { parts: config.parts.join(', ') }) : null,
-    config?.questionCount ? t('curriculum.targets.questions', { count: config.questionCount }) : null,
+    config?.questionCount ? t(context.contentType === 'TOEIC_DRILL'
+      ? 'curriculum.targets.minimumQuestions' : 'curriculum.targets.questions', { count: config.questionCount }) : null,
   ].filter(Boolean);
   return (
     <View className="gap-0.5 rounded-lg bg-primary-subtle px-3 py-2">
@@ -61,7 +62,7 @@ export function CurriculumNextStepBar({ context, matchesOutcome }: {
     },
   });
   const item = path.data?.sections.flatMap(section => section.items).find(entry => entry.id === context.itemId);
-  const confirmed = path.isFetchedAfterMount && !path.isError && Boolean(path.data && !path.data.locked
+  const confirmed = path.isFetchedAfterMount && !path.isError && Boolean(path.data && path.data.id === context.pathId && !path.data.locked
     && item?.contentType === context.contentType && item.progressStatus === 'COMPLETED'
     && (!matchesOutcome || matchesOutcome(path.data)));
   const next = confirmed && path.data ? nextItemInPath(path.data) : undefined;
@@ -75,9 +76,11 @@ export function CurriculumNextStepBar({ context, matchesOutcome }: {
   useEffect(() => {
     // Refresh the consumers again after projection catches up, including on slower Core instances.
     const keys = [
-      queryKeys.curriculum.paths(), queryKeys.curriculum.continueLearning(),
+      queryKeys.curriculum.continueLearning(),
       queryKeys.gamification.all(), queryKeys.analytics.all(),
     ];
+    // The detail query already owns polling. A prefix invalidation would cancel it on every transition.
+    void cache.invalidateQueries({ queryKey: queryKeys.curriculum.paths(), exact: true });
     for (const key of keys) void cache.invalidateQueries({ queryKey: key });
   }, [cache, confirmed]);
 
@@ -96,7 +99,13 @@ export function CurriculumNextStepBar({ context, matchesOutcome }: {
             : checking ? t('curriculum.updating') : t('curriculum.notCompleted')}
         </Text>
       )}
+      {!checking && !confirmed && !path.isError && !path.data?.locked ? (
+        <Button variant="soft" size="sm" loading={path.isFetching} onPress={retry}>
+          {t('curriculum.recheck')}
+        </Button>
+      ) : null}
       {launcher.error && !forbidden ? <Text variant="caption" className="text-destructive">{t('curriculum.launchFailed')}</Text> : null}
+      {next && next.contentTitle ? <Text className="font-semibold">{next.contentTitle}</Text> : null}
       {next ? <Button size="sm" loading={launcher.pending}
         onPress={() => void launcher.launch({ pathId: context.pathId, itemId: next.id }, 'replace')}>
         {t('curriculum.next')}

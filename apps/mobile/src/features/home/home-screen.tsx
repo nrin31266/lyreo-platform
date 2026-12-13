@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
-import { Bell, BookOpen, Layers, Search, SpellCheck } from 'lucide-react-native';
-import { View } from 'react-native';
+import { ArrowRight, Bell, BookOpen, Layers, Search, SpellCheck } from 'lucide-react-native';
+import { useMemo } from 'react';
+import { View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
@@ -28,7 +29,7 @@ import { ONBOARDING_GOALS } from '@/features/onboarding/validation';
 import { type GamificationSummary, ProgressSummary } from '@/features/progress/progress-summary';
 import { useVocabularyDueSummary } from '@/features/vocabulary/collections-queries';
 import { useVocabularyPack, useVocabularyPacks } from '@/features/vocabulary/study-queries';
-import { APP_ROUTES, buildLexiconSearchRoute, buildVocabularyDueRoute, buildVocabularyFlashcardRoute } from '@/navigation/routes';
+import { APP_ROUTES, buildCurriculumPathRoute, buildLexiconSearchRoute, buildVocabularyDueRoute, buildVocabularyFlashcardRoute } from '@/navigation/routes';
 import { buildVocabularyGuessRoute } from '@/navigation/vocabulary-guess-route';
 
 type HomeWeek = {
@@ -63,7 +64,8 @@ export function HomeScreen() {
   const packDetails = useVocabularyPack(pack?.id ?? null);
   const { isPlus, getFeature } = useEntitlements();
   const summary = gamification.data;
-  const number = new Intl.NumberFormat(i18n.resolvedLanguage);
+  const number = useMemo(() => new Intl.NumberFormat(i18n.resolvedLanguage), [i18n.resolvedLanguage]);
+  const { fontScale } = useWindowDimensions();
   const goal = ONBOARDING_GOALS.find(value => value === profile?.goal && value !== 'UNDECIDED');
   const goalLabel = goal === 'TOEIC' ? goal : goal ? t(`onboarding.goals.${goal}`) : undefined;
   const level = profile?.currentLevel?.match(/^[ABC][12]$/)?.[0];
@@ -114,17 +116,32 @@ export function HomeScreen() {
             {continuation.isPending ? <Skeleton className="h-36 w-full" /> : continuation.isError ? (
               <ErrorState message={t('curriculum.loadFailed')} onRetry={() => void continuation.refetch()} />
             ) : next ? (
-              <Card className="gap-3">
-                <SectionHeader title={t('home.continueTitle')} />
-                <CurriculumCover pathId={next.pathId} coverUrl={next.coverUrl} />
-                <Text variant="h3">{next.contentTitle || t(`curriculum.types.${next.contentType}`)}</Text>
-                <Text variant="caption">{next.pathName} · {next.sectionTitle}</Text>
+              <Card className="gap-3 border-primary/25">
+                <View className="flex-row items-center gap-3">
+                  <View className="min-w-0 flex-1 gap-1">
+                    <Text variant="eyebrow">{t(`curriculum.types.${next.contentType}`)}</Text>
+                    <Text variant="h3" accessibilityRole="header">{next.contentTitle || next.sectionTitle}</Text>
+                    <Text variant="caption">{next.pathName}{next.contentTitle ? ` · ${next.sectionTitle}` : ''}</Text>
+                  </View>
+                  <CurriculumCover pathId={next.pathId} coverUrl={next.coverUrl} compact />
+                </View>
                 <CurriculumProgress completed={next.completedRequiredItems} total={next.totalRequiredItems} />
-                {launcher.error && !forbidden ? <Text variant="caption" className="text-destructive">{t('curriculum.launchFailed')}</Text> : null}
-                <Button loading={launcher.pending}
-                  onPress={() => void launcher.launch({ pathId: next.pathId, itemId: next.itemId })}>
-                  {t('home.continueTitle')}
-                </Button>
+                {launcher.error && !forbidden ? (
+                  <Text accessibilityLiveRegion="polite" variant="caption" className="text-destructive">
+                    {t('curriculum.launchFailed')}
+                  </Text>
+                ) : null}
+                <View className={fontScale >= 1.3 ? 'gap-2' : 'flex-row items-center gap-2'}>
+                  <Button className={fontScale >= 1.3 ? undefined : 'flex-1'} loading={launcher.pending}
+                    rightIcon={<Icon icon={ArrowRight} size="inline" tone="primaryForeground" />}
+                    onPress={() => void launcher.launch({ pathId: next.pathId, itemId: next.itemId })}>
+                    {t('home.continueTitle')}
+                  </Button>
+                  <Button variant="ghost" labelClassName="text-primary" className="px-2"
+                    onPress={() => router.push(buildCurriculumPathRoute(next.pathId))}>
+                    {t('home.viewPath')}
+                  </Button>
+                </View>
               </Card>
             ) : (
               <StudyLaunchCard href={APP_ROUTES.curriculum}
@@ -141,7 +158,12 @@ export function HomeScreen() {
               <SectionHeader title={t('home.quickLinks')} />
               <View className="flex-row flex-wrap gap-2">
                 {shortcuts.map(({ key, icon, href }) => (
-                  <Button key={key} variant="outline" size="sm" onPress={() => router.push(href)}
+                  <Button key={key} variant="outline"
+                    className={fontScale >= 1.3 ? 'w-full justify-start' : 'grow basis-[45%] justify-start px-3'}
+                    labelClassName="text-left"
+                    loading={key === 'home.shortcutGuess' ? packs.isPending || (Boolean(pack) && packDetails.isPending)
+                      : key === 'home.shortcutFlashcards' && packs.isPending}
+                    onPress={() => router.push(href)}
                     leftIcon={<Icon icon={icon} size="inline" tone="primary" />}>{t(key)}</Button>
                 ))}
               </View>

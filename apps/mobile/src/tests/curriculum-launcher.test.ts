@@ -8,7 +8,8 @@ import { nextItemInPath, resolveCurriculumLaunch } from '@/features/curriculum/c
 import { parseGrammarQuizLaunch } from '@/navigation/grammar-route';
 import { APP_ROUTES, parseCurriculumContext } from '@/navigation/routes';
 import { parseToeicDetailParams, parseToeicSessionLaunch } from '@/navigation/toeic-route';
-import { parsePracticeLaunch } from '@/navigation/vocabulary-practice-route';
+import { parseGuessLaunch } from '@/navigation/vocabulary-guess-route';
+import { buildVocabularyModeRoute, parsePracticeLaunch } from '@/navigation/vocabulary-practice-route';
 
 const ids = {
   path: '00000000-0000-4000-8000-000000000001',
@@ -108,3 +109,49 @@ test('does not start a Drill that cannot satisfy the minimum target', async () =
     () => ({ title: 'Test drill', locked: false, parts: [{ part: 4, questionCount: 12 }] })),
   error => error instanceof ApiError && error.kind === 'conflict');
 });
+
+test('does not mistake a locked lesson inside a public path for missing content', async () => {
+  await assert.rejects(launch(fixture('LESSON', { activityType: 'SHADOWING' }),
+    () => ({ locked: true, requiredFeatureKey: 'speech.shadowing', activities: [] })),
+  error => error instanceof ApiError && error.kind === 'forbidden' && error.featureKey === 'speech.shadowing');
+});
+
+test('checks the path identity before launching and never reopens completed items', async () => {
+  await assert.rejects(launch({ ...fixture('LESSON'), id: ids.slice }), { kind: 'conflict' });
+  const path = fixture('LESSON');
+  path.sections[0].items[0].progressStatus = 'COMPLETED';
+  await assert.rejects(launch(path), { kind: 'conflict' });
+});
+
+test('selects the active shadowing mode and preserves the assigned sentence slice', async () => {
+  const lesson = await launch(fixture('LESSON', { activityType: 'SHADOWING', sentenceIds: [ids.slice] }), () => ({
+    activities: [{ id: 'disabled', activityType: 'SHADOWING', enabled: false },
+      { id: ids.activity, activityType: 'SHADOWING', enabled: true }],
+  }));
+  assert.equal(lesson.params.activityId, ids.activity);
+  assert.deepEqual(parseCurriculumContext(lesson.params.curriculumContext)?.config,
+    { activityType: 'SHADOWING', sentenceIds: [ids.slice] });
+});
+
+for (const mode of ['MIXED', 'GUESS_WORD'] as const) {
+  test(`${mode} keeps a full path assignment but retries missed words independently`, () => {
+    const target = [ids.slice, ids.activity];
+    const base = {
+      scope: { type: 'UNIT' as const, id: ids.content }, mode, limit: 1, autoStart: true,
+      curriculumContext: { pathId: ids.path, itemId: ids.item, contentType: 'VOCABULARY_REVIEW' as const,
+        config: { entryIds: target } },
+    };
+    const parse = mode === 'MIXED' ? parsePracticeLaunch : parseGuessLaunch;
+    const retry = parse(buildVocabularyModeRoute({ ...base, entryIds: [ids.slice] }).params);
+    assert.ok(retry?.kind === 'CREATE');
+    assert.equal(retry.curriculumContext, undefined);
+    assert.deepEqual(retry.input.entryIds, [ids.slice]);
+    assert.equal(retry.input.limit, 1);
+    const full = parse(buildVocabularyModeRoute(base).params);
+    assert.ok(full?.kind === 'CREATE');
+    assert.deepEqual(full.curriculumContext, base.curriculumContext);
+    assert.deepEqual(full.input.entryIds, target);
+    assert.equal(full.input.limit, 2);
+    assert.throws(() => buildVocabularyModeRoute({ ...base, entryIds: [ids.path] }));
+  });
+}

@@ -57,6 +57,7 @@
   "home": {
     "continueTitle": "Continue learning",
     "starterTitle": "Start with {{topic}}",
+    "viewPath": "View path",
     "explorePaths": "Explore learning paths",
     "quickLinks": "Quick practice",
     "shortcutLessons": "Lessons",
@@ -116,7 +117,8 @@
       "unavailable": "This learning path is unavailable.",
       "launchFailed": "Could not open this activity. Check its availability and try again.",
       "updating": "Checking your path progress…",
-      "notCompleted": "This activity has not yet met the path goal.",
+      "recheck": "Check progress again",
+      "notCompleted": "Progress is not confirmed yet. Check again without resubmitting.",
       "completed": "Path item completed",
       "pathCompleted": "You completed this learning path.",
       "targets": {
@@ -124,6 +126,7 @@
         "entries": "{{count}} target words",
         "subtopics": "{{count}} target subtopics",
         "questions": "{{count}} questions",
+        "minimumQuestions": "At least {{count}} questions",
         "parts": "Parts {{parts}}"
       },
       "enrollment": {

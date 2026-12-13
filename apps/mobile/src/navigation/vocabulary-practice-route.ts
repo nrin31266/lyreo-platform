@@ -184,16 +184,23 @@ export function buildVocabularyModeRoute(input: {
   autoStart?: boolean;
   curriculumContext?: CurriculumContext;
 }) {
+  const targetIds = input.curriculumContext?.config?.entryIds;
+  // Retrying only the missed words is a standalone drill. Never label it as the full assignment.
+  const retrySubset = targetIds && input.entryIds?.length
+    && input.entryIds.length < targetIds.length && input.entryIds.every(id => targetIds.includes(id));
+  const curriculumContext = retrySubset ? undefined : input.curriculumContext;
+  const entryIds = input.entryIds ?? targetIds;
+  const limit = Math.max(input.limit, entryIds?.length ?? 0);
   if (input.mode === 'GUESS_WORD') {
     return buildVocabularyGuessRoute({
       kind: 'CREATE',
       input: {
         scope: input.scope,
-        limit: input.limit,
-        ...(input.entryIds ? { entryIds: input.entryIds } : {}),
+        limit,
+        ...(entryIds ? { entryIds } : {}),
         ...(input.autoStart ? { autoStart: true } : {}),
       },
-      ...(input.curriculumContext ? { curriculumContext: input.curriculumContext } : {}),
+      ...(curriculumContext ? { curriculumContext } : {}),
     });
   }
   return buildVocabularyPracticeRoute({
@@ -202,10 +209,10 @@ export function buildVocabularyModeRoute(input: {
       scope: input.scope,
       mode: input.mode,
       ...(input.modes ? { modes: input.modes } : {}),
-      limit: input.limit,
-      ...(input.entryIds ? { entryIds: input.entryIds } : {}),
+      limit,
+      ...(entryIds ? { entryIds } : {}),
       ...(input.autoStart ? { autoStart: true } : {}),
     },
-    ...(input.curriculumContext ? { curriculumContext: input.curriculumContext } : {}),
+    ...(curriculumContext ? { curriculumContext } : {}),
   });
 }
