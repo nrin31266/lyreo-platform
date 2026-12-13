@@ -1,14 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import { BookOpen, Clock, Search } from 'lucide-react-native';
+import { ArrowUpLeft, BookOpen, Clock, Search } from 'lucide-react-native';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, Keyboard, View } from 'react-native';
+import { FlatList, Keyboard, Pressable, View } from 'react-native';
 import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
-import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
@@ -28,6 +27,25 @@ import type { LexiconSearchHit } from './types';
 const RECENT_SEARCHES_KEY = 'lyreo:lexicon:recent-searches';
 const MAX_RECENT_SEARCHES = 8;
 const STARTER_SUGGESTIONS = ['quarterly', 'itinerary', 'reimburse', 'schedule'] as const;
+
+function SearchShortcuts({ words, onSelect }: { words: readonly string[]; onSelect: (word: string) => void }) {
+  return (
+    <View className="flex-row flex-wrap gap-x-3">
+      {words.map(word => (
+        <Pressable
+          key={word}
+          accessibilityRole="button"
+          accessibilityLabel={word}
+          onPress={() => onSelect(word)}
+          className="min-h-12 max-w-full flex-row items-center gap-1.5 pr-2 active:opacity-60"
+        >
+          <Icon icon={ArrowUpLeft} size="inline" tone="muted" />
+          <Text className="shrink text-sm font-medium text-primary">{word}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
 
 const resultKey = (hit: LexiconSearchHit) => hit.entryId;
 
@@ -98,7 +116,7 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
 
   return (
     <Screen scroll={false} contentWidth="reading">
-      <View className="gap-3 pb-4">
+      <View className="gap-2 pb-3">
         <BackButton label={t('lexicon.backToVocabulary')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
         <ScreenHeader title={t('lexicon.title')} />
         <SearchInput accessibilityLabel={t('lexicon.searchLabel')} placeholder={t('lexicon.searchPlaceholder')} clearLabel={t('lexicon.clear')} value={input} onChangeText={setInput} loading={busy} maxLength={120} autoCorrect={false} spellCheck={false} onSubmitEditing={handleSubmit} />
@@ -111,50 +129,44 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
         style={{ flex: 1 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
-        contentContainerStyle={{ gap: spacing.sm, paddingBottom: spacing.lg, flexGrow: 1 }}
+        contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
         ListHeaderComponent={hits.length ? <Text variant="caption" className="pb-1 font-medium" accessibilityLiveRegion="polite">{t('lexicon.resultsFor', { query })}</Text> : null}
         ListEmptyComponent={!query ? (
           <View className="gap-4">
-            <View className="flex-row items-center gap-3 rounded-xl border border-primary/20 bg-primary-subtle/70 p-4">
+            <View className="flex-row items-center gap-3 py-1">
               <View className="min-w-0 flex-1 gap-1.5">
-                <Text variant="h2" className="text-primary-subtle-foreground">{t('lexicon.startTitle')}</Text>
-                <Text className="leading-5 text-primary-subtle-foreground/85">{t('lexicon.startDescription')}</Text>
+                <Text variant="h3" accessibilityRole="header">{t('lexicon.startTitle')}</Text>
+                <Text className="text-sm text-muted-foreground">{t('lexicon.startDescription')}</Text>
               </View>
-              <Mascot mood="searching" size="md" />
+              <Mascot mood="searching" size="sm" />
             </View>
             {recentSearches.length > 0 ? (
-              <View className="gap-2 rounded-xl border border-border/70 bg-surface p-3.5">
-                <View className="flex-row items-center justify-between gap-2">
+              <View className="border-t border-border pt-2">
+                <View className="flex-row flex-wrap items-center justify-between gap-x-2">
                   <View className="flex-row items-center gap-1.5">
-                    <Icon icon={Clock} size="inline" tone="muted" accessible={false} />
-                    <Text variant="subtitle" className="text-foreground">{t('lexicon.recentSearches')}</Text>
+                    <Icon icon={Clock} size="inline" tone="muted" />
+                    <Text accessibilityRole="header" className="shrink font-semibold">{t('lexicon.recentSearches')}</Text>
                   </View>
-                  <Button variant="ghost" size="xs" onPress={clearRecent}>{t('lexicon.clearRecent')}</Button>
+                  <Button variant="ghost" size="sm" className="min-h-11 px-1" onPress={clearRecent}>
+                    {t('lexicon.clearRecent')}
+                  </Button>
                 </View>
-                <View className="flex-row flex-wrap gap-2">
-                  {recentSearches.map((term) => (
-                    <Chip key={term} label={term} onPress={() => setInput(term)} />
-                  ))}
-                </View>
+                <SearchShortcuts words={recentSearches} onSelect={setInput} />
               </View>
             ) : null}
-            <View className="gap-2 rounded-xl border border-border/70 bg-surface p-3.5">
+            <View className="border-t border-border pt-3">
               <View className="flex-row items-center gap-1.5">
-                <Icon icon={BookOpen} size="inline" tone="primary" accessible={false} />
-                <Text variant="subtitle" className="text-foreground">{t('lexicon.trySuggestions')}</Text>
+                <Icon icon={BookOpen} size="inline" tone="muted" />
+                <Text accessibilityRole="header" className="shrink font-semibold">{t('lexicon.trySuggestions')}</Text>
               </View>
-              <View className="flex-row flex-wrap gap-2">
-                {STARTER_SUGGESTIONS.map((word) => (
-                  <Chip key={word} label={word} onPress={() => setInput(word)} />
-                ))}
-              </View>
+              <SearchShortcuts words={STARTER_SUGGESTIONS} onSelect={setInput} />
             </View>
           </View>
         ) : !valid ? <AlertBanner tone="warning" message={t('lexicon.queryTooLong')} />
           : busy && !result.data ? (
-            <View className="overflow-hidden rounded-xl border border-border/70 bg-surface" accessibilityLabel={t('lexicon.loading')} accessibilityRole="progressbar">
+            <View className="pt-1" accessibilityLabel={t('lexicon.loading')} accessibilityRole="progressbar">
               {[0, 1, 2].map((idx) => (
-                <View key={idx} className={`gap-1.5 px-3.5 py-2.5 ${idx < 2 ? 'border-b border-border/40' : ''}`}>
+                <View key={idx} className={`gap-1.5 py-3 ${idx < 2 ? 'border-b border-border/40' : ''}`}>
                   <Skeleton className="h-4 w-2/5 rounded-sm" />
                   <Skeleton className="h-3 w-4/5 rounded-sm" />
                 </View>

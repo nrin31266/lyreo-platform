@@ -127,7 +127,7 @@ it('expands and collapses long sense groups without changing the sense to save o
   const senses = Array.from({ length: 9 }, (_, index) => ({ ...enSense, id: `sense-${index}`, position: index + 1, definitionEn: `Full definition ${index + 1}` }));
   const value = entry({ senses });
   const { Wrapper } = harness();
-  const view = await render(<Wrapper><LexiconSenseSection entry={value} item={value.items[1]} senses={senses} mode="en-en" defaultExpanded highlightedSenseId={undefined} savedSenseIds={new Set()} onSaved={jest.fn()} /></Wrapper>);
+  const view = await render(<Wrapper><LexiconSenseSection entry={value} item={value.items[1]} senses={senses} mode="en-en" defaultExpanded highlightedSenseId={undefined} savedCards={new Map()} onCardChange={jest.fn()} /></Wrapper>);
   expect(view.getByText(/Full definition 5/)).toBeTruthy();
   expect(view.queryByText(/Full definition 6/)).toBeNull();
   await fireEvent.press(view.getByRole('button', { name: 'lexicon.moreMeanings' }));
@@ -228,6 +228,7 @@ it('offers eligible regional recordings on arrival with a single tap and keeps e
   const view = await render(<Wrapper><LexiconEntryScreen target={{ entryId }} /></Wrapper>);
   await waitFor(() => expect(view.getByRole('button', { name: 'lexicon.playRecording' })).toBeTruthy());
   expect(view.queryByText('Technical file.ogg')).toBeNull();
+  expect(view.getAllByText('/ɡəʊ/')).toHaveLength(1);
   expect(view.queryByText('AU')).toBeNull();
   await fireEvent.press(view.getByRole('button', { name: 'lexicon.playRecording' }));
   expect(mockToggleRecording).toHaveBeenCalledWith(recording);
@@ -244,7 +245,7 @@ it('labels notation-only extras without suggesting zero additional recordings', 
   await view.unmount();
 });
 
-it('shows starter TOEIC chips on empty search, hides exact headword match line, and tracks recent searches', async () => {
+it('shows starter TOEIC shortcuts on empty search, hides exact headword match line, and tracks recent searches', async () => {
   const request = jest.fn().mockResolvedValue({
     results: [
       hit({ entryId: 'exact-hit', headword: 'quarterly', matchedText: 'quarterly', matchType: 'EXACT_HEADWORD' }),
@@ -269,5 +270,25 @@ it('shows starter TOEIC chips on empty search, hides exact headword match line, 
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('lyreo:lexicon:recent-searches', JSON.stringify(['quarterly']));
   await fireEvent.press(view.getByRole('button', { name: 'lexicon.clearRecent' }));
   expect(view.queryByText('lexicon.recentSearches')).toBeNull();
+  await view.unmount();
+});
+
+it('offers forms and the current reading source without obscuring the definition', async () => {
+  jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue(entry()) });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><LexiconEntryScreen target={{ entryId }} /></Wrapper>);
+  expect(await view.findByText('di chuyển')).toBeTruthy();
+  expect(view.queryByText('went')).toBeNull();
+  expect(view.queryByText('Test source license')).toBeNull();
+  await fireEvent.press(view.getByRole('button', { name: 'lexicon.forms' }));
+  expect(view.getByText('went')).toBeTruthy();
+  expect(view.getByText('past')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'lexicon.attribution' }));
+  expect(view.getByText('Test source license')).toBeTruthy();
+  expect(view.getByText('lexicon.sourceVi')).toBeTruthy();
+  expect(view.queryByText('lexicon.sourceEn')).toBeNull();
+  await fireEvent.press(view.getByRole('tab', { name: 'lexicon.modeEn' }));
+  expect(view.queryByText('lexicon.sourceVi')).toBeNull();
+  expect(view.getByText('lexicon.sourceEn')).toBeTruthy();
   await view.unmount();
 });

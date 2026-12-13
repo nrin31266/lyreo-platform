@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { Text } from '@/components/ui/text';
@@ -6,7 +7,7 @@ import { PronunciationDisclosure } from './pronunciation-disclosure';
 
 export function LexiconAttribution({ licenseText, sourceMetadataJson, sources = [] }: { licenseText: string | null; sourceMetadataJson: string | null; sources?: string[] }) {
   const { t } = useTranslation('mobile');
-  const metadata = parseSourceMetadata(sourceMetadataJson);
+  const metadata = useMemo(() => parseSourceMetadata(sourceMetadataJson), [sourceMetadataJson]);
   const labels = [...new Set(sources.map(sourceLabelKey).filter(label => label !== null))];
   const fieldLabel = (path: string[]) => path.map(key => {
     if (key === 'upstream_dump_date') return t('lexicon.sourceDumpDate');

@@ -1,12 +1,14 @@
 import { Portal } from '@rn-primitives/portal';
 import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Platform, View } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
-import { motion } from '@/theme';
-import { AlertBanner, type AlertTone } from './alert-banner';
+import { layout, motion, spacing } from '@/theme';
+import { alertTones, type AlertTone } from './alert-banner';
+import { Icon } from './icon';
+import { Text } from './text';
 
 type Toast = {
   message: string;
@@ -21,7 +23,8 @@ const ToastContext = createContext<{ showToast: (toast: Toast) => void } | null>
 export function ToastProvider({ children }: PropsWithChildren) {
   const [toast, setToast] = useState<Toast | null>(null);
   const showToast = useCallback((next: Toast) => setToast({ ...next }), []);
-  const dismiss = useCallback(() => setToast(null), []);
+  // A finishing swipe or timer must not clear a newer notification.
+  const dismiss = useCallback(() => setToast(current => current === toast ? null : current), [toast]);
   const api = useMemo(() => ({ showToast }), [showToast]);
 
   useEffect(() => {
@@ -53,8 +56,10 @@ export function useOptionalToast() {
 }
 
 function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void }) {
-  const { top } = useSafeAreaInsets();
+  const { top, left, right } = useSafeAreaInsets();
+  const tokens = alertTones[toast.tone ?? 'info'];
   const offset = useSharedValue(0);
+  useEffect(() => { offset.set(0); }, [toast, offset]);
   const gesture = useMemo(() => Gesture.Pan()
     .activeOffsetY(-8)
     .onUpdate((event) => offset.set(Math.min(0, event.translationY)))
@@ -75,23 +80,42 @@ function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void })
 
   return (
     <Portal name="lyreo-toast">
-      <View className="absolute left-4 right-4 items-center" style={{ top: top + 8, zIndex: 20 }} pointerEvents="box-none">
-        <GestureDetector gesture={gesture}>
-          <Animated.View
-            className="w-full max-w-md rounded-md shadow-md"
-            entering={FadeIn.duration(motion.fast)}
-            exiting={FadeOut.duration(motion.fast)}
-            style={style}
-          >
-            <AlertBanner
-              tone={toast.tone}
-              title={toast.title}
-              message={toast.message}
-              actionLabel={toast.actionLabel}
-              onAction={toast.onAction ? handleAction : undefined}
-            />
-          </Animated.View>
-        </GestureDetector>
+      <View
+        className="absolute items-center"
+        style={{ top: top + spacing.sm, left: left + spacing.md, right: right + spacing.md, zIndex: 20 }}
+        pointerEvents="box-none"
+      >
+        <View className="w-full items-center" pointerEvents="box-none" style={{ maxWidth: layout.formWidth }}>
+          <GestureDetector gesture={gesture}>
+            <Animated.View
+              className="min-h-11 max-w-full flex-row items-center gap-2 rounded-md border border-border bg-surface-elevated px-3 shadow-sm"
+              entering={FadeIn.duration(motion.fast)}
+              exiting={FadeOut.duration(motion.fast)}
+              style={style}
+            >
+              <Icon icon={tokens.icon} tone={tokens.iconTone} size="inline" />
+              <View
+                accessible
+                accessibilityRole="alert"
+                accessibilityLiveRegion={toast.tone === 'error' ? 'assertive' : 'polite'}
+                className="min-w-0 shrink gap-0.5 py-2.5"
+              >
+                {toast.title ? <Text className="text-sm font-semibold">{toast.title}</Text> : null}
+                <Text className="text-sm">{toast.message}</Text>
+              </View>
+              {toast.actionLabel && toast.onAction ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={toast.actionLabel}
+                  onPress={handleAction}
+                  className="min-h-12 min-w-12 max-w-[40%] items-center justify-center px-1 py-1 active:opacity-70"
+                >
+                  <Text className="text-center text-sm font-semibold text-primary">{toast.actionLabel}</Text>
+                </Pressable>
+              ) : null}
+            </Animated.View>
+          </GestureDetector>
+        </View>
       </View>
     </Portal>
   );

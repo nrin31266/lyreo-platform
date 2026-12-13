@@ -8,14 +8,14 @@ import { Text } from '@/components/ui/text';
 export function PronunciationDisclosure({ title, children }: { title: string; children: ReactNode }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <View className="rounded-md border border-border bg-surface">
+    <View className="border-t border-border">
       <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
-        className="min-h-11 flex-row items-center gap-3 px-3 py-2.5 active:opacity-80"
+        className="min-h-11 flex-row items-center gap-2 py-2 active:opacity-80"
         onPress={() => setExpanded(value => !value)}>
-        <Text className="flex-1 font-semibold">{title}</Text>
+        <Text className="flex-1 text-sm font-medium">{title}</Text>
         <Icon icon={expanded ? ChevronUp : ChevronDown} size="inline" tone="muted" />
       </Pressable>
-      {expanded ? <View className="px-3 pb-3">{children}</View> : null}
+      {expanded ? <View className="pb-2">{children}</View> : null}
     </View>
   );
 }

@@ -3,7 +3,6 @@ import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
 import { PartOfSpeechList } from '@/components/study/study-badges';
-import { Badge } from '@/components/ui/badge';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import type { LexiconSearchHit } from '../types';
@@ -12,11 +11,11 @@ export const LexiconSearchResultItem = memo(function LexiconSearchResultItem({ h
   const { t } = useTranslation('mobile');
   const showMatch = hit.matchedText.trim().toLowerCase() !== hit.headword.trim().toLowerCase();
   return (
-    <Pressable className="min-h-12 flex-row items-center gap-3 rounded-xl border border-border/70 bg-surface px-3.5 py-3 active:bg-muted/70" accessibilityRole="button" accessibilityLabel={t('lexicon.openEntry', { word: hit.headword })} onPress={() => onPress(hit)}>
-      <View className="min-w-0 flex-1 gap-1.5">
+    <Pressable className="min-h-12 flex-row items-center gap-3 border-b border-border py-3 active:bg-muted/70" accessibilityRole="button" accessibilityLabel={t('lexicon.openEntry', { word: hit.headword })} onPress={() => onPress(hit)}>
+      <View className="min-w-0 flex-1 gap-1">
         <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
           <Text variant="h3" className="shrink font-semibold text-foreground">{hit.headword}</Text>
-          <Badge tone="primary" label={t(`lexicon.types.${hit.entryType}`)} />
+          <Text variant="caption" className="shrink font-medium text-primary">{t(`lexicon.types.${hit.entryType}`)}</Text>
         </View>
         {hit.partsOfSpeech.length ? <PartOfSpeechList values={hit.partsOfSpeech} /> : null}
         {showMatch ? (

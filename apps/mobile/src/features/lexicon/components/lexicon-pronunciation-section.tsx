@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Linking, View } from 'react-native';
 import { partOfSpeechLabel } from '@/components/study/study-badges';
 import { PronunciationDisclosure } from './pronunciation-disclosure';
-import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Text } from '@/components/ui/text';
 import { Icon } from '@/components/ui/icon';
@@ -19,6 +18,9 @@ export function LexiconPronunciationSection({ entry }: { entry: LexiconEntry }) 
   const playback = usePronunciationPlayback(entry.id);
   const cooldown = useRetryCooldown(playback.error);
   const { quick, additional, notationOnly } = pronunciationChoices(entry);
+  const reading = quick.some(({ variant }) => variant.notation)
+    ? undefined
+    : entry.pronunciationVariants.find(variant => variant.form === entry.canonicalForm && variant.notation);
   const canPlay = entry.pronunciationVariants.some(variant => variant.recordings.some(recording => protectedPronunciationEndpoint(entry.id, recording)));
   const selectedRecording = entry.pronunciationVariants.flatMap(variant => variant.recordings).find(recording => recording.id === playback.currentId);
   const rights = playback.selected?.descriptor.attribution;
@@ -29,10 +31,9 @@ export function LexiconPronunciationSection({ entry }: { entry: LexiconEntry }) 
   const recordingButton = (recording: LexiconRecording, label: string) => {
     const current = playback.currentId === recording.id;
     return protectedPronunciationEndpoint(entry.id, recording) ? <Button
-      variant={current && playback.isPlaying ? 'soft' : 'outline'}
-      shape="pill"
+      variant={current && playback.isPlaying ? 'soft' : 'secondary'}
       size="sm"
-      className="min-h-10 self-start"
+      className="min-h-11 max-w-full self-start px-2.5"
       accessibilityLabel={current && playback.isPlaying ? t('lexicon.audioPause') : t('lexicon.playRecording', { region: label })}
       loading={current && playback.isLoading}
       disabled={current && cooldown > 0}
@@ -41,29 +42,30 @@ export function LexiconPronunciationSection({ entry }: { entry: LexiconEntry }) 
     >{current && playback.isPlaying ? t('lexicon.audioPause') : label}</Button> : <Text variant="caption">{t('lexicon.noProtectedAudio')}</Text>;
   };
   return (
-    <View className="gap-3 rounded-xl border border-border/70 bg-surface p-3.5">
-      <Text variant="h3" accessibilityRole="header">{t('lexicon.pronunciation')}</Text>
-      {quick.length ? (
-        <View className="flex-row flex-wrap items-center gap-2.5">
-          {quick.map(({ region, recording, variant }) =>
-            variant.notation ? (
-              <View
-                key={region}
-                className="flex-row items-center gap-2 rounded-xl border border-border/60 bg-muted/35 px-2.5 py-2"
-              >
-                {recordingButton(recording, region)}
-                <Text selectable className="text-sm font-medium text-foreground">{variant.notation}</Text>
-              </View>
-            ) : (
-              <View key={region}>{recordingButton(recording, region)}</View>
-            ),
-          )}
+    <View className="gap-2">
+      <Text variant="caption" accessibilityRole="header" className="font-semibold">
+        {t('lexicon.pronunciation')}
+      </Text>
+      {reading?.notation ? (
+        <View className="flex-row flex-wrap items-baseline gap-x-2">
+          <Text selectable className="shrink font-medium">{reading.notation}</Text>
+          {reading.regions.length ? <Text variant="caption">{reading.regions.join(' · ')}</Text> : null}
         </View>
       ) : null}
-      {!canPlay ? <AlertBanner message={t('lexicon.audioUnavailable')} /> : null}
+      {quick.length ? (
+        <View className="flex-row flex-wrap gap-x-4 gap-y-1">
+          {quick.map(({ region, recording, variant }) => (
+            <View key={region} className="max-w-full flex-row items-center gap-2">
+              {recordingButton(recording, region)}
+              {variant.notation ? <Text selectable className="shrink text-sm font-medium">{variant.notation}</Text> : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {!canPlay ? <Text variant="caption">{t('lexicon.audioUnavailable')}</Text> : null}
       {playback.isLoading ? <Text variant="caption" accessibilityLiveRegion="polite">{t('lexicon.audioPreparing')}</Text> : null}
       {playback.error ? <Text variant="caption" accessibilityLiveRegion="polite">{t(pronunciationErrorKey(playback.error))}{cooldown > 0 ? ` ${t('lexicon.retryIn', { seconds: cooldown })}` : ''}</Text> : null}
-      {rights ? <View className="gap-1 rounded-md bg-muted/50 px-3 py-2">
+      {rights ? <View className="gap-1 border-l-2 border-border pl-3 py-1">
         <Text variant="caption" className="font-semibold">{t('lexicon.recordingSource')}</Text>
         {rights.author ? <Text selectable variant="caption">{rights.author}</Text> : null}
         {rights.credit ? <Text selectable variant="caption">{rights.credit}</Text> : null}

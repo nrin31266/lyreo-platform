@@ -15,7 +15,7 @@ type AlertBannerProps = {
   className?: string;
 };
 
-const tones = {
+export const alertTones = {
   info: { icon: Info, iconTone: 'info', background: 'bg-info-subtle', text: 'text-info-subtle-foreground' },
   success: { icon: CheckCircle2, iconTone: 'success', background: 'bg-success-subtle', text: 'text-success-subtle-foreground' },
   warning: { icon: AlertTriangle, iconTone: 'warning', background: 'bg-warning-subtle', text: 'text-warning-subtle-foreground' },
@@ -23,7 +23,7 @@ const tones = {
 } as const;
 
 export function AlertBanner({ tone = 'info', title, message, actionLabel, onAction, className }: AlertBannerProps) {
-  const tokens = tones[tone];
+  const tokens = alertTones[tone];
   return (
     <View
       accessibilityRole="alert"

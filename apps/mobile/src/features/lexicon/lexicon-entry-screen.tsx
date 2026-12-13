@@ -5,22 +5,23 @@ import { ScrollView, View } from 'react-native';
 import { BackButton } from '@/components/navigation/back-button';
 import { EmptyState } from '@/components/states/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
-import { SegmentedControl } from '@/components/ui/segmented-control';
+import { UnderlineTabs } from '@/components/ui/underline-tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
 import { dictionaryExcerpt } from '@/features/chat/study-excerpt';
 import { APP_ROUTES, buildLexiconSearchRoute, type LexiconEntryTarget } from '@/navigation/routes';
 import { spacing } from '@/theme';
+import { LexiconAttribution } from './components/lexicon-attribution';
 import { LexiconErrorState } from './components/lexicon-error-state';
 import { LexiconFormsSection } from './components/lexicon-forms-section';
 import { LexiconPronunciationSection } from './components/lexicon-pronunciation-section';
 import { LexiconSenseSection } from './components/lexicon-sense-section';
 import { availableReadingModes, preferredReadingMode, senseGroups } from './presentation';
 import { useLexiconEntry } from './queries';
+import { savedTargetKey } from '@/features/vocabulary/saved-vocabulary-api';
 import { useSavedVocabularyStatus } from '@/features/vocabulary/use-saved-vocabulary-status';
 import type { LexiconEntry, ReadingMode } from './types';
 
@@ -29,7 +30,7 @@ export function LexiconEntryScreen({ target, senseId, surface }: { target: Lexic
   const router = useRouter();
   const result = useLexiconEntry(target);
   return (
-    <Screen scroll={false} contentWidth="reading" contentClassName="gap-3">
+    <Screen scroll={false} contentWidth="reading" contentClassName="gap-1">
       <BackButton label={t('lexicon.back')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
       <ScrollView
         style={{ flex: 1 }}
@@ -56,46 +57,48 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
   const [choice, setChoice] = useState<ReadingMode | null>(null);
   const modes = availableReadingModes(entry);
   const mode = choice && modes.includes(choice) ? choice : preferredReadingMode(entry, locale, senseId);
-  const groups = senseGroups(entry, mode);
-  const reading = entry.pronunciationVariants.find(variant => variant.notation);
-  const [savedLocally, setSavedLocally] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const groups = useMemo(() => senseGroups(entry, mode), [entry, mode]);
+  const [localChanges, setLocalChanges] = useState<ReadonlyMap<string, { version: number; cardId: string | null }>>(() => new Map());
   const savedTargets = useMemo(() => entry.senses.map(sense => ({ type: 'LEXICON_SENSE' as const, lexiconSenseId: sense.id })), [entry.senses]);
   const savedStatus = useSavedVocabularyStatus(savedTargets);
   const savedVersion = savedStatus.dataUpdatedAt ?? 0;
-  const knownSavedSenseIds = useMemo(() => new Set([...savedStatus.savedLexiconSenseIds,
-    ...[...savedLocally].filter(([, version]) => version === savedVersion).map(([id]) => id),
-  ]), [savedStatus.savedLexiconSenseIds, savedLocally, savedVersion]);
-  // Local success survives a failed lookup, but cannot override a newer authoritative deletion.
-  const onSaved = useCallback((id: string) => setSavedLocally(previous => new Map(previous).set(id, savedVersion)), [savedVersion]);
+  // Keep the result of a successful save/delete if a status refresh fails.
+  // A newer successful lookup always wins, including deletions from another screen.
+  const savedCards = useMemo(() => {
+    const cards = new Map<string, string | undefined>();
+    for (const target of savedTargets) {
+      if (savedStatus.savedLexiconSenseIds.has(target.lexiconSenseId)) {
+        cards.set(target.lexiconSenseId, savedStatus.cardIdByTargetKey?.get(savedTargetKey(target)));
+      }
+    }
+    for (const [id, change] of localChanges) {
+      if (change.version !== savedVersion) continue;
+      if (change.cardId === null) cards.delete(id);
+      else cards.set(id, change.cardId);
+    }
+    return cards;
+  }, [savedTargets, savedStatus.savedLexiconSenseIds, savedStatus.cardIdByTargetKey, localChanges, savedVersion]);
+  const onCardChange = useCallback((id: string, cardId: string | null) => {
+    setLocalChanges(previous => new Map(previous).set(id, { version: savedVersion, cardId }));
+  }, [savedVersion]);
   const totalMeanings = groups.reduce((sum, group) => sum + group.senses.length, 0);
   return (
-    <View className="gap-3.5">
-      <View className="gap-2 rounded-xl border border-primary/20 bg-primary-subtle/50 p-4">
-        <View className="flex-row flex-wrap items-center justify-between gap-2">
-          <Text variant="h1" selectable accessibilityRole="header" className="min-w-0 flex-1 text-foreground">
-            {entry.canonicalForm}
-          </Text>
-          <Badge tone="primary" label={t(`lexicon.types.${entry.type}`)} />
-        </View>
-        {reading?.notation ? (
-          <View className="flex-row flex-wrap items-center gap-2">
-            <Text selectable className="text-base font-medium leading-6 text-foreground/90">
-              {reading.notation}
-            </Text>
-            {reading.regions.length ? (
-              <View className="rounded-full border border-border/60 bg-surface/80 px-2.5 py-0.5">
-                <Text variant="caption" className="font-medium text-muted-foreground">
-                  {reading.regions.join(' · ')}
-                </Text>
-              </View>
-            ) : null}
-          </View>
-        ) : null}
+    <View className="gap-3">
+      <View className="flex-row flex-wrap items-baseline gap-x-3 gap-y-1">
+        <Text variant="display" selectable accessibilityRole="header" className="shrink">
+          {entry.canonicalForm}
+        </Text>
+        <Text variant="caption" className="font-medium text-primary">{t(`lexicon.types.${entry.type}`)}</Text>
       </View>
-      <SegmentedControl<ReadingMode> value={mode} onValueChange={setChoice} accessibilityLabel={t('lexicon.readingMode')} options={[
-        { value: 'en-vi', label: t('lexicon.modeVi'), disabled: !modes.includes('en-vi') },
-        { value: 'en-en', label: t('lexicon.modeEn'), disabled: !modes.includes('en-en') },
-      ]} />
+      <UnderlineTabs<ReadingMode>
+        value={mode}
+        onValueChange={setChoice}
+        accessibilityLabel={t('lexicon.readingMode')}
+        options={[
+          { value: 'en-vi', label: t('lexicon.modeVi'), disabled: !modes.includes('en-vi') },
+          { value: 'en-en', label: t('lexicon.modeEn'), disabled: !modes.includes('en-en') },
+        ]}
+      />
       {!modes.includes('en-vi') ? <AlertBanner message={t('lexicon.missingVi')} /> : null}
       {!modes.includes('en-en') ? <AlertBanner message={t('lexicon.missingEn')} /> : null}
       <LexiconPronunciationSection entry={entry} />
@@ -104,21 +107,35 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
         excerpt: dictionaryExcerpt(groups, mode, senseId),
       }} />
       <View className="gap-2.5">
-        <View className="flex-row items-center justify-between gap-2 px-0.5">
-          <Text variant="h2" accessibilityRole="header">{t('lexicon.meanings')}</Text>
+        <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
+          <Text variant="h3" accessibilityRole="header">{t('lexicon.meanings')}</Text>
           {totalMeanings > 0 ? (
-            <View className="rounded-full bg-muted px-2.5 py-0.5">
-              <Text variant="caption" className="font-medium text-muted-foreground">
-                {t('lexicon.meaningCount', { count: totalMeanings })}
-              </Text>
-            </View>
+            <Text variant="caption" numeric>{t('lexicon.meaningCount', { count: totalMeanings })}</Text>
           ) : null}
         </View>
         {savedStatus.isLoading ? <Text variant="caption">{t('lexicon.checkingSaved')}</Text> : null}
         {savedStatus.isError ? <View className="gap-1"><AlertBanner message={t('lexicon.savedStateUnknown')} /><Button variant="ghost" onPress={() => void savedStatus.refetch()}>{t('lexicon.retrySavedState')}</Button></View> : null}
-        {groups.length ? groups.map((group, index) => <LexiconSenseSection key={`${mode}-${group.item.id}`} entry={entry} item={group.item} senses={group.senses} mode={mode} defaultExpanded={index === 0} highlightedSenseId={senseId} savedSenseIds={knownSavedSenseIds} onSaved={onSaved} />) : <EmptyState title={t('lexicon.noMeanings')} message={t('lexicon.noMeaningsDescription')} />}
+        {groups.length ? groups.map((group, index) => (
+          <LexiconSenseSection
+            key={`${mode}-${group.item.id}`}
+            entry={entry}
+            item={group.item}
+            senses={group.senses}
+            mode={mode}
+            defaultExpanded={index === 0}
+            highlightedSenseId={senseId}
+            savedCards={savedCards}
+            onCardChange={onCardChange}
+          />
+        )) : <EmptyState title={t('lexicon.noMeanings')} message={t('lexicon.noMeaningsDescription')} />}
       </View>
       <LexiconFormsSection entry={entry} />
+      <LexiconAttribution
+        licenseText={entry.licenseText}
+        sourceMetadataJson={entry.sourceMetadataJson}
+        sources={groups.flatMap(group => group.senses.map(sense => sense.sourceContext?.source))
+          .filter((source): source is string => typeof source === 'string')}
+      />
     </View>
   );
 }
