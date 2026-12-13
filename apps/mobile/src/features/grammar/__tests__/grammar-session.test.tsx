@@ -11,6 +11,7 @@ import type { AssessmentSessionView } from '@/features/assessment/assessment-typ
 import { GrammarSessionScreen } from '../grammar-session-screen';
 
 const mockBack = jest.fn();
+const mockCanGoBack = jest.fn(() => false);
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 
@@ -53,7 +54,7 @@ jest.mock('@/features/account/learner-gate', () => ({
 }));
 jest.mock('expo-router', () => ({
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
-  useRouter: () => ({ back: mockBack, push: mockPush, replace: mockReplace }),
+  useRouter: () => ({ back: mockBack, canGoBack: mockCanGoBack, push: mockPush, replace: mockReplace }),
 }));
 jest.mock('expo-haptics', () => ({
   selectionAsync: jest.fn(async () => undefined),
@@ -512,4 +513,26 @@ it('supports STUDY instant-check mode with immediate explanation, translation, a
   await waitFor(() => {
     expect(screen.getByText('Accuracy 50%')).toBeTruthy();
   });
+});
+
+it.each([true, false])('keeps grammar back after flush and only falls back to the path without history (history: %s)', async hasHistory => {
+  mockCanGoBack.mockReturnValueOnce(hasHistory);
+  const request = jest.fn(async () => makeOpenSession());
+  jest.mocked(useApiClient).mockReturnValue({ request: request as unknown as ApiClient['request'] });
+  const screen = await renderWithQuery(<GrammarSessionScreen launch={{
+    kind: 'CREATE', catalogKind: 'topic', catalogId: TOPIC_ID, limit: 2,
+    curriculumContext: { pathId: 'path', itemId: 'step', contentType: 'GRAMMAR_PRACTICE' },
+  }} />);
+  await screen.findByText(/She .* to work every day\./);
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+  if (hasHistory) {
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(mockReplace).not.toHaveBeenCalled();
+  } else {
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({
+      pathname: '/(app)/curriculum/[pathId]', params: { pathId: 'path' },
+    }));
+    expect(mockBack).not.toHaveBeenCalled();
+  }
+  await screen.unmount();
 });

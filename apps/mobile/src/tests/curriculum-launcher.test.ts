@@ -4,7 +4,7 @@ import { QueryClient } from '@tanstack/react-query';
 import type { ApiClient } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import type { CurriculumItem, PathDetail } from '@/features/curriculum/curriculum-api';
-import { nextItemInPath, resolveCurriculumLaunch } from '@/features/curriculum/curriculum-launcher';
+import { canLaunchCurriculumItem, nextItemInPath, readCurriculumStep, resolveCurriculumLaunch } from '@/features/curriculum/curriculum-launcher';
 import { parseGrammarQuizLaunch } from '@/navigation/grammar-route';
 import { APP_ROUTES, parseCurriculumContext } from '@/navigation/routes';
 import { parseToeicDetailParams, parseToeicSessionLaunch } from '@/navigation/toeic-route';
@@ -155,3 +155,82 @@ for (const mode of ['MIXED', 'GUESS_WORD'] as const) {
     assert.throws(() => buildVocabularyModeRoute({ ...base, entryIds: [ids.path] }));
   });
 }
+
+test('uses the actual feature parsers for untracked optional practice after finishing the path', async () => {
+  const cases: [CurriculumItem['contentType'], CurriculumItem['config'], unknown][] = [
+    ['LESSON', { activityType: 'SHADOWING', sentenceIds: [ids.slice] },
+      { activities: [{ id: ids.activity, activityType: 'SHADOWING', enabled: true }] }],
+    ['VOCABULARY_REVIEW', { entryIds: [ids.slice] }, null],
+    ['GRAMMAR_PRACTICE', { subtopicIds: [ids.slice], questionCount: 5 }, { id: ids.content, locked: false }],
+    ['TOEIC_DRILL', { parts: [3], questionCount: 6 },
+      { title: 'Airport arrivals', locked: false, parts: [{ part: 3, questionCount: 7 }] }],
+    ['TOEIC_TEST', { parts: [1, 2], questionCount: 200 }, null],
+  ];
+  for (const [type, config, detail] of cases) {
+    const path = fixture(type, config);
+    const item = path.sections[0].items[0];
+    path.enrollmentStatus = 'COMPLETED';
+    assert.equal(canLaunchCurriculumItem(path, item), false);
+    item.required = false;
+    assert.equal(canLaunchCurriculumItem(path, item), true);
+    assert.equal(nextItemInPath(path), undefined);
+    const { params } = await launch(path, () => detail);
+    const route = type === 'LESSON' ? { curriculumContext: parseCurriculumContext(params.curriculumContext) }
+      : type === 'VOCABULARY_REVIEW' ? parsePracticeLaunch(params)
+      : type === 'GRAMMAR_PRACTICE' ? parseGrammarQuizLaunch(params)
+      : type === 'TOEIC_DRILL' ? parseToeicSessionLaunch(params)
+      : parseToeicDetailParams(params);
+    assert.ok(route && 'curriculumContext' in route, type);
+    assert.equal(route.curriculumContext?.practiceOnly, true, type);
+    assert.deepEqual(route.curriculumContext?.config, config);
+    item.progressStatus = 'IN_PROGRESS';
+    assert.equal(canLaunchCurriculumItem(path, item), true);
+    item.progressStatus = 'COMPLETED';
+    assert.equal(canLaunchCurriculumItem(path, item), false);
+    item.progressStatus = 'LOCKED';
+    await assert.rejects(launch(path), { kind: 'conflict' });
+  }
+});
+
+test('does not turn an old next suggestion into a manual optional launch after a required unlock', async () => {
+  const path = fixture('LESSON');
+  const item = path.sections[0].items[0];
+  item.required = false;
+  assert.equal(nextItemInPath(path)?.id, ids.item);
+  path.sections.push({ id: ids.slice, title: 'Required', items: [{ ...item, id: ids.activity, required: true }] });
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  const client = { request: async () => path } as unknown as ApiClient;
+  try {
+    await assert.rejects(resolveCurriculumLaunch(client, cache, {
+      pathId: ids.path, itemId: ids.item, requireSuggested: true,
+    }), { kind: 'conflict' });
+    assert.equal((await launch(path)).params.lessonId, ids.content);
+  } finally {
+    cache.clear();
+  }
+});
+
+test('does not count a different target or treat delayed unlock as path completion', () => {
+  const path = fixture('LESSON');
+  const item = path.sections[0].items[0];
+  const context = { pathId: ids.path, itemId: ids.item, contentType: item.contentType };
+  assert.equal(readCurriculumStep(path, context).state, 'waiting');
+  item.progressStatus = 'COMPLETED';
+  assert.equal(readCurriculumStep(path, context).state, 'unlocking');
+  assert.equal(readCurriculumStep(path, { ...context, contentType: 'TOEIC_TEST' }).state, 'unavailable');
+  assert.equal(readCurriculumStep(path, { ...context, itemId: ids.activity }).state, 'unavailable');
+  assert.equal(readCurriculumStep(path, { ...context, pathId: ids.content }).state, 'unavailable');
+  assert.equal(readCurriculumStep({ ...path, locked: true }, context).state, 'locked');
+  assert.equal(readCurriculumStep(path, context, () => false).state, 'mismatch');
+  path.sections[0].items.push({ ...item, id: ids.slice, required: false, progressStatus: 'IN_PROGRESS' });
+  assert.equal(readCurriculumStep(path, context).state, 'next');
+  path.enrollmentStatus = 'COMPLETED';
+  assert.equal(readCurriculumStep(path, context).state, 'finished');
+  assert.equal(readCurriculumStep(path, { ...context, itemId: ids.slice }).state, 'extra');
+});
+
+test('rejects an empty assigned TOEIC part even when other parts meet the total', async () => {
+  await assert.rejects(launch(fixture('TOEIC_DRILL', { parts: [3, 4], questionCount: 10 }), () => ({
+    title: 'Announcements', parts: [{ part: 3, questionCount: 12 }, { part: 4, questionCount: 0 }],
+  })), { kind: 'conflict' });
+});

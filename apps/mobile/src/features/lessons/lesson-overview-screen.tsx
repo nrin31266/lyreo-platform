@@ -19,7 +19,8 @@ import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { formatTimeMs } from '@/media/types';
-import { APP_ROUTES, buildLessonActivityRoute, parseCurriculumContext } from '@/navigation/routes';
+import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
+import { APP_ROUTES, buildCurriculumPathRoute, buildLessonActivityRoute, parseCurriculumContext } from '@/navigation/routes';
 import { getLessonDetail } from './api';
 import type { LessonActivityProgress, LessonActivityType } from './types';
 
@@ -75,6 +76,8 @@ export function LessonOverviewScreen() {
   const lessonId = Array.isArray(params.lessonId) ? params.lessonId[0] : params.lessonId;
   const parsedContext = parseCurriculumContext(params.curriculumContext);
   const curriculumContext = parsedContext?.contentType === 'LESSON' ? parsedContext : undefined;
+  const fallback = curriculumContext ? buildCurriculumPathRoute(curriculumContext.pathId) : APP_ROUTES.tabs.learn;
+  const backLabel = t(curriculumContext ? 'settings.back' : 'lessons.backToLibrary');
   const client = useApiClient();
   const router = useRouter();
   const [upgradeOpen, setUpgradeOpen] = useState(true);
@@ -92,7 +95,7 @@ export function LessonOverviewScreen() {
     if (error?.kind === 'forbidden') {
       return (
         <Screen scroll={false} className="justify-center">
-          <BackButton label={t('lessons.backToLibrary')} fallbackHref={APP_ROUTES.tabs.learn} />
+          <BackButton label={backLabel} fallbackHref={fallback} />
           <View className="flex-1" />
           <Card className="items-center gap-3 p-6">
             <Icon icon={Lock} tone="warning" size={28} />
@@ -105,7 +108,7 @@ export function LessonOverviewScreen() {
             onClose={() => {
               setUpgradeOpen(false);
               if (router.canGoBack()) router.back();
-              else router.replace(APP_ROUTES.tabs.learn);
+              else router.replace(fallback);
             }}
             error={error}
           />
@@ -114,7 +117,7 @@ export function LessonOverviewScreen() {
     }
     return (
       <Screen scroll={false}>
-        <BackButton label={t('lessons.backToLibrary')} fallbackHref={APP_ROUTES.tabs.learn} />
+        <BackButton label={backLabel} fallbackHref={fallback} />
         <ErrorState
           message={t('lessons.lessonLoadFailed')}
           correlationId={error?.correlationId}
@@ -134,20 +137,23 @@ export function LessonOverviewScreen() {
     : data.activities;
 
   const openActivity = (activityId: string, activityType: LessonActivityType) => {
-    router.push(buildLessonActivityRoute({
+    const route = buildLessonActivityRoute({
       lessonId,
       activityId,
       curriculumContext: curriculumContext && (!configuredType || configuredType === activityType)
         ? curriculumContext
         : undefined,
-    }));
+    });
+    if (curriculumContext) router.replace(route);
+    else router.push(route);
   };
 
   return (
     <Screen contentClassName="gap-4">
-      <BackButton label={t('lessons.backToLibrary')} fallbackHref={APP_ROUTES.tabs.learn} />
+      <BackButton label={backLabel} fallbackHref={fallback} />
+      {curriculumContext ? <CurriculumStudyBanner context={curriculumContext} /> : null}
       <View className="gap-2">
-        <Text variant="eyebrow">{t('lessons.overviewEyebrow')}</Text>
+        {!curriculumContext ? <Text variant="eyebrow">{t('lessons.overviewEyebrow')}</Text> : null}
         <Text variant="display" accessibilityRole="header">{data.title}</Text>
         {data.description ? <Text className="text-muted-foreground">{data.description}</Text> : null}
       </View>

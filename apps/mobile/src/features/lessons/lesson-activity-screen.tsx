@@ -24,7 +24,7 @@ import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { useLearnerPreferences } from '@/features/preferences/use-learner-preferences';
 import type { PlaybackController } from '@/media';
-import { APP_ROUTES, buildLessonActivityRoute, buildLessonRoute, parseCurriculumContext } from '@/navigation/routes';
+import { APP_ROUTES, buildCurriculumPathRoute, buildLessonActivityRoute, buildLessonRoute, parseCurriculumContext } from '@/navigation/routes';
 import { getLessonActivity, getLessonDetail, type LessonActivityOptions } from './api';
 import {
   LessonModePickerSheet,
@@ -120,14 +120,15 @@ export function LessonActivityScreen() {
   }, []);
 
   const goBack = lessonId ? buildLessonRoute({ lessonId, curriculumContext }) : APP_ROUTES.tabs.learn;
-  const libraryBack = curriculumContext ? goBack : APP_ROUTES.tabs.learn;
+  const pathId = curriculumContext?.pathId;
 
   const navigateBack = useCallback(() => {
     controllerRef.current?.clearLoopRange();
     void controllerRef.current?.pause();
-    if (router.canGoBack()) router.back();
-    else router.replace(libraryBack);
-  }, [libraryBack, router]);
+    if (pathId) router.dismissTo(buildCurriculumPathRoute(pathId));
+    else if (router.canGoBack()) router.back();
+    else router.replace(APP_ROUTES.tabs.learn);
+  }, [pathId, router]);
 
   const handleReloadLesson = useCallback(() => {
     void detail.refetch();
@@ -157,7 +158,7 @@ export function LessonActivityScreen() {
     <View pointerEvents="box-none" className="flex-row items-center justify-between gap-2 px-3 pt-2">
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={t(curriculumContext ? 'lessons.backToOverview' : 'lessons.backToLibrary')}
+        accessibilityLabel={t(curriculumContext ? 'curriculum.returnToPath' : 'lessons.backToLibrary')}
         hitSlop={8}
         onPress={navigateBack}
         className="h-9 w-9 items-center justify-center rounded-full bg-black/60"
@@ -221,7 +222,8 @@ export function LessonActivityScreen() {
     const forbidden = error instanceof ApiError && error.kind === 'forbidden' ? error : null;
     return (
       <Screen scroll={false} contentClassName="gap-3">
-        <BackButton label={t('lessons.backToOverview')} fallbackHref={goBack} />
+        <BackButton label={t(pathId ? 'settings.back' : 'lessons.backToOverview')}
+          fallbackHref={pathId ? buildCurriculumPathRoute(pathId) : goBack} />
         <ErrorState
           message={t(forbidden ? 'lessons.lockedMessage' : 'lessons.activityLoadFailed')}
           onRetry={forbidden || (!error && !supportedActivity) ? undefined : handleReloadLesson}
@@ -289,7 +291,7 @@ export function LessonActivityScreen() {
           <View className="flex-row items-center gap-2 px-2.5 pt-1">
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t(curriculumContext ? 'lessons.backToOverview' : 'lessons.backToLibrary')}
+              accessibilityLabel={t(curriculumContext ? 'curriculum.returnToPath' : 'lessons.backToLibrary')}
               hitSlop={8}
               onPress={navigateBack}
               className="h-9 w-9 shrink-0 items-center justify-center rounded-full active:bg-muted"
@@ -388,6 +390,9 @@ export function LessonActivityScreen() {
         lesson={pickerLesson}
         modes={detail.data.activities}
         currentActivityId={activityId}
+        assignmentHint={curriculumContext?.config?.activityType && !curriculumContext.practiceOnly
+          ? t('curriculumStudy.modeSwitch', { mode: t(`lessons.activities.${curriculumContext.config.activityType}`) })
+          : undefined}
         title={t('lessons.switchModeTitle')}
         onSelectMode={handleSelectMode}
       />

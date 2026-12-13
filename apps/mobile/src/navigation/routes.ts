@@ -18,6 +18,8 @@ export type CurriculumContext = {
   pathId: string;
   itemId: string;
   sectionTitle?: string;
+  /** Optional practice after the enrollment ended. Keep its slice, not a completion claim. */
+  practiceOnly?: true;
   contentType: CurriculumContentType;
   config?: CurriculumSliceConfig;
 };

@@ -8,6 +8,7 @@ import { runRegisteredPurgeHandlers } from '@/api/purge-registry';
 import { learnerId } from './toeic-fixtures';
 
 export const mockPush = jest.fn();
+export const mockReplace = jest.fn();
 export const mockBack = jest.fn();
 const mockStore = new Map<string, string>();
 
@@ -32,7 +33,7 @@ jest.mock('@/features/account/learner-gate', () => ({
   useOptionalLearnerGate: () => ({ status: 'ready', me: { id: require('./toeic-fixtures').learnerId }, profile: { profile: { toeicTargetScore: 750 } } }),
 }));
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, back: mockBack, navigate: mockPush }),
+  useRouter: () => ({ canGoBack: () => false, push: mockPush, replace: mockReplace, back: mockBack, navigate: mockPush }),
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
 }));
 jest.mock('expo-router/react-navigation', () => ({

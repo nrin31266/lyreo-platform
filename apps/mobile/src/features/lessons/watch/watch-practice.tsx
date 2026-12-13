@@ -267,7 +267,8 @@ export const WatchPractice = memo(function WatchPractice({
   }, [activityId, data.sentences, lessonId]);
 
   const complete = useMutation({
-    mutationFn: () => completeWatchActivity(client, lessonId, activityId, completionKeyRef.current, curriculumContext?.itemId),
+    mutationFn: () => completeWatchActivity(client, lessonId, activityId, completionKeyRef.current,
+      curriculumContext?.practiceOnly ? undefined : curriculumContext?.itemId),
     onSuccess: async () => {
       completionKeyRef.current = generateIdempotencyKey();
       await Promise.all([

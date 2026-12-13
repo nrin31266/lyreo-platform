@@ -24,6 +24,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import {
   APP_ROUTES,
+  buildCurriculumPathRoute,
   buildVocabularyFlashcardRoute,
   buildVocabularyPackRoute,
   buildVocabularyUnitRoute,
@@ -226,9 +227,15 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
     );
   };
 
+  const returnToContent = () => {
+    if (launch?.curriculumContext && !router.canGoBack()) {
+      router.replace(buildCurriculumPathRoute(launch.curriculumContext.pathId));
+    } else router.dismissTo(fallback);
+  };
+
   const handleBack = () => {
     if (router.canGoBack()) router.back();
-    else router.replace(fallback);
+    else router.replace(launch?.curriculumContext ? buildCurriculumPathRoute(launch.curriculumContext.pathId) : fallback);
   };
 
   const goQuestion = (nextIndex: number) => {
@@ -340,7 +347,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
           >
             {t('vocabularyPractice.newSession')}
           </Button>
-          <Button variant="outline" onPress={() => router.dismissTo(fallback)}>
+          <Button variant="outline" onPress={returnToContent}>
             {t('vocabularyPractice.backToContent')}
           </Button>
         </View>
@@ -360,7 +367,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
               if (launch.kind === 'CREATE') engine.resetToSetup();
               else if (activeScope) void navigateMode(activeMode, undefined, false);
             }}
-            onBack={() => router.dismissTo(fallback)}
+            onBack={returnToContent}
           />
         </KeyboardAwareScrollView>
       ) : session && currentQuestion ? (

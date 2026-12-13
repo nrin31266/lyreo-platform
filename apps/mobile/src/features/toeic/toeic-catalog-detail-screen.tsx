@@ -21,8 +21,9 @@ import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { discardAssessmentSession } from '@/features/assessment/assessment-api';
 import { clearAssessmentDraft } from '@/features/assessment/assessment-draft-store';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
-import { APP_ROUTES } from '@/navigation/routes';
-import { buildToeicSessionRoute, type ToeicDetailRoute } from '@/navigation/toeic-route';
+import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
+import { APP_ROUTES, buildCurriculumPathRoute } from '@/navigation/routes';
+import { buildToeicSessionRoute, type ToeicDetailRoute, type ToeicSessionLaunch } from '@/navigation/toeic-route';
 import { ToeicAccessBadge, ToeicResumeBanner } from './components/toeic-hub-tab';
 import { ToeicPartPresetBar, ToeicPartSection } from './components/toeic-part-picker';
 import { ToeicDetailSkeleton } from './components/toeic-skeleton';
@@ -43,11 +44,13 @@ export function ToeicCatalogDetailScreen({ route }: { route: ToeicDetailRoute })
   const { t } = useTranslation('mobile');
   const router = useRouter();
   const detail = useToeicCatalogDetail(route.testId);
+  const fallback = route.curriculumContext
+    ? buildCurriculumPathRoute(route.curriculumContext.pathId) : APP_ROUTES.tabs.practice;
   return (
     <Screen scroll={false} edges={detail.data ? ['top'] : ['top', 'bottom']} contentWidth="reading">
       <StudySessionHeader
         backLabel={t('settings.back')}
-        onBack={() => (router.canGoBack() ? router.back() : router.replace(APP_ROUTES.tabs.practice))}
+        onBack={() => (router.canGoBack() ? router.back() : router.replace(fallback))}
         title={t('toeic.catalog')}
       />
       {detail.data ? (
@@ -78,13 +81,12 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
   const open = useOpenToeicSessions(item.id);
   const { refetch: refetchOpen } = open;
   const didMountRef = useRef(false);
+  const focusCycle = useRef(0);
   useFocusEffect(
     useCallback(() => {
-      if (!didMountRef.current) {
-        didMountRef.current = true;
-        return;
-      }
-      void refetchOpen();
+      if (didMountRef.current) void refetchOpen({ cancelRefetch: false });
+      didMountRef.current = true;
+      return () => { focusCycle.current += 1; };
     }, [refetchOpen]),
   );
 
@@ -113,9 +115,16 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
     (!session.expiresAt || Date.parse(session.expiresAt) > Date.now())
     && (!context || (context.contentType === 'TOEIC_TEST' && session.mode === 'FULL_TEST')));
 
-  const pushCreateSession = () => {
+  const openSession = (launch: ToeicSessionLaunch) => {
+    const href = buildToeicSessionRoute(launch);
+    // The timer still starts only after explicit confirmation, never from a path tap.
+    if (context) router.replace(href);
+    else router.push(href);
+  };
+
+  const openNewSession = () => {
     const common = { testId: item.id, title: item.title, curriculumContext: context };
-    router.push(buildToeicSessionRoute(mode === 'FULL_TEST'
+    openSession(mode === 'FULL_TEST'
       ? { ...common, kind: 'CREATE_FULL_TEST', listeningDurationSeconds: listeningDuration, readingDurationSeconds: readingDuration }
       : {
         ...common,
@@ -123,7 +132,7 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
         parts: [...parts].sort((a, b) => a - b),
         timedMinutes: minutes,
         practiceStyle: minutes ? 'DRILL' : 'STUDY',
-      }));
+      });
   };
 
   const discardResume = async () => {
@@ -155,7 +164,7 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
       setStartGuardOpen(true);
       return;
     }
-    pushCreateSession();
+    openNewSession();
   };
 
   return (
@@ -175,9 +184,7 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
             </Text>
           </View>
         </View>
-        {context ? (
-          <Text className="rounded-md bg-primary-subtle p-3 text-primary">{context.sectionTitle ?? t('toeic.curriculum')}</Text>
-        ) : null}
+        {context ? <CurriculumStudyBanner context={context} /> : null}
         {discardError ? (
           <AlertBanner tone="error" message={t(toeicErrorKey(discardError), { seconds: 30 })} />
         ) : null}
@@ -187,9 +194,9 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
             titleOverride={t('toeic.inProgressBanner')}
             discarding={discarding}
             onDiscard={() => setConfirmDiscard(true)}
-            onResume={() => router.push(buildToeicSessionRoute({
+            onResume={() => openSession({
               kind: 'RESUME', sessionId: resume.id, curriculumContext: context,
-            }))}
+            })}
           />
         ) : null}
         {!context && fullAvailable ? (
@@ -310,11 +317,7 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
               onPress={() => {
                 if (!resume) return;
                 setStartGuardOpen(false);
-                router.push(buildToeicSessionRoute({
-                  kind: 'RESUME',
-                  sessionId: resume.id,
-                  curriculumContext: context,
-                }));
+                openSession({ kind: 'RESUME', sessionId: resume.id, curriculumContext: context });
               }}
             >
               {t('assessment.continueExisting')}
@@ -322,10 +325,13 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
             <Button
               variant="outline"
               loading={discarding}
-              onPress={() => void discardResume().then((ok) => {
-                setStartGuardOpen(false);
-                if (ok) pushCreateSession();
-              })}
+              onPress={() => {
+                const started = focusCycle.current;
+                void discardResume().then((ok) => {
+                  setStartGuardOpen(false);
+                  if (ok && started === focusCycle.current) openNewSession();
+                });
+              }}
             >
               {t('assessment.discardAndStartNew')}
             </Button>

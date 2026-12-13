@@ -58,6 +58,7 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
   lesson,
   modes,
   currentActivityId,
+  assignmentHint,
   title,
   onSelectMode,
 }: {
@@ -66,6 +67,7 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
   lesson: ModePickerLessonSummary | null;
   modes: readonly ModePickerModeItem[];
   currentActivityId?: string;
+  assignmentHint?: string;
   title?: string;
   onSelectMode: (activityId: string, activityType: LessonActivityType) => void;
 }) {
@@ -100,7 +102,7 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
     <Sheet
       open={open}
       onClose={onClose}
-      scrollable={false}
+      scrollable={Boolean(assignmentHint)}
       title={resolvedTitle}
       closeLabel={t('common:actions.close')}
     >
@@ -118,6 +120,7 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
           </View>
         ) : null}
 
+        {assignmentHint ? <Text variant="caption" className="px-1">{assignmentHint}</Text> : null}
         <View className="overflow-hidden rounded-xl border border-border/75 bg-surface">
           {visibleModes.map((item, idx) => {
             const isCurrent = Boolean(currentActivityId && item.id === currentActivityId);

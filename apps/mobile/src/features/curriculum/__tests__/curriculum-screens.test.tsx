@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { PropsWithChildren, ReactElement } from 'react';
+import { ApiError } from '@/api/errors';
+import { parseCurriculumContext } from '@/navigation/routes';
 import { useApiClient } from '@/api/api-provider';
 import { CurriculumListScreen, CurriculumPathScreen } from '../curriculum-screens';
 
@@ -12,9 +14,10 @@ let mockBlur: (() => void) | undefined;
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('@/features/entitlement/use-entitlements', () => ({ useEntitlements: () => ({ getFeature: () => null }) }));
-jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({
-  UpgradePromptSheet: ({ open }: { open: boolean }) => open ? 'Access options' : null,
-}));
+jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => {
+  const { Text } = require('react-native');
+  return { UpgradePromptSheet: ({ open }: { open: boolean }) => open ? <Text>Access options</Text> : null };
+});
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ pathId: mockPathId }),
   useRouter: () => mockRoute,
@@ -77,9 +80,11 @@ it('uses the enrollment response immediately and refreshes an actionable item be
   });
   const view = await open(<CurriculumPathScreen />, request);
   await fireEvent.press(await view.findByText('curriculum.enroll'));
+  expect(request).toHaveBeenCalledTimes(1);
+  await fireEvent.press(view.getByText('curriculum.confirmJoin'));
   await view.findByText('curriculum.continue');
   expect(request).toHaveBeenCalledTimes(2);
-  expect(view.getByText(/curriculum.optional/)).toBeTruthy();
+  expect(view.getByText(/curriculum.optional ·/)).toBeTruthy();
   await fireEvent.press(view.getByText('Optional review'));
   expect(mockPush).not.toHaveBeenCalled();
   await fireEvent.press(view.getByText('curriculum.continue'));
@@ -102,6 +107,168 @@ it('ignores late launch results when the learner has left the path', async () =>
     mockBlur?.();
     finish(path(true));
     await resolveLater;
+  });
+  expect(mockPush).not.toHaveBeenCalled();
+  await view.unmount();
+});
+
+it('opens the recommended activity directly, without confusing it with the path outline', async () => {
+  const view = await open(<CurriculumListScreen />, async url => {
+    if (url === '/api/v1/curriculum/continue') {
+      return { hasNext: true, pathId: mockPathId, itemId: 'item', contentType: 'LESSON', contentTitle: 'A short introduction' };
+    }
+    if (url === pathUrl) return path(true);
+    return [
+      { ...path(true), id: 'finished', name: 'Completed path', enrollmentStatus: 'COMPLETED', requiredItems: 3 },
+      { ...path(false), id: 'new', name: 'New path', requiredItems: 3 },
+      { ...path(true), requiredItems: 3, completedRequiredItems: 1 },
+    ];
+  });
+  await view.findByText('curriculum.continue');
+  expect(view.getAllByText(/Daily practice|New path|Completed path/).map(row => row.props.children))
+    .toEqual(['Daily practice', 'New path', 'Completed path']);
+  expect(view.getByRole('progressbar')).toHaveProp('accessibilityValue', { min: 0, max: 100, now: 33 });
+  await fireEvent.press(view.getByText('curriculum.continue'));
+  await waitFor(() => expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({
+    pathname: '/(app)/lessons/[lessonId]',
+  })));
+  await view.unmount();
+});
+
+it('previews a free path without fake locks and sends nothing if joining is cancelled', async () => {
+  const request = jest.fn().mockResolvedValue(path(false));
+  const view = await open(<CurriculumPathScreen />, request);
+  await view.findByText('curriculum.previewHint');
+  expect(view.queryByText(/curriculum\.sequenceLock|curriculum\.itemStatus\.LOCKED|curriculum\.locked/)).toBeNull();
+  await fireEvent.press(view.getByText('A short introduction'));
+  await fireEvent.press(view.getByText('curriculum.enroll'));
+  await fireEvent.press(view.getByText('common:actions.cancel'));
+  expect(view.getByText('curriculum.enroll')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(mockPush).not.toHaveBeenCalled();
+  await view.unmount();
+});
+
+it('allows retry on a failed join, blocks duplicate requests and never advances before confirmation', async () => {
+  let finish!: (value: ReturnType<typeof path>) => void;
+  const pending = new Promise<ReturnType<typeof path>>(resolve => { finish = resolve; });
+  const request = jest.fn().mockResolvedValueOnce(path(false)).mockRejectedValueOnce(new Error('offline'))
+    .mockReturnValueOnce(pending);
+  const view = await open(<CurriculumPathScreen />, request);
+  await fireEvent.press(await view.findByText('curriculum.enroll'));
+  await fireEvent.press(view.getByText('curriculum.confirmJoin'));
+  await view.findByText('curriculum.enrollFailed');
+  await fireEvent.press(view.getByText('curriculum.confirmJoin'));
+  await fireEvent.press(view.getByText('curriculum.confirmJoin'));
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(view.queryByText('curriculum.continue')).toBeNull();
+  await act(async () => { finish(path(true)); await pending; });
+  await view.findByText('curriculum.continue');
+  expect(view.queryByText('curriculum.enrollFailed')).toBeNull();
+  await view.unmount();
+});
+
+it('shows access options for a locked path even when the activity tree is hidden', async () => {
+  const request = jest.fn().mockResolvedValue({ ...path(false), locked: true, sections: [] });
+  const view = await open(<CurriculumPathScreen />, request);
+  await fireEvent.press(await view.findByText('curriculum.checkAccess'));
+  expect(view.getByText('Access options')).toBeTruthy();
+  expect(view.queryByText('curriculum.enroll')).toBeNull();
+  expect(request).toHaveBeenCalledTimes(1);
+  await view.unmount();
+});
+
+it('uses the server entitlement denial if access changes during enrollment', async () => {
+  const request = jest.fn().mockResolvedValueOnce(path(false)).mockRejectedValueOnce(
+    new ApiError({ kind: 'forbidden', code: 'FEATURE_ENTITLEMENT_REQUIRED' }),
+  );
+  const view = await open(<CurriculumPathScreen />, request);
+  await fireEvent.press(await view.findByText('curriculum.enroll'));
+  await fireEvent.press(view.getByText('curriculum.confirmJoin'));
+  await view.findByText('Access options');
+  expect(view.queryByText('curriculum.continue')).toBeNull();
+  expect(view.queryByText('curriculum.enrollFailed')).toBeNull();
+  await view.unmount();
+});
+
+it('opens the current stage, expands previous work and preserves sequence locks', async () => {
+  const data = path(true);
+  const first = data.sections[0];
+  first.items[0].progressStatus = 'COMPLETED';
+  data.sections.push({ id: 'second', title: 'Week two', items: [
+    { ...path(true).sections[0].items[0], id: 'today', contentTitle: 'At the station' },
+    { ...first.items[0], id: 'future', contentTitle: 'Tomorrow', progressStatus: 'LOCKED' },
+  ] });
+  data.totalRequiredItems = 3;
+  data.completedRequiredItems = 1;
+  const view = await open(<CurriculumPathScreen />, async () => data);
+  await view.findByText('Tomorrow');
+  expect(view.queryByText('A short introduction')).toBeNull();
+  expect(view.getByRole('button', { name: /Week one/ })).toHaveProp('accessibilityState', { expanded: false });
+  await fireEvent.press(view.getByText('Week one'));
+  expect(view.getByText('A short introduction')).toBeTruthy();
+  await fireEvent.press(view.getByText('Tomorrow'));
+  expect(view.getAllByText(/curriculum.sequenceLock/).length).toBeGreaterThan(0);
+  expect(mockPush).not.toHaveBeenCalled();
+  await view.unmount();
+});
+
+it('offers only open optional practice on a completed path, without promising new progress', async () => {
+  const data = path(true);
+  data.enrollmentStatus = 'COMPLETED';
+  data.completedRequiredItems = 1;
+  data.sections[0].items[0].progressStatus = 'COMPLETED';
+  data.sections[0].items[1].progressStatus = 'UNLOCKED';
+  const view = await open(<CurriculumPathScreen />, async () => data);
+  await view.findByText('curriculum.practiceHint');
+  expect(view.queryByText('curriculum.continue')).toBeNull();
+  expect(view.getByText(/curriculum.extraPractice/)).toBeTruthy();
+  await fireEvent.press(view.getByText('A short introduction'));
+  expect(mockPush).not.toHaveBeenCalled();
+  await fireEvent.press(view.getByText('Optional review'));
+  await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+  expect(parseCurriculumContext(mockPush.mock.calls[0][0].params.curriculumContext))
+    .toMatchObject({ pathId: mockPathId, itemId: 'extra', practiceOnly: true });
+  await view.unmount();
+});
+
+it('keeps recovery visible for a failed optional row and retries that row, not the suggested activity', async () => {
+  const data = path(true);
+  data.sections[0].items[1].progressStatus = 'UNLOCKED';
+  const request = jest.fn().mockResolvedValueOnce(data).mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce(data);
+  const view = await open(<CurriculumPathScreen />, request);
+  await fireEvent.press(await view.findByText('Optional review'));
+  await view.findByText('curriculum.launchFailed');
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(view.queryByText('curriculum.refreshFailed')).toBeNull();
+  await fireEvent.press(view.getByRole('button', { name: /Week one/ }));
+  expect(view.queryByText('Optional review')).toBeNull();
+  await fireEvent.press(view.getByText('common:actions.retry'));
+  // Navigation can resolve before React Query publishes the new mutation state to the screen.
+  await waitFor(() => {
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    expect(view.queryByText('curriculum.launchFailed')).toBeNull();
+  });
+  expect(mockPush.mock.calls[0][0].params.lessonId).toBe('review');
+  await view.unmount();
+});
+
+it('does not launch a stale recommendation or retry a removed item', async () => {
+  const original = path(true);
+  const changed = path(true);
+  changed.sections[0].items.shift();
+  changed.sections[0].items[0].progressStatus = 'UNLOCKED';
+  const request = jest.fn().mockResolvedValueOnce(original).mockResolvedValue(changed);
+  const view = await open(<CurriculumPathScreen />, request);
+  await fireEvent.press(await view.findByText('curriculum.continue'));
+  await view.findByText('curriculum.launchFailed');
+  expect(mockPush).not.toHaveBeenCalled();
+  expect(view.queryByText('A short introduction')).toBeNull();
+  await fireEvent.press(view.getByText('curriculum.recheck'));
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(view.queryByText('curriculum.launchFailed')).toBeNull();
   });
   expect(mockPush).not.toHaveBeenCalled();
   await view.unmount();

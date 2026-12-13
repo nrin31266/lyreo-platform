@@ -117,9 +117,13 @@ it('creates an account from name, email and password without a username field', 
 });
 
 it.each([
-  { profileName: 'Minh Anh', expectedName: 'Minh Anh', avatarPreset: 'RED_PANDA', isPlus: true },
-  { profileName: null, expectedName: 'Registration Name', avatarPreset: null, isPlus: false },
-])('shows the learner avatar and Home entry points for Plus=$isPlus', async ({ profileName, expectedName, avatarPreset, isPlus }) => {
+  { profileName: 'Minh Anh', expectedName: 'Minh Anh', avatarPreset: 'RED_PANDA', isPlus: true, goal: 'WORK', hasHistory: true, hasNext: true },
+  { profileName: null, expectedName: 'Registration Name', avatarPreset: null, isPlus: false, goal: 'WORK', hasHistory: false, hasNext: false },
+  { profileName: null, expectedName: 'Registration Name', avatarPreset: null, isPlus: false, goal: 'WORK', hasHistory: true, hasNext: false },
+  { profileName: null, expectedName: 'Registration Name', avatarPreset: null, isPlus: false, goal: 'UNDECIDED', hasHistory: false, hasNext: false },
+])('shows Home entry points for $goal, history=$hasHistory, next=$hasNext', async ({
+  profileName, expectedName, avatarPreset, isPlus, goal, hasHistory, hasNext,
+}) => {
   jest.mocked(useEntitlements).mockReturnValue({ isPlus } as ReturnType<typeof useEntitlements>);
   jest.mocked(useOptionalLearnerGate).mockReturnValue({
     status: 'ready',
@@ -128,7 +132,8 @@ it.each([
       userId: 'learner',
       onboarded: true,
       profile: {
-        learnerId: 'learner', displayName: profileName, currentLevel: 'B1', goal: 'WORK',
+        learnerId: 'learner', displayName: profileName, currentLevel: 'B1', goal,
+        starterSuggestion: { topic: goal === 'WORK' ? 'WORK' : 'CONVERSATION', difficulty: 'INTERMEDIATE', dailyMinutes: 25 },
         dailyMinutes: 25, focusArea: null, toeicTargetScore: null,
         avatarPreset, avatarUploadId: null, avatarUrl: null,
       },
@@ -140,7 +145,7 @@ it.each([
   jest.mocked(useApiClient).mockReturnValue({
     request: jest.fn(async (path: string) => {
       if (path.endsWith('/gamification/summary')) return { currentStreak: 3, level: 7, diamondBalance: 5 };
-      if (path.endsWith('/curriculum/continue')) return isPlus ? {
+      if (path.endsWith('/curriculum/continue')) return hasNext ? {
         hasNext: true, pathId: 'path-1', pathName: 'Learning path', sectionTitle: 'First section',
         itemId: 'item-1', contentType: 'LESSON', contentTitle: 'Travel listening',
         coverUrl: null, completedRequiredItems: 0, totalRequiredItems: 2,
@@ -149,10 +154,10 @@ it.each([
         id: 'path-1', locked: false, enrollmentStatus: 'ACTIVE',
         sections: [{ id: 'section-1', title: 'First section', items: [{
           id: 'item-1', contentType: 'LESSON', contentReferenceId: 'lesson-1',
-          progressStatus: 'UNLOCKED', config: {},
+          progressStatus: 'UNLOCKED', required: true, config: {},
         }] }],
       };
-      if (path.endsWith('/analytics/overview')) return { hasHistory: false };
+      if (path.endsWith('/analytics/overview')) return { hasHistory };
       if (path.includes('/vocabulary/due')) return { total: 2 };
       if (path.includes('/notifications')) return { unreadCount: 0 };
       if (path.startsWith('/api/v1/vocabulary/packs')) return [];
@@ -185,8 +190,12 @@ it.each([
   expect(view.queryByText('home.xp')).toBeNull();
   expect(view.queryByText('learner@example.test')).toBeNull();
   expect(view.queryByText('home.devTools')).toBeNull();
-  if (isPlus) {
+  await fireEvent.press(view.getByRole('button', { name: 'home.shortcutLessons' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.tabs.learn);
+  if (hasNext) {
     expect(view.getByText('Travel listening')).toBeTruthy();
+    await fireEvent.press(view.getByRole('button', { name: 'home.allPaths' }));
+    expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.curriculum);
     await fireEvent.press(view.getByRole('button', { name: 'home.viewPath' }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: '/(app)/curriculum/[pathId]', params: { pathId: 'path-1' },
@@ -197,6 +206,9 @@ it.each([
       params: expect.objectContaining({ lessonId: 'lesson-1' }),
     })));
   } else {
-    expect(view.getByText('home.explorePaths')).toBeTruthy();
+    expect(view.getByRole('link', { name: 'home.explorePaths' })).toBeTruthy();
+    expect(view.getByText(hasHistory || goal === 'UNDECIDED' ? 'curriculum.title' : 'home.starterTitle')).toBeTruthy();
+    expect(view.queryByText('home.continueTitle')).toBeNull();
+    expect(view.queryByText('home.allPaths')).toBeNull();
   }
 });

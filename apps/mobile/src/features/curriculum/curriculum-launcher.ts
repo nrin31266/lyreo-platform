@@ -12,16 +12,61 @@ import { buildToeicDetailRoute, buildToeicSessionRoute } from '@/navigation/toei
 import { buildVocabularyPracticeRoute } from '@/navigation/vocabulary-practice-route';
 import { curriculumPath, type CurriculumItem, type PathDetail } from './curriculum-api';
 
-export type CurriculumLaunchTarget = { pathId: string; itemId: string };
+export type CurriculumLaunchTarget = {
+  pathId: string;
+  itemId: string;
+  /** Only a next-step preview is bound to Core's latest recommended order. */
+  requireSuggested?: boolean;
+};
 
 export function canStartCurriculumItem(item: CurriculumItem) {
   return item.progressStatus === 'UNLOCKED' || item.progressStatus === 'IN_PROGRESS';
 }
 
-export function nextItemInPath(path: PathDetail) {
+export function canLaunchCurriculumItem(
+  path: Pick<PathDetail, 'locked' | 'enrollmentStatus'>,
+  item: CurriculumItem,
+) {
+  if (path.locked || !canStartCurriculumItem(item)) return false;
+  // A finished enrollment can offer optional practice, never another required step.
+  return path.enrollmentStatus === 'ACTIVE' || (path.enrollmentStatus === 'COMPLETED' && item.required === false);
+}
+
+export function nextStepInPath(path: PathDetail) {
   if (path.locked || path.enrollmentStatus !== 'ACTIVE') return undefined;
-  const items = path.sections.flatMap(section => section.items).filter(canStartCurriculumItem);
-  return items.find(item => item.required) ?? items[0];
+  let optional: { item: CurriculumItem; sectionTitle: string } | undefined;
+  for (const section of path.sections) {
+    for (const item of section.items) {
+      if (!canStartCurriculumItem(item)) continue;
+      if (item.required) return { item, sectionTitle: section.title };
+      optional ??= { item, sectionTitle: section.title };
+    }
+  }
+  return optional;
+}
+
+export function nextItemInPath(path: PathDetail) {
+  return nextStepInPath(path)?.item;
+}
+
+export function readCurriculumStep(path: PathDetail, context: CurriculumContext, matchesOutcome?: (path: PathDetail) => boolean) {
+  if (path.id !== context.pathId || !path.enrollmentStatus) return { state: 'unavailable' } as const;
+  if (path.locked) return { state: 'locked' } as const;
+  const current = path.sections.find(section => section.items.some(item => item.id === context.itemId))
+    ?.items.find(item => item.id === context.itemId);
+  if (!current || current.contentType !== context.contentType || current.progressStatus === 'LOCKED') {
+    return { state: 'unavailable' } as const;
+  }
+  if (current.progressStatus !== 'COMPLETED') {
+    if (path.enrollmentStatus === 'COMPLETED') {
+      return { state: current.required ? 'unavailable' : 'extra' } as const;
+    }
+    return { state: 'waiting', current } as const;
+  }
+  if (matchesOutcome && !matchesOutcome(path)) return { state: 'mismatch' } as const;
+  if (path.enrollmentStatus === 'COMPLETED') return { state: 'finished' } as const;
+  const next = nextStepInPath(path);
+  return next ? { state: 'next', next } as const : { state: 'unlocking' } as const;
 }
 
 export async function resolveCurriculumLaunch(
@@ -37,12 +82,14 @@ export async function resolveCurriculumLaunch(
   }
   const section = path.sections.find(candidate => candidate.items.some(item => item.id === target.itemId));
   const item = section?.items.find(candidate => candidate.id === target.itemId);
-  if (path.enrollmentStatus !== 'ACTIVE' || !section || !item || !canStartCurriculumItem(item)) {
+  if (!section || !item || !canLaunchCurriculumItem(path, item)
+      || (target.requireSuggested && nextItemInPath(path)?.id !== item.id)) {
     throw new ApiError({ kind: 'conflict' });
   }
   const context: CurriculumContext = {
     pathId: path.id, itemId: item.id, sectionTitle: section.title,
     contentType: item.contentType, config: item.config,
+    ...(path.enrollmentStatus === 'COMPLETED' ? { practiceOnly: true } : {}),
   };
   return routeForCurriculumItem(client, cache, item, context);
 }
@@ -106,8 +153,10 @@ export async function routeForCurriculumItem(
       });
       if (catalog.locked) throw new ApiError({ kind: 'forbidden', code: 'FEATURE_ENTITLEMENT_REQUIRED',
         featureKey: catalog.requiredFeatureKey ?? undefined });
-      const parts = config.parts ?? catalog.parts.map(entry => entry.part);
-      const availableParts = catalog.parts.filter(entry => parts.includes(entry.part));
+      // Every authored part needs evidence; a sufficient total cannot compensate for an empty part.
+      const playable = catalog.parts.filter(entry => entry.questionCount > 0);
+      const parts = config.parts?.length ? config.parts : playable.map(entry => entry.part);
+      const availableParts = playable.filter(entry => parts.includes(entry.part));
       if (!parts.length || parts.length !== availableParts.length ||
         availableParts.reduce((count, entry) => count + entry.questionCount, 0) < (config.questionCount ?? 1)) {
         throw new ApiError({ kind: 'conflict' });

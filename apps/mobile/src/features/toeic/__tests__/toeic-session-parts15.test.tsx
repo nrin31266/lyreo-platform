@@ -1,6 +1,6 @@
 import { fireEvent, waitFor, within } from '@testing-library/react-native';
 import { ApiError } from '@/api/errors';
-import { mockPush, renderToeic, storageScope } from './toeic-test-harness';
+import { mockPush, mockReplace, renderToeic, storageScope } from './toeic-test-harness';
 import { ToeicSessionScreen } from '../toeic-session-screen';
 import { complete, question, questionId, sessionId, view } from './toeic-fixtures';
 
@@ -277,4 +277,17 @@ it('resuming an active FULL_TEST draft syncs audio queue to current step instead
   expect(await screen.findByText('Question 7')).toBeTruthy();
   expect(screen.queryByText('Listening Test Directions')).toBeNull();
   expect(screen.getByText('Playing · Question 7')).toBeTruthy();
+});
+
+it('returns a resumed drill to its path when the session is the only route', async () => {
+  const request = jest.fn(async () => view([question(1, 1)]));
+  const screen = await renderToeic(<ToeicSessionScreen launch={{
+    kind: 'RESUME', sessionId, curriculumContext: { pathId: 'path', itemId: 'step', contentType: 'TOEIC_DRILL' },
+  }} />, request);
+  await screen.findByText('Audio audio-1 study');
+  await fireEvent.press(screen.getByLabelText('Back'));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({
+    pathname: '/(app)/curriculum/[pathId]', params: { pathId: 'path' },
+  }));
+  await screen.unmount();
 });

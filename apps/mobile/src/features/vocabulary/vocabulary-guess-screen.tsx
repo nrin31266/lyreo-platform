@@ -21,7 +21,7 @@ import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { StudyProgress } from '@/components/study/study-progress';
 import { StudySessionHeader } from '@/components/study/study-session-header';
-import { APP_ROUTES, buildVocabularyFlashcardRoute, buildVocabularyPackRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
+import { APP_ROUTES, buildCurriculumPathRoute, buildVocabularyFlashcardRoute, buildVocabularyPackRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
 import { buildVocabularyGuessRoute, type GuessLaunch } from '@/navigation/vocabulary-guess-route';
 import { buildVocabularyModeRoute, buildVocabularyPracticeRoute } from '@/navigation/vocabulary-practice-route';
 import { useRetryCooldown } from '@/features/lexicon/use-retry-cooldown';
@@ -117,7 +117,14 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   });
   const availability = unitId ? unit.data?.modeAvailability : pack.data?.modeAvailability;
   const fallback = scope ? scope.type === 'UNIT' ? buildVocabularyUnitRoute(scope.id) : buildVocabularyPackRoute(scope.id) : APP_ROUTES.tabs.vocabulary;
-  const back = () => { if (router.canGoBack()) router.back(); else router.replace(fallback); };
+  const back = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace(launch.curriculumContext ? buildCurriculumPathRoute(launch.curriculumContext.pathId) : fallback);
+  };
+  const returnToContent = () => {
+    if (launch.curriculumContext && !router.canGoBack()) router.replace(buildCurriculumPathRoute(launch.curriculumContext.pathId));
+    else router.dismissTo(fallback);
+  };
 
   const next = (value: number) => {
     if (disabled || !session || value < 0 || value >= session.questions.length) return;
@@ -300,7 +307,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
       {expired ? <AlertBanner tone="warning" message={t('guessWord.errors.expired')} /> : null}
       {session?.status === 'SUBMITTED' ? <>
         {launch.curriculumContext ? <GuessCurriculumStatus context={launch.curriculumContext} session={session} /> : null}
-        <GuessSummary session={session} onNew={newSession} onBack={() => router.dismissTo(fallback)} audioAllowed={mediaAllowed} />
+        <GuessSummary session={session} onNew={newSession} onBack={returnToContent} audioAllowed={mediaAllowed} />
       </> : q && session ? <>
         {launch.curriculumContext ? <CurriculumStudyBanner context={launch.curriculumContext} /> : null}
         <StudyProgress current={index + 1} total={session.questions.length}

@@ -45,7 +45,7 @@ import type {
 import { useAssessmentSessionController } from '@/features/assessment/use-assessment-session';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { buildGrammarQuizRoute, type GrammarQuizLaunch } from '@/navigation/grammar-route';
-import { buildLexiconSearchRoute } from '@/navigation/routes';
+import { buildCurriculumPathRoute, buildLexiconSearchRoute } from '@/navigation/routes';
 import { spacing } from '@/theme';
 import { GrammarQuestionCard } from './components/grammar-question-card';
 import { GrammarReviewCard } from './components/grammar-review-card';
@@ -196,11 +196,16 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
   const curriculumContext =
     launch.kind === 'CREATE_DIFFICULTY' ? undefined : launch.curriculumContext;
 
+  const navigateBack = useCallback(() => {
+    if (curriculumContext && !router.canGoBack()) router.replace(buildCurriculumPathRoute(curriculumContext.pathId));
+    else router.back();
+  }, [curriculumContext, router]);
+
   const handleBack = useCallback(async () => {
     await controller.flushBeforeExit();
     void queryClient.invalidateQueries({ queryKey: queryKeys.assessment.sessions('grammar') }).catch(() => undefined);
-    router.back();
-  }, [controller, queryClient, router]);
+    navigateBack();
+  }, [controller, navigateBack, queryClient]);
 
   const handleSelectOption = useCallback(
     (questionId: string, optionKey: string) => {
@@ -234,11 +239,11 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
 
   const handleRetrySameSetup = useCallback(() => {
     if (launch.kind === 'RESUME') {
-      router.back();
+      navigateBack();
       return;
     }
     router.replace(buildGrammarQuizRoute(launch));
-  }, [launch, router]);
+  }, [launch, navigateBack, router]);
 
   const handleSelectReviewFilter = useCallback((nextFilter: ReviewFilter) => {
     setReviewFilter(nextFilter);
@@ -252,7 +257,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
   if (isBootLoading && !activeSession) {
     return (
       <Screen edges={['top', 'bottom']} contentWidth="reading">
-        <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+        <StudySessionHeader backLabel={t('settings.back')} onBack={navigateBack} />
         <LoadingState label={t('grammar.preparingSession')} />
       </Screen>
     );
@@ -261,7 +266,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
   if (bootError && !activeSession) {
     return (
       <Screen edges={['top', 'bottom']} contentWidth="reading">
-        <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+        <StudySessionHeader backLabel={t('settings.back')} onBack={navigateBack} />
         <ErrorState
           message={t(grammarErrorKey(bootError))}
           correlationId={bootError instanceof ApiError ? bootError.correlationId : undefined}
@@ -286,7 +291,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
   if (!activeSession) {
     return (
       <Screen edges={['top', 'bottom']} contentWidth="reading">
-        <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+        <StudySessionHeader backLabel={t('settings.back')} onBack={navigateBack} />
         <EmptyState
           title={t('grammar.emptyTitle')}
           message={t('grammar.emptyMessage')}
@@ -302,7 +307,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
         <StudySessionHeader
           backLabel={t('settings.back')}
           title={activeSession.title}
-          onBack={() => router.back()}
+          onBack={navigateBack}
         />
         <View className="items-start gap-4 rounded-lg border border-border bg-surface p-5">
           <Mascot mood="sleeping" size="md" />
@@ -320,7 +325,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
                 {t('grammar.startFreshSession')}
               </Button>
             ) : null}
-            <Button variant="outline" onPress={() => router.back()}>
+            <Button variant="outline" onPress={navigateBack}>
               {t('settings.back')}
             </Button>
           </View>
@@ -350,7 +355,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
         <StudySessionHeader
           backLabel={t('settings.back')}
           title={activeSession.title}
-          onBack={() => router.back()}
+          onBack={navigateBack}
         />
 
         <View className="gap-4 rounded-lg border border-border bg-surface p-5">
@@ -400,28 +405,27 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
             />
           </View>
 
+          {curriculumContext ? <CurriculumNextStepBar context={curriculumContext}
+            matchesOutcome={path => readGrammarCurriculumStatus(path, curriculumContext, activeSession) === 'completed'} /> : null}
           <View className="flex-row flex-wrap gap-2">
             {launch.kind !== 'RESUME' ? (
               <Button
                 className="flex-1"
-                leftIcon={<Icon icon={RotateCcw} size="inline" tone="primaryForeground" />}
+                variant={curriculumContext ? 'outline' : 'default'}
+                leftIcon={<Icon icon={RotateCcw} size="inline" tone={curriculumContext ? 'primary' : 'primaryForeground'} />}
                 onPress={handleRetrySameSetup}
               >
                 {t('grammar.retryQuiz')}
               </Button>
             ) : null}
-            <Button
-              className="flex-1"
-              variant="outline"
-              onPress={() => router.back()}
-            >
-              {t('settings.back')}
-            </Button>
+            {!curriculumContext ? (
+              <Button className="flex-1" variant="outline" onPress={navigateBack}>
+                {t('settings.back')}
+              </Button>
+            ) : null}
           </View>
         </View>
 
-        {curriculumContext ? <CurriculumNextStepBar context={curriculumContext}
-          matchesOutcome={path => readGrammarCurriculumStatus(path, curriculumContext, activeSession) === 'completed'} /> : null}
         <View className="flex-row flex-wrap gap-2">
           <Chip
             label={t('grammar.review.filterAll', { count: allFeedback.length })}

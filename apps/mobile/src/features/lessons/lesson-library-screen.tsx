@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Headphones,
   Play,
+  Route,
   SlidersHorizontal,
   X,
 } from 'lucide-react-native';
@@ -23,7 +24,6 @@ import { AccessBadge, CefrBadge } from '@/components/study/study-badges';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { ProgressBar } from '@/components/ui/progress-bar';
@@ -387,8 +387,21 @@ export function LessonLibraryScreen() {
 
   const header = useMemo(() => (
     <View className="gap-3 pb-3">
-      <ScreenHeader title={t('lessons.libraryTitle')} description={t('lessons.librarySubtitle')} />
-      <Button variant="outline" onPress={() => router.push(APP_ROUTES.curriculum)}>{t('curriculum.title')}</Button>
+      <ScreenHeader title={t('lessons.libraryTitle')} />
+      <AnimatedPressable
+        accessibilityRole="button"
+        accessibilityLabel={t('curriculum.title')}
+        accessibilityHint={t('lessons.browsePathsHint')}
+        onPress={() => router.push(APP_ROUTES.curriculum)}
+        className="min-h-14 flex-row items-center gap-3 rounded-md bg-primary-subtle px-3 py-2"
+      >
+        <Icon icon={Route} tone="primary" />
+        <View className="min-w-0 flex-1">
+          <Text variant="subtitle" className="text-primary-subtle-foreground">{t('curriculum.title')}</Text>
+          <Text variant="caption" className="text-primary-subtle-foreground">{t('lessons.browsePathsHint')}</Text>
+        </View>
+        <Icon icon={ChevronRight} tone="primary" />
+      </AnimatedPressable>
       <View className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1">
           <SearchInput

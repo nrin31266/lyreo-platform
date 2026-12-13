@@ -97,15 +97,17 @@ export function ToeicReviewOverview({ result, model, target, flags, reviewed, ca
           </Text>)}
         </View>
       </View>
-      {wrong + skipped > 0
-        ? <Button onPress={() => onFocus('missed')}>{t('toeic.reviewMissed', { count: wrong + skipped })}</Button>
-        : <Button onPress={() => onFocus('all')}>{t('toeic.reviewAll', { count: result.total })}</Button>}
+      {curriculum}
+      <Button variant={curriculum ? 'outline' : 'default'} onPress={() => onFocus(wrong + skipped > 0 ? 'missed' : 'all')}>
+        {wrong + skipped > 0
+          ? t('toeic.reviewMissed', { count: wrong + skipped })
+          : t('toeic.reviewAll', { count: result.total })}
+      </Button>
       {wrong + skipped > 0 && <View className="flex-row flex-wrap gap-x-1">
         <Button size="sm" variant="ghost" className="min-h-12" onPress={() => onFocus('all')}>{t('toeic.reviewAll', { count: result.total })}</Button>
         {canRetry ? <Button size="sm" variant="ghost" className="min-h-12" onPress={() => onRetry('wrong')}>{t('toeic.retryWrong')}</Button> : null}
         {canRetry && model.weakParts.length > 0 && <Button size="sm" variant="ghost" className="min-h-12" onPress={() => onRetry('weak')}>{t('toeic.retryWeak')}</Button>}
       </View>}
-      {curriculum}
       <View className="gap-2">
         <Text variant="h3">{t('toeic.partScores')}</Text>
         {model.partScores.map(({ part, correct, total: count, accuracyPercent }) =>
