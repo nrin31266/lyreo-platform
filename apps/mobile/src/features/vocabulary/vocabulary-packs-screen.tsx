@@ -1,7 +1,7 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { FlatList, View, useWindowDimensions } from 'react-native';
 import { ChevronRight, Layers } from 'lucide-react-native';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
@@ -52,8 +52,11 @@ export function VocabularyPacksScreen() {
   const { t, i18n } = useTranslation('mobile');
   const router = useRouter(), query = useVocabularyPacks(), entitlements = useEntitlements(), insets = useSafeAreaInsets();
   const dueSummary = useVocabularyDueSummary();
-  const [tab, setTab] = useState<VocabularyHubTab>('catalog');
-  const [notebookMounted, setNotebookMounted] = useState(false);
+  const { view } = useLocalSearchParams<{ view?: string | string[] }>();
+  const focused = useIsFocused();
+  const openNotebook = focused && view === 'notebook';
+  const [tab, setTab] = useState<VocabularyHubTab>(openNotebook ? 'notebook' : 'catalog');
+  const [notebookMounted, setNotebookMounted] = useState(openNotebook);
   const [manualRefreshing, setManualRefreshing] = useState(false);
   const { fontScale, width } = useWindowDimensions();
   const contentWidth = Math.min(layout.catalogWidth, width - 2 * screenGutter(width) - insets.left - insets.right);
@@ -67,6 +70,13 @@ export function VocabularyPacksScreen() {
     if (nextTab === 'notebook') setNotebookMounted(true);
     setTab(nextTab);
   }, []);
+
+  useEffect(() => {
+    if (!openNotebook) return;
+    handleTabChange('notebook');
+    // Treat Home's shortcut as a one-shot intent, not a permanent tab preference.
+    router.setParams({ view: undefined });
+  }, [handleTabChange, openNotebook, router]);
 
   const handleManualRefresh = useCallback(async () => {
     setManualRefreshing(true);

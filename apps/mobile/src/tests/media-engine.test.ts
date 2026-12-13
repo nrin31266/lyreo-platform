@@ -247,6 +247,27 @@ test('audio cache deletes .part and throws typed error on 403, 404, and 429 Retr
   sharedRateLimitTracker.clear();
 });
 
+test('a shared media cooldown blocks network lookahead but keeps downloaded audio playable', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({
+    status: 200, headers: {}, mimeType: 'audio/mpeg', bytes: 2048,
+  }));
+  const cache = createAudioCache({ driver: harness.driver });
+  const auth = { getValidAccessToken: async () => 'access', refreshSession: async () => null };
+  const first = 'https://core.lyreo.test/api/v1/assessment-sessions/1/media/first';
+  const next = 'https://core.lyreo.test/api/v1/assessment-sessions/1/media/next';
+  const uri = await cache.getCachedAudioUri(first, auth);
+  try {
+    sharedRateLimitTracker.recordCooldown('media', 42);
+    assert.equal(await cache.getCachedAudioUri(first, auth), uri);
+    await assert.rejects(cache.getCachedAudioUri(next, auth), { kind: 'rateLimited', status: 429 });
+    assert.equal(harness.getDownloadCalls(), 1);
+  } finally {
+    sharedRateLimitTracker.clear();
+  }
+  assert.ok((await cache.getCachedAudioUri(next, auth)).startsWith('file://'));
+  assert.equal(harness.getDownloadCalls(), 2);
+});
+
 test('audio cache refreshes token once on 401 and retries download once', async () => {
   let attempt = 0;
   const seenTokens: Array<string | undefined> = [];

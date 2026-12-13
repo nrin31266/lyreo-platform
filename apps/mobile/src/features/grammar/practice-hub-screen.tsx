@@ -79,7 +79,9 @@ function resolveBaseUrl(): string {
   }
 }
 
-export function PracticeHubScreen() {
+export function PracticeHubScreen({ selection }: {
+  selection?: { domain: PracticeDomainTab; onChange: (domain: PracticeDomainTab) => void };
+}) {
   const { t, i18n } = useTranslation(['mobile', 'common']);
   const router = useRouter();
   const client = useApiClient();
@@ -88,7 +90,8 @@ export function PracticeHubScreen() {
   const learnerId = gate?.status === 'ready' ? gate.me.id : 'anonymous';
   const entitlements = useEntitlements();
 
-  const [domainTab, setDomainTab] = useState<PracticeDomainTab>('grammar');
+  const [localTab, setLocalTab] = useState<PracticeDomainTab>('grammar');
+  const domainTab = selection?.domain ?? localTab;
   const [browseMode, setBrowseMode] = useState<GrammarBrowseMode>('topic');
   const [lockedItem, setLockedItem] = useState<GrammarCatalogItem | null>(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
@@ -419,7 +422,7 @@ export function PracticeHubScreen() {
         <UnderlineTabs
           value={domainTab}
           options={domainOptions}
-          onValueChange={setDomainTab}
+          onValueChange={selection?.onChange ?? setLocalTab}
           accessibilityLabel={t('tabs.practiceTitle')}
         />
       </View>

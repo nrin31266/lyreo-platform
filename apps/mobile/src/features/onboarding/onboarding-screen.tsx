@@ -1,16 +1,15 @@
 import { Redirect, useFocusEffect, useRouter } from 'expo-router';
-import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Minus, Plus, Target } from 'lucide-react-native';
+import { ArrowLeft, ArrowRight, Clock3, Minus, Plus } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackHandler, Keyboard, useWindowDimensions, View } from 'react-native';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
-import { ChoiceRow } from '@/components/study/choice-row';
 import { DifficultyBadge } from '@/components/study/study-badges';
-import { StudyProgress } from '@/components/study/study-progress';
+import { ProgressBar } from '@/components/ui/progress-bar';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { Mascot } from '@/components/ui/mascot';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
@@ -18,10 +17,11 @@ import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { APP_ROUTES } from '@/navigation/routes';
+import { layout } from '@/theme';
+import { PlanChoice, PlanTarget, ReviewRow, WeeklyPlan } from './plan-controls';
 import { completeOnboarding, type LearnerProfileDto } from './api';
 import {
   buildOnboardingPayload,
-  DAILY_MINUTES_PRESETS,
   DEFAULT_DAILY_MINUTES,
   DEFAULT_TOEIC_SCORE,
   isValidDailyMinutes,
@@ -33,29 +33,12 @@ import {
   ONBOARDING_LEVELS,
   parseOnboardingNumber,
   stepToeicTargetScore,
-  TOEIC_SCORE_PRESETS,
   type OnboardingFieldErrors,
   type OnboardingGoal,
   type OnboardingLevel,
 } from './validation';
 
 type Step = 1 | 2 | 3;
-
-function Preset({ label, selected, disabled, onPress }: {
-  label: string; selected: boolean; disabled?: boolean; onPress: () => void;
-}) {
-  return (
-    <Button
-      accessibilityState={{ selected }}
-      variant={selected ? 'soft' : 'outline'}
-      disabled={disabled}
-      onPress={onPress}
-      className={selected ? 'min-w-16 grow border border-primary px-3' : 'min-w-16 grow px-3'}
-    >
-      {label}
-    </Button>
-  );
-}
 
 type SavedPlan = { profile: LearnerProfileDto; differs: boolean };
 
@@ -70,14 +53,16 @@ function StarterPlan({ profile, differs, start }: SavedPlan & { start: () => voi
   return (
     <Screen contentWidth="form" contentClassName="flex-grow justify-center py-4">
       <View className="gap-2">
-        <Icon icon={CheckCircle2} tone="success" size={36} />
-        <Text variant="h1" accessibilityRole="header" accessibilityLiveRegion="polite">
-          {t('onboarding.resultTitle')}
-        </Text>
+        <View className="flex-row items-center gap-3">
+          <Text className="min-w-0 flex-1" variant="h1" accessibilityRole="header" accessibilityLiveRegion="polite">
+            {t('onboarding.resultTitle')}
+          </Text>
+          <Mascot mood="celebrate" size="lg" />
+        </View>
         {differs ? <AlertBanner tone="info" message={t('onboarding.savedPlanDiffers')} />
           : <Text className="text-sm text-muted-foreground">{t('onboarding.resultSubtitle')}</Text>}
       </View>
-      <Card className="gap-3">
+      <View className="gap-3 border-y border-border py-4">
         <View className="gap-1">
           <Text variant="caption">{t('onboarding.resultTopic')}</Text>
           <Text variant="h2">{t(`onboarding.goals.${suggestion.topic}`)}</Text>
@@ -95,7 +80,7 @@ function StarterPlan({ profile, differs, start }: SavedPlan & { start: () => voi
           <Text className="shrink text-sm">{t('onboarding.resultDailyMinutes')}</Text>
           <Text numeric className="font-semibold">{t('onboarding.dailyMinutesUnit', { minutes: suggestion.dailyMinutes })}</Text>
         </View>
-      </Card>
+      </View>
       <Button onPress={start} rightIcon={<Icon icon={ArrowRight} tone="primaryForeground" size="inline" />}>
         {t('onboarding.startLearning')}
       </Button>
@@ -108,10 +93,10 @@ export function OnboardingScreen() {
   const router = useRouter();
   const gate = useOptionalLearnerGate();
   const { t } = useTranslation('mobile');
-  const { width, fontScale } = useWindowDimensions();
-  const stackActions = width < 360 || fontScale >= 1.3;
+  const { fontScale } = useWindowDimensions();
 
   const [step, setStep] = useState<Step>(1);
+  const [previousGoal, setPreviousGoal] = useState<{ goal: OnboardingGoal; scoreText: string } | null>(null);
   const [goal, setGoal] = useState<OnboardingGoal | null>(null);
   const [currentLevel, setCurrentLevel] = useState<OnboardingLevel | null>(null);
   const [scoreText, setScoreText] = useState(String(DEFAULT_TOEIC_SCORE));
@@ -139,12 +124,20 @@ export function OnboardingScreen() {
       start();
       return true;
     }
+    if (previousGoal) {
+      Keyboard.dismiss();
+      setGoal(previousGoal.goal);
+      setScoreText(previousGoal.scoreText);
+      setPreviousGoal(null);
+      setStep(3);
+      return true;
+    }
     if (step === 1) return false;
     Keyboard.dismiss();
     setSubmitError(null);
     setStep(step === 3 ? 2 : 1);
     return true;
-  }, [completed, start, step]);
+  }, [completed, previousGoal, start, step]);
 
   useFocusEffect(useCallback(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', goBack);
@@ -167,7 +160,8 @@ export function OnboardingScreen() {
     Keyboard.dismiss();
     if (step !== 3) {
       // Repeated taps in the same frame must not skip a question.
-      setStep(step === 1 ? 2 : 3);
+      setStep(step === 1 && !previousGoal ? 2 : 3);
+      setPreviousGoal(null);
       return;
     }
     if (!currentLevel || !validMinutes) return;
@@ -220,9 +214,20 @@ export function OnboardingScreen() {
   const minutesError = fieldErrors.dailyMinutes ?? (!validMinutes ? t('onboarding.dailyMinutesInvalid') : undefined);
 
   return (
-    <Screen key={step} keyboardAware contentWidth="form" contentClassName="flex-grow justify-between gap-5 py-2">
-      <View className="gap-4">
-        <StudyProgress current={step} total={3} label={progressLabel} compactLabel={progressLabel} />
+    <Screen key={step} keyboardAware contentWidth="form" contentClassName="flex-grow justify-between gap-5 pb-3">
+      <View className="gap-3">
+        <View>
+          <View className="min-h-12 flex-row flex-wrap content-center items-center gap-x-3">
+            {step > 1 || previousGoal ? (
+              <Button variant="ghost" className="px-0" disabled={submitting} onPress={goBack}
+                leftIcon={<Icon icon={ArrowLeft} size="inline" />}>{t('onboarding.back')}</Button>
+            ) : null}
+            <Text variant="caption" className="ml-auto font-medium" numeric accessible={false} importantForAccessibility="no">
+              {progressLabel}
+            </Text>
+          </View>
+          <ProgressBar value={step / 3 * 100} accessibilityLabel={progressLabel} className="h-1" />
+        </View>
         <View className="gap-1">
           <Text variant="h1" accessibilityRole="header" accessibilityLiveRegion="polite">{heading}</Text>
           <Text className="text-sm text-muted-foreground">{t(`onboarding.step${step}Subtitle`)}</Text>
@@ -231,10 +236,10 @@ export function OnboardingScreen() {
         {step === 1 ? (
           <>
             {fieldErrors.goal ? <AlertBanner tone="error" message={fieldErrors.goal} /> : null}
-            <View className="gap-2" accessibilityRole="radiogroup" accessibilityLabel={heading}>
-              {ONBOARDING_GOALS.map(option => (
-                <ChoiceRow
-                  key={option}
+            <View className="overflow-hidden rounded-md border border-border bg-surface" accessibilityRole="radiogroup" accessibilityLabel={heading}>
+              {ONBOARDING_GOALS.map((option, index) => (
+                <PlanChoice
+                  key={option} goal={option} first={index === 0}
                   label={t(`onboarding.goals.${option}`)}
                   description={t(`onboarding.goalDescriptions.${option}`)}
                   selected={goal === option}
@@ -247,34 +252,29 @@ export function OnboardingScreen() {
               ))}
             </View>
             {goal === 'TOEIC' ? (
-              <View className="gap-2 border-t border-border pt-3">
-                <View className="flex-row items-center gap-2">
-                  <Icon icon={Target} tone="primary" size="inline" />
-                  <Text className="shrink font-semibold">{t('onboarding.toeicTargetTitle')}</Text>
-                </View>
-                <View className="flex-row flex-wrap gap-2">
-                  {TOEIC_SCORE_PRESETS.map(preset => (
-                    <Preset key={preset} label={String(preset)} selected={score === preset}
-                      onPress={() => { Keyboard.dismiss(); changeScore(String(preset)); }} />
-                  ))}
-                </View>
-                <View className="flex-row items-center gap-2">
-                  <IconButton variant="outline" className="rounded-md"
-                    accessibilityLabel={t('onboarding.decreaseScore')} disabled={score === MIN_TOEIC_SCORE}
-                    icon={<Icon icon={Minus} />} onPress={() => changeScore(String(stepToeicTargetScore(score, -5)))} />
-                  <View className="flex-1">
-                    <Input accessibilityLabel={t('onboarding.toeicTargetTitle')} keyboardType="number-pad"
-                      className="text-center font-semibold" value={scoreText} returnKeyType="done"
-                      onSubmitEditing={Keyboard.dismiss} onChangeText={changeScore}
-                      accessibilityHint={scoreError ?? t('onboarding.toeicTargetHint')} />
-                  </View>
-                  <IconButton variant="outline" className="rounded-md"
-                    accessibilityLabel={t('onboarding.increaseScore')} disabled={score === MAX_TOEIC_SCORE}
-                    icon={<Icon icon={Plus} />} onPress={() => changeScore(String(stepToeicTargetScore(score, 5)))} />
-                </View>
-                {scoreError ? <Text variant="caption" accessibilityRole="alert" className="text-destructive">{scoreError}</Text>
-                  : <Text variant="caption">{t('onboarding.toeicTargetHint')}</Text>}
-              </View>
+              <PlanTarget kind="score" value={score} error={scoreError} onChange={changeScore}>
+                {(focus, change) => (
+                  <>
+                    <View className="flex-row items-center gap-2">
+                      <IconButton variant="outline" className="rounded-md"
+                        accessibilityLabel={t('onboarding.decreaseScore')} disabled={score === MIN_TOEIC_SCORE}
+                        icon={<Icon icon={Minus} />} onPress={() => change(String(stepToeicTargetScore(score, -5)))} />
+                      <View className="flex-1">
+                        <Input accessibilityLabel={t('onboarding.toeicTargetTitle')} keyboardType="number-pad"
+                          autoFocus={focus} selectTextOnFocus
+                          className="text-center font-semibold" value={scoreText} returnKeyType="done"
+                          onSubmitEditing={Keyboard.dismiss} onChangeText={change}
+                          accessibilityHint={scoreError ?? t('onboarding.toeicTargetHint')} />
+                      </View>
+                      <IconButton variant="outline" className="rounded-md"
+                        accessibilityLabel={t('onboarding.increaseScore')} disabled={score === MAX_TOEIC_SCORE}
+                        icon={<Icon icon={Plus} />} onPress={() => change(String(stepToeicTargetScore(score, 5)))} />
+                    </View>
+                    {scoreError ? <Text variant="caption" accessibilityRole="alert" className="text-destructive">{scoreError}</Text>
+                      : <Text variant="caption">{t('onboarding.toeicTargetHint')}</Text>}
+                  </>
+                )}
+              </PlanTarget>
             ) : null}
           </>
         ) : null}
@@ -282,10 +282,10 @@ export function OnboardingScreen() {
         {step === 2 ? (
           <>
             {fieldErrors.currentLevel ? <AlertBanner tone="error" message={fieldErrors.currentLevel} /> : null}
-            <View className="gap-2" accessibilityRole="radiogroup" accessibilityLabel={heading}>
-              {ONBOARDING_LEVELS.map(option => (
-                <ChoiceRow
-                  key={option} density="compact" className="min-h-12 rounded-md px-3 py-2"
+            <View className="overflow-hidden rounded-md border border-border bg-surface" accessibilityRole="radiogroup" accessibilityLabel={heading}>
+              {ONBOARDING_LEVELS.map((option, index) => (
+                <PlanChoice
+                  key={option} level={option} first={index === 0}
                   label={t(`onboarding.levels.${option}`)}
                   description={t(`onboarding.levelDescriptions.${option}`)}
                   selected={currentLevel === option}
@@ -301,43 +301,36 @@ export function OnboardingScreen() {
 
         {step === 3 && goal && currentLevel ? (
           <>
-            <View className="flex-row flex-wrap gap-2">
-              {DAILY_MINUTES_PRESETS.map(preset => (
-                <Preset key={preset} label={t('onboarding.minuteOption', { minutes: preset })}
-                  selected={minutes === preset} disabled={submitting}
-                  onPress={() => { Keyboard.dismiss(); changeMinutes(String(preset)); }} />
-              ))}
+            <PlanTarget kind="minutes" value={minutes} error={minutesError} disabled={submitting} onChange={changeMinutes}>
+              {(focus, change) => (
+                <Input
+                  accessibilityLabel={t('onboarding.dailyMinutesCustom')} autoFocus={focus} selectTextOnFocus
+                  helperText={t('onboarding.dailyMinutesHint')}
+                  keyboardType="number-pad" returnKeyType="done" onSubmitEditing={Keyboard.dismiss}
+                  value={minutesText} onChangeText={change} editable={!submitting}
+                  error={minutesError} leftIcon={<Icon icon={Clock3} tone="muted" size="inline" />}
+                />
+              )}
+            </PlanTarget>
+            {validMinutes && !minutesError ? <WeeklyPlan dailyMinutes={minutes} /> : null}
+            <View className="gap-1 pt-2">
+              <Text variant="h3" className="pb-1">{t('onboarding.review')}</Text>
+              <ReviewRow label={t('onboarding.editGoal')} disabled={submitting}
+                answer={goal === 'TOEIC' ? t('onboarding.targetSummary', { score }) : t(`onboarding.goals.${goal}`)}
+                onEdit={() => { Keyboard.dismiss(); setSubmitError(null); setPreviousGoal({ goal, scoreText }); setStep(1); }} />
+              <ReviewRow label={t('onboarding.editLevel')} answer={t(`onboarding.levels.${currentLevel}`)}
+                disabled={submitting} onEdit={() => { Keyboard.dismiss(); setSubmitError(null); setStep(2); }} />
             </View>
-            <Input
-              label={t('onboarding.dailyMinutesCustom')}
-              helperText={t('onboarding.dailyMinutesHint')}
-              keyboardType="number-pad" returnKeyType="done" onSubmitEditing={Keyboard.dismiss}
-              value={minutesText} onChangeText={changeMinutes} editable={!submitting}
-              error={minutesError} leftIcon={<Icon icon={Clock3} tone="muted" size="inline" />}
-            />
-            <Card padding="sm" className="gap-1">
-              <Text variant="caption">{t('onboarding.review')}</Text>
-              <Text className="font-semibold">
-                {goal === 'TOEIC' ? t('onboarding.targetSummary', { score }) : t(`onboarding.goals.${goal}`)}
-              </Text>
-              <Text className="text-sm text-muted-foreground">{t(`onboarding.levels.${currentLevel}`)}</Text>
-            </Card>
             {submitError ? <AlertBanner tone="error" message={submitError} /> : null}
           </>
         ) : null}
       </View>
 
-      <View className={stackActions ? 'flex-col-reverse gap-2' : 'flex-row items-center gap-2'}>
-        {step > 1 ? (
-          <Button variant="ghost" disabled={submitting} onPress={goBack}
-            leftIcon={<Icon icon={ArrowLeft} size="inline" />}>{t('onboarding.back')}</Button>
-        ) : null}
-        <Button className={stackActions ? 'w-full' : 'flex-1'} loading={submitting} disabled={!canAdvance}
-          onPress={() => void advance()}
-          rightIcon={submitting ? undefined : <Icon icon={ArrowRight} size="inline" tone="primaryForeground" />}>
-          {submitting ? t('onboarding.saving') : step === 3 ? t('onboarding.finish') : t('onboarding.next')}
-        </Button>
-      </View>
+      <Button fullWidth loading={submitting} disabled={!canAdvance} onPress={() => void advance()}
+        rightIcon={submitting || fontScale >= layout.largeTextScale ? undefined
+          : <Icon icon={ArrowRight} size="inline" tone="primaryForeground" />}>
+        {submitting ? t('onboarding.saving') : step === 3 ? t('onboarding.finish') : t('onboarding.next')}
+      </Button>
     </Screen>
   );
 }

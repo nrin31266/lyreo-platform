@@ -12,6 +12,7 @@ import { Text } from '@/components/ui/text';
 import { Badge } from '@/components/ui/badge';
 import { AuthImage } from '@/media/auth-image';
 import { buildLexiconSearchRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
+import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
 import { useRetryCooldown } from '@/features/lexicon/use-retry-cooldown';
 import { useVocabularyUnit } from './study-queries';
 import { useStudyAccess } from './use-study-access';
@@ -143,6 +144,9 @@ function VocabularyEntryDetails({ entry, unitId, level, audio }: {
               {secondary && secondary !== primary ? (
                 <Text selectable variant="caption" className="text-sm leading-5 text-muted-foreground">{secondary}</Text>
               ) : null}
+              <AskAiTrigger variant="ghost" className="self-start" context={{
+                sourceType: 'vocabulary_entry', title: entry.term, excerpt: primary,
+              }} />
             </View>
           );
         })}

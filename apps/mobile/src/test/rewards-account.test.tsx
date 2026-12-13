@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import PlanScreen from '../../app/(app)/plan';
+import ProfileScreen from '../../app/(app)/profile';
 import ProfileAvatarScreen from '../../app/(app)/profile-avatar';
 import ProfileEditScreen from '../../app/(app)/profile-edit';
 import ProgressScreen from '../../app/(app)/progress';
@@ -14,6 +15,8 @@ import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { NotificationsScreen } from '@/features/notifications/notifications-screen';
 import { APP_ROUTES } from '@/navigation/routes';
 
+jest.mock('@/auth/use-session', () => ({ useSession: () => ({ signOut: jest.fn() }) }));
+jest.mock('@/providers/LocaleProvider', () => ({ useAppLocale: () => ({ locale: 'vi', setLocale: jest.fn() }) }));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: jest.fn() }));
 jest.mock('@/features/progress/learner-progress', () => ({ LearnerProgress: () => null }));
@@ -24,13 +27,14 @@ jest.mock('expo-image-picker', () => ({
 }));
 jest.mock('@/providers/AppThemeProvider', () => ({ useAppTheme: () => ({ colors: {} }) }));
 const mockNavigate = jest.fn();
+const mockPush = jest.fn();
 const mockDismiss = jest.fn();
 const mockSetParams = jest.fn();
 let mockPanel: string | undefined;
 let mockFocused = true;
 jest.mock('expo-router', () => ({
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
-  useRouter: () => ({ navigate: mockNavigate, dismissTo: mockDismiss, setParams: mockSetParams }),
+  useRouter: () => ({ navigate: mockNavigate, push: mockPush, dismissTo: mockDismiss, setParams: mockSetParams }),
   useNavigation: () => ({ isFocused: () => mockFocused }),
   useLocalSearchParams: () => ({ view: mockPanel }),
 }));
@@ -77,6 +81,14 @@ function mount(element: ReactElement, request: jest.Mock) {
 it('keeps the learning overview separate from mission queries and links to rewards', async () => {
   const request = jest.fn(async (_path: string) => ({ items: [] }));
   const view = await mount(<ProgressScreen />, request);
+  await waitFor(() => {
+    const paths = request.mock.calls.map(([path]) => path);
+    expect(paths).toEqual(expect.arrayContaining([
+      expect.stringContaining('/assessment-sessions?domain=grammar&status=SUBMITTED'),
+      expect.stringContaining('/assessment-sessions?domain=toeic&status=SUBMITTED'),
+      expect.stringContaining('/vocabulary/sessions?status=SUBMITTED'),
+    ]));
+  });
   await fireEvent.press(view.getByRole('tab', { name: 'rewards.title' }));
   expect(mockSetParams).toHaveBeenCalledWith({ view: 'rewards' });
   expect(request.mock.calls.some(([path]) => path.startsWith('/api/v1/gamification/'))).toBe(false);
@@ -164,6 +176,19 @@ it('does not navigate if the learner changes filters while the read is pending',
   expect(mockNavigate).not.toHaveBeenCalled();
 });
 
+it('links the learner profile to editing, photo, plan, progress and general settings', async () => {
+  const request = jest.fn(async () => ({ tier: 'FREE', entitlements: [] }));
+  const view = await mount(<ProfileScreen />, request);
+  expect(await view.findByText('tabs.planFree')).toBeTruthy();
+  for (const [label, href] of [
+    ['profile.changeAvatar', APP_ROUTES.profileAvatar], ['profile.edit', APP_ROUTES.profileEdit],
+    ['plan.title', APP_ROUTES.plan], ['tabs.progressLink', APP_ROUTES.progress], ['settings.title', APP_ROUTES.settings],
+  ]) {
+    await fireEvent.press(view.getByText(label));
+    expect(mockPush).toHaveBeenLastCalledWith(href);
+  }
+});
+
 it('rejects an invalid target and clears just the TOEIC score without overwriting other settings or navigating after blur', async () => {
   const request = jest.fn(async () => ({ ...profile, toeicTargetScore: null }));
   const view = await mount(<ProfileEditScreen />, request);
@@ -211,6 +236,9 @@ it('does not start a photo upload after the learner leaves during JPEG processin
   await fireEvent.press(view.getByRole('button', { name: 'profile.choosePhoto' }));
   await fireEvent.press(view.getByRole('button', { name: 'common:actions.save' }));
   expect(await view.findByText('profile.saveFailed')).toBeTruthy();
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({
+    allowsEditing: false, exif: false, base64: false,
+  }));
   expect(withAvatarJpeg).toHaveBeenCalledWith('file:///photo.jpg', expect.any(Function));
   expect(request).not.toHaveBeenCalled();
   expect(mockDismiss).not.toHaveBeenCalled();
@@ -226,4 +254,35 @@ it('shows the exhausted plan capacity without inventing usage for an unmetered g
   expect(view.getAllByRole('progressbar')).toHaveLength(1);
   expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(100);
   expect(view.getByText('plan.available')).toBeTruthy();
+});
+
+it('preserves the draft across a profile refresh and only patches the chosen goal', async () => {
+  const request = jest.fn(async () => ({ ...profile, toeicTargetScore: 900 }));
+  const view = await mount(<ProfileEditScreen />, request);
+  await fireEvent.press(view.getByText('profile.clearScore'));
+  expect(view.getByText('profile.scoreWillClear')).toBeTruthy();
+  await fireEvent.press(view.getByText('900'));
+  expect(view.queryByText('profile.scoreWillClear')).toBeNull();
+  const gate = jest.mocked(useOptionalLearnerGate)();
+  if (gate?.status !== 'ready') throw new Error('expected a loaded profile');
+  jest.mocked(useOptionalLearnerGate).mockReturnValue({
+    ...gate, profile: { ...gate.profile, profile: { ...profile, dailyMinutes: 40 } },
+  });
+  await view.rerender(<ProfileEditScreen />);
+  await fireEvent.press(view.getByRole('button', { name: 'common:actions.save' }));
+  await waitFor(() => expect(mockDismiss).toHaveBeenCalledWith(APP_ROUTES.profile));
+  expect(request).toHaveBeenCalledWith('/api/v1/learner/profile', { method: 'PATCH', body: '{"toeicTargetScore":900}' });
+});
+
+it('does not assume a tier, display invalid UTC dates or invent a usage bar', async () => {
+  const request = jest.fn(async () => ({ tier: 'UNKNOWN', validUntil: 'invalid', entitlements: [
+    { featureKey: 'chat.tutor', granted: false, lockReason: 'FEATURE_UNAVAILABLE', limit: 0, used: 0, resetAt: 'invalid' },
+    { featureKey: 'grammar.advanced', granted: true, limit: 10, used: null },
+  ] }));
+  const view = await mount(<PlanScreen />, request);
+  expect(await view.findByText('plan.available')).toBeTruthy();
+  for (const text of ['tabs.planFree', 'lessons.plus', 'plan.validUntil', 'plan.resetsUtc']) {
+    expect(view.queryByText(text)).toBeNull();
+  }
+  expect(view.queryByRole('progressbar')).toBeNull();
 });

@@ -4,6 +4,7 @@ import { Button } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastProvider, useToast } from '../components/ui/toast';
 
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('@/providers/AppThemeProvider', () => ({ useOptionalAppTheme: () => null }));
 
 function Trigger({ onAction }: { onAction: () => void }) {
@@ -53,5 +54,18 @@ it('starts a new timeout when a failure replaces an actionable toast', async () 
   expect(view.getByText('Check your network')).toBeTruthy();
   await act(async () => { jest.advanceTimersByTime(3000); });
   expect(view.queryByRole('alert')).toBeNull();
+  await view.unmount();
+});
+
+it('allows time for an action and supports explicit dismissal without firing it', async () => {
+  jest.useFakeTimers();
+  const action = jest.fn();
+  const view = await setup(action);
+  await fireEvent.press(view.getByText('Save'));
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(view.getByRole('button', { name: 'Change' })).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'actions.close' }));
+  expect(view.queryByRole('alert')).toBeNull();
+  expect(action).not.toHaveBeenCalled();
   await view.unmount();
 });

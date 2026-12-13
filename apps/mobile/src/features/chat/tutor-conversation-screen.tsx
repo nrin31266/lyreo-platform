@@ -1,7 +1,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Pencil, Trash2 } from 'lucide-react-native';
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -28,6 +28,11 @@ export function TutorConversationScreen() {
   const isNew = conversationId === 'new';
   const { t } = useTranslation(['mobile', 'common']);
   const router = useRouter();
+  const focused = useRef(false);
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    return () => { focused.current = false; };
+  }, []));
   const client = useApiClient();
   const cache = useQueryClient();
   const [action, setAction] = useState<'rename' | 'delete' | null>(null);
@@ -52,7 +57,7 @@ export function TutorConversationScreen() {
           previous ? { ...previous, conversation: updated } : previous);
       } else {
         cache.removeQueries({ queryKey: queryKeys.chat.conversation(id!), exact: true });
-        router.dismissTo(APP_ROUTES.tutor);
+        if (focused.current) router.dismissTo(APP_ROUTES.tutor);
       }
       setAction(null);
       await cache.invalidateQueries({ queryKey: queryKeys.chat.conversations() });
@@ -62,7 +67,7 @@ export function TutorConversationScreen() {
   const heading = details.data?.conversation.title ?? t(isNew ? 'chat.newConversation' : 'chat.tutor');
 
   return <Screen contentWidth="reading" scroll={false}>
-    <KeyboardAvoidingView behavior="padding" automaticOffset className="min-h-0 flex-1 gap-3">
+    <KeyboardAvoidingView behavior="padding" automaticOffset className="min-h-0 flex-1 gap-2">
       <View className="flex-row items-center gap-1">
         <BackButton className="mr-auto shrink" label={t('chat.history')} fallbackHref={APP_ROUTES.tutor} />
         {details.data ? <>
@@ -79,7 +84,7 @@ export function TutorConversationScreen() {
             }} />
         </> : null}
       </View>
-      <Text variant="h2" accessibilityRole="header" accessibilityLabel={heading} numberOfLines={2}>{heading}</Text>
+      <Text variant="h2" className="pb-1" accessibilityRole="header" accessibilityLabel={heading} numberOfLines={2}>{heading}</Text>
       {id || isNew ? (
         <TutorThread key={conversationId} initialId={initialId ?? undefined} onConversationStart={setCreatedId} />
       ) : <ErrorState message={t('chat.unavailable')} />}
@@ -94,7 +99,10 @@ export function TutorConversationScreen() {
       </View> : undefined}>
       <View className="gap-3">
         {action === 'rename' ? <Input label={t('chat.conversationTitle')} value={title} onChangeText={setTitle}
-          maxLength={120} editable={!mutate.isPending} /> : <Text>{t('chat.deleteHelp')}</Text>}
+          maxLength={120} editable={!mutate.isPending} /> : <View className="gap-2">
+            <Text className="font-semibold">{heading}</Text>
+            <Text>{t('chat.deleteHelp')}</Text>
+          </View>}
         {mutate.isError ? <Text variant="caption" accessibilityLiveRegion="polite" className="text-destructive">{t('chat.updateFailed')}</Text> : null}
       </View>
     </Dialog>

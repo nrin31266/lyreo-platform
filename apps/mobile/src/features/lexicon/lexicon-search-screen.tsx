@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { ArrowUpLeft, BookOpen, Clock, Search } from 'lucide-react-native';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Keyboard, Pressable, View } from 'react-native';
 import { BackButton } from '@/components/navigation/back-button';
@@ -57,23 +57,36 @@ function mergeRecentQueries(prev: string[], term: string): string[] {
 }
 
 export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: string }) {
-  const { t } = useTranslation('mobile');
   const router = useRouter();
   const gate = useOptionalLearnerGate();
-  const recentSearchesKey =
-    gate?.status === 'ready'
-      ? `${RECENT_SEARCHES_KEY}:${encodeURIComponent(gate.me.id)}`
-      : RECENT_SEARCHES_KEY;
+  return <Screen scroll={false} contentWidth="reading">
+    <LexiconSearchContent initialQuery={initialQuery} learnerId={gate?.status === 'ready' ? gate.me.id : undefined}
+      onOpen={route => router.push(route)} />
+  </Screen>;
+}
+
+// A portal is outside the learner provider. Supply the owner explicitly so a compact
+// search reads exactly the same per-account recents as the full dictionary.
+export function LexiconSearchContent({ initialQuery = '', learnerId, compact = false, onOpen }: {
+  initialQuery?: string;
+  learnerId: string | undefined;
+  compact?: boolean;
+  onOpen: (route: ReturnType<typeof buildLexiconEntryRoute>) => void;
+}) {
+  const { t } = useTranslation('mobile');
+  const recentSearchesKey = learnerId ? `${RECENT_SEARCHES_KEY}:${encodeURIComponent(learnerId)}` : RECENT_SEARCHES_KEY;
   const [input, setInput] = useState(initialQuery);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const changed = useRef(false);
   useEffect(() => setInput(initialQuery), [initialQuery]);
 
   useEffect(() => {
     let active = true;
+    changed.current = false;
     setRecentSearches([]);
     void AsyncStorage.getItem(recentSearchesKey)
       .then((raw) => {
-        if (!active || !raw) return;
+        if (!active || changed.current || !raw) return;
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) {
           setRecentSearches(parsed.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).slice(0, MAX_RECENT_SEARCHES));
@@ -86,14 +99,16 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
   const recordRecent = useCallback((term: string) => {
     const trimmed = term.trim();
     if (!trimmed || !isValidLexiconQuery(trimmed)) return;
-    setRecentSearches((prev) => {
-      const next = mergeRecentQueries(prev, trimmed);
-      void AsyncStorage.setItem(recentSearchesKey, JSON.stringify(next)).catch(() => undefined);
-      return next;
-    });
-  }, [recentSearchesKey]);
+    // Selecting a result can immediately unmount a sheet. Persist before navigating,
+    // outside React's state updater (which can be deferred or replayed).
+    changed.current = true;
+    const next = mergeRecentQueries(recentSearches, trimmed);
+    setRecentSearches(next);
+    void AsyncStorage.setItem(recentSearchesKey, JSON.stringify(next)).catch(() => undefined);
+  }, [recentSearches, recentSearchesKey]);
 
   const clearRecent = useCallback(() => {
+    changed.current = true;
     setRecentSearches([]);
     void AsyncStorage.removeItem(recentSearchesKey).catch(() => undefined);
   }, [recentSearchesKey]);
@@ -106,8 +121,8 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
   const openEntry = useCallback((hit: LexiconSearchHit) => {
     Keyboard.dismiss();
     recordRecent(query || hit.headword);
-    router.push(buildLexiconEntryRoute({ entryId: hit.entryId }, { surface: query }));
-  }, [query, recordRecent, router]);
+    onOpen(buildLexiconEntryRoute({ entryId: hit.entryId }, { surface: query }));
+  }, [onOpen, query, recordRecent]);
   const handleSubmit = useCallback(() => {
     recordRecent(query);
     result.searchNow();
@@ -115,10 +130,12 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
   const renderItem = useCallback(({ item }: { item: LexiconSearchHit }) => <LexiconSearchResultItem hit={item} onPress={openEntry} />, [openEntry]);
 
   return (
-    <Screen scroll={false} contentWidth="reading">
+    <View className="min-h-0 flex-1">
       <View className="gap-2 pb-3">
-        <BackButton label={t('lexicon.backToVocabulary')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
-        <ScreenHeader title={t('lexicon.title')} />
+        {!compact ? <>
+          <BackButton label={t('lexicon.backToVocabulary')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
+          <ScreenHeader title={t('lexicon.title')} />
+        </> : null}
         <SearchInput accessibilityLabel={t('lexicon.searchLabel')} placeholder={t('lexicon.searchPlaceholder')} clearLabel={t('lexicon.clear')} value={input} onChangeText={setInput} loading={busy} maxLength={120} autoCorrect={false} spellCheck={false} onSubmitEditing={handleSubmit} />
       </View>
       <FlatList
@@ -133,13 +150,13 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
         ListHeaderComponent={hits.length ? <Text variant="caption" className="pb-1 font-medium" accessibilityLiveRegion="polite">{t('lexicon.resultsFor', { query })}</Text> : null}
         ListEmptyComponent={!query ? (
           <View className="gap-4">
-            <View className="flex-row items-center gap-3 py-1">
+            {!compact ? <View className="flex-row items-center gap-3 py-1">
               <View className="min-w-0 flex-1 gap-1.5">
                 <Text variant="h3" accessibilityRole="header">{t('lexicon.startTitle')}</Text>
                 <Text className="text-sm text-muted-foreground">{t('lexicon.startDescription')}</Text>
               </View>
               <Mascot mood="searching" size="sm" />
-            </View>
+            </View> : null}
             {recentSearches.length > 0 ? (
               <View className="border-t border-border pt-2">
                 <View className="flex-row flex-wrap items-center justify-between gap-x-2">
@@ -182,6 +199,6 @@ export function LexiconSearchScreen({ initialQuery = '' }: { initialQuery?: stri
           </View>
         ) : null}
       />
-    </Screen>
+    </View>
   );
 }

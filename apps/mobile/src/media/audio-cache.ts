@@ -923,6 +923,14 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       return awaitFlight(existingFlight);
     }
 
+    // Reuse local bytes or a shared download during Retry-After, but do not
+    // let the next flashcard or TOEIC queue issue more media requests.
+    const cooldown = sharedRateLimitTracker.getRemainingCooldownMs('media');
+    if (cooldown > 0) {
+      throw new AudioCacheError({
+        kind: 'rateLimited', status: 429, retryAfterSeconds: Math.ceil(cooldown / 1000),
+      });
+    }
     const partNonce = ++partNonceSeq;
     const flightController = new AbortController();
     const downloadPromise = performDownload(

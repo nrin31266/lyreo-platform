@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, View } from 'react-native';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
 import { ApiError } from '@/api/errors';
@@ -203,17 +204,6 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
     return !snapshot.isSessionExpired && !snapshot.isTimeUp;
   }, [clock, expiresAt, expired, isSubmitting, timeUp]);
 
-  const onAnswer = useCallback((id: string, key: string) => {
-    if (!canEdit()) return;
-    if (session?.mode === 'STUDY') {
-      if (checkedFeedbackById[id]) return;
-      void checkAnswer(id, key);
-      void Haptics.selectionAsync().catch(() => undefined);
-      return;
-    }
-    selectAnswer(id, key);
-    void Haptics.selectionAsync().catch(() => undefined);
-  }, [canEdit, checkAnswer, checkedFeedbackById, selectAnswer, session?.mode]);
   const onToggleEliminate = useCallback((questionId: string, optionKey: string) => {
     setEliminatedByQuestion((prev) => {
       const existing = prev[questionId] ?? [];
@@ -262,6 +252,24 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
     currentStepId: step?.id ?? null,
     onAutoNavigateStep: handleQueueNavigate,
   });
+
+  const practiced = usePracticeActivity(
+    session?.status === 'OPEN' && clock && !timeUp && !expired && !isSubmitting ? session.id : undefined,
+    queueEnabled && queue.hasStarted ? queue.controller : undefined,
+  );
+  const onAnswer = useCallback((id: string, key: string) => {
+    if (!canEdit()) return;
+    if (session?.mode === 'STUDY') {
+      if (checkedFeedbackById[id]) return;
+      practiced();
+      void checkAnswer(id, key);
+      void Haptics.selectionAsync().catch(() => undefined);
+      return;
+    }
+    practiced();
+    selectAnswer(id, key);
+    void Haptics.selectionAsync().catch(() => undefined);
+  }, [canEdit, checkAnswer, checkedFeedbackById, practiced, selectAnswer, session?.mode]);
 
   const navigateAndSyncAudio = useCallback((id: string, revealQuestion = true) => {
     jump(id, revealQuestion);

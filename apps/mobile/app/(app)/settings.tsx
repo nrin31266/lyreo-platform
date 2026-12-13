@@ -2,7 +2,8 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Database, Headphones, RotateCcw, Timer } from 'lucide-react-native';
 import { Linking, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/errors';
@@ -13,6 +14,7 @@ import { LoadingState } from '@/components/states/loading-state';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Divider } from '@/components/ui/divider';
+import { Icon } from '@/components/ui/icon';
 import { ListItem } from '@/components/ui/list-item';
 import { ListSection } from '@/components/ui/list-section';
 import { RadioGroup } from '@/components/ui/radio-group';
@@ -47,6 +49,7 @@ export default function SettingsScreen() {
   const [picker, setPicker] = useState<{ field: AudioField; open: boolean }>({ field: 'preferredAccent', open: false });
   const [confirmation, setConfirmation] = useState<{ action: DataAction; open: boolean }>({ action: 'clearCache', open: false });
   const [attributionOpen, setAttributionOpen] = useState(false);
+  const working = useRef(false);
   const [dataActionPending, setDataActionPending] = useState(false);
   const loadFailed = isError || offline;
   const canEdit = !isFallback && !isError && !offline;
@@ -83,7 +86,8 @@ export default function SettingsScreen() {
   async function runDataAction() {
     const { action } = confirmation;
     closeConfirmation();
-    if (dataActionPending || (action === 'resetDisplay' && !canEdit)) return;
+    if (working.current || (action === 'resetDisplay' && !canEdit)) return;
+    working.current = true;
 
     setDataActionPending(true);
     try {
@@ -104,6 +108,7 @@ export default function SettingsScreen() {
       if (error instanceof ApiError && error.kind === 'aborted') return;
       showToast({ message: t(`settings.${action}Failed`), tone: 'error' });
     } finally {
+      working.current = false;
       setDataActionPending(false);
     }
   }
@@ -112,6 +117,7 @@ export default function SettingsScreen() {
     return (
       <ListItem
         title={t(`settings.${field}`)}
+        left={<Icon icon={field === 'preferredAccent' ? Headphones : Timer} tone="primary" />}
         right={<RowValue>{label}</RowValue>}
         disabled={!canEdit}
         showChevron
@@ -140,6 +146,7 @@ export default function SettingsScreen() {
       <ListSection title={t('settings.storageData')}>
         <ListItem
           title={t('settings.clearCache')}
+          left={<Icon icon={Database} tone="muted" />}
           disabled={dataActionPending}
           showChevron
           onPress={() => setConfirmation({ action: 'clearCache', open: true })}
@@ -147,6 +154,7 @@ export default function SettingsScreen() {
         <Divider className="mx-4" />
         <ListItem
           title={t('settings.resetDisplay')}
+          left={<Icon icon={RotateCcw} tone="muted" />}
           subtitle={t('settings.resetDisplayHint')}
           disabled={!canEdit || dataActionPending}
           showChevron
@@ -155,7 +163,7 @@ export default function SettingsScreen() {
       </ListSection>
 
       <ListSection title={t('settings.about')}>
-        <ListItem title={t('settings.appVersion')} right={<RowValue>{Constants.expoConfig?.version ?? '0.1.0'}</RowValue>} />
+        <ListItem title={t('settings.appVersion')} right={<RowValue>{Constants.expoConfig?.version ?? '–'}</RowValue>} />
         <Divider className="mx-4" />
         <ListItem
           title={t('settings.dataSources')}

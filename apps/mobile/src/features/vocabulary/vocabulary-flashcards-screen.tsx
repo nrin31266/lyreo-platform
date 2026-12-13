@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { ChevronDown, ChevronLeft, ChevronRight, RotateCcw, Shuffle, SlidersHorizontal, Volume2, VolumeX } from 'lucide-react-native';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
@@ -168,12 +169,16 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     });
     setIndex(previous => previous + 1); setOffset(0); setFlipped(false);
   }
+  const practiced = usePracticeActivity(current && !busy && !pending && restored && !access.blocked
+    ? snapshot?.packId : undefined);
   const rate = (rating: FlashcardRating) => {
     if (!current || !flipped || pending || !coordinator || !restored || access.blocked) return;
+    practiced();
     void run(async () => { const result = await coordinator.submit(current, snapshot!.packId, rating, (intent, signal) => postFlashcardReview(client, intent, signal)); await consume(result); });
   };
   const markMastered = () => {
     if (!current || !flipped || pending || !coordinator || !restored || access.blocked) return;
+    practiced();
     void run(async () => { const result = await coordinator.submit(current, snapshot!.packId, 'EASY', (intent, signal) => postFlashcardReview(client, intent, signal), true); await consume(result); });
   };
   const skipCard = () => {
@@ -326,8 +331,10 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     <Button loading={busy} disabled={!pending.receipt && !pending.blocked && remainingCooldown > 0} onPress={pending.receipt || pending.blocked ? settleKnownReview : recover}>{t(pending.receipt ? 'vocabularyFlashcards.acceptReceipt' : pending.blocked ? 'vocabularyFlashcards.dismissRejected' : remainingCooldown > 0 ? 'lexicon.retryIn' : 'vocabularyFlashcards.recover', { seconds: remainingCooldown })}</Button></View> : null;
   const flowingStudy = fontScale >= 1.5 || height < 620 || Boolean(error || pending);
   const toggleFlipped = useCallback(() => {
-    if (!busy && !pending) setFlipped(value => !value);
-  }, [busy, pending]);
+    if (busy || pending) return;
+    practiced();
+    setFlipped(value => !value);
+  }, [busy, pending, practiced]);
   const rejectedExit = pending?.blocked === 'REJECTED' && snapshot ? <Button variant="outline" labelClassName="shrink" loading={busy} onPress={endRejectedSession}>{t('vocabularyFlashcards.endRejectedSession')}</Button> : null;
 
   const totalRated = Object.values(ratings).reduce((a, b) => a + b, 0);

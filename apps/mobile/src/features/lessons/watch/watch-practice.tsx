@@ -4,6 +4,7 @@ import { BookOpen, CheckCircle2, ChevronDown, ChevronUp, ListVideo } from 'lucid
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text as RNText, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
 import { useTutorLauncher } from '@/features/chat/tutor-launcher';
@@ -281,6 +282,7 @@ export const WatchPractice = memo(function WatchPractice({
   });
 
   const sentences = data.sentences;
+  usePracticeActivity(activityId, controller);
   const karaokeCursor = useKaraokeCursor(sentences, controller, true);
 
   const playbackMode = isLooping

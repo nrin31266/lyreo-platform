@@ -17,6 +17,7 @@ export type NotificationPage = {
   items: Announcement[];
   page: number;
   hasMore: boolean;
+  unreadCount?: number;
 };
 
 const inbox = '/api/v1/notifications';

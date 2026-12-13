@@ -48,6 +48,37 @@ it('initially mounts only the three highest ranked weaknesses, without hiding an
   expect(view.getAllByText('progress.practiceWeakness')).toHaveLength(3);
 });
 
+it('distinguishes a real zero from missing scores and reports an unavailable drill in place', async () => {
+  const request = jest.fn().mockResolvedValue({ items: [], hasMore: false });
+  jest.mocked(useApiClient).mockReturnValue({ request });
+  jest.mocked(useCoreResource).mockReturnValue({
+    resource: { status: 'ready', data: {
+      hasHistory: true, week: { activeDays: 2 },
+      skills: [
+        { skillCode: 'GENERAL', score: 100, sampleCount: 2 },
+        { skillCode: 'TOEIC_READING', score: 0, sampleCount: 5 },
+        { skillCode: 'LISTENING', score: 98, sampleCount: 0 },
+        { skillCode: 'GRAMMAR', score: -1, sampleCount: 1 },
+        { skillCode: 'VOCABULARY', score: 82, sampleCount: 30 },
+      ],
+      weaknesses: [{ weaknessType: 'TOEIC_PART', weaknessKey: '5', severity: 71, sampleCount: 4 }],
+    } },
+    reload: jest.fn(),
+  });
+  const view = await render(<LearnerProgress />);
+  expect(view.getByRole('progressbar', { name: 'progress.toeicReading' }).props.accessibilityValue.now).toBe(0);
+  expect(view.getByRole('progressbar', { name: 'progress.vocabulary' }).props.accessibilityValue.now).toBe(82);
+  expect(view.queryByRole('progressbar', { name: 'progress.listening' })).toBeNull();
+  expect(view.queryByRole('progressbar', { name: 'progress.grammar' })).toBeNull();
+  expect(view.queryByRole('progressbar', { name: 'progress.general' })).toBeNull();
+  expect(view.getByText('progress.watchSamples')).toBeTruthy();
+  expect(view.getAllByText('progress.noSkillSamples')).toHaveLength(3);
+  await fireEvent.press(view.getByText('progress.practiceWeakness'));
+  expect(await view.findByText('progress.practiceUnavailable')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(mockPush).not.toHaveBeenCalled();
+});
+
 it('keeps the draft and idempotency key across a chat cooldown; reconciles the stored reply only once', async () => {
   jest.useFakeTimers();
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } } });

@@ -9,6 +9,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, TextInput, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
 import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
@@ -199,6 +200,9 @@ export const DictationPractice = memo(function DictationPractice({
     focusInputAt(0);
   }, [checkMutation, focusInputAt]);
 
+  const practiced = usePracticeActivity(
+    isUpdating || checkMutation.isPending ? undefined : activityId, controller,
+  );
   const transport = useLessonSentenceTransport({
     controller,
     sentences: data.sentences,
@@ -365,6 +369,7 @@ export const DictationPractice = memo(function DictationPractice({
 
   const handleWordPoolPress = (chip: { word: string; used: boolean }) => {
     if (checkMutation.isPending) return;
+    practiced();
     const { nextAnswer, nextCursor } = chip.used
       ? removeWordOccurrence(answer, chip.word)
       : insertWordAtCursor(answer, selectionRef.current, chip.word, 1000);
@@ -434,6 +439,7 @@ export const DictationPractice = memo(function DictationPractice({
               }
             }}
             onChangeText={(value) => {
+              practiced();
               setControlledSelection(undefined);
               setAnswer(value);
               if (checkMutation.isError) checkMutation.reset();
@@ -506,6 +512,7 @@ export const DictationPractice = memo(function DictationPractice({
             loading={checkMutation.isPending}
             disabled={checkMutation.isPending || isUpdating}
             onPress={() => {
+              if (answer.trim()) practiced();
               const sub = createDictationSubmission(
                 pendingSubmissionRef.current,
                 sentence.id,

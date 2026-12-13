@@ -5,6 +5,7 @@ import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ChevronDown, LayoutGrid, SlidersHorizontal } from 'lucide-react-native';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
@@ -104,6 +105,9 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const access = useStudyAccess(pack.data?.pack);
   const mediaAuthorized = Boolean(pack.data && !pack.isError && !pack.data.pack.locked && !access.blocked);
   useEffect(() => { if (!mediaAuthorized && !pack.isPending) pronunciationIntents.current.clear(); }, [mediaAuthorized, pack.isPending]);
+  const practiced = usePracticeActivity(
+    session?.status === 'OPEN' && ready && !expired && !busy && !pending && !access.blocked ? session.id : undefined,
+  );
   const mediaAllowed = mediaAuthorized && !confirmSubmit && !busy && !pending;
   const retrySeconds = Math.max(cooldown, Math.ceil(((pending?.retryAt ?? 0) - now) / 1000));
   const disabled = busy || !ready || Boolean(pending || error || expired);
@@ -315,7 +319,8 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
         <GuessQuestion key={`${session.id}:${q.id}`} question={q} feedback={feedback} answer={session.answers[q.id]} disabled={disabled} audioAllowed={mediaAllowed} imageAllowed={mediaAuthorized} claimAutoplay={claimPronunciation}
           inputEditable={ready && !expired && (!pending || requestingHint || pending.kind === 'HINT')}
           onHint={() => { setRequestingHint(true); void engine.hint(q.id).finally(() => setRequestingHint(false)); }}
-          onCheck={answer => { intendPronunciation(q.id); void engine.check(q.id, answer); }}
+          onPractice={practiced}
+          onCheck={answer => { practiced(); intendPronunciation(q.id); void engine.check(q.id, answer); }}
           onGiveUp={() => { Keyboard.dismiss(); intendPronunciation(q.id); void engine.giveUp(q.id); }} />
         {q.checked && feedback ? (
           <Card padding="sm" className="gap-2 rounded-xl border-border/70 bg-surface">

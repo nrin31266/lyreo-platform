@@ -7,6 +7,7 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
@@ -241,8 +242,10 @@ export function VocabularyDueScreen({
     audio.stop();
   }
 
+  const practiced = usePracticeActivity(current && !busy && !pending && restored ? current.id : undefined);
   const rate = (rating: FlashcardRating) => {
     if (!current || !flipped || pending || !coordinator || !restored) return;
+    practiced();
     void run(async () => {
       const result = await coordinator.submit(current, rating, (intent, signal) =>
         reviewSavedCard(client, intent, signal),
@@ -253,6 +256,7 @@ export function VocabularyDueScreen({
 
   const markMastered = () => {
     if (!current || !flipped || pending || !coordinator || !restored) return;
+    practiced();
     void run(async () => {
       const result = await coordinator.submit(current, 'EASY', (intent, signal) =>
         reviewSavedCard(client, intent, signal),
@@ -293,6 +297,7 @@ export function VocabularyDueScreen({
 
   const toggleFlip = useCallback(() => {
     if (busy || pending || !current) return;
+    practiced();
     flipAutoplay.current = !flipped;
     if (!flipped) setRevealed(true);
     audio.stop();
@@ -306,7 +311,7 @@ export function VocabularyDueScreen({
             meaning: current.meaningVi ?? current.definitionEn ?? '',
           }),
     );
-  }, [audio, busy, current, flipped, pending, t]);
+  }, [audio, busy, current, flipped, pending, practiced, t]);
 
   const title = collectionName
     ? t('vocabularyDue.scopedTitle', { name: collectionName })

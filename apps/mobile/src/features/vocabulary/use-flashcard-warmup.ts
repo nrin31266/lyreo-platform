@@ -23,8 +23,10 @@ function imageKey(entry?: StudyEntry) {
 async function fetchWarmImage(client: ApiClient, path: string, signal?: AbortSignal) {
   if (!client.requestRaw) return null;
   const response = await client.requestRaw(path, { signal, timeoutMs: 8_000 });
-  const mime = response.headers.get('Content-Type');
-  if (!response.data || !mime?.startsWith('image/') || response.data.byteLength > MAX_WARM_IMAGE_BYTES) return null;
+  // Never promote a partial Range response or an empty body to a complete card.
+  const mime = response.headers.get('Content-Type')?.split(';')[0]?.trim().toLowerCase();
+  if (!response.ok || response.status !== 200 || !response.data?.byteLength
+    || !mime?.startsWith('image/') || response.data.byteLength > MAX_WARM_IMAGE_BYTES) return null;
   const bytes = new Uint8Array(response.data);
   const blocks: string[] = [];
   for (let start = 0; start < bytes.length; start += 8192) {
@@ -34,7 +36,17 @@ async function fetchWarmImage(client: ApiClient, path: string, signal?: AbortSig
 }
 
 export function useWarmFlashcardImage(entry: StudyEntry) {
-  return useQuery<string | null>({ queryKey: imageKey(entry), queryFn: skipToken, gcTime: WARM_IMAGE_TTL }).data;
+  const cache = useQueryClient();
+  const key = imageKey(entry);
+  const { data } = useQuery<string | null>({ queryKey: key, queryFn: skipToken, gcTime: WARM_IMAGE_TTL });
+  return {
+    uri: data,
+    // Broken encoded bytes must not leave a blank card. Only drop the exact
+    // preview that failed, not a newer response or a different revision.
+    onError: () => {
+      if (data && cache.getQueryData(key) === data) cache.setQueryData(key, null);
+    },
+  };
 }
 
 export function useFlashcardWarmup(next: StudyEntry | undefined, enabled: boolean) {

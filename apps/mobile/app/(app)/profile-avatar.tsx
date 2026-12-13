@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useNavigation, useRouter } from 'expo-router';
 import { Camera, Check, ImagePlus } from 'lucide-react-native';
 import { useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
@@ -23,6 +23,7 @@ import { AvatarPhotoTooLarge, withAvatarJpeg } from '@/features/account/avatar-p
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { cn } from '@/lib/utils';
 import { APP_ROUTES } from '@/navigation/routes';
+import { layout } from '@/theme';
 
 type Selection = { type: 'PRESET'; value: string | null } | { type: 'PHOTO'; uri: string };
 const groups = {
@@ -31,7 +32,9 @@ const groups = {
   portraits: (id: string) => id.startsWith('PEEP_'),
   comics: (id: string) => id.startsWith('COMIC_'),
 };
-const groupNames = Object.keys(groups) as (keyof typeof groups)[];
+const groupsWithPresets = (Object.keys(groups) as (keyof typeof groups)[]).map(group => ({
+  group, presets: [...learnerAvatarPresets].filter(([id]) => groups[group](id)),
+}));
 
 export default function ProfileAvatarScreen() {
   const { t } = useTranslation(['mobile', 'common']);
@@ -41,6 +44,11 @@ export default function ProfileAvatarScreen() {
   const profile = gate?.status === 'ready' ? gate.profile.profile : null;
   const name = profile?.displayName || (gate?.status === 'ready' ? gate.me.displayName || gate.me.email : '') || '';
   const client = useApiClient();
+  const { width, height, fontScale } = useWindowDimensions();
+  // Keep the editor usable when a large header would leave no room to scroll the grid.
+  const scrollAll = height < 600 || fontScale >= layout.largeTextScale;
+  const compact = width < layout.formWidth;
+  const portrait = compact ? 40 : 48;
   const [selection, setSelection] = useState<Selection | null>(null);
   const [picking, setPicking] = useState(false);
   const [pickerError, setPickerError] = useState<'cameraDenied' | 'photoFailed' | null>(null);
@@ -67,14 +75,20 @@ export default function ProfileAvatarScreen() {
     setPickerError(null);
     save.reset();
     try {
-      if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) {
-        setPickerError('cameraDenied');
-        return;
+      if (camera) {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          setPickerError('cameraDenied');
+          return;
+        }
       }
       if (!navigation.isFocused()) return;
-      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: false };
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], allowsEditing: false, exif: false, base64: false };
       const result = camera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
-      if (!result.canceled) setSelection({ type: 'PHOTO', uri: result.assets[0].uri });
+      if (result.canceled || !navigation.isFocused()) return;
+      const uri = result.assets[0]?.uri;
+      if (!uri) { setPickerError('photoFailed'); return; }
+      setSelection({ type: 'PHOTO', uri });
     } catch {
       setPickerError('photoFailed');
     } finally {
@@ -84,6 +98,7 @@ export default function ProfileAvatarScreen() {
   }
 
   function select(next: Selection) {
+    if (working.current) return;
     setPickerError(null);
     save.reset();
     const unchanged = next.type === 'PRESET' && !profile?.avatarUrl && next.value === profile?.avatarPreset;
@@ -109,37 +124,45 @@ export default function ProfileAvatarScreen() {
   const previewPreset = selection?.type === 'PRESET' ? selection.value : profile?.avatarPreset;
   const previewUri = selection?.type === 'PHOTO' ? selection.uri : selection ? null : profile?.avatarUrl;
 
-  return <Screen scroll={false} contentWidth="reading" contentClassName="gap-3 pb-3">
+  const GridContainer = scrollAll ? View : ScrollView;
+  return <Screen scroll={scrollAll} contentWidth="reading" contentClassName="gap-3 pb-3">
     <BackButton label={t('tabs.profileTitle')} fallbackHref={APP_ROUTES.profile} />
     <ScreenHeader title={t('profile.changeAvatar')} />
     {profile ? <>
-      <ScrollView className="min-h-0 flex-1" showsVerticalScrollIndicator={false}>
+      <View className="flex-row items-center gap-3 border-b border-border pb-3">
+        {selection?.type === 'PHOTO' ? <Image source={{ uri: selection.uri }} accessibilityLabel={t('profile.photoPreview')}
+          style={{ width: 56, height: 56, borderRadius: 28 }} contentFit="cover" cachePolicy="none" />
+          : <Avatar name={name} preset={previewPreset} uri={previewUri} size="lg" />}
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="font-semibold" accessibilityLiveRegion="polite">
+            {t(selection ? 'profile.photoPreview' : 'profile.currentAvatar')}
+          </Text>
+          <Text variant="caption">{t(selection?.type === 'PHOTO' ? 'profile.photoCrop' : 'profile.chooseAvatarHint')}</Text>
+        </View>
+      </View>
+      <GridContainer className={scrollAll ? undefined : "min-h-0 flex-1"}>
         <View className="gap-4 pb-2">
-          <View className="flex-row flex-wrap items-center gap-3">
-            {selection?.type === 'PHOTO' ? <Image source={{ uri: selection.uri }} accessibilityLabel={t('profile.photoPreview')}
-              style={{ width: 56, height: 56, borderRadius: 28 }} cachePolicy="none" /> : <Avatar name={name} preset={previewPreset} uri={previewUri} size="lg" />}
-            <View className="min-w-0 flex-1 flex-row flex-wrap gap-2">
-              <Button size="sm" variant="outline" disabled={disabled} onPress={() => void pick(false)}
-                leftIcon={<Icon icon={ImagePlus} size="inline" tone="primary" />}>{t('profile.choosePhoto')}</Button>
-              <Button size="sm" variant="outline" disabled={disabled} onPress={() => void pick(true)}
-                leftIcon={<Icon icon={Camera} size="inline" tone="primary" />}>{t('profile.takePhoto')}</Button>
-            </View>
+          <View className="flex-row flex-wrap gap-2">
+            <Button variant="outline" className="min-w-[132px] flex-1 px-2" disabled={disabled} onPress={() => void pick(false)}
+              leftIcon={<Icon icon={ImagePlus} size="inline" tone="primary" />}>{t('profile.choosePhoto')}</Button>
+            <Button variant="outline" className="min-w-[132px] flex-1 px-2" disabled={disabled} onPress={() => void pick(true)}
+              leftIcon={<Icon icon={Camera} size="inline" tone="primary" />}>{t('profile.takePhoto')}</Button>
           </View>
           {pickerError === 'cameraDenied' ? <Button size="sm" variant="soft" onPress={() => {
             void Linking.openSettings().catch(() => setPickerError('cameraDenied'));
           }}>{t('profile.openSettings')}</Button> : null}
-          <Button size="sm" variant="ghost" className="self-start" disabled={disabled}
+          <Button size="sm" variant="ghost" className="min-h-11 self-start" accessibilityState={{ selected: !previewUri && !previewPreset }} disabled={disabled}
             onPress={() => select({ type: 'PRESET', value: null })}>{t('profile.useInitials')}</Button>
-          {groupNames.map(group => <View key={group} className="gap-2">
+          {groupsWithPresets.map(({ group, presets }) => <View key={group} className="gap-2">
             <SectionHeader title={t(`profile.avatarGroups.${group}`)} />
-            <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
-              {[...learnerAvatarPresets].filter(([id]) => groups[group](id)).map(([id, asset], index) => {
-                const selected = id === previewPreset && selection?.type !== 'PHOTO';
+            <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup" accessibilityLabel={t(`profile.avatarGroups.${group}`)}>
+              {presets.map(([id, asset], index) => {
+                const selected = id === previewPreset && !previewUri;
                 return <Pressable key={id} accessibilityRole="radio" disabled={disabled}
                   accessibilityLabel={t('profile.presetChoice', { group: t(`profile.avatarGroups.${group}`), index: index + 1 })}
                   accessibilityState={{ checked: selected, disabled }} onPress={() => select({ type: 'PRESET', value: id })}
                   className={cn('rounded-full border-2 p-0.5', selected ? 'border-primary' : 'border-transparent')}>
-                  <Image source={asset} style={{ width: 48, height: 48, borderRadius: 24 }} importantForAccessibility="no" />
+                  <Image source={asset} style={{ width: portrait, height: portrait, borderRadius: portrait / 2 }} importantForAccessibility="no" />
                   {selected ? <View pointerEvents="none" className="absolute bottom-0 right-0 rounded-full bg-primary p-0.5">
                     <Icon icon={Check} size="inline" tone="primaryForeground" />
                   </View> : null}
@@ -148,7 +171,7 @@ export default function ProfileAvatarScreen() {
             </View>
           </View>)}
         </View>
-      </ScrollView>
+      </GridContainer>
       {(pickerError || error) ? <Text variant="caption" className="text-destructive" accessibilityLiveRegion="polite">
         {t(`profile.${pickerError ?? avatarError}`)}
       </Text> : null}

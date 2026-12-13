@@ -17,6 +17,7 @@ export const missionPeriods = ['DAILY', 'WEEKLY', 'ONE_TIME'] as const;
 export type Mission = {
   missionId: string;
   title: string;
+  metric: string;
   recurrence: typeof missionPeriods[number];
   target: number;
   progress: number;
@@ -27,6 +28,17 @@ export type Mission = {
   periodKey: string;
   periodEndsAt: string | null;
 };
+
+/** Core uses an exclusive UTC boundary for recurring missions, and no end for one-time missions. */
+export function isMissionCurrent(mission: Pick<Mission, 'periodEndsAt' | 'recurrence'>, now = Date.now()) {
+  return mission.periodEndsAt == null
+    ? mission.recurrence === 'ONE_TIME'
+    : Date.parse(mission.periodEndsAt) > now;
+}
+
+export function isMissionClaimable(mission: Mission, now = Date.now()) {
+  return mission.completed && !mission.claimed && isMissionCurrent(mission, now);
+}
 
 export type Achievement = {
   achievementId: string;

@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import { FlatList, ScrollView, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
 import { ApiError } from '@/api/errors';
@@ -207,8 +208,12 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
     navigateBack();
   }, [controller, navigateBack, queryClient]);
 
+  const practiced = usePracticeActivity(
+    activeSession?.status === 'OPEN' && !controller.isSubmitting ? activeSession.id : undefined,
+  );
   const handleSelectOption = useCallback(
     (questionId: string, optionKey: string) => {
+      practiced();
       if (activeSession?.mode === 'STUDY') {
         void controller.checkAnswer(questionId, optionKey).then((feedback) => {
           if (feedback) {
@@ -224,7 +229,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
       controller.selectAnswer(questionId, optionKey);
       void Haptics.selectionAsync().catch(() => undefined);
     },
-    [activeSession?.mode, controller],
+    [activeSession?.mode, controller, practiced],
   );
 
   const handleConfirmSubmit = useCallback(async () => {

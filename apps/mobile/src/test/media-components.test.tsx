@@ -1,5 +1,6 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { AppState, Linking } from 'react-native';
+import { runFullPurgePipeline } from '@/api/full-purge';
 import { Avatar } from '@/components/ui/avatar';
 import { AudioPlayerBar } from '@/media/audio-player-bar';
 import { AudioRecorderControl } from '@/media/audio-recorder-control';
@@ -689,6 +690,38 @@ it('AuthImage sends Bearer + ETag headers, retries once on 401, and renders 403/
 
   await view.rerender(<AuthImage uri={null} initials="ab" />);
   expect(view.getByText('AB')).toBeTruthy();
+  await view.unmount();
+});
+
+it('never sends a bearer token to an external image or reuses one when the row changes', async () => {
+  const view = await render(<AuthImage uri="https://core.lyreo.test/api/v1/lessons/1/cover" />);
+  const old = mockExpoImageProps.at(-1)!;
+  expect(old.source).toBeTruthy();
+  mockGetValidAccessToken.mockClear();
+  mockExpoImageProps.length = 0;
+  await view.rerender(<AuthImage uri="https://images.example.test/cover" fallbackVariant="cover" />);
+  expect(view.getByLabelText('media.imageUnavailable')).toBeTruthy();
+  expect(mockGetValidAccessToken).not.toHaveBeenCalled();
+  expect(mockExpoImageProps).toHaveLength(0);
+  await act(async () => (old.onError as (event: { error: string }) => void)({ error: '401' }));
+  expect(mockRefreshSession).not.toHaveBeenCalled();
+  await view.unmount();
+});
+
+it('discards a pending image refresh and any late failures after logout', async () => {
+  let resolve!: (token: string) => void;
+  mockRefreshSession.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  const view = await render(<AuthImage uri="https://core.lyreo.test/api/v1/curriculum/paths/1/cover" />);
+  const error = mockExpoImageProps.at(-1)!.onError as (event: { error: string }) => void;
+  await act(async () => error({ error: '401' }));
+  await act(async () => {
+    await runFullPurgePipeline({ reason: 'logout', emitEvent: false });
+    resolve('stale');
+    error({ error: '401' });
+  });
+  expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+  expect(view.queryByTestId('mock-expo-image')).toBeNull();
+  expect(mockExpoImageProps).toHaveLength(1);
   await view.unmount();
 });
 

@@ -26,7 +26,8 @@ type Audio = ReturnType<typeof useVocabularyAudio>;
 export function FlashcardImage({ entry, size = 88 }: { entry: StudyEntry; size?: number }) {
   const uri = coreMediaUrl(protectedEntryMedia(entry, 'image'));
   const warmImage = useWarmFlashcardImage(entry);
-  if (uri && warmImage) return <Image source={{ uri: warmImage }} cachePolicy="none" contentFit="contain"
+  if (uri && warmImage.uri) return <Image source={{ uri: warmImage.uri }} onError={warmImage.onError}
+    recyclingKey={entry.imageId} cachePolicy="none" contentFit="contain"
     style={{ width: size, height: size, borderRadius: 12 }} importantForAccessibility="no" />;
   return uri ? <AuthImage uri={uri} cacheKey={`vocabulary-entry:${entry.id}:${entry.revision}:${entry.imageId}`}
     cachePolicy="memory-disk" transition={0} fallbackVariant="cover" compactFallback contentFit="contain"
