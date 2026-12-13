@@ -242,7 +242,7 @@ Trên Mobile chạy thật với stack Core + PostgreSQL + Keycloak + AI Service
 |---|---|---|
 | **Backend & Full-Stack** | `682` test Java (gồm Testcontainers thật) + `6/6` bước [Live E2E Smoke](evidence/fullstack-e2e-smoke.json) | Smoke test chạy với AI Service ở `runtime_mode=live` (Azure Speech chấm bản thu giọng tổng hợp) và chưa đo tải cao đầu-cuối qua Core/PostgreSQL |
 | **Admin & Mobile UI** | `328` Vitest + `229` Jest + `225` `tsx` + video thao tác trên Android Emulator & Admin Browser | Chưa chạy farm E2E tự động (Playwright/Detox) trên nhiều thiết bị vật lý/iOS |
-| **Mô hình AI & Học thuật** | `400` lượt OPUS-100 + `192` lượt ASR đa nhiễu + `8.640` req NLP đóng gói đủ dữ liệu thô | Qwen 0.5B và eSpeak NG cô lập hành vi prompt/ASR cục bộ, không đại diện độ chính xác tiếng nói tự nhiên hay Azure/Gemini production |
+| **Mô hình AI & Học thuật** | `400` lượt OPUS-100 + `192` lượt ASR đa nhiễu + số liệu từng lượt cho `8.640` yêu cầu NLP | Qwen 0.5B và eSpeak NG cô lập hành vi prompt/ASR cục bộ, không đại diện độ chính xác tiếng nói tự nhiên hay Azure/Gemini production |
 
 Ngày 13/12, nhóm chạy lại 7 ca Admin và 74 ca Mobile liên quan đến nhật ký phát triển. Cả 81 ca đều đạt. Các số này là lượt kiểm tra lại, không cộng vào bảng CI.
 
@@ -285,7 +285,7 @@ Cờ cuối cho phép các module phụ thuộc không có lớp được chọn
 
 ### Đo tải một tác vụ thực của AI Service
 
-[Phép đo cục bộ](evaluation.md#2-đo-thời-gian-phản-hồi-của-ai-service) gửi 8.640 yêu cầu được tính vào thống kê cho tác vụ tách từ, ngoài phần làm nóng. Tất cả đều trả thành công, đúng runtime và số token. Ở cấu hình socket bật TCP_NODELAY, khi tăng từ 4 lên 16 tác vụ đồng thời, trung vị p95 tăng từ 7,14 lên 38,30 ms trong khi thông lượng giảm từ 631,6 xuống 611,8 yêu cầu/giây. Không chọn mức đồng thời cao chỉ vì có thể gửi nhiều yêu cầu cùng lúc. Cần đo lại với tải và môi trường triển khai thực tế trước khi quyết định cấu hình.
+[Phép đo cục bộ](evaluation.md#2-đo-thời-gian-phản-hồi-của-ai-service) gửi 8.640 yêu cầu được tính vào thống kê cho tác vụ tách từ, ngoài phần làm nóng. Tất cả đều trả thành công, đúng runtime và số token. Khi bật `TCP_NODELAY` và tăng từ 4 lên 16 tác vụ đồng thời, trung vị p95 tăng từ 6,05 lên 36,04 ms trong khi thông lượng giảm nhẹ từ 700,2 xuống 694,5 yêu cầu/giây. Trong phép đo này, tăng mức đồng thời không giúp xử lý thêm yêu cầu mỗi giây. Cần đo lại với tải và môi trường triển khai thực tế trước khi quyết định cấu hình.
 
 ### Tái lập và vận hành
 

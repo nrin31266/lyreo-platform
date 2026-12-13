@@ -267,14 +267,14 @@ S 6 6 e30a6085126e69f666a5feee4daec97d9440574fd20704016cac615293af4178
 
 ### Thiết kế và số đo
 
-Dùng 12 câu, hai cấu hình giọng eSpeak NG và hai mức tốc độ. Mỗi tổ hợp có 61 từ tham chiếu. Cột tốc độ là tham số số từ mỗi phút của eSpeak NG. Mỗi tệp được nhận dạng một lần sau một lượt làm nóng. WER là tổng số phép thay, xóa, chèn từ tối thiểu chia tổng số từ tham chiếu. Cách tính ban đầu chuyển về chữ thường và chỉ giữ chuỗi chữ cái a–z. Một câu khớp khi không cần phép sửa nào.
+Dùng 12 câu, hai cấu hình giọng eSpeak NG và hai mức tốc độ. Mỗi tổ hợp có 61 từ tham chiếu. Cột tốc độ là tham số số từ mỗi phút của eSpeak NG. Mỗi tệp được nhận dạng một lần sau một lượt làm nóng. Cột cuối là trung vị của 12 giá trị `latency_ms` cho mỗi cặp giọng và tốc độ, làm tròn đến hai chữ số thập phân. WER là tổng số phép thay, xóa, chèn từ tối thiểu chia tổng số từ tham chiếu. Cách tính ban đầu chuyển về chữ thường và chỉ giữ chuỗi chữ cái a–z. Một câu khớp khi không cần phép sửa nào.
 
 | Giọng | Tốc độ đặt | Số phép sửa | Câu khớp | Trung vị thời gian nhận dạng mỗi câu |
 |---|---:|---:|---:|---:|
-| en-us | 150 | 1/61 | 11/12 | 1728 ms |
-| en-us | 210 | 3/61 | 10/12 | 1770 ms |
-| en-gb | 150 | 3/61 | 9/12 | 1853 ms |
-| en-gb | 210 | 5/61 | 9/12 | 1629 ms |
+| en-us | 150 | 1/61 | 11/12 | 1502,98 ms |
+| en-us | 210 | 3/61 | 10/12 | 1511,76 ms |
+| en-gb | 150 | 3/61 | 9/12 | 1610,39 ms |
+| en-gb | 210 | 5/61 | 9/12 | 1642,90 ms |
 | **Tổng** | | **12/244** | **39/48** | |
 
 **WER ban đầu là 4,92%.** Cần đọc lại chín câu không khớp trước khi giải thích con số này.
@@ -340,7 +340,7 @@ for voice in ["en-us","en-gb"]:
             errors.append(distance(words(line),words(text)))
             print(line,text,errors[-1],sep=" | ")
         print(voice,speed,sum(errors),sum(len(words(x)) for x in lines),
-              errors.count(0),round(statistics.median(times)*1000))
+              errors.count(0),round(statistics.median(times)*1000, 2))
 ```
 
 Để tính lại sau chuẩn hóa số, đặt dòng sau ngay trước `errors.append` và giữ nguyên các bước khác.
