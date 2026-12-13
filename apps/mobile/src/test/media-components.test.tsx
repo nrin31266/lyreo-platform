@@ -1,7 +1,9 @@
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { AppState, Linking } from 'react-native';
+import { runFullPurgePipeline } from '@/api/full-purge';
 import { Avatar } from '@/components/ui/avatar';
 import { AudioPlayerBar } from '@/media/audio-player-bar';
+import { ShadowingRecorderDock } from '@/features/lessons/shadowing/shadowing-recorder-dock';
 import { AudioRecorderControl } from '@/media/audio-recorder-control';
 import { resetAudioSessionModeForTests } from '@/media/audio-session';
 import { AuthImage } from '@/media/auth-image';
@@ -679,6 +681,8 @@ it('AuthImage sends Bearer + ETag headers, retries once on 401, and renders 403/
   expect((retriedProps.source as { headers: Record<string, string> }).headers.Authorization).toBe(
     'Bearer access-token-2',
   );
+  expect(retriedProps.source).toEqual(expect.objectContaining({ cacheKey: 'pack-1' }));
+  expect(retriedProps.recyclingKey).toBe('pack-1');
 
   await act(async () => {
     (retriedProps.onError as (event: { error: string }) => void)({
@@ -689,6 +693,38 @@ it('AuthImage sends Bearer + ETag headers, retries once on 401, and renders 403/
 
   await view.rerender(<AuthImage uri={null} initials="ab" />);
   expect(view.getByText('AB')).toBeTruthy();
+  await view.unmount();
+});
+
+it('never sends a bearer token to an external image or reuses one when the row changes', async () => {
+  const view = await render(<AuthImage uri="https://core.lyreo.test/api/v1/lessons/1/cover" />);
+  const old = mockExpoImageProps.at(-1)!;
+  expect(old.source).toBeTruthy();
+  mockGetValidAccessToken.mockClear();
+  mockExpoImageProps.length = 0;
+  await view.rerender(<AuthImage uri="https://images.example.test/cover" fallbackVariant="cover" />);
+  expect(view.getByLabelText('media.imageUnavailable')).toBeTruthy();
+  expect(mockGetValidAccessToken).not.toHaveBeenCalled();
+  expect(mockExpoImageProps).toHaveLength(0);
+  await act(async () => (old.onError as (event: { error: string }) => void)({ error: '401' }));
+  expect(mockRefreshSession).not.toHaveBeenCalled();
+  await view.unmount();
+});
+
+it('discards a pending image refresh and any late failures after logout', async () => {
+  let resolve!: (token: string) => void;
+  mockRefreshSession.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+  const view = await render(<AuthImage uri="https://core.lyreo.test/api/v1/curriculum/paths/1/cover" />);
+  const error = mockExpoImageProps.at(-1)!.onError as (event: { error: string }) => void;
+  await act(async () => error({ error: '401' }));
+  await act(async () => {
+    await runFullPurgePipeline({ reason: 'logout', emitEvent: false });
+    resolve('stale');
+    error({ error: '401' });
+  });
+  expect(mockRefreshSession).toHaveBeenCalledTimes(1);
+  expect(view.queryByTestId('mock-expo-image')).toBeNull();
+  expect(mockExpoImageProps).toHaveLength(1);
   await view.unmount();
 });
 
@@ -1039,4 +1075,73 @@ it('useAudioPlayer suppresses stale didJustFinish across source replace until ne
   expect(controller.didJustFinish).toBe(false);
 
   await view.unmount();
+});
+
+it('Shadowing clears an in-flight take when switching sentences before native stop resolves', async () => {
+  let handle!: ReturnType<typeof useAudioRecorder>;
+  const finished = jest.fn();
+  const submit = jest.fn();
+  function Session({ sentenceId }: { sentenceId: string }) {
+    handle = useAudioRecorder({ onRecordingComplete: finished });
+    return <ShadowingRecorderDock recorder={handle} recordingMode="tap"
+      isSubmitting={false} submitHasError={false} submitDisabled={false} onReRecord={jest.fn()}
+      onSubmit={() => submit(sentenceId, handle.createFormDataFactory()?.())} />;
+  }
+
+  let finishStop!: () => void;
+  mockRecorderInstance.stop.mockImplementationOnce(() => new Promise<undefined>(resolve => {
+    finishStop = () => resolve(undefined);
+  }));
+  const screen = await render(<Session sentenceId="first" />);
+  await act(async () => { await handle.startRecording(); });
+  expect(handle.isRecording).toBe(true);
+  let pending!: Promise<string | null>;
+  await act(async () => {
+    // ShadowingPractice.resetSentenceUi stops asynchronously, clears, then selects the next sentence.
+    pending = handle.stopRecording();
+    handle.clearRecording();
+  });
+  await screen.rerender(<Session sentenceId="second" />);
+  let restorePlayback!: () => void;
+  mockSetAudioModeAsync.mockImplementationOnce(() => new Promise<undefined>(resolve => {
+    restorePlayback = () => resolve(undefined);
+  }));
+  await act(async () => { finishStop(); });
+  expect(handle.isRecording).toBe(false);
+  // The native mic has stopped, but playback mode is not restored yet.
+  await act(async () => { expect(await handle.startRecording()).toBe(false); });
+  await act(async () => { restorePlayback(); await pending; });
+  const staleSubmit = screen.queryByText('lessons.shadowing.submitRecording');
+  if (staleSubmit) await fireEvent.press(staleSubmit);
+  expect(submit).not.toHaveBeenCalled();
+  expect(handle.recordingUri).toBeNull();
+  expect(handle.createFormDataFactory()).toBeNull();
+  expect(finished).not.toHaveBeenCalled();
+
+  await act(async () => { await handle.startRecording(); });
+  await act(async () => { await handle.stopRecording(); });
+  await fireEvent.press(screen.getByText('lessons.shadowing.submitRecording'));
+  expect(submit).toHaveBeenCalledWith('second', expect.any(FormData));
+  expect(finished).toHaveBeenCalledTimes(1);
+  await screen.unmount();
+});
+
+it('Shadowing does not start a microphone after release while permission is still pending', async () => {
+  let grant!: () => void;
+  mockRequestRecordingPermissionsAsync.mockImplementationOnce(() => new Promise(resolve => {
+    grant = () => resolve({ granted: true, status: 'granted', canAskAgain: true });
+  }));
+  function Session() {
+    const handle = useAudioRecorder();
+    return <ShadowingRecorderDock recorder={handle} recordingMode="hold"
+      isSubmitting={false} submitHasError={false} submitDisabled={false}
+      onReRecord={jest.fn()} onSubmit={jest.fn()} />;
+  }
+  const screen = await render(<Session />);
+  const hold = screen.getByRole('button', { name: 'media.holdToRecord' });
+  await fireEvent(hold, 'pressIn');
+  await fireEvent(hold, 'pressOut');
+  await act(async () => { grant(); });
+  expect(mockRecorderInstance.record).not.toHaveBeenCalled();
+  await screen.unmount();
 });

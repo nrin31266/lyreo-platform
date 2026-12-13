@@ -1,13 +1,17 @@
 import { Portal } from '@rn-primitives/portal';
-import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, View } from 'react-native';
+import { X } from 'lucide-react-native';
+import { createContext, type PropsWithChildren, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AccessibilityInfo, Platform, Pressable, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import { registerPurgeHandler } from '@/api/purge-registry';
 import { layout, motion, spacing } from '@/theme';
 import { alertTones, type AlertTone } from './alert-banner';
 import { Icon } from './icon';
+import { IconButton } from './icon-button';
 import { Text } from './text';
 
 type Toast = {
@@ -27,14 +31,28 @@ export function ToastProvider({ children }: PropsWithChildren) {
   const dismiss = useCallback(() => setToast(current => current === toast ? null : current), [toast]);
   const api = useMemo(() => ({ showToast }), [showToast]);
 
+  // ToastProvider outlives the authenticated stack. Clear the old learner's
+  // message and action even on rejected refreshes that emit no logout event.
+  useEffect(() => registerPurgeHandler('mobile:toast', () => setToast(null)), []);
+
   useEffect(() => {
     if (!toast) return;
     if (Platform.OS === 'ios') {
       const announcement = toast.title ? `${toast.title}. ${toast.message}` : toast.message;
       AccessibilityInfo.announceForAccessibility(announcement);
     }
-    const timer = setTimeout(dismiss, 4500);
-    return () => clearTimeout(timer);
+    const duration = toast.actionLabel && toast.onAction ? 7000 : 4500;
+    let active = true;
+    let timer = setTimeout(dismiss, duration);
+    if (Platform.OS === 'android') {
+      // Respect the user's time-to-take-action setting without delaying first paint.
+      void AccessibilityInfo.getRecommendedTimeoutMillis(duration).then(recommended => {
+        if (!active || recommended <= duration) return;
+        clearTimeout(timer);
+        timer = setTimeout(dismiss, recommended);
+      }).catch(() => { /* Keep the default timeout if the native service is unavailable. */ });
+    }
+    return () => { active = false; clearTimeout(timer); };
   }, [toast, dismiss]);
 
   return (
@@ -56,7 +74,13 @@ export function useOptionalToast() {
 }
 
 function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void }) {
+  const { t } = useTranslation('common');
   const { top, left, right } = useSafeAreaInsets();
+  const { width, fontScale } = useWindowDimensions();
+  const reduceMotion = useReducedMotion();
+  const actionBelow = width - left - right < 320 || fontScale >= layout.largeTextScale
+    || (toast.actionLabel?.length ?? 0) > 12;
+  const handled = useRef<Toast | null>(null);
   const tokens = alertTones[toast.tone ?? 'info'];
   const offset = useSharedValue(0);
   useEffect(() => { offset.set(0); }, [toast, offset]);
@@ -65,18 +89,27 @@ function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void })
     .onUpdate((event) => offset.set(Math.min(0, event.translationY)))
     .onEnd((event) => {
       if (event.translationY <= -24 || event.velocityY < -500) scheduleOnRN(dismiss);
-      else offset.set(withTiming(0, { duration: motion.fast }));
+      else offset.set(reduceMotion ? 0 : withTiming(0, { duration: motion.fast }));
     })
     .onFinalize((_event, success) => {
-      if (!success) offset.set(withTiming(0, { duration: motion.fast }));
-    }), [dismiss, offset]);
+      if (!success) offset.set(reduceMotion ? 0 : withTiming(0, { duration: motion.fast }));
+    }), [dismiss, offset, reduceMotion]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateY: offset.get() }] }));
 
   const handleAction = useCallback(() => {
+    if (handled.current === toast) return;
+    handled.current = toast;
     const action = toast.onAction;
     dismiss();
     action?.();
-  }, [dismiss, toast.onAction]);
+  }, [dismiss, toast]);
+
+  const action = toast.actionLabel && toast.onAction ? (
+    <Pressable accessibilityRole="button" accessibilityLabel={toast.actionLabel}
+      onPress={handleAction} className="min-h-12 min-w-12 max-w-full items-center justify-center px-1 active:opacity-70">
+      <Text className="text-sm font-semibold text-primary">{toast.actionLabel}</Text>
+    </Pressable>
+  ) : null;
 
   return (
     <Portal name="lyreo-toast">
@@ -88,31 +121,26 @@ function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void })
         <View className="w-full items-center" pointerEvents="box-none" style={{ maxWidth: layout.formWidth }}>
           <GestureDetector gesture={gesture}>
             <Animated.View
-              className="min-h-11 max-w-full flex-row items-center gap-2 rounded-md border border-border bg-surface-elevated px-3 shadow-sm"
-              entering={FadeIn.duration(motion.fast)}
-              exiting={FadeOut.duration(motion.fast)}
+              className="w-full overflow-hidden rounded-md border border-border bg-surface-elevated pl-3 shadow-sm"
+              entering={reduceMotion ? undefined : FadeIn.duration(motion.fast)}
+              exiting={reduceMotion ? undefined : FadeOut.duration(motion.fast)}
               style={style}
             >
-              <Icon icon={tokens.icon} tone={tokens.iconTone} size="inline" />
-              <View
-                accessible
-                accessibilityRole="alert"
-                accessibilityLiveRegion={toast.tone === 'error' ? 'assertive' : 'polite'}
-                className="min-w-0 shrink gap-0.5 py-2.5"
-              >
-                {toast.title ? <Text className="text-sm font-semibold">{toast.title}</Text> : null}
-                <Text className="text-sm">{toast.message}</Text>
+              <View className="min-h-12 flex-row items-center">
+                <View className={`mr-2.5 h-7 w-7 items-center justify-center rounded-sm ${tokens.background}`}>
+                  <Icon icon={tokens.icon} tone={tokens.iconTone} size={18} />
+                </View>
+                <View accessible accessibilityRole="alert"
+                  accessibilityLiveRegion={toast.tone === 'error' ? 'assertive' : 'polite'}
+                  className="min-w-0 flex-1 gap-0.5 py-2.5 pr-1">
+                  {toast.title ? <Text className="text-sm font-semibold">{toast.title}</Text> : null}
+                  <Text className={toast.title ? 'text-sm text-muted-foreground' : 'text-sm font-medium'}>{toast.message}</Text>
+                </View>
+                {actionBelow ? null : action}
+                <IconButton accessibilityLabel={t('actions.close')} onPress={dismiss}
+                  icon={<Icon icon={X} tone="muted" size={18} />} />
               </View>
-              {toast.actionLabel && toast.onAction ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={toast.actionLabel}
-                  onPress={handleAction}
-                  className="min-h-12 min-w-12 max-w-[40%] items-center justify-center px-1 py-1 active:opacity-70"
-                >
-                  <Text className="text-center text-sm font-semibold text-primary">{toast.actionLabel}</Text>
-                </Pressable>
-              ) : null}
+              {actionBelow && action ? <View className="items-start border-t border-border pr-3">{action}</View> : null}
             </Animated.View>
           </GestureDetector>
         </View>

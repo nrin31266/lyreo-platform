@@ -358,6 +358,71 @@ it('VocabularyDueScreen flips card, posts GOOD review, and reaches summary', asy
   await view.unmount();
 });
 
+it.each(['same round', 'another collection', 'reordered queue'])('recovers only the original due review: %s', async mode => {
+  const reopen = mode !== 'same round';
+  let active = [dueCard];
+  const posts: { path: string; key?: string }[] = [];
+  const request = jest.fn(async (path: string, init?: RequestInit & { idempotencyKey?: string }) => {
+    if (path.startsWith('/api/v1/vocabulary/due')) {
+      return { items: active, page: 0, size: 30, total: active.length, hasMore: false };
+    }
+    if (init?.method === 'POST') {
+      posts.push({ path, key: init.idempotencyKey });
+      if (posts.length === 1) throw new Error('Lost response');
+      active = active.filter(item => item.id !== CARD_ID);
+      return { cardId: CARD_ID, reviewCount: 1 };
+    }
+    return {};
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  let view = await render(<Wrapper><VocabularyDueScreen collectionId={COL_DEFAULT} /></Wrapper>);
+  await fireEvent.press(await view.findByTestId('due-front-surface'));
+  await fireEvent.press(await view.findByRole('button', { name: /ratings.GOOD/ }));
+  await view.findByText('vocabularyDue.pendingFound');
+
+  if (reopen) {
+    await view.unmount();
+    const other = { ...dueCard, id: '55555555-5555-4555-8555-555555555555', term: 'boarding' };
+    active = mode === 'reordered queue' ? [other, dueCard] : [other];
+    const { Wrapper: Reopened } = harness();
+    const collection = mode === 'reordered queue' ? COL_DEFAULT : COL_WORK;
+    view = await render(<Reopened><VocabularyDueScreen collectionId={collection} /></Reopened>);
+    await view.findByText('boarding');
+  }
+  await fireEvent.press(await view.findByText('vocabularyDue.recover(seconds=0)'));
+  await waitFor(() => expect(view.queryByText('vocabularyDue.pendingFound')).toBeNull());
+  expect(posts).toEqual([
+    { path: `/api/v1/vocabulary/cards/${CARD_ID}/review`, key: expect.any(String) },
+    posts[0],
+  ]);
+  if (reopen) {
+    expect(view.queryByText('vocabularyDue.summaryTitle')).toBeNull();
+    expect(await view.findByText('boarding')).toBeTruthy();
+    expect(view.getByTestId('due-front-surface')).toBeTruthy();
+    expect(view.getByText('vocabularyDue.progress(completed=0,total=1)')).toBeTruthy();
+  } else {
+    expect(await view.findByText('vocabularyDue.summaryCount(count=1)')).toBeTruthy();
+  }
+  await view.unmount();
+});
+
+it('skipping the only due card offers another round without a perfect score or a review POST', async () => {
+  const request = jest.fn(async (_path: string, _init?: RequestInit) =>
+    ({ items: [dueCard], page: 0, size: 30, total: 1, hasMore: false }));
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><VocabularyDueScreen collectionId={null} /></Wrapper>);
+  await fireEvent.press(await view.findByTestId('due-front-surface'));
+  await fireEvent.press(await view.findByText('vocabularyFlashcards.skipCard'));
+  expect(await view.findByText('vocabularyDue.summaryCount(count=0)')).toBeTruthy();
+  expect(view.queryByText('100%')).toBeNull();
+  await fireEvent.press(view.getByText('vocabularyDue.continueNextBatch(count=1)'));
+  expect(await view.findByTestId('due-front-surface')).toBeTruthy();
+  expect(request.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+  await view.unmount();
+});
+
 it('restores actual memberships and moves a saved word atomically without posting another save', async () => {
   let member = COL_WORK;
   const request = jest.fn(async (path: string, init?: RequestInit) => {

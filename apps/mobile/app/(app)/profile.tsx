@@ -1,14 +1,12 @@
 import { useRouter } from 'expo-router';
-import { Bell, BookOpen, ChartNoAxesCombined, Crown, LogOut, Monitor, Moon, Pencil, SlidersHorizontal, Sun } from 'lucide-react-native';
+import { Bell, BookOpen, Camera, ChartNoAxesCombined, Crown, LogOut, MessageSquare, Pencil, SlidersHorizontal } from 'lucide-react-native';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { MessageSquare } from 'lucide-react-native';
 import { useSession } from '@/auth/use-session';
 import { BackButton } from '@/components/navigation/back-button';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Divider } from '@/components/ui/divider';
 import { Icon } from '@/components/ui/icon';
@@ -44,10 +42,11 @@ export default function ProfileScreen() {
   const { entitlements, isPlus } = useEntitlements();
   const goal = ONBOARDING_GOALS.find(option => option === profile?.goal);
   const level = ONBOARDING_LEVELS.find(option => option === profile?.currentLevel);
+  const focus = (['LISTENING', 'SPEAKING', 'VOCABULARY', 'GRAMMAR'] as const).find(option => option === profile?.focusArea);
   const summary = profile && [
     goal && t(`onboarding.goals.${goal}`),
     level === 'UNKNOWN' ? t('onboarding.levels.UNKNOWN') : level,
-    t('onboarding.dailyMinutesUnit', { minutes: profile.dailyMinutes }),
+    focus && t(`profile.focusOptions.${focus}`),
   ].filter(Boolean).join(' · ');
 
   return (
@@ -55,30 +54,38 @@ export default function ProfileScreen() {
       <BackButton label={t('settings.back')} />
       <ScreenHeader title={t('tabs.profileTitle')} />
 
-      <Card variant="subtle" padding="lg" className="gap-3">
-        <View className="flex-row items-center gap-3">
+      <View className="flex-row items-center gap-4">
+        <Pressable accessible={false} importantForAccessibility="no"
+          disabled={!profile} className="p-1 active:opacity-75" onPress={() => router.push(APP_ROUTES.profileAvatar)}>
           <Avatar name={displayName || email || ''} uri={profile?.avatarUrl} preset={profile?.avatarPreset} size="lg" plus={isPlus} />
-          <View className="min-w-0 flex-1 gap-1">
-            <Text variant="h2">{name}</Text>
-            {email ? <Text variant="caption">{email}</Text> : null}
-            {entitlements ? (
-              <PlanBadge plan={isPlus ? 'PLUS' : 'FREE'} />
-            ) : null}
-          </View>
+          {profile ? <View className="absolute bottom-0 left-0 rounded-full border-2 border-background bg-primary p-1">
+            <Icon icon={Camera} size="inline" tone="primaryForeground" />
+          </View> : null}
+        </Pressable>
+        <View className="min-w-0 flex-1 gap-1">
+          <Text variant="h2">{name}</Text>
+          {email ? <Text variant="caption" selectable>{email}</Text> : null}
+          {profile ? <Pressable accessibilityRole="button" className="min-h-12 flex-row items-center gap-1.5 self-start active:opacity-75"
+            onPress={() => router.push(APP_ROUTES.profileAvatar)}>
+            <Text className="text-sm font-semibold text-primary">{t('profile.changeAvatar')}</Text>
+          </Pressable> : null}
         </View>
-        {summary ? (
-          <>
-            <Divider />
-            <Text variant="caption" className="font-medium text-muted-foreground">{summary}</Text>
-          </>
-        ) : null}
-        {profile?.toeicTargetScore != null ? <Text variant="caption" numeric>{t('profile.toeicGoal', { score: profile.toeicTargetScore })}</Text> : null}
-        {profile ? <View className="flex-row flex-wrap gap-2">
-          <Button size="sm" variant="outline" onPress={() => router.push(APP_ROUTES.profileEdit)}>{t('profile.edit')}</Button>
-          <Button size="sm" variant="ghost" leftIcon={<Icon icon={Pencil} size="inline" tone="muted" />}
-            onPress={() => router.push(APP_ROUTES.profileAvatar)}>{t('profile.changeAvatar')}</Button>
-        </View> : null}
-      </Card>
+      </View>
+
+      {profile ? <ListSection>
+        <ListItem title={t('profile.edit')} subtitle={summary || undefined}
+          left={<Icon icon={Pencil} tone="primary" />} showChevron onPress={() => router.push(APP_ROUTES.profileEdit)} />
+        <Divider className="mx-4" />
+        <ListItem title={t('tabs.progressLink')} subtitle={[
+          t('onboarding.dailyMinutesUnit', { minutes: profile.dailyMinutes }),
+          profile.toeicTargetScore == null ? null : t('profile.toeicCompact', { score: profile.toeicTargetScore }),
+        ].filter(Boolean).join(' · ')} left={<Icon icon={ChartNoAxesCombined} tone="primary" />} showChevron
+          onPress={() => router.push(APP_ROUTES.progress)} />
+        <Divider className="mx-4" />
+        <ListItem title={t('plan.title')} left={<Icon icon={Crown} tone="accent" />}
+          right={entitlements?.tier === 'PLUS' || entitlements?.tier === 'FREE' ? <PlanBadge plan={entitlements.tier} /> : undefined}
+          showChevron onPress={() => router.push(APP_ROUTES.plan)} />
+      </ListSection> : null}
 
       <View className="gap-3">
         <Text variant="h3" accessibilityRole="header">{t('profile.quickControls')}</Text>
@@ -89,9 +96,9 @@ export default function ProfileScreen() {
             onValueChange={value => void setPreference(value)}
             accessibilityLabel={t('settings.theme')}
             options={[
-              { value: 'system', label: t('profile.themeSystem'), icon: <Icon icon={Monitor} size="inline" tone="muted" /> },
-              { value: 'light', label: t('common:theme.light'), icon: <Icon icon={Sun} size="inline" tone="muted" /> },
-              { value: 'dark', label: t('common:theme.dark'), icon: <Icon icon={Moon} size="inline" tone="muted" /> },
+              { value: 'system', label: t('profile.themeSystem') },
+              { value: 'light', label: t('common:theme.light') },
+              { value: 'dark', label: t('common:theme.dark') },
             ]}
           />
         </View>
@@ -110,12 +117,6 @@ export default function ProfileScreen() {
       </View>
 
       <ListSection>
-        <ListItem title={t('plan.title')} left={<Icon icon={Crown} tone="accent" />} showChevron
-          onPress={() => router.push(APP_ROUTES.plan)} />
-        <Divider className="mx-4" />
-        <ListItem title={t('tabs.progressLink')} left={<Icon icon={ChartNoAxesCombined} tone="primary" />} showChevron
-          onPress={() => router.push(APP_ROUTES.progress)} />
-        <Divider className="mx-4" />
         <ListItem title={t('chat.tutor')} left={<Icon icon={MessageSquare} tone="primary" />} showChevron
           onPress={() => router.push(APP_ROUTES.tutor)} />
         <Divider className="mx-4" />
@@ -130,7 +131,6 @@ export default function ProfileScreen() {
       </ListSection>
 
       <Button
-        size="sm"
         variant="ghost"
         className="self-center"
         labelClassName="text-muted-foreground"

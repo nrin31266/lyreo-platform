@@ -17,10 +17,11 @@ import type { PracticeFeedback, PracticeQuestion } from '../practice-types';
 import { GuessReveal } from './guess-reveal';
 import { coreMediaUrl } from './study-shared';
 
-export function GuessQuestion({ question: q, feedback, answer: initialAnswer, disabled, inputEditable, imageAllowed, audioAllowed, claimAutoplay, onHint, onCheck, onGiveUp }: {
+export function GuessQuestion({ question: q, feedback, answer: initialAnswer, disabled, inputEditable, imageAllowed, audioAllowed, claimAutoplay, onHint, onCheck, onGiveUp, onPractice }: {
   question: PracticeQuestion; feedback?: PracticeFeedback; answer?: string; disabled: boolean; inputEditable: boolean; imageAllowed: boolean; audioAllowed: boolean;
   onHint: () => void; onCheck: (answer: string) => void; onGiveUp: () => void;
   claimAutoplay?: (questionId: string) => boolean;
+  onPractice?: () => void;
 }) {
   const { t } = useTranslation('mobile'), { fontScale } = useWindowDimensions();
   const [answer, setAnswer] = useState(initialAnswer ?? ''), [showSource, setShowSource] = useState(false);
@@ -140,7 +141,7 @@ export function GuessQuestion({ question: q, feedback, answer: initialAnswer, di
       </View>}
     </Card>
 
-    {!q.checked && <Input label={t('guessWord.answerLabel')} value={answer} onChangeText={setAnswer} autoCapitalize="none" autoCorrect={false} spellCheck={false}
+    {!q.checked && <Input label={t('guessWord.answerLabel')} value={answer} onChangeText={value => { onPractice?.(); setAnswer(value); }} autoCapitalize="none" autoCorrect={false} spellCheck={false}
       autoComplete="off" textContentType="none" maxLength={500} editable={inputEditable} returnKeyType="done" submitBehavior="submit"
       onSubmitEditing={() => { if (!disabled && !q.checked && answer.trim()) onCheck(answer); }}
       placeholder={t('guessWord.answerPlaceholder')} className="min-h-12 text-base" />}

@@ -7,6 +7,7 @@ import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
 import { VocabularyPacksScreen } from '../vocabulary-packs-screen';
+import VocabularyTab from '../../../../app/(app)/(tabs)/vocabulary';
 import { VocabularyPackScreen } from '../vocabulary-pack-screen';
 import { VocabularyUnitScreen } from '../vocabulary-unit-screen';
 import { VocabularyEntryScreen } from '../vocabulary-entry-screen';
@@ -14,6 +15,9 @@ import { entry, entryId, pack, packId, unit, unitId, availability } from './stud
 const mockPush = jest.fn(), mockStop = jest.fn(), mockToggle = jest.fn(), mockImage = jest.fn();
 const mockLocale = { language: 'vi', resolvedLanguage: 'vi' };
 let mockGranted = true;
+let mockFocused = true;
+let mockView: string | string[] | undefined;
+const mockSetParams = jest.fn((params: { view?: string }) => { mockView = params.view; });
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null),
   setItem: jest.fn(async () => undefined),
@@ -24,7 +28,12 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('react-native-reanimated', () => ({ ...jest.requireActual('react-native-reanimated/mock'), useReducedMotion: () => true }));
 jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://10.0.2.2:8080' }) }));
-jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn() }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
+jest.mock('expo-router', () => ({
+  useIsFocused: () => mockFocused,
+  useLocalSearchParams: () => ({ view: mockView }),
+  useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn(), setParams: mockSetParams }),
+  useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
+}));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, args?: Record<string, unknown>) => {
  const translated = key.startsWith('vocabularyStudy.a11y.') || key.startsWith('lexicon.pos.') || ['tabs.planFree', 'lessons.plus', 'entitlement.badges.plus', 'vocabularyStudy.progress', 'vocabularyStudy.progressShort', 'vocabularyStudy.completed'].includes(key);
  if (!translated) return key;
@@ -43,7 +52,7 @@ function harness() {
  function Wrapper({ children }: PropsWithChildren) { return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 640 }, insets: { top: 24, bottom: 24, left: 0, right: 0 } }}><QueryClientProvider client={client}>{children}<PortalHost /></QueryClientProvider></SafeAreaProvider>; }
  return { client, Wrapper };
 }
-beforeEach(() => { jest.clearAllMocks(); mockGranted = true; mockLocale.language = 'vi'; });
+beforeEach(() => { jest.clearAllMocks(); mockFocused = true; mockView = undefined; mockGranted = true; mockLocale.language = 'vi'; });
 afterEach(() => clients.splice(0).forEach(client => client.clear()));
 it('keeps Dictionary and locked cover placeholders while opening only accessible pack routes', async () => {
  const locked = { ...pack, id: 'plus', titleVi: 'Plus pack', locked: true, accessMode: 'FEATURE', requiredFeatureKey: 'vocabulary.plus-packs' };
@@ -191,4 +200,35 @@ it.each([null, 'https://untrusted.test/image'])('does not reserve an Entry image
  const { Wrapper } = harness(); const view = await render(<Wrapper><VocabularyEntryScreen unitId={unitId} entryId={entryId} /></Wrapper>);
  await waitFor(() => expect(view.getByText('quả táo')).toBeTruthy());
  expect(mockImage).not.toHaveBeenCalled(); await view.unmount();
+});
+
+it('opens the notebook on each Home shortcut, without overriding manual choices or consuming an unfocused route', async () => {
+  const request = jest.fn(async (path: string) => {
+    if (path.startsWith('/api/v1/vocabulary/due')) return { items: [], total: 0 };
+    return [];
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const tab = () => <Wrapper><VocabularyTab /></Wrapper>;
+  mockView = 'notebook';
+  const screen = await render(tab());
+  expect(await screen.findByText('vocabularyCollections.dueHeroTitle')).toBeTruthy();
+  expect(mockSetParams).toHaveBeenCalledWith({ view: undefined });
+  expect(mockSetParams).toHaveBeenCalledTimes(1);
+  await fireEvent.press(screen.getByText('vocabularyHub.catalogTab'));
+  expect(screen.getByRole('tab', { selected: true, name: 'vocabularyHub.catalogTab' })).toBeTruthy();
+  mockFocused = false;
+  mockView = 'notebook';
+  await screen.rerender(tab());
+  expect(mockSetParams).toHaveBeenCalledTimes(1);
+  mockFocused = true;
+  await screen.rerender(tab());
+  expect(mockSetParams).toHaveBeenCalledTimes(2);
+  expect(screen.getByRole('tab', { selected: true, name: 'vocabularyHub.notebookTab' })).toBeTruthy();
+  await fireEvent.press(screen.getByText('vocabularyHub.catalogTab'));
+  mockView = ['notebook', 'other'];
+  await screen.rerender(tab());
+  expect(screen.getByRole('tab', { selected: true, name: 'vocabularyHub.catalogTab' })).toBeTruthy();
+  expect(mockSetParams).toHaveBeenCalledTimes(2);
+  await screen.unmount();
 });

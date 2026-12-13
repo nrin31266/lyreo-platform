@@ -11,6 +11,7 @@ jest.mock('@/providers/AppThemeProvider', () => ({
   useOptionalAppTheme: () => ({ colors: {} }),
 }));
 jest.mock('expo-router', () => ({
+  useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
   useLocalSearchParams: () => ({ lessonId: 'lesson', activityId: 'dictation' }),
   useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
 }));

@@ -4,7 +4,7 @@ import { ErrorState } from '@/components/states/error-state';
 import { StudySessionHeader } from '@/components/study/study-session-header';
 import { Screen } from '@/components/ui/screen';
 import { GrammarSessionScreen } from '@/features/grammar/grammar-session-screen';
-import { parseGrammarQuizLaunch } from '@/navigation/grammar-route';
+import { leaveGrammar, parseGrammarQuizLaunch } from '@/navigation/grammar-route';
 
 export default function GrammarSessionRouteScreen() {
   const { t } = useTranslation('mobile');
@@ -15,11 +15,11 @@ export default function GrammarSessionRouteScreen() {
   if (!launch) {
     return (
       <Screen edges={['top', 'bottom']} contentWidth="reading">
-        <StudySessionHeader backLabel={t('settings.back')} onBack={() => router.back()} />
+        <StudySessionHeader backLabel={t('settings.back')} onBack={() => leaveGrammar(router)} />
         <ErrorState message={t('grammar.errors.invalidRoute')} />
       </Screen>
     );
   }
 
-  return <GrammarSessionScreen launch={launch} />;
+  return <GrammarSessionScreen key={JSON.stringify(launch)} launch={launch} />;
 }

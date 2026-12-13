@@ -7,6 +7,7 @@ import { usePreventRemove } from 'expo-router/react-navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
@@ -115,6 +116,7 @@ export function VocabularyDueScreen({
   const busyRef = useRef(false);
   const mounted = useRef(true);
   const consumed = useRef(new Set<string>());
+  const submittedHere = useRef<string | null>(null);
   const leaveAction = useRef<(() => void) | null>(null);
   const flipAutoplay = useRef(false);
 
@@ -226,14 +228,33 @@ export function VocabularyDueScreen({
     }
   }
 
+  function reloadBatch() {
+    setSnapshot(null);
+    setIndex(0);
+    setRatings({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 });
+    setBatchSeed((s) => s + 1);
+  }
+
+  function sendNewReview(intent: PendingDueReview, signal: AbortSignal) {
+    submittedHere.current = intent.key;
+    return reviewSavedCard(client, intent, signal);
+  }
+
   async function consume(value: PendingDueReview) {
-    if (!value.receipt || !coordinator) return;
+    if ((!value.receipt && !value.blocked) || !coordinator) return;
     void invalidateDueReviewProgress(cache).catch(() => undefined);
     if (!mounted.current) return;
     await coordinator.acknowledge(value.key);
     if (!mounted.current || consumed.current.has(value.key)) return;
     consumed.current.add(value.key);
     setPending(null);
+    // The pending journal is shared by all collections. A receipt restored on
+    // another visit belongs to the previous round, not the card now on screen.
+    if (!value.receipt || submittedHere.current !== value.key
+      || current?.id !== value.cardId || current.reviewCount !== value.expectedReviewCount) {
+      reloadBatch();
+      return;
+    }
     setRatings((prev) => ({ ...prev, [value.rating]: prev[value.rating] + 1 }));
     setIndex((prev) => prev + 1);
     setFlipped(false);
@@ -241,23 +262,21 @@ export function VocabularyDueScreen({
     audio.stop();
   }
 
+  const practiced = usePracticeActivity(current && !busy && !pending && restored ? current.id : undefined);
   const rate = (rating: FlashcardRating) => {
     if (!current || !flipped || pending || !coordinator || !restored) return;
+    practiced();
     void run(async () => {
-      const result = await coordinator.submit(current, rating, (intent, signal) =>
-        reviewSavedCard(client, intent, signal),
-      );
+      const result = await coordinator.submit(current, rating, sendNewReview);
       await consume(result);
     });
   };
 
   const markMastered = () => {
     if (!current || !flipped || pending || !coordinator || !restored) return;
+    practiced();
     void run(async () => {
-      const result = await coordinator.submit(current, 'EASY', (intent, signal) =>
-        reviewSavedCard(client, intent, signal),
-        true,
-      );
+      const result = await coordinator.submit(current, 'EASY', sendNewReview, true);
       await consume(result);
     });
   };
@@ -273,13 +292,7 @@ export function VocabularyDueScreen({
   const recover = () => {
     if (!pending || !coordinator) return;
     if (pending.receipt || pending.blocked) {
-      void run(async () => {
-        await coordinator.acknowledge(pending.key);
-        setPending(null);
-        setSnapshot(null);
-        setBatchSeed((s) => s + 1);
-        void invalidateDueReviewProgress(cache).catch(() => undefined);
-      });
+      void run(() => consume(pending));
       return;
     }
     if (remainingCooldown > 0) return;
@@ -293,6 +306,7 @@ export function VocabularyDueScreen({
 
   const toggleFlip = useCallback(() => {
     if (busy || pending || !current) return;
+    practiced();
     flipAutoplay.current = !flipped;
     if (!flipped) setRevealed(true);
     audio.stop();
@@ -306,7 +320,7 @@ export function VocabularyDueScreen({
             meaning: current.meaningVi ?? current.definitionEn ?? '',
           }),
     );
-  }, [audio, busy, current, flipped, pending, t]);
+  }, [audio, busy, current, flipped, pending, practiced, t]);
 
   const title = collectionName
     ? t('vocabularyDue.scopedTitle', { name: collectionName })
@@ -314,9 +328,10 @@ export function VocabularyDueScreen({
 
   const totalConfirmed = Object.values(ratings).reduce((a, b) => a + b, 0);
   const rememberedCount = ratings.GOOD + ratings.EASY + ratings.HARD;
-  const accuracy = totalConfirmed > 0 ? Math.round((rememberedCount / totalConfirmed) * 100) : 100;
+  const accuracy = totalConfirmed > 0 ? Math.round((rememberedCount / totalConfirmed) * 100) : null;
   const flowing = fontScale >= 1.5 || height < 620 || Boolean(error || pending);
-  const remainingTotal = Math.max(0, (snapshot?.total ?? 0) - (snapshot?.items.length ?? 0));
+  const skipped = Math.max(0, index - totalConfirmed);
+  const remainingTotal = Math.max(0, (snapshot?.total ?? 0) - (snapshot?.items.length ?? 0)) + skipped;
 
   const primaryMeaningText = current
     ? i18n.language.startsWith('vi')
@@ -399,12 +414,12 @@ export function VocabularyDueScreen({
         <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ gap: 16, paddingBottom: insets.bottom + 24 }}>
           <View className="items-center gap-3 rounded-lg border border-border bg-surface p-5">
             <Mascot mood="celebrate" size="sm" />
-            <ProgressRing
+            {accuracy !== null ? <ProgressRing
               value={accuracy}
               size={88}
               tone="success"
               accessibilityLabel={t('vocabularyDue.summaryTitle')}
-            />
+            /> : null}
             <Text variant="h2" className="text-center" accessibilityRole="header">
               {t('vocabularyDue.summaryTitle')}
             </Text>
@@ -425,13 +440,7 @@ export function VocabularyDueScreen({
           </View>
 
           {remainingTotal > 0 ? (
-            <Button
-              onPress={() => {
-                setSnapshot(null);
-                setRatings({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 });
-                setBatchSeed((s) => s + 1);
-              }}
-            >
+            <Button onPress={reloadBatch}>
               {t('vocabularyDue.continueNextBatch', { count: remainingTotal })}
             </Button>
           ) : null}
@@ -443,9 +452,9 @@ export function VocabularyDueScreen({
         flowing ? (
           <ScrollView className="min-h-0 flex-1" contentContainerStyle={{ gap: 12, paddingBottom: 16 }}>
             <StudyProgress
-              current={index}
+              current={totalConfirmed}
               total={snapshot!.items.length}
-              label={t('vocabularyDue.progress', { completed: index, total: snapshot!.items.length })}
+              label={t('vocabularyDue.progress', { completed: totalConfirmed, total: snapshot!.items.length })}
             />
             {remainingTotal > 0 ? (
               <Text variant="caption" className="text-muted-foreground">
@@ -613,9 +622,9 @@ export function VocabularyDueScreen({
         ) : (
         <View className="min-h-0 flex-1 gap-3">
           <StudyProgress
-            current={index}
+            current={totalConfirmed}
             total={snapshot!.items.length}
-            label={t('vocabularyDue.progress', { completed: index, total: snapshot!.items.length })}
+            label={t('vocabularyDue.progress', { completed: totalConfirmed, total: snapshot!.items.length })}
           />
           {remainingTotal > 0 ? (
             <Text variant="caption" className="text-muted-foreground">

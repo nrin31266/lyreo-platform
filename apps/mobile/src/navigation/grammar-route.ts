@@ -1,4 +1,13 @@
-import { APP_ROUTES, type CurriculumContext } from './routes';
+import type { ImperativeRouter } from 'expo-router';
+import { APP_ROUTES, buildCurriculumPathRoute, type CurriculumContext } from './routes';
+
+export function leaveGrammar(
+  router: Pick<ImperativeRouter, 'canGoBack' | 'back' | 'replace'>, context?: CurriculumContext,
+) {
+  if (router.canGoBack()) router.back();
+  else router.replace(context ? buildCurriculumPathRoute(context.pathId)
+    : { pathname: APP_ROUTES.tabs.practice, params: { domain: 'grammar' } });
+}
 
 export type GrammarCatalogKind = 'topic' | 'subtopic' | 'bank';
 

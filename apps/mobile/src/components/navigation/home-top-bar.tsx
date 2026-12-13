@@ -9,6 +9,8 @@ import { Text } from '@/components/ui/text';
 import { lyreoBrand } from '@/theme';
 
 type HomeTopBarProps = {
+  inbox?: React.ReactNode;
+  greeting?: string;
   learningContext?: string;
   avatar: Omit<ComponentProps<typeof Avatar>, 'size'>;
   onOpenProfile?: () => void;
@@ -16,14 +18,20 @@ type HomeTopBarProps = {
 
 const avatarSlot = 'h-12 w-12 items-center justify-center rounded-full';
 
-export function HomeTopBar({ learningContext, avatar, onOpenProfile }: HomeTopBarProps) {
+export function HomeTopBar({ learningContext, avatar, inbox, greeting, onOpenProfile }: HomeTopBarProps) {
   const { t } = useTranslation('mobile');
   const profileLabel = t('tabs.profileTitle');
   const portrait = <Avatar {...avatar} />;
 
   return (
     <View className="min-h-12 flex-row items-center gap-3">
-      <View className="min-w-0 flex-1 flex-row items-center gap-2">
+      {greeting ? <View className="min-w-0 flex-1 gap-0.5">
+        <Text variant="h3" accessibilityRole="header">{greeting}</Text>
+        <View className="flex-row flex-wrap items-center gap-x-1.5">
+          <Text variant="caption" className="font-semibold">{lyreoBrand.name}</Text>
+          {learningContext ? <Text variant="caption">· {learningContext}</Text> : null}
+        </View>
+      </View> : <View className="min-w-0 flex-1 flex-row items-center gap-2">
         <Image
           source={mascotBrandSources.symbol}
           style={{ width: 32, height: 32 }}
@@ -35,7 +43,8 @@ export function HomeTopBar({ learningContext, avatar, onOpenProfile }: HomeTopBa
           <Text variant="h3">{lyreoBrand.name}</Text>
           {learningContext ? <Text variant="caption">{learningContext}</Text> : null}
         </View>
-      </View>
+      </View>}
+      {inbox}
       {onOpenProfile ? (
         <AnimatedPressable
           accessibilityRole="button"

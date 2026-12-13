@@ -90,7 +90,9 @@ export const ShadowingRecorderDock = memo(function ShadowingRecorderDock({
   };
 
   const handlePressOut = () => {
-    if (recordingMode === 'hold' && isRecording) {
+    // A release can precede permission or recorder preparation. The hook
+    // cancels a pending start and safely ignores a release when already idle.
+    if (recordingMode === 'hold') {
       void stopRecording();
     }
   };

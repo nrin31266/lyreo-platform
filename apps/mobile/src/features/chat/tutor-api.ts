@@ -70,8 +70,24 @@ export function deleteTutorConversation(client: ApiClient, id: string) {
   return client.request<void>(detail(id), { method: 'DELETE' });
 }
 
+// Preview and transmit the same allowlisted fields. Never forward IDs, full route data,
+// learner selections, hidden answers, or arbitrary source metadata into a model prompt.
+function clip(value: string | undefined, max: number) {
+  const text = value?.trim().slice(0, max);
+  if (!text) return undefined;
+  const last = text.charCodeAt(text.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? text.slice(0, -1) : text;
+}
+
+export function visibleTutorContext(context?: AskAiContext): AskAiContext | undefined {
+  if (!context) return;
+  const title = clip(context.title, 120);
+  const excerpt = clip(context.excerpt, 1200);
+  return title || excerpt ? { sourceType: context.sourceType, title, excerpt } : undefined;
+}
+
 export function askTutor(client: ApiClient, question: TutorQuestion, idempotencyKey: string) {
-  const context = question.context;
+  const context = visibleTutorContext(question.context);
   return client.request<TutorReply>(`${CHAT}/ask`, {
     method: 'POST',
     timeoutTier: 'chat',
@@ -79,13 +95,9 @@ export function askTutor(client: ApiClient, question: TutorQuestion, idempotency
     body: JSON.stringify({
       conversationId: question.conversationId,
       question: question.question.trim(),
-      learnerLevel: (context?.learnerLevel ?? question.learnerLevel)?.slice(0, 20),
-      title: question.conversationId ? undefined : context?.title?.trim().slice(0, 120),
-      context: context && {
-        sourceType: context.sourceType,
-        title: context.title?.trim().slice(0, 120),
-        excerpt: context.excerpt?.trim().slice(0, 1200),
-      },
+      learnerLevel: clip(question.context?.learnerLevel ?? question.learnerLevel, 20),
+      title: question.conversationId ? undefined : context?.title,
+      context,
     }),
   });
 }

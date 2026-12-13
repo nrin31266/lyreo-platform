@@ -1,7 +1,8 @@
-import type { PropsWithChildren, ReactElement } from 'react';
+import { useState, type PropsWithChildren, type ReactElement } from 'react';
 import { PortalHost } from '@rn-primitives/portal';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import GrammarSessionRouteScreen from '../../../../app/(app)/grammar-session';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import type { ApiClient } from '@/api/client';
@@ -14,6 +15,7 @@ const mockBack = jest.fn();
 const mockCanGoBack = jest.fn(() => false);
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
+const mockParams = jest.fn(() => ({ kind: 'difficulty', level: '3', limit: '2' }));
 
 const mockValues = new Map<string, string>();
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -53,6 +55,7 @@ jest.mock('@/features/account/learner-gate', () => ({
   }),
 }));
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParams(),
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
   useRouter: () => ({ back: mockBack, canGoBack: mockCanGoBack, push: mockPush, replace: mockReplace }),
 }));
@@ -263,6 +266,37 @@ afterEach(() => {
   for (const client of createdClients.splice(0)) {
     client.clear();
   }
+});
+
+it('keeps a grammar attempt and its answer on an equivalent route render, but starts a new setup', async () => {
+  const starts: string[] = [];
+  const request = jest.fn(async (path: string, init?: { headers?: Record<string, string> }) => {
+    if (path.includes('/grammar/difficulty-levels/')) {
+      starts.push(init?.headers?.['Idempotency-Key'] ?? '');
+      return { ...makeOpenSession(), id: starts.length === 1 ? SESSION_ID : TOPIC_ID };
+    }
+    if (path.endsWith('/answers')) return makeOpenSession(2, { [Q1_ID]: 'B' });
+    throw new Error('Unexpected request: ' + path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as unknown as ApiClient['request'] });
+  let refresh!: () => void;
+  function RouteHost() {
+    const [, setVersion] = useState(0);
+    refresh = () => setVersion(version => version + 1);
+    return <GrammarSessionRouteScreen />;
+  }
+  const screen = await renderWithQuery(<RouteHost />);
+  await fireEvent.press(await screen.findByText('goes'));
+  expect(await screen.findByText(/She goes to work every day\./)).toBeTruthy();
+  expect(starts).toHaveLength(1);
+  await act(async () => { refresh(); });
+  expect(starts).toHaveLength(1);
+  expect(screen.getByText(/She goes to work every day\./)).toBeTruthy();
+  mockParams.mockReturnValue({ kind: 'difficulty', level: '4', limit: '2' });
+  await act(async () => { refresh(); });
+  expect(starts).toHaveLength(2);
+  expect(starts[1]).not.toEqual(starts[0]);
+  expect(request).toHaveBeenCalledWith('/api/v1/grammar/difficulty-levels/4/sessions', expect.anything());
 });
 
 it('creates a quiz, serializes answers via revision queue, flushes before submit, and shows full Review annotations', async () => {

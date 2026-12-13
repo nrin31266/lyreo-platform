@@ -104,6 +104,9 @@ export function useAudioRecorder(
   const [error, setError] = useState<MediaErrorInfo | null>(null);
   const [localRecordingFlag, setLocalRecordingFlag] = useState(false);
 
+  // Clearing a take (e.g. changing sentences) retires it even if native stop
+  // or file validation resolves after the next sentence is already visible.
+  const takeGeneration = useRef(0);
   const stoppingRef = useRef(false);
   const startingRef = useRef(false);
   const stopRequestedDuringStartRef = useRef(false);
@@ -150,6 +153,7 @@ export function useAudioRecorder(
     if (stoppingRef.current || !isRecordingRef.current) {
       return recordingUri;
     }
+    const generation = takeGeneration.current;
     stoppingRef.current = true;
     recordingStartedRef.current = false;
     sawNativeRecordingRef.current = false;
@@ -161,6 +165,7 @@ export function useAudioRecorder(
       if (mountedRef.current) setLocalRecordingFlag(false);
       await restorePlaybackAudioMode();
 
+      if (!mountedRef.current || generation !== takeGeneration.current) return null;
       const uri = recorder.uri ?? recorderState.url ?? null;
       if (!uri) {
         if (mountedRef.current) setError({ code: 'unknown', message: 'Missing recording URI' });
@@ -168,6 +173,7 @@ export function useAudioRecorder(
       }
 
       const validation = await validateRecordingFile(uri, { maxBytes });
+      if (!mountedRef.current || generation !== takeGeneration.current) return null;
       if (!validation.valid) {
         if (mountedRef.current) {
           sawNativeRecordingRef.current = false;
@@ -198,6 +204,7 @@ export function useAudioRecorder(
       await restorePlaybackAudioMode();
       if (mountedRef.current) {
         setLocalRecordingFlag(false);
+        if (generation !== takeGeneration.current) return null;
         setError({
           code: 'unknown',
           message: err instanceof Error ? err.message : 'Recording failed',
@@ -260,7 +267,7 @@ export function useAudioRecorder(
   }, [previewPlayer, recorder, restorePlaybackAudioMode]);
 
   const startRecording = useCallback(async (): Promise<boolean> => {
-    if (!mountedRef.current || startingRef.current || isRecordingRef.current) {
+    if (!mountedRef.current || startingRef.current || stoppingRef.current || isRecordingRef.current) {
       return false;
     }
     startingRef.current = true;
@@ -342,6 +349,8 @@ export function useAudioRecorder(
   }, [maxDurationSeconds, previewPlayer, recorder, restorePlaybackAudioMode, stopRecording]);
 
   const clearRecording = useCallback(() => {
+    takeGeneration.current += 1;
+    if (startingRef.current) stopRequestedDuringStartRef.current = true;
     try {
       previewPlayer.pause();
       previewPlayer.replace(null);

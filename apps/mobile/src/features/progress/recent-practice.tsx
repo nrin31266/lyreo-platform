@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, type Href } from 'expo-router';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
@@ -32,10 +33,12 @@ export function RecentPractice() {
     queryFn: ({ signal }) => listPracticeSessions(client, { status, size }, signal),
     refetchOnMount: 'always',
   });
-  const date = new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' });
+  const date = useMemo(() => new Intl.DateTimeFormat(i18n.resolvedLanguage, { dateStyle: 'medium' }), [i18n.resolvedLanguage]);
   const caption = (submitted: string | null, created: string, correct?: number | null, total?: number | null) => {
-    const time = date.format(new Date(submitted ?? created));
-    return typeof correct === 'number' && typeof total === 'number' && total > 0
+    const timestamp = Date.parse(submitted ?? created);
+    const time = Number.isFinite(timestamp) ? date.format(timestamp) : t('progress.noData');
+    return correct != null && total != null && Number.isSafeInteger(correct) && Number.isSafeInteger(total)
+      && total > 0 && correct >= 0 && correct <= total
       ? t('progress.sessionResult', { time, correct, total }) : time;
   };
   const sections = [
@@ -79,9 +82,10 @@ export function RecentPractice() {
       <ListSection key={key} title={title}>
         {query.isPending ? <Skeleton className="m-3 h-12" /> : null}
         {query.isError ? <ErrorState onRetry={() => void query.refetch()} /> : null}
-        {items?.map((item) => <ListItem key={item.id} title={item.label} subtitle={item.caption}
+        {items?.map((item, index) => <ListItem key={item.id} title={item.label} subtitle={item.caption}
+          className={index ? 'border-t border-border' : undefined}
           showChevron onPress={() => router.push(item.href)} />)}
-        <ListItem title={t('progress.seeHistory')} showChevron onPress={() => router.push(history)} />
+        <ListItem title={t('progress.seeHistory')} className="border-t border-border" showChevron onPress={() => router.push(history)} />
       </ListSection>
     ))}
   </>;

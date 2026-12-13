@@ -4,6 +4,7 @@ import { Keyboard, Pressable, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -138,6 +139,9 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
     };
   }, [engine.flushBeforeLeave]);
 
+  const practiced = usePracticeActivity(
+    session?.status === 'OPEN' && !expired && !submitting && !switchingMode ? session.id : undefined,
+  );
   const currentQuestion = session?.questions[index];
   const currentAnswer = currentQuestion ? answers[currentQuestion.id] ?? '' : '';
   const currentFeedback = currentQuestion ? checkedFeedbackById[currentQuestion.id] : undefined;
@@ -442,14 +446,16 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
               answer={currentAnswer}
               feedback={currentFeedback}
               disabled={submitting || checkingId === currentQuestion.id}
-              onChangeAnswer={(val) => engine.setQuestionAnswer(currentQuestion.id, val)}
+              onChangeAnswer={(val) => { practiced(); engine.setQuestionAnswer(currentQuestion.id, val); }}
               onSelectOption={(key) => {
                 if (isLocked) return;
+                practiced();
                 Keyboard.dismiss();
                 void engine.checkQuestion(currentQuestion.id, key);
               }}
               onSubmitEditing={() => {
                 if (!isLocked && currentAnswer.trim()) {
+                  practiced();
                   void engine.checkQuestion(currentQuestion.id);
                 }
               }}
@@ -464,6 +470,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
                     disabled={submitting || !currentAnswer.trim()}
                     onPress={() => {
                       Keyboard.dismiss();
+                      practiced();
                       void engine.checkQuestion(currentQuestion.id);
                     }}
                   >

@@ -13,6 +13,7 @@ import { useEntitlements } from '@/features/entitlement/use-entitlements';
 import { HomeScreen } from '@/features/home/home-screen';
 import { APP_ROUTES } from '@/navigation/routes';
 
+jest.mock('@/features/study-time/use-today-study-minutes', () => ({ useTodayStudyMinutes: () => null }));
 jest.mock('@/auth/use-session', () => ({ useSession: jest.fn() }));
 jest.mock('expo-image', () => ({ Image: 'ExpoImageFixture' }));
 jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: jest.fn() }));
@@ -36,7 +37,10 @@ jest.mock('expo-router', () => ({
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { name?: string }) => options?.name ? `${key}: ${options.name}` : key,
+    t: (key: string, options?: { name?: string; count?: number }) => {
+      if (key === 'home.streak') return `${key}: ${options?.count}`;
+      return options?.name ? `${key}: ${options.name}` : key;
+    },
     i18n: { resolvedLanguage: 'en' },
   }),
 }));
@@ -144,7 +148,11 @@ it.each([
   });
   jest.mocked(useApiClient).mockReturnValue({
     request: jest.fn(async (path: string) => {
-      if (path.endsWith('/gamification/summary')) return { currentStreak: 3, level: 7, diamondBalance: 5 };
+      if (path.endsWith('/gamification/missions')) return [];
+      if (path.endsWith('/gamification/summary')) return {
+        currentStreak: 3, level: 7, diamondBalance: 5, xpIntoCurrentLevel: 149, xpToNextLevel: 65,
+        maxLevel: 99, maxLevelReached: false, xp: 1021,
+      };
       if (path.endsWith('/curriculum/continue')) return hasNext ? {
         hasNext: true, pathId: 'path-1', pathName: 'Learning path', sectionTitle: 'First section',
         itemId: 'item-1', contentType: 'LESSON', contentTitle: 'Travel listening',
@@ -158,7 +166,7 @@ it.each([
         }] }],
       };
       if (path.endsWith('/analytics/overview')) return { hasHistory };
-      if (path.includes('/vocabulary/due')) return { total: 2 };
+      if (path.includes('/vocabulary/due')) return { total: hasNext ? 2 : 0 };
       if (path.includes('/notifications')) return { unreadCount: 0 };
       if (path.startsWith('/api/v1/vocabulary/packs')) return [];
       throw new Error(`Unexpected request ${path}`);
@@ -171,10 +179,20 @@ it.each([
   expect(view.getByText('home.dailyGoal')).toBeTruthy();
   expect(await view.findByText('7')).toBeTruthy();
   expect(view.getByText('home.levelLabel')).toBeTruthy();
-  const progress = view.getByRole('button', { name: 'home.metricStreak, home.metricDiamonds, home.metricLevel' });
+  const progress = view.getByRole('button', {
+    name: 'home.metricLevel, home.levelEarned, home.levelRemaining, home.metricStreak, home.metricDiamonds',
+  });
   await fireEvent.press(progress);
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } });
+  expect(view.queryByText('tabs.learnProgressCta')).toBeNull();
+  await fireEvent.press(view.getByRole('button', { name: 'home.weekTitle' }));
+  await fireEvent.press(view.getByRole('button', { name: 'tabs.learnProgressCta' }));
   expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.progress);
   expect(view.queryByRole('button', { name: 'notifications.unreadLabel' })).toBeNull();
+  await fireEvent.press(view.getByRole('button', { name: 'home.notifications, home.noUnread' }));
+  expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.tabs.notifications);
+  await fireEvent.press(view.getByText('vocabularyHub.notebookTab'));
+  expect(mockNavigate).toHaveBeenLastCalledWith({ pathname: APP_ROUTES.tabs.vocabulary, params: { view: 'notebook' } });
   const avatarButton = view.getByRole('button', {
     name: isPlus ? 'tabs.profileTitle, entitlement.badges.plus' : 'tabs.profileTitle',
   });
@@ -186,7 +204,8 @@ it.each([
   }
   await fireEvent.press(avatarButton);
   expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.profile);
-  expect(view.queryByText('home.streak')).toBeNull();
+  expect(view.getAllByText(/^home\.streak:/)).toHaveLength(1);
+  expect(view.getByText('home.streak: 3')).toBeTruthy();
   expect(view.queryByText('home.xp')).toBeNull();
   expect(view.queryByText('learner@example.test')).toBeNull();
   expect(view.queryByText('home.devTools')).toBeNull();
