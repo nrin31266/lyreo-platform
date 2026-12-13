@@ -167,6 +167,7 @@ make mobile
   ```bash
   pnpm --filter @lyreo/mobile test
   ```
+- **MOB-27**: [Export checks and device QA worksheet (Vietnamese)](QA.md).
 
 ---
 
