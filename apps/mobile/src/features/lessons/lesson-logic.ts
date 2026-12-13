@@ -1,5 +1,5 @@
 import type { DisplayTiming } from '@/features/preferences/api';
-import type { LessonSentence, LessonWord } from './types';
+import type { LessonAnnotation, LessonSentence, LessonWord } from './types';
 
 export type DictationSubmission = { sentenceId: string; answer: string; idempotencyKey: string };
 
@@ -99,6 +99,28 @@ export function activeSentenceAtBuffered(
   return null;
 }
 
+/**
+ * Watch-mode sentence lookup: matches active sentence cleanly and holds the
+ * most recently started sentence across longer inter-sentence silences so
+ * highlighting never drops back to sentence 1 between lines.
+ */
+export function activeWatchSentenceAt(
+  sentences: LessonSentence[],
+  positionMs: number,
+): LessonSentence | null {
+  const buffered = activeSentenceAtBuffered(sentences, positionMs);
+  if (buffered) return buffered;
+  let latestStarted: LessonSentence | null = null;
+  for (const sentence of sentences) {
+    const playRange = lessonSentencePlayRange(sentence);
+    const startMs = playRange?.startMs ?? sentence.audioStartMs;
+    if (startMs != null && positionMs >= startMs) {
+      latestStarted = sentence;
+    }
+  }
+  return latestStarted;
+}
+
 export function activeWordAt(words: LessonWord[], positionMs: number): LessonWord | null {
   return words.find((word) => positionMs >= word.startMs && positionMs < word.endMs) ?? null;
 }
@@ -178,4 +200,57 @@ export function shouldShowContext(
 export function lessonDurationMs(sourceStartMs?: number | null, sourceEndMs?: number | null): number {
   if (sourceStartMs == null || sourceEndMs == null) return 0;
   return Math.max(0, sourceEndMs - sourceStartMs);
+}
+
+export type AnnotatedWordRun = {
+  kind: 'vocabulary' | 'grammar' | null;
+  annotation: LessonAnnotation | null;
+  words: LessonWord[];
+};
+
+/**
+ * Groups consecutive words sharing the same vocabulary or grammar annotation into
+ * a single contiguous run so multi-word phrases underline seamlessly without gaps.
+ * Vocabulary annotations take precedence over overlapping grammar annotations.
+ */
+export function buildAnnotatedWordRuns(
+  words: readonly LessonWord[],
+  vocabulary: readonly LessonAnnotation[] = [],
+  grammar: readonly LessonAnnotation[] = [],
+): AnnotatedWordRun[] {
+  if (words.length === 0) return [];
+  const runs: AnnotatedWordRun[] = [];
+
+  for (const word of words) {
+    const vocabMatch = vocabulary.find(
+      (entry) => entry.tokenStart < word.tokenEnd && word.tokenStart < entry.tokenEnd,
+    );
+    const grammarMatch = vocabMatch
+      ? undefined
+      : grammar.find((entry) => entry.tokenStart < word.tokenEnd && word.tokenStart < entry.tokenEnd);
+    const matchedKind: 'vocabulary' | 'grammar' | null = vocabMatch
+      ? 'vocabulary'
+      : grammarMatch
+        ? 'grammar'
+        : null;
+    const matchedAnnotation = vocabMatch ?? grammarMatch ?? null;
+
+    const prev = runs[runs.length - 1];
+    if (
+      prev
+      && matchedKind !== null
+      && prev.kind === matchedKind
+      && prev.annotation === matchedAnnotation
+    ) {
+      prev.words.push(word);
+    } else {
+      runs.push({
+        kind: matchedKind,
+        annotation: matchedAnnotation,
+        words: [word],
+      });
+    }
+  }
+
+  return runs;
 }

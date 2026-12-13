@@ -119,6 +119,9 @@ public class CurriculumService {
                 continue;
             }
             CurriculumPathDetail detail = buildPathDetail(learnerId, path);
+            if (detail.locked()) {
+                continue;
+            }
             CurriculumPathDetail.SectionView matchedSection = null;
             CurriculumPathDetail.ItemView matchedItem = null;
 
@@ -243,6 +246,27 @@ public class CurriculumService {
 
         for (UUID pathId : affectedPaths) {
             recomputePathProgress(learnerId, pathId);
+        }
+    }
+
+    @Transactional
+    public void onWatchReplayed(UUID learnerId, UUID lessonId, UUID itemId, Set<UUID> sentenceIds) {
+        var evidence = new CompletionEvidence("WATCH", Set.of(), sentenceIds, Set.of(), Set.of(), null, Set.of(), true);
+        for (var target : repository.activeEnrolledItemTargetsReferencing(learnerId, ContentType.LESSON, lessonId)) {
+            if (!target.itemId().equals(itemId) || !matchesConfig(target.config(), ContentType.LESSON, evidence)) {
+                continue;
+            }
+            var path = repository.findPathById(target.pathId()).orElse(null);
+            if (path == null || isLocked(learnerId, path.accessMode(), path.requiredFeatureKey())) {
+                return;
+            }
+            boolean actionable = repository.findItemProgressByPath(learnerId, target.pathId()).stream()
+                .anyMatch(progress -> progress.itemId().equals(itemId) && isActionable(progress.status()));
+            if (actionable) {
+                repository.complete(learnerId, itemId);
+                recomputePathProgress(learnerId, target.pathId());
+            }
+            return;
         }
     }
 

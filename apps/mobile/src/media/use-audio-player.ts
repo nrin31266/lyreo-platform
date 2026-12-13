@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { useSession } from '@/auth/use-session';
 import { AudioCacheError, getCachedAudioUri, isLocalFileUri } from './audio-cache';
-import { ensurePlaybackAudioMode } from './audio-session';
+import { ensurePlaybackAudioMode, isPlaybackAudioModeReady } from './audio-session';
 import {
   clampPlaybackRate,
   computeAbLoopAction,
@@ -191,6 +191,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   const durationMsRef = useRef(0);
   const freshDidJustFinishRef = useRef(false);
   const pendingSeekRef = useRef<{ targetMs: number; expiresAt: number } | null>(null);
+  const optimisticPlayingRef = useRef<{ value: boolean; until: number } | null>(null);
 
   const notifyPositionListeners = useCallback((nextPosMs: number) => {
     for (const listener of positionListenersRef.current) {
@@ -296,9 +297,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       }
       durationMsRef.current = stillReplacing ? 0 : nextDurationMs;
       const nextError = nextStatus.error ?? null;
-      const nextPlaying = stillReplacing ? false : Boolean(nextStatus.playing);
+      const rawPlaying = stillReplacing ? false : Boolean(nextStatus.playing);
       const nextLoaded = stillReplacing ? false : Boolean(nextStatus.isLoaded);
       const nextFinished = stillReplacing ? false : Boolean(nextStatus.didJustFinish);
+      let nextPlaying = rawPlaying;
+      const opt = optimisticPlayingRef.current;
+      if (opt) {
+        if (stillReplacing || nextFinished || nextError || rawPlaying === opt.value || Date.now() >= opt.until) {
+          optimisticPlayingRef.current = null;
+        } else {
+          nextPlaying = opt.value;
+        }
+      }
       setDiscreteStatus((prev) => {
         if (
           prev.durationMs === nextDurationMs
@@ -630,16 +640,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
   const play = useCallback(async (playOptions?: { fromStart?: boolean }) => {
     if (!hasSource || downloadError || !mountedRef.current || !isFocusedRef.current || replacingUriRef.current !== null) return;
     const playGeneration = ++playGenerationRef.current;
-    await ensurePlaybackAudioMode().catch(() => undefined);
-    if (
-      !mountedRef.current
-      || playGenerationRef.current !== playGeneration
-      || !isFocusedRef.current
-      || AppState.currentState === 'background'
-      || AppState.currentState === 'inactive'
-    ) {
-      return;
-    }
     const curPos = positionMsRef.current;
     const curDur = durationMsRef.current;
     const didFinish = freshDidJustFinishRef.current;
@@ -650,7 +650,45 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
         || (didFinish && curPos <= 0 && curDur === 0)
         || (didFinish && curDur > 0 && curPos >= Math.max(0, curDur - 40))
       );
-    if ((playOptions?.fromStart && (didFinish || curPos >= 50)) || atEnd) {
+    const shouldSeekStart = Boolean(playOptions?.fromStart && (didFinish || curPos >= 50)) || atEnd;
+
+    if (useNativeListenerMode) {
+      optimisticPlayingRef.current = { value: true, until: Date.now() + 350 };
+      setDiscreteStatus((prev) =>
+        prev.playing && !prev.didJustFinish
+          ? prev
+          : { ...prev, playing: true, didJustFinish: false },
+      );
+    }
+
+    if (isPlaybackAudioModeReady() && !shouldSeekStart) {
+      if (
+        !mountedRef.current
+        || playGenerationRef.current !== playGeneration
+        || !isFocusedRef.current
+        || AppState.currentState === 'background'
+        || AppState.currentState === 'inactive'
+      ) {
+        return;
+      }
+      syncPlaybackRate(rateRef.current);
+      player.play();
+      return;
+    }
+
+    if (!isPlaybackAudioModeReady()) {
+      await ensurePlaybackAudioMode().catch(() => undefined);
+    }
+    if (
+      !mountedRef.current
+      || playGenerationRef.current !== playGeneration
+      || !isFocusedRef.current
+      || AppState.currentState === 'background'
+      || AppState.currentState === 'inactive'
+    ) {
+      return;
+    }
+    if (shouldSeekStart) {
       pendingSeekRef.current = { targetMs: 0, expiresAt: Date.now() + 450 };
       freshDidJustFinishRef.current = false;
       await player.seekTo(0);
@@ -666,15 +704,20 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     }
     syncPlaybackRate(rateRef.current);
     player.play();
-  }, [downloadError, hasSource, notifyPositionListeners, player, syncPlaybackRate]);
+  }, [downloadError, hasSource, notifyPositionListeners, player, syncPlaybackRate, useNativeListenerMode]);
 
   const pause = useCallback(() => {
     playGenerationRef.current += 1;
+    if (useNativeListenerMode) {
+      optimisticPlayingRef.current = { value: false, until: Date.now() + 350 };
+      setDiscreteStatus((prev) => (!prev.playing ? prev : { ...prev, playing: false }));
+    }
     player.pause();
-  }, [player]);
+  }, [player, useNativeListenerMode]);
 
   const seekTo = useCallback(
     async (targetMs: number) => {
+      if (!hasSource || downloadError || !mountedRef.current || replacingUriRef.current !== null) return;
       const curDur = durationMsRef.current;
       const clampedMs = Math.max(0, curDur > 0 ? Math.min(curDur, targetMs) : targetMs);
       pendingSeekRef.current = { targetMs: clampedMs, expiresAt: Date.now() + 450 };
@@ -684,9 +727,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       }
       positionMsRef.current = clampedMs;
       notifyPositionListeners(clampedMs);
-      await player.seekTo(clampedMs / 1000);
+      try {
+        await player.seekTo(clampedMs / 1000);
+      } catch {
+        // Native player may still be finishing source replacement.
+      }
     },
-    [notifyPositionListeners, player],
+    [downloadError, hasSource, notifyPositionListeners, player],
   );
 
   const setRate = useCallback(
@@ -736,11 +783,16 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     return null;
   }, [downloadError, effectiveStatus.error]);
 
-  const isLoading = isDownloading || isReplacing || (hasSource && !effectiveStatus.isLoaded && !runtimeError);
+  const isLoading =
+    Boolean(sourceUri && !hasSource && !runtimeError)
+    || isDownloading
+    || isReplacing
+    || (hasSource && !effectiveStatus.isLoaded && !runtimeError);
 
   return {
     localUri,
     didJustFinish: freshDidJustFinish,
+    hasEnded: freshDidJustFinish,
     isPlaying: isReplacing ? false : Boolean(effectiveStatus.playing),
     isLoading,
     positionMs,

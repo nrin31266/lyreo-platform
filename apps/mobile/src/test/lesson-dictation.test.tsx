@@ -3,6 +3,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { LessonActivityScreen } from '@/features/lessons/lesson-activity-screen';
+import { clearLessonModeSettings } from '@/features/lessons/lesson-mode-settings-store';
 import { defaultLearnerPreferences } from '@/features/preferences/api';
 
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
@@ -20,11 +21,13 @@ jest.mock('@/components/ui/screen', () => ({
 jest.mock('@/features/lessons/lesson-media-player', () => ({ LessonMediaPlayer: () => null }));
 jest.mock('@/features/lessons/lesson-word-sheet', () => ({ LessonWordSheet: () => null }));
 jest.mock('@/features/lessons/study-display-sheet', () => ({ StudyDisplaySheet: () => null }));
+jest.mock('@/features/lessons/shadowing/shadowing-practice', () => ({ ShadowingPractice: () => null }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
 it('shows DailyDictation progressive hints before completion and unlocks full context on match or reveal', async () => {
+  await clearLessonModeSettings();
   const progress = { id: 'dictation', activityType: 'DICTATION', enabled: true, status: 'NOT_STARTED', completedItems: 0, totalItems: 1 };
   const masked = {
     id: 'sentence', text: 'We ____ today.', expectedText: null, attempted: false,
@@ -99,9 +102,11 @@ it('shows DailyDictation progressive hints before completion and unlocks full co
       };
     }
     if (path.includes('/activities/')) {
+      const includePool = path.includes('wordPool=true');
+      const source = attempted ? revealed : masked;
       return {
         lessonId: 'lesson', activity: progress, properNounHints: true,
-        sentences: [attempted ? revealed : masked],
+        sentences: [{ ...source, wordPool: includePool ? ['We', 'learn', 'today'] : [] }],
       };
     }
     return { id: 'lesson', title: 'Sample lesson', activities: [progress] };
@@ -115,6 +120,15 @@ it('shows DailyDictation progressive hints before completion and unlocks full co
   );
   try {
     expect(await view.findByText(masked.text)).toBeTruthy();
+    expect(view.getByLabelText('lessons.watch.replaySentence')).toBeTruthy();
+    await fireEvent.press(view.getByLabelText('lessons.dictation.wordPoolToggle'));
+    expect(await view.findByText('today')).toBeTruthy();
+    await fireEvent.press(view.getByText('today'));
+    expect(view.getByLabelText('lessons.dictation.answerLabel').props.value).toBe('today');
+    await fireEvent.press(view.getByText('today'));
+    expect(view.getByLabelText('lessons.dictation.answerLabel').props.value).toBe('');
+    await fireEvent.press(view.getByLabelText('lessons.dictation.wordPoolToggle'));
+    await waitFor(() => expect(view.queryByText('today')).toBeNull());
     expect(view.queryByText(revealed.text)).toBeNull();
     expect(view.queryByText(revealed.translation)).toBeNull();
 
@@ -131,10 +145,11 @@ it('shows DailyDictation progressive hints before completion and unlocks full co
     await fireEvent.press(view.getByRole('button', { name: 'lessons.dictation.hideAnswer' }));
     await waitFor(() => expect(view.queryByText(revealed.translation)).toBeNull());
 
-    // Typing full sentence marks activity complete
+    // Typing full sentence marks activity complete without showing redundant 100% bestScore badge
     await fireEvent.changeText(view.getByLabelText('lessons.dictation.answerLabel'), 'We learn today');
     await fireEvent.press(view.getByText('lessons.dictation.check'));
     expect(await view.findByText('lessons.dictation.activityComplete')).toBeTruthy();
+    expect(view.queryByText(/lessons\.dictation\.bestScore/)).toBeNull();
     await waitFor(() => expect(cache.isMutating()).toBe(0));
   } finally {
     await view.unmount();

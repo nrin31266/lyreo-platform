@@ -4,6 +4,7 @@ import { Keyboard, Pressable, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
+import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
 import { useApiClient } from '@/api/api-provider';
@@ -190,7 +191,8 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
     if (session && session.status === 'OPEN' && !expired && !entryIds?.length && autoStart) {
       if (mode === activeMode) return;
       const maxAvail = availability?.[mode] ?? session.questions.length;
-      const limit = Math.max(1, Math.min(20, maxAvail || session.questions.length));
+      const limit = Math.max(1, launch?.curriculumContext?.config?.entryIds?.length ?? 0,
+        Math.min(20, maxAvail || session.questions.length));
       await executeInPlaceModeSwitch(mode, limit);
       return;
     }
@@ -363,6 +365,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
         </KeyboardAwareScrollView>
       ) : session && currentQuestion ? (
         <>
+          {launch.curriculumContext ? <CurriculumStudyBanner context={launch.curriculumContext} /> : null}
           <View className="gap-1.5">
             <View className="flex-row items-center justify-between gap-2">
               <View className="min-w-0 flex-1">

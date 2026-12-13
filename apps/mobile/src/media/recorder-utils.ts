@@ -15,6 +15,7 @@ export type AudioMultipartFilePart = {
   uri: string;
   name: string;
   type: 'audio/mp4';
+  bytes: () => Promise<Uint8Array>;
 };
 
 export function validateRecordingSize(
@@ -65,20 +66,41 @@ export async function validateRecordingFile(
 }
 
 /**
+ * Builds an upload part compatible with both React Native's FormData and Expo SDK 55's
+ * `expo/fetch` (`convertFormDataAsync` requires `Blob` or an object exposing `bytes()`).
+ */
+export function createAudioMultipartPart(
+  uri: string,
+  readBytes?: (fileUri: string) => Promise<Uint8Array>,
+): AudioMultipartFilePart {
+  return {
+    uri,
+    name: 'recording.m4a',
+    type: 'audio/mp4',
+    bytes: async () => {
+      if (readBytes) {
+        return readBytes(uri);
+      }
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const fs = require('expo-file-system') as typeof import('expo-file-system');
+      const file = new fs.File(uri);
+      return file.bytes();
+    },
+  };
+}
+
+/**
  * Returns a factory that produces a fresh FormData on every call so 401 token
  * refresh retries never reuse a consumed multipart stream.
  */
 export function createAudioFormDataFactory(
   uri: string,
   partName: string = 'audio',
+  options?: { readBytes?: (fileUri: string) => Promise<Uint8Array> },
 ): () => FormData {
   return () => {
     const formData = new FormData();
-    const part: AudioMultipartFilePart = {
-      uri,
-      name: 'recording.m4a',
-      type: 'audio/mp4',
-    };
+    const part = createAudioMultipartPart(uri, options?.readBytes);
     formData.append(partName, part as unknown as Blob);
     return formData;
   };

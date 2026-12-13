@@ -30,8 +30,12 @@ export type MediaErrorInfo = {
 export type PlaybackPositionListener = (positionMs: number) => void;
 
 export type PlaybackController = {
+  sourceKind?: 'audio' | 'youtube';
   isPlaying: boolean;
   isLoading: boolean;
+  /** True while the underlying player (e.g. YouTube embed) is playing an inserted ad. */
+  isAdPlaying?: boolean;
+  hasEnded?: boolean;
   positionMs: number;
   durationMs: number;
   playbackRate: number;
@@ -43,6 +47,8 @@ export type PlaybackController = {
   setRate: (rate: number) => void | Promise<void>;
   setLoopRange: (range: LoopRange | null) => void;
   clearLoopRange: () => void;
+  /** Optional native/webview player stop boundary (in same coordinate space as positionMs). */
+  setStopAtMs?: (stopMs: number | null) => void;
   /** Retry media download / load after a recoverable playback or network error. */
   retry?: () => void;
   /** Live current position reader that does not require root React re-renders. */

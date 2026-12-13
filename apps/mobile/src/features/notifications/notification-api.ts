@@ -43,6 +43,6 @@ export function mergeNotificationPages(pages: readonly NotificationPage[]) {
 export const notificationDestinations = {
   SYSTEM: APP_ROUTES.settings,
   STUDY_REMINDER: APP_ROUTES.tabs.learn,
-  REWARD: APP_ROUTES.progress,
+  REWARD: { pathname: APP_ROUTES.progress, params: { view: 'rewards' } },
   PROMO: APP_ROUTES.plan,
-} as const satisfies Record<NotificationCategory, string>;
+} as const satisfies Record<NotificationCategory, import('expo-router').Href>;

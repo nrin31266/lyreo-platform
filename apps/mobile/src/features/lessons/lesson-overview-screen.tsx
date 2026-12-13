@@ -39,7 +39,7 @@ function ActivityCard({
   const { t } = useTranslation('mobile');
   const IconComponent = activityIcons[activity.activityType];
   const progress = activity.totalItems > 0 ? (activity.completedItems / activity.totalItems) * 100 : 0;
-  const unavailable = !activity.enabled || activity.activityType === 'SHADOWING';
+  const unavailable = !activity.enabled;
   return (
     <Card
       onPress={unavailable ? undefined : onPress}
@@ -54,12 +54,8 @@ function ActivityCard({
         <View className="min-w-0 flex-1 gap-0.5">
           <View className="flex-row items-center gap-2">
             <Text variant="h3" className="shrink">{t(`lessons.activities.${activity.activityType}`)}</Text>
-            {activity.activityType === 'SHADOWING' ? (
-              <Badge tone="outline" label={t('lessons.comingSoon')} />
-            ) : null}
           </View>
           <Text variant="caption">{t(`lessons.activityDescriptions.${activity.activityType}`)}</Text>
-          {activity.activityType === 'SHADOWING' ? <Text variant="caption">{t('lessons.shadowingUnavailable')}</Text> : null}
         </View>
         {activity.status === 'COMPLETED' ? <Icon icon={CircleCheck} tone="success" size={22} /> : null}
       </View>

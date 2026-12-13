@@ -158,6 +158,11 @@ jest.mock('lucide-react-native', () => {
 
 const mockYoutubeIframeProps: Array<Record<string, unknown>> = [];
 const mockGetYouTubeTime = jest.fn<Promise<number>, []>(async () => 12);
+const mockGetYouTubeDuration = jest.fn<Promise<number>, []>(async () => 60);
+const mockGetYouTubeVideoUrl = jest.fn<Promise<string>, []>(
+  async () => 'https://www.youtube.com/watch?v=abc123',
+);
+const mockYouTubeSeekTo = jest.fn<void, [number, boolean]>();
 jest.mock('react-native-youtube-iframe', () => {
   const actualReact = jest.requireActual('react') as typeof import('react');
   const { View } = require('react-native');
@@ -175,8 +180,9 @@ jest.mock('react-native-youtube-iframe', () => {
       mockYoutubeIframeProps.push(props);
       actualReact.useImperativeHandle(ref, () => ({
         getCurrentTime: mockGetYouTubeTime,
-        getDuration: async () => 60,
-        seekTo: jest.fn(),
+        getDuration: mockGetYouTubeDuration,
+        getVideoUrl: mockGetYouTubeVideoUrl,
+        seekTo: mockYouTubeSeekTo,
       }));
       return actualReact.createElement(View, { testID: 'mock-youtube-iframe' });
     }),
@@ -206,6 +212,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   resetAudioSessionModeForTests();
   mockYoutubeIframeProps.length = 0;
+  mockGetYouTubeTime.mockResolvedValue(12);
+  mockGetYouTubeDuration.mockResolvedValue(60);
+  mockGetYouTubeVideoUrl.mockResolvedValue('https://www.youtube.com/watch?v=abc123');
   mockExpoImageProps.length = 0;
   mockNetInfoConnected = true;
   mockPlayerStatus = {
@@ -349,7 +358,12 @@ it('YouTubePlayer passes segment bounds, pauses in background, and shows offline
   expect(lastProps.videoId).toBe('abc123');
   expect(lastProps.playbackRate).toBe(1.5);
   expect(lastProps.initialPlayerParams).toEqual(
-    expect.objectContaining({ start: 5, end: 25 }),
+    expect.objectContaining({
+      start: 5,
+      end: 25,
+      showClosedCaptions: false,
+      iv_load_policy: 3,
+    }),
   );
 
   await view.rerender(
@@ -381,6 +395,216 @@ it('YouTubePlayer waits for the current time reply before polling the iframe aga
     await act(async () => { reply(12); });
     await act(async () => { jest.advanceTimersByTime(250); });
     expect(mockGetYouTubeTime).toHaveBeenCalledTimes(2);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+it('YouTubePlayer pauses cleanly when poll crosses setStopAtMs boundary', async () => {
+  jest.useFakeTimers();
+  mockGetYouTubeTime.mockResolvedValue(9.9);
+  const onControllerChange = jest.fn();
+  const view = await render(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={0}
+      sourceEndMs={30000}
+      autoPlay
+      onControllerChange={onControllerChange}
+    />,
+  );
+  try {
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onReady as () => void)();
+    });
+    const controller = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    controller.setStopAtMs?.(10000);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    const latestProps = mockYoutubeIframeProps.at(-1);
+    expect(latestProps?.play).toBe(false);
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).getPositionMs?.()).toBe(10000);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+it('YouTubePlayer ignores ad progress, exposes isAdPlaying, guards pre-ready commands, and replays deferred seek when ad ends', async () => {
+  jest.useFakeTimers();
+  mockGetYouTubeTime.mockResolvedValue(8);
+  mockGetYouTubeDuration.mockResolvedValue(15);
+  mockGetYouTubeVideoUrl.mockResolvedValue('https://www.youtube.com/watch?v=abc123');
+  const onControllerChange = jest.fn();
+  const view = await render(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={0}
+      sourceEndMs={120000}
+      autoPlay
+      onControllerChange={onControllerChange}
+    />,
+  );
+  try {
+    // Before onReady: loading blocker visible, seekTo queues without calling iframe, play() ignored
+    const preReadyCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    expect(preReadyCtrl.isLoading).toBe(true);
+    expect(view.getByText('media.loadingVideo')).toBeTruthy();
+    await act(async () => {
+      preReadyCtrl.seekTo(10000);
+    });
+    expect(mockYouTubeSeekTo).not.toHaveBeenCalled();
+
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onReady as () => void)();
+    });
+    expect(mockYouTubeSeekTo).toHaveBeenCalledWith(10, true);
+    mockYouTubeSeekTo.mockClear();
+
+    const controller = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    controller.setStopAtMs?.(5000);
+
+    await act(async () => { jest.advanceTimersByTime(100); });
+    const duringAdCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    expect(duringAdCtrl.isAdPlaying).toBe(true);
+    expect(duringAdCtrl.getPositionMs?.()).toBe(10000);
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+
+    // Seek requested while ad is playing should replay when real video resumes
+    await act(async () => {
+      duringAdCtrl.seekTo(45000);
+    });
+    await act(async () => { jest.advanceTimersByTime(100); });
+    mockYouTubeSeekTo.mockClear();
+
+    // Real video begins, duration matches 120s -> isAdPlaying flips false and replays seekTo(45000)
+    mockGetYouTubeDuration.mockResolvedValue(120);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).isAdPlaying).toBe(false);
+    expect(mockYouTubeSeekTo).toHaveBeenCalledWith(45, true);
+
+    // Mismatched video URL also triggers isAdPlaying & suppresses position updates
+    mockGetYouTubeVideoUrl.mockResolvedValue('https://www.youtube.com/watch?v=ad999');
+    mockGetYouTubeTime.mockResolvedValue(99);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    const urlAdCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    expect(urlAdCtrl.isAdPlaying).toBe(true);
+    expect(urlAdCtrl.getPositionMs?.()).toBe(45000);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+it('YouTubePlayer detects pre-roll ad via expectedDurationMs on full videos without sourceEndMs', async () => {
+  jest.useFakeTimers();
+  mockGetYouTubeDuration.mockResolvedValue(293);
+  mockGetYouTubeTime.mockResolvedValue(6);
+  mockGetYouTubeVideoUrl.mockResolvedValue('https://www.youtube.com/watch?v=abc123');
+  const onControllerChange = jest.fn();
+  const view = await render(
+    <YouTubePlayer
+      videoId="abc123"
+      expectedDurationMs={293000}
+      autoPlay
+      onControllerChange={onControllerChange}
+    />,
+  );
+  try {
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onReady as () => void)();
+    });
+
+    // Drop to 15s ad duration right as ad starts
+    mockGetYouTubeDuration.mockResolvedValue(15);
+    mockGetYouTubeTime.mockResolvedValue(9);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    const adCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    expect(adCtrl.isAdPlaying).toBe(true);
+    expect(adCtrl.getPositionMs?.()).toBe(0);
+
+    // Ad finishes and returns to 293s real video
+    mockGetYouTubeDuration.mockResolvedValue(293);
+    mockGetYouTubeTime.mockResolvedValue(7);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    const realCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    expect(realCtrl.isAdPlaying).toBe(false);
+    expect(realCtrl.getPositionMs?.()).toBe(7000);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
+it('YouTubePlayer detects bridge ad signal despite main-video metadata and preserves seek/stopAtMs across ad end', async () => {
+  jest.useFakeTimers();
+  mockGetYouTubeDuration.mockResolvedValue(293);
+  mockGetYouTubeTime.mockResolvedValue(0);
+  mockGetYouTubeVideoUrl.mockResolvedValue('https://www.youtube.com/watch?v=abc123');
+  const onControllerChange = jest.fn();
+  const view = await render(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={0}
+      sourceEndMs={293000}
+      onControllerChange={onControllerChange}
+    />,
+  );
+  try {
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onReady as () => void)();
+    });
+
+    const ctrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    await act(async () => {
+      ctrl.seekTo(6140);
+      ctrl.setStopAtMs?.(10000);
+      ctrl.play();
+    });
+    mockYouTubeSeekTo.mockClear();
+
+    // Bridge signals pre-roll ad via progressState.allowSeeking=false while API metadata still says 293s + abc123
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onPlaybackQualityChange as (q: string) => void)('__lyreo_ad:1');
+    });
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).isAdPlaying).toBe(true);
+
+    // Ad clock crosses 10000ms (12s): must NOT trigger stopAtMs or leak 12000ms position
+    mockGetYouTubeTime.mockResolvedValue(12);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    const midAdCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    expect(midAdCtrl.isAdPlaying).toBe(true);
+    expect(midAdCtrl.getPositionMs?.()).toBe(6140);
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+
+    // Ad finishes -> PLAYER_STATES.ENDED during ad must keep play=true for main video transition
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onChangeState as (state: string) => void)('ended');
+    });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+
+    // Bridge signals ad ended -> replays deferred seekTo(6140); transient PAUSED during post-ad seek must NOT stop play
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onPlaybackQualityChange as (q: string) => void)('__lyreo_ad:0');
+    });
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).isAdPlaying).toBe(false);
+    expect(mockYouTubeSeekTo).toHaveBeenCalledWith(6.14, true);
+
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onChangeState as (state: string) => void)('paused');
+    });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+
+    // Main video settles near 6.14s, then plays up to 9.9s and pauses cleanly at stopAtMs=10000
+    mockGetYouTubeTime.mockResolvedValue(6.2);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).getPositionMs?.()).toBe(6200);
+
+    mockGetYouTubeTime.mockResolvedValue(9.9);
+    await act(async () => { jest.advanceTimersByTime(100); });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(false);
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).getPositionMs?.()).toBe(10000);
   } finally {
     await view.unmount();
     jest.useRealTimers();
@@ -697,6 +921,37 @@ it('useAudioRecorder restores allowsRecording=false on prepare failure, unmount,
   expect(mockSetAudioModeAsync).toHaveBeenLastCalledWith(expect.objectContaining({
     allowsRecording: false,
   }));
+});
+
+it('useAudioRecorder ignores stale isRecording=false and durationMillis when starting a second take', async () => {
+  let recorderHandle!: ReturnType<typeof useAudioRecorder>;
+  function ReRecordHarness() {
+    recorderHandle = useAudioRecorder({ maxDurationSeconds: 15 });
+    return null;
+  }
+
+  mockRecorderState = { ...mockRecorderState, isRecording: false, durationMillis: 15_200, metering: -18 };
+  const view = await render(<ReRecordHarness />);
+  mockRecorderInstance.stop.mockClear();
+
+  await act(async () => {
+    const started = await recorderHandle.startRecording();
+    expect(started).toBe(true);
+  });
+  await view.rerender(<ReRecordHarness />);
+
+  // Must remain recording and report 0ms instead of stopping immediately on stale previous state.
+  expect(recorderHandle.isRecording).toBe(true);
+  expect(recorderHandle.durationMs).toBe(0);
+  expect(mockRecorderInstance.stop).not.toHaveBeenCalled();
+
+  // Once native confirms recording=true, live duration resumes and subsequent native stop completes take #2.
+  mockRecorderState = { ...mockRecorderState, isRecording: true, durationMillis: 1_100 };
+  await view.rerender(<ReRecordHarness />);
+  expect(recorderHandle.isRecording).toBe(true);
+  expect(recorderHandle.durationMs).toBe(1_100);
+
+  await view.unmount();
 });
 
 it('useAudioPlayer suppresses stale didJustFinish across source replace until newly loaded', async () => {

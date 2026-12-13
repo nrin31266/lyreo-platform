@@ -69,7 +69,7 @@ export function getLedger(client: ApiClient, page: number, signal?: AbortSignal)
 }
 
 export function postMissionClaim(client: ApiClient, mission: Pick<Mission, 'missionId' | 'periodKey'>) {
-  return client.request<unknown>(`${base}/missions/${encodeURIComponent(mission.missionId)}/claim`, {
+  return client.request<Pick<Mission, 'missionId' | 'periodKey'>>(`${base}/missions/${encodeURIComponent(mission.missionId)}/claim`, {
     method: 'POST', idempotencyKey: `mission:${mission.missionId}:${mission.periodKey}`,
   });
 }

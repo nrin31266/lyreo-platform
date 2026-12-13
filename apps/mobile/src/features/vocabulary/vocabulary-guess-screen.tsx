@@ -36,6 +36,7 @@ import { studyErrorKey } from './study-presentation';
 import type { PracticeMode } from './study-types';
 import { useStudyAccess } from './use-study-access';
 import { GuessCurriculumStatus } from './components/guess-curriculum-status';
+import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { GuessQuestion } from './components/guess-question';
 import { GuessSetup } from './components/guess-setup';
 import { GuessSummary } from './components/guess-summary';
@@ -161,7 +162,8 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
     if (launch.kind === 'CREATE') engine.newSession();
     else if (session) router.replace(buildVocabularyGuessRoute({ kind: 'CREATE', input: {
       scope: session.unitId ? { type: 'UNIT', id: session.unitId } : { type: 'PACK', id: session.packId },
-      limit: session.questions.length, ...(launch.curriculumContext?.config?.entryIds ? { entryIds: launch.curriculumContext.config.entryIds } : {}),
+      limit: Math.max(session.questions.length, launch.curriculumContext?.config?.entryIds?.length ?? 0),
+      ...(launch.curriculumContext?.config?.entryIds ? { entryIds: launch.curriculumContext.config.entryIds } : {}),
     }, ...(launch.curriculumContext ? { curriculumContext: launch.curriculumContext } : {}) }));
   };
   const navigateToMode = (targetRoute: Href) => {
@@ -210,7 +212,8 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
   const handleSelectPracticeMode = (mode: PracticeMode, custom = false) => {
     if (!scope || mode === 'GUESS_WORD') return;
     const availCount = availability?.[mode];
-    const limit = availCount && availCount > 0 ? Math.min(15, availCount) : 15;
+    const limit = Math.max(launch.curriculumContext?.config?.entryIds?.length ?? 0,
+      availCount && availCount > 0 ? Math.min(15, availCount) : 15);
     if (!custom && session && session.status === 'OPEN' && !expired && !pending && ready) {
       void executeGuessModeSwitch(mode, limit);
       return;
@@ -220,6 +223,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
       mode,
       limit,
       autoStart: !custom,
+      curriculumContext: launch.curriculumContext,
     }) as unknown as Href;
     navigateToMode(targetRoute);
   };
@@ -298,6 +302,7 @@ export function VocabularyGuessScreen({ launch }: { launch: GuessLaunch }) {
         {launch.curriculumContext ? <GuessCurriculumStatus context={launch.curriculumContext} session={session} /> : null}
         <GuessSummary session={session} onNew={newSession} onBack={() => router.dismissTo(fallback)} audioAllowed={mediaAllowed} />
       </> : q && session ? <>
+        {launch.curriculumContext ? <CurriculumStudyBanner context={launch.curriculumContext} /> : null}
         <StudyProgress current={index + 1} total={session.questions.length}
           label={t('guessWord.questionProgress', { current: index + 1, total: session.questions.length })} />
         <GuessQuestion key={`${session.id}:${q.id}`} question={q} feedback={feedback} answer={session.answers[q.id]} disabled={disabled} audioAllowed={mediaAllowed} imageAllowed={mediaAuthorized} claimAutoplay={claimPronunciation}

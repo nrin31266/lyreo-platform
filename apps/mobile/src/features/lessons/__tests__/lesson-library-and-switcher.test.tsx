@@ -5,12 +5,13 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { LessonActivityScreen } from '@/features/lessons/lesson-activity-screen';
 import { LessonLibraryScreen } from '@/features/lessons/lesson-library-screen';
+import { clearLessonModeSettings } from '@/features/lessons/lesson-mode-settings-store';
 import { defaultLearnerPreferences } from '@/features/preferences/api';
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
-let mockRouteParams: { lessonId: string; activityId: string } = { lessonId: 'l1', activityId: 'act-watch' };
+let mockRouteParams: { lessonId: string; activityId: string; curriculumContext?: string } = { lessonId: 'l1', activityId: 'act-watch' };
 
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/providers/AppThemeProvider', () => ({
@@ -76,6 +77,7 @@ jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptS
 jest.mock('@/features/lessons/lesson-media-player', () => ({ LessonMediaPlayer: () => null }));
 jest.mock('@/features/lessons/lesson-word-sheet', () => ({ LessonWordSheet: () => null }));
 jest.mock('@/features/lessons/study-display-sheet', () => ({ StudyDisplaySheet: () => null }));
+jest.mock('@/features/lessons/shadowing/shadowing-practice', () => ({ ShadowingPractice: () => null }));
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => (params?.count !== undefined ? `${key}:${params.count}` : key), i18n: { language: 'en' } }),
 }));
@@ -146,9 +148,10 @@ async function renderWithClient(node: ReactElement) {
   return { client, view: await render(<Wrapper>{node}</Wrapper>) };
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   jest.clearAllMocks();
   mockRouteParams = { lessonId: 'l1', activityId: 'act-watch' };
+  await clearLessonModeSettings();
 });
 
 it('hides raw Source/Activity rows behind filter bottom sheet, supports channel/category drill-down, and launches activity directly', async () => {
@@ -223,9 +226,11 @@ it('hides raw Source/Activity rows behind filter bottom sheet, supports channel/
     ).toBe(true);
   });
 
-  // Clicking card activity button navigates straight into activity without overview intermediate screen.
-  const dictationButtons = await view.findAllByText('lessons.activities.DICTATION');
-  await fireEvent.press(dictationButtons[0]!);
+  // Clicking card opens mode picker bottom sheet, and choosing Dictation launches directly.
+  expect(view.queryByText('lessons.activities.DICTATION')).toBeNull();
+  await fireEvent.press(await view.findByText('TED-Ed English'));
+  const pickerSheet = await view.findByLabelText('lessons.chooseModeTitle');
+  await fireEvent.press(within(pickerSheet).getByText('lessons.activities.DICTATION'));
   expect(mockPush).toHaveBeenCalledWith({
     pathname: '/(app)/lessons/[lessonId]/activities/[activityId]',
     params: { lessonId: 'lesson-yt', activityId: 'act-yt-dict' },
@@ -235,7 +240,14 @@ it('hides raw Source/Activity rows behind filter bottom sheet, supports channel/
   client.clear();
 });
 
-it('switches between Watch and Dictation modes directly inside LessonActivityScreen', async () => {
+it.each([false, true])('can switch from Watch to Shadowing (curriculum Watch target: %s)', async (scoped) => {
+  if (scoped) mockRouteParams.curriculumContext = JSON.stringify({
+    pathId: 'path-1',
+    itemId: 'item-1',
+    contentType: 'LESSON',
+    sectionTitle: 'Curriculum Watch',
+    config: { activityType: 'WATCH' },
+  });
   const activities = [
     { id: 'act-watch', activityType: 'WATCH', position: 0, enabled: true, status: 'NOT_STARTED', completedItems: 0, totalItems: 1, bestScore: null, startedAt: null, completedAt: null, lastPracticedAt: null },
     { id: 'act-dict', activityType: 'DICTATION', position: 1, enabled: true, status: 'NOT_STARTED', completedItems: 0, totalItems: 5, bestScore: null, startedAt: null, completedAt: null, lastPracticedAt: null },
@@ -302,15 +314,19 @@ it('switches between Watch and Dictation modes directly inside LessonActivityScr
 
   const { client, view } = await renderWithClient(<LessonActivityScreen />);
   const switcher = await view.findByRole('button', { name: 'lessons.switchModeTitle' });
+  if (scoped) expect(view.getByText('Curriculum Watch')).toBeTruthy();
+  // Redundant horizontal mode pill bar is removed; Watch auto-next defaults to selected.
+  expect(view.queryByText('lessons.tabs.WATCH')).toBeNull();
+  expect(view.getByRole('button', { name: 'lessons.watch.continuousPlayback' }).props.accessibilityState?.selected).toBe(true);
   await fireEvent.press(switcher);
 
   expect(await view.findByText('lessons.currentMode')).toBeTruthy();
-  expect(view.getByText('lessons.comingSoon')).toBeTruthy();
-  await fireEvent.press(view.getByText('lessons.activities.DICTATION'));
+  expect(view.queryByText('lessons.comingSoon')).toBeNull();
+  await fireEvent.press(view.getByText('lessons.activities.SHADOWING'));
 
   expect(mockReplace).toHaveBeenCalledWith({
     pathname: '/(app)/lessons/[lessonId]/activities/[activityId]',
-    params: { lessonId: 'l1', activityId: 'act-dict' },
+    params: { lessonId: 'l1', activityId: 'act-shad' },
   });
 
   await view.unmount();

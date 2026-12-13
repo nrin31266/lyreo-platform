@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackButton } from '@/components/navigation/back-button';
@@ -41,6 +41,7 @@ function ProfileForm({ profile, onSaved }: { profile: LearnerProfileDto; onSaved
   const { t } = useTranslation(['mobile', 'common']);
   const client = useApiClient();
   const router = useRouter();
+  const navigation = useNavigation();
   const [name, setName] = useState(profile.displayName ?? '');
   const [minutes, setMinutes] = useState(String(profile.dailyMinutes));
   const [target, setTarget] = useState(profile.toeicTargetScore?.toString() ?? '');
@@ -52,13 +53,26 @@ function ProfileForm({ profile, onSaved }: { profile: LearnerProfileDto; onSaved
     mutationFn: (patch: LearnerProfileEdit) => updateLearnerProfile(client, patch),
     onSuccess: saved => {
       onSaved(saved);
-      router.dismissTo(APP_ROUTES.profile);
+      if (navigation.isFocused()) router.dismissTo(APP_ROUTES.profile);
     },
   });
-  const parsedMinutes = /^\d+$/.test(minutes.trim()) ? Number(minutes) : NaN;
-  const parsedScore = !target.trim() ? null : /^\d+$/.test(target.trim()) ? Number(target) : NaN;
+  const parsedMinutes = /^\d{1,3}$/.test(minutes.trim()) ? Number(minutes) : NaN;
+  const parsedScore = !target.trim() ? null : /^\d{1,3}$/.test(target.trim()) ? Number(target) : NaN;
   const minutesValid = parsedMinutes >= MIN_DAILY_MINUTES && parsedMinutes <= MAX_DAILY_MINUTES;
   const scoreValid = parsedScore === null || isValidToeicTargetScore(parsedScore);
+
+  // A learner can also update their profile on another device. PATCH only edited fields;
+  // null deliberately clears a nullable value whereas an omitted field preserves it.
+  const displayName = name.trim() || null;
+  const focusArea = choices.focusArea === 'NONE' ? null : choices.focusArea;
+  const patch: LearnerProfileEdit = {};
+  if (displayName !== profile.displayName) patch.displayName = displayName;
+  if (choices.goal !== profile.goal) patch.goal = choices.goal;
+  if (choices.currentLevel !== profile.currentLevel) patch.currentLevel = choices.currentLevel;
+  if (focusArea !== profile.focusArea) patch.focusArea = focusArea;
+  if (parsedMinutes !== profile.dailyMinutes) patch.dailyMinutes = parsedMinutes;
+  if (parsedScore !== profile.toeicTargetScore) patch.toeicTargetScore = parsedScore;
+  const changed = Object.keys(patch).length > 0;
 
   function label(field: keyof typeof selectors, value: string) {
     if (field === 'goal') return t(`onboarding.goals.${value}`, { defaultValue: value });
@@ -68,17 +82,10 @@ function ProfileForm({ profile, onSaved }: { profile: LearnerProfileDto; onSaved
 
   async function submit() {
     setAttempted(true);
-    if (!minutesValid || !scoreValid || submitting.current) return;
+    if (!changed || !minutesValid || !scoreValid || submitting.current) return;
     submitting.current = true;
     try {
-      await save.mutateAsync({
-        displayName: name.trim() || null,
-        goal: choices.goal,
-        currentLevel: choices.currentLevel,
-        focusArea: choices.focusArea === 'NONE' ? null : choices.focusArea,
-        dailyMinutes: parsedMinutes,
-        toeicTargetScore: parsedScore,
-      });
+      await save.mutateAsync(patch);
     } catch {
       // Keep the draft available for retry.
     } finally {
@@ -94,15 +101,15 @@ function ProfileForm({ profile, onSaved }: { profile: LearnerProfileDto; onSaved
         disabled={save.isPending} onPress={() => setSelector(field)} />)}
     </ListSection>
     <Input label={t('onboarding.dailyMinutesLabel')} value={minutes} keyboardType="number-pad"
-      onChangeText={setMinutes} maxLength={3} editable={!save.isPending}
+      onChangeText={setMinutes} maxLength={4} editable={!save.isPending}
       helperText={t('profile.minutesRange')}
       error={attempted && !minutesValid ? t('profile.minutesRange') : undefined} />
     <Input label={t('onboarding.toeicTargetTitle')} value={target} keyboardType="number-pad"
-      onChangeText={setTarget} maxLength={3} editable={!save.isPending}
+      onChangeText={setTarget} maxLength={4} editable={!save.isPending}
       helperText={t('profile.optionalScore')}
       error={attempted && !scoreValid ? t('onboarding.toeicInvalid') : undefined} />
     {save.isError ? <Text variant="caption" className="text-destructive" accessibilityLiveRegion="polite">{t('profile.saveFailed')}</Text> : null}
-    <Button loading={save.isPending} onPress={() => void submit()}>{t('common:actions.save')}</Button>
+    <Button disabled={!changed} loading={save.isPending} onPress={() => void submit()}>{t('common:actions.save')}</Button>
     <Sheet open={Boolean(selector)} title={selector ? t(`profile.${selector}`) : ''} onClose={() => setSelector(null)}>
       {selector ? <RadioGroup value={choices[selector]} accessibilityLabel={t(`profile.${selector}`)}
         options={selectors[selector].map(value => ({ value, label: label(selector, value) }))}

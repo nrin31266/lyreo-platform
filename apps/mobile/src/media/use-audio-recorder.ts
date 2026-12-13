@@ -110,9 +110,19 @@ export function useAudioRecorder(
   const isRecordingRef = useRef(false);
   const mountedRef = useRef(true);
   const recordingStartedRef = useRef(false);
-  const durationMs = Math.max(0, Math.round(recorderState.durationMillis ?? 0));
+  const sawNativeRecordingRef = useRef(false);
+  const recordingStartedAtRef = useRef(0);
+  const durationMs = localRecordingFlag && !sawNativeRecordingRef.current
+    ? 0
+    : Math.max(0, Math.round(recorderState.durationMillis ?? 0));
   const isRecording = Boolean(recorderState.isRecording || localRecordingFlag);
   isRecordingRef.current = isRecording;
+
+  useEffect(() => {
+    if (localRecordingFlag && recorderState.isRecording) {
+      sawNativeRecordingRef.current = true;
+    }
+  }, [localRecordingFlag, recorderState.isRecording]);
 
   const restorePlaybackAudioMode = useCallback(() => {
     return ensurePlaybackAudioMode(true).catch(() => undefined);
@@ -142,6 +152,8 @@ export function useAudioRecorder(
     }
     stoppingRef.current = true;
     recordingStartedRef.current = false;
+    sawNativeRecordingRef.current = false;
+    recordingStartedAtRef.current = 0;
 
     try {
       await recorder.stop();
@@ -158,6 +170,8 @@ export function useAudioRecorder(
       const validation = await validateRecordingFile(uri, { maxBytes });
       if (!validation.valid) {
         if (mountedRef.current) {
+          sawNativeRecordingRef.current = false;
+          recordingStartedAtRef.current = 0;
           setRecordingUri(null);
           setFileSizeBytes(validation.sizeBytes);
           setError({
@@ -197,8 +211,14 @@ export function useAudioRecorder(
 
   useEffect(() => {
     if (!isRecording || startingRef.current || stoppingRef.current) return;
-    const hitLimit = durationMs >= maxDurationSeconds * 1000;
-    const nativeAutoStopped = recordingStartedRef.current && localRecordingFlag && !recorderState.isRecording;
+    // Wait until native recorder has transitioned to isRecording: true for the current take
+    // so stale durationMillis/isRecording=false from the previous recording cannot stop take #2.
+    if (!sawNativeRecordingRef.current) return;
+    const elapsedMs = Date.now() - recordingStartedAtRef.current;
+    const hitLimit = elapsedMs >= 500 && durationMs >= maxDurationSeconds * 1000;
+    const nativeAutoStopped = recordingStartedRef.current
+      && localRecordingFlag
+      && !recorderState.isRecording;
     if (hitLimit || nativeAutoStopped) {
       void stopRecording();
     }
@@ -246,6 +266,8 @@ export function useAudioRecorder(
     startingRef.current = true;
     stopRequestedDuringStartRef.current = false;
     recordingStartedRef.current = false;
+    sawNativeRecordingRef.current = false;
+    recordingStartedAtRef.current = 0;
     setError(null);
 
     try {
@@ -269,6 +291,8 @@ export function useAudioRecorder(
         // Ignore preview pause error.
       }
 
+      sawNativeRecordingRef.current = false;
+      recordingStartedAtRef.current = 0;
       setRecordingUri(null);
       setFileSizeBytes(null);
       setMeteringLevels([]);
@@ -288,6 +312,7 @@ export function useAudioRecorder(
 
       recorder.record({ forDuration: maxDurationSeconds });
       recordingStartedRef.current = true;
+      recordingStartedAtRef.current = Date.now();
       isRecordingRef.current = true;
       setLocalRecordingFlag(true);
 
@@ -323,6 +348,8 @@ export function useAudioRecorder(
     } catch {
       // Ignore cleanup errors.
     }
+    sawNativeRecordingRef.current = false;
+    recordingStartedAtRef.current = 0;
     setRecordingUri(null);
     setFileSizeBytes(null);
     setMeteringLevels([]);

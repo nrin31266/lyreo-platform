@@ -15,6 +15,7 @@ import {
 import {
   appendMeteringSample,
   createAudioFormDataFactory,
+  createAudioMultipartPart,
   MAX_RECORDING_BYTES,
   normalizeMeteringLevel,
   validateRecordingFile,
@@ -461,7 +462,16 @@ test('recorder-utils validates <= 8 MiB size and creates fresh audio/mp4 FormDat
     maxBytes: MAX_RECORDING_BYTES,
   });
 
-  const makeFormData = createAudioFormDataFactory('file:///rec.m4a', 'audio');
+  const sampleBytes = new Uint8Array([1, 2, 3, 4]);
+  const part = createAudioMultipartPart('file:///rec.m4a', async () => sampleBytes);
+  assert.equal(part.uri, 'file:///rec.m4a');
+  assert.equal(part.name, 'recording.m4a');
+  assert.equal(part.type, 'audio/mp4');
+  assert.deepEqual(await part.bytes(), sampleBytes);
+
+  const makeFormData = createAudioFormDataFactory('file:///rec.m4a', 'audio', {
+    readBytes: async () => sampleBytes,
+  });
   const fd1 = makeFormData();
   const fd2 = makeFormData();
   assert.notEqual(fd1, fd2);

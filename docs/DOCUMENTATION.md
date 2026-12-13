@@ -72,12 +72,13 @@ Two sources disagree and no authority resolves the conflict. **Do not guess.** R
 in `docs/requirements/open-questions.md` with both sources, impact, and next steps. Complete any
 independent work that does not require choosing, and ask only when the current action is blocked.
 
-## 4. Scaffold-phase rule
+## 4. Implementation-versus-contract rule
 
-Lyreo is currently in foundation/scaffold phase. Scaffold code exists to prove structure and
-enable development; it does not define product truth. If scaffold behavior differs from a
-documented requirement, the requirement governs future implementation. Do not cite scaffold code
-as evidence that a requirement has been met.
+Lyreo implements vertical slices across Core Service, AI Service, Admin Web, and Mobile, while
+maintaining strict contract ownership: code must never silently drift from its canonical owner doc.
+If implemented behavior differs from a documented requirement or contract, either fix the code/tests
+or update the owner doc intentionally in the same change set. Do not cite structural scaffold rails
+alone as evidence that a product requirement has been met.
 
 ## 5. When documentation must change
 

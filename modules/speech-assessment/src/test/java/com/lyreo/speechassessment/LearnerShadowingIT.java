@@ -92,7 +92,7 @@ class LearnerShadowingIT {
                     """.getBytes(StandardCharsets.UTF_8);
             } else {
                 response = """
-                    {"schemaVersion":1,"outcome":"SCORED","scores":{"overall":92,"accuracy":94,"fluency":90},"words":[],"transcript":"Please open your window"}
+                    {"schemaVersion":1,"outcome":"SCORED","scores":{"overall":92,"accuracy":94,"fluency":90},"words":[],"transcript":"Please open your window","providerRaw":{"provider":"AZURE_SPEECH"}}
                     """.getBytes(StandardCharsets.UTF_8);
             }
             exchange.getResponseHeaders().add("Content-Type", "application/json");
@@ -255,6 +255,12 @@ class LearnerShadowingIT {
         assertThat(scoredView.outcome()).isEqualTo("SCORED");
         assertThat(scoredView.overallScore()).isEqualTo(92);
         assertThat(scoredView.audioAvailable()).isTrue();
+        assertThat(scoredView.result().has("providerRaw")).isFalse();
+        String storedDetail = jdbc.queryForObject(
+            "SELECT detail_json::text FROM lesson_practice_attempt WHERE id = ?",
+            String.class, accepted1.attemptId()
+        );
+        assertThat(storedDetail).doesNotContain("providerRaw");
         assertThat(attempts.recording(learnerId, accepted1.attemptId())).startsWith("RIFF".getBytes(StandardCharsets.US_ASCII));
 
         assertThat(attempts.constraints(learnerId, lessonId, shadowingActivityId, sentenceId, 5L).quotaRemaining()).isEqualTo(4);

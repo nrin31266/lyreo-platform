@@ -17,6 +17,10 @@ export function nextLessonSpeedRate(current: number): number {
   return idx === -1 ? 1 : (LESSON_SPEED_CYCLE[(idx + 1) % LESSON_SPEED_CYCLE.length] ?? 1);
 }
 
+function isMediaBusy(ctrl: PlaybackController | null | undefined): boolean {
+  return Boolean(!ctrl || ctrl.isLoading || ctrl.isAdPlaying || ctrl.error);
+}
+
 /**
  * Shared serialized sentence transport and auto-pause engine for Watch, Dictation, and Shadowing.
  * Keeps target range & playback intent in synchronous refs so seekTo -> play chains and position
@@ -47,6 +51,12 @@ export function useLessonSentenceTransport({
   controllerRef.current = controller;
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  const modeBeforeLoopRef = useRef<LessonTransportMode>(
+    mode === 'loopSentence' ? 'pauseAfterSentence' : mode,
+  );
+  if (mode !== 'loopSentence') {
+    modeBeforeLoopRef.current = mode;
+  }
   const currentRangeRef = useRef(currentRange);
   currentRangeRef.current = currentRange;
   const currentSentenceRef = useRef(currentSentence);
@@ -58,58 +68,72 @@ export function useLessonSentenceTransport({
 
   const intentRef = useRef<'idle' | 'playing'>('idle');
   const intentIdRef = useRef(0);
-  const pendingSeekIntentRef = useRef<number | null>(null);
+  const seekGraceUntilRef = useRef(0);
   const targetRangeRef = useRef<{ sentenceId: string; startMs: number; endMs: number } | null>(null);
 
-  const syncTargetRange = useCallback((sentence: LessonSentence | null) => {
+  const computeBoundedRange = useCallback((sentence: LessonSentence | null, index: number) => {
     const range = canonicalLessonSentenceRange(sentence);
+    if (!sentence || !range) return null;
+    const nextSentence = sentencesRef.current[index + 1] ?? null;
+    const nextRange = nextSentence ? canonicalLessonSentenceRange(nextSentence) : null;
+    const stopAtMs = nextRange && nextRange.startMs > range.startMs
+      ? Math.max(range.startMs + 80, Math.min(range.endMs, nextRange.startMs - 60))
+      : range.endMs;
+    return { startMs: range.startMs, endMs: stopAtMs };
+  }, []);
+
+  const syncTargetRange = useCallback((sentence: LessonSentence | null, index = clampedIndexRef.current) => {
+    const range = computeBoundedRange(sentence, index);
     if (!sentence || !range) {
       targetRangeRef.current = null;
+      controllerRef.current?.setStopAtMs?.(null);
       return null;
     }
     targetRangeRef.current = { sentenceId: sentence.id, startMs: range.startMs, endMs: range.endMs };
+    controllerRef.current?.setStopAtMs?.(modeRef.current === 'pauseAfterSentence' ? range.endMs : null);
     return range;
-  }, []);
+  }, [computeBoundedRange]);
 
   // Reset intent and loop on activity/mode lifecycle transitions.
   useEffect(() => {
     intentIdRef.current += 1;
     intentRef.current = 'idle';
-    pendingSeekIntentRef.current = null;
+    seekGraceUntilRef.current = 0;
     targetRangeRef.current = null;
     controllerRef.current?.clearLoopRange();
+    controllerRef.current?.setStopAtMs?.(null);
   }, [resetKey]);
 
-  // Keep targetRangeRef aligned when activeIndex changes cleanly, without clearing intentional jumps.
+  // Keep targetRangeRef and native/webview stopAtMs aligned when activeIndex or mode changes.
   useEffect(() => {
     if (mode !== 'pauseAfterSentence') {
       targetRangeRef.current = null;
+      controller?.setStopAtMs?.(null);
       return;
     }
-    if (currentSentence && targetRangeRef.current?.sentenceId !== currentSentence.id) {
-      syncTargetRange(currentSentence);
-    }
-  }, [currentSentence, mode, syncTargetRange]);
+    syncTargetRange(currentSentence, clampedIndex);
+  }, [clampedIndex, controller, currentSentence, mode, syncTargetRange]);
 
   // Sync external playback triggers and external pauses (e.g. tapping YouTube iframe controls).
   useEffect(() => {
     if (controller?.isPlaying) {
-      pendingSeekIntentRef.current = null;
+      seekGraceUntilRef.current = 0;
       if (intentRef.current === 'idle') {
         intentRef.current = 'playing';
         if (modeRef.current === 'pauseAfterSentence' && !targetRangeRef.current && currentSentenceRef.current) {
-          syncTargetRange(currentSentenceRef.current);
+          syncTargetRange(currentSentenceRef.current, clampedIndexRef.current);
         }
       }
     } else if (
       intentRef.current === 'playing'
-      && pendingSeekIntentRef.current !== intentIdRef.current
+      && Date.now() >= seekGraceUntilRef.current
       && modeRef.current !== 'loopSentence'
+      && !controller?.isAdPlaying
     ) {
       intentRef.current = 'idle';
       intentIdRef.current += 1;
     }
-  }, [controller?.isPlaying, syncTargetRange]);
+  }, [controller?.isAdPlaying, controller?.isPlaying, syncTargetRange]);
 
   // Keep position subscription always attached while controller exists (zero commit-delay overshoot).
   const subscribePosition = controller?.subscribePosition;
@@ -119,11 +143,16 @@ export function useLessonSentenceTransport({
       if (intentRef.current !== 'playing' || modeRef.current !== 'pauseAfterSentence') return;
       const target = targetRangeRef.current;
       if (!target) return;
-      if (posMs >= target.endMs - 25) {
+      const activeCtrl = controllerRef.current;
+      if (activeCtrl?.isAdPlaying) return;
+      const rate = Math.max(0.5, activeCtrl?.playbackRate ?? 1);
+      const leadMs = activeCtrl?.sourceKind === 'youtube' ? Math.round(110 * rate) : 20;
+      if (posMs >= target.endMs - leadMs) {
         intentRef.current = 'idle';
         intentIdRef.current += 1;
-        pendingSeekIntentRef.current = null;
-        void controllerRef.current?.pause();
+        seekGraceUntilRef.current = 0;
+        activeCtrl?.setStopAtMs?.(null);
+        void activeCtrl?.pause();
       }
     });
   }, [controller, subscribePosition]);
@@ -132,16 +161,15 @@ export function useLessonSentenceTransport({
     (seekMs: number, myIntent: number) => {
       const activeCtrl = controllerRef.current;
       if (!activeCtrl) return;
-      pendingSeekIntentRef.current = myIntent;
+      seekGraceUntilRef.current = Date.now() + 900;
       void Promise.resolve(activeCtrl.seekTo(seekMs))
         .then(() => {
           if (intentIdRef.current !== myIntent || intentRef.current !== 'playing') return;
           return controllerRef.current?.play();
         })
-        .catch(() => undefined)
-        .finally(() => {
-          if (pendingSeekIntentRef.current === myIntent) {
-            pendingSeekIntentRef.current = null;
+        .catch(() => {
+          if (intentIdRef.current === myIntent) {
+            seekGraceUntilRef.current = 0;
           }
         });
     },
@@ -151,20 +179,24 @@ export function useLessonSentenceTransport({
   const pause = useCallback(() => {
     intentIdRef.current += 1;
     intentRef.current = 'idle';
-    pendingSeekIntentRef.current = null;
+    seekGraceUntilRef.current = 0;
+    controllerRef.current?.setStopAtMs?.(null);
     void controllerRef.current?.pause();
   }, []);
 
   const playSentence = useCallback(
     (sentence: LessonSentence, options?: { seekMs?: number; loop?: boolean }) => {
       const activeCtrl = controllerRef.current;
-      if (!activeCtrl) return;
-      const range = canonicalLessonSentenceRange(sentence);
+      if (isMediaBusy(activeCtrl) || !activeCtrl) return;
+      const sentenceIdx = sentencesRef.current.findIndex((item) => item.id === sentence.id);
+      const range = computeBoundedRange(sentence, sentenceIdx >= 0 ? sentenceIdx : clampedIndexRef.current);
       const shouldLoop = options?.loop ?? modeRef.current === 'loopSentence';
       if (shouldLoop && range) {
         activeCtrl.setLoopRange(range);
+        activeCtrl.setStopAtMs?.(null);
       } else {
         activeCtrl.clearLoopRange();
+        activeCtrl.setStopAtMs?.(modeRef.current === 'pauseAfterSentence' ? (range?.endMs ?? null) : null);
       }
       targetRangeRef.current = range ? { sentenceId: sentence.id, ...range } : null;
       intentIdRef.current += 1;
@@ -178,12 +210,12 @@ export function useLessonSentenceTransport({
         void activeCtrl.play();
       }
     },
-    [seekAndPlay],
+    [computeBoundedRange, seekAndPlay],
   );
 
   const togglePlay = useCallback(() => {
     const activeCtrl = controllerRef.current;
-    if (!activeCtrl || activeCtrl.isLoading || activeCtrl.error) return;
+    if (isMediaBusy(activeCtrl) || !activeCtrl) return;
     if (activeCtrl.isPlaying) {
       pause();
       return;
@@ -200,15 +232,30 @@ export function useLessonSentenceTransport({
     const myIntent = intentIdRef.current;
     intentRef.current = 'playing';
 
-    if (range && modeRef.current !== 'continuous') {
+    if (modeRef.current === 'continuous') {
+      if (activeCtrl.hasEnded && sentencesRef.current.length > 0) {
+        const firstSentence = sentencesRef.current[0]!;
+        const firstRange = canonicalLessonSentenceRange(firstSentence);
+        onSelectIndex?.(0, firstSentence);
+        seekAndPlay(firstRange?.startMs ?? firstSentence.audioStartMs ?? 0, myIntent);
+        return;
+      }
+      void activeCtrl.play();
+      return;
+    }
+
+    if (range) {
       const livePos = activeCtrl.getPositionMs?.() ?? activeCtrl.positionMs;
-      if (livePos < range.startMs - 50 || livePos >= range.endMs - 80) {
+      const endRestartMargin = activeCtrl.sourceKind === 'youtube'
+        ? Math.round(220 * Math.max(0.5, activeCtrl.playbackRate || 1))
+        : 80;
+      if (livePos < range.startMs - 50 || livePos >= range.endMs - endRestartMargin) {
         seekAndPlay(range.startMs, myIntent);
         return;
       }
     }
     void activeCtrl.play();
-  }, [pause, seekAndPlay, syncTargetRange]);
+  }, [onSelectIndex, pause, seekAndPlay, syncTargetRange]);
 
   const replayCurrent = useCallback(() => {
     const sentence = currentSentenceRef.current;
@@ -219,12 +266,12 @@ export function useLessonSentenceTransport({
   const toggleLoop = useCallback(() => {
     const activeCtrl = controllerRef.current;
     const range = currentRangeRef.current;
-    if (!activeCtrl || !range || activeCtrl.isLoading || activeCtrl.error) return;
+    if (!range || isMediaBusy(activeCtrl) || !activeCtrl) return;
     const isCurrentlyLooping = modeRef.current === 'loopSentence'
       || Boolean(activeCtrl.isPlaying && activeCtrl.loopRange && activeCtrl.loopRange.startMs === range.startMs);
     if (isCurrentlyLooping) {
       activeCtrl.clearLoopRange();
-      onModeChange('pauseAfterSentence');
+      onModeChange(modeBeforeLoopRef.current);
       if (activeCtrl.isPlaying) {
         intentRef.current = 'idle';
         intentIdRef.current += 1;
@@ -246,14 +293,17 @@ export function useLessonSentenceTransport({
       const target = list[nextIndex];
       if (!target) return;
       onSelectIndex?.(nextIndex, target);
-      if (autoPlay) {
+      if (autoPlay && !isMediaBusy(controllerRef.current)) {
         playSentence(target);
       } else {
         intentIdRef.current += 1;
         intentRef.current = 'idle';
-        syncTargetRange(target);
-        controllerRef.current?.clearLoopRange();
-        void controllerRef.current?.pause();
+        seekGraceUntilRef.current = 0;
+        syncTargetRange(target, nextIndex);
+        if (!isMediaBusy(controllerRef.current)) {
+          controllerRef.current?.clearLoopRange();
+          void controllerRef.current?.pause();
+        }
       }
     },
     [onSelectIndex, playSentence, syncTargetRange],
@@ -275,7 +325,7 @@ export function useLessonSentenceTransport({
       && controller.loopRange.startMs === currentRange.startMs),
   );
 
-  return {
+  return useMemo(() => ({
     clampedIndex,
     currentSentence,
     currentRange,
@@ -289,5 +339,19 @@ export function useLessonSentenceTransport({
     toggleLoop,
     jumpDelta,
     cycleRate,
-  };
+  }), [
+    clampedIndex,
+    currentRange,
+    currentRate,
+    currentSentence,
+    cycleRate,
+    isRepeating,
+    jumpDelta,
+    pause,
+    playSentence,
+    rateLabel,
+    replayCurrent,
+    toggleLoop,
+    togglePlay,
+  ]);
 }

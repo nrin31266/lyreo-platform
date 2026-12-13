@@ -1,0 +1,229 @@
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import * as ImagePicker from 'expo-image-picker';
+import type { ReactElement } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import PlanScreen from '../../app/(app)/plan';
+import ProfileAvatarScreen from '../../app/(app)/profile-avatar';
+import ProfileEditScreen from '../../app/(app)/profile-edit';
+import ProgressScreen from '../../app/(app)/progress';
+import { useApiClient } from '@/api/api-provider';
+import type { ApiClient } from '@/api/client';
+import { withAvatarJpeg } from '@/features/account/avatar-photo';
+import { useOptionalLearnerGate } from '@/features/account/learner-gate';
+import { NotificationsScreen } from '@/features/notifications/notifications-screen';
+import { APP_ROUTES } from '@/navigation/routes';
+
+jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
+jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: jest.fn() }));
+jest.mock('@/features/progress/learner-progress', () => ({ LearnerProgress: () => null }));
+jest.mock('@/features/account/avatar-photo', () => ({ AvatarPhotoTooLarge: class extends Error {}, withAvatarJpeg: jest.fn() }));
+jest.mock('expo-image', () => ({ Image: 'ExpoImageFixture' }));
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: jest.fn(), launchCameraAsync: jest.fn(), launchImageLibraryAsync: jest.fn(),
+}));
+jest.mock('@/providers/AppThemeProvider', () => ({ useAppTheme: () => ({ colors: {} }) }));
+const mockNavigate = jest.fn();
+const mockDismiss = jest.fn();
+const mockSetParams = jest.fn();
+let mockPanel: string | undefined;
+let mockFocused = true;
+jest.mock('expo-router', () => ({
+  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
+  useRouter: () => ({ navigate: mockNavigate, dismissTo: mockDismiss, setParams: mockSetParams }),
+  useNavigation: () => ({ isFocused: () => mockFocused }),
+  useLocalSearchParams: () => ({ view: mockPanel }),
+}));
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key: string, options?: { title?: string }) => options?.title ? key + ': ' + options.title : key,
+    i18n: { resolvedLanguage: 'en' },
+  }),
+}));
+
+const profile = {
+  learnerId: 'learner', displayName: 'Minh', goal: 'TOEIC', currentLevel: 'B1', dailyMinutes: 20,
+  focusArea: 'SPEAKING', toeicTargetScore: 750, avatarPreset: 'BEAR', avatarUploadId: null, avatarUrl: null,
+};
+const saved = jest.fn();
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockPanel = undefined;
+  mockFocused = true;
+  jest.mocked(useOptionalLearnerGate).mockReturnValue({
+    status: 'ready', onboarded: true, me: { id: 'learner', subject: 'id', email: 'learner@example.test' },
+    profile: { userId: 'learner', onboarded: true, profile }, reload: jest.fn(), markOnboarded: saved,
+  });
+});
+
+function mount(element: ReactElement, request: jest.Mock) {
+  jest.mocked(useApiClient).mockReturnValue({
+    request: request as ApiClient['request'], requestMultipart: request as ApiClient['requestMultipart'],
+  });
+  const cache = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
+  });
+  return render(element, { wrapper: ({ children }) => (
+    <QueryClientProvider client={cache}>
+      <SafeAreaProvider initialMetrics={{
+        frame: { x: 0, y: 0, width: 360, height: 720 },
+        insets: { top: 24, left: 0, right: 0, bottom: 20 },
+      }}>{children}</SafeAreaProvider>
+    </QueryClientProvider>
+  ) });
+}
+
+it('keeps the learning overview separate from mission queries and links to rewards', async () => {
+  const request = jest.fn(async (_path: string) => ({ items: [] }));
+  const view = await mount(<ProgressScreen />, request);
+  await fireEvent.press(view.getByRole('tab', { name: 'rewards.title' }));
+  expect(mockSetParams).toHaveBeenCalledWith({ view: 'rewards' });
+  expect(request.mock.calls.some(([path]) => path.startsWith('/api/v1/gamification/'))).toBe(false);
+});
+
+it('does not allow a duplicate claim after switching panels and keeps confirmation when refresh fails', async () => {
+  mockPanel = 'rewards';
+  let resolveClaim!: () => void;
+  const pending = new Promise<void>(resolve => { resolveClaim = resolve; });
+  const mission = {
+    missionId: 'm1', periodKey: 'once', recurrence: 'ONE_TIME', title: 'Study a lesson',
+    progress: 1, target: 1, completed: true, claimed: false, xpReward: 5, diamondReward: 2, periodEndsAt: null,
+  };
+  let confirmed = false;
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/summary')) return {
+      currentStreak: 2, level: 2, diamondBalance: 3, xpIntoCurrentLevel: 4, xpToNextLevel: 6, xp: 14, longestStreak: 3,
+    };
+    if (path.endsWith('/claim')) {
+      await pending;
+      confirmed = true;
+      return { missionId: mission.missionId, periodKey: mission.periodKey };
+    }
+    if (path.endsWith('/missions')) {
+      if (confirmed) throw new Error('offline');
+      return [mission];
+    }
+    return [];
+  });
+  const view = await mount(<ProgressScreen />, request);
+  const label = 'rewards.claimMission: Study a lesson';
+  await fireEvent.press(await view.findByRole('button', { name: label }));
+  await fireEvent.press(view.getByRole('button', { name: 'rewards.achievements' }));
+  await fireEvent.press(view.getByRole('button', { name: 'rewards.missions' }));
+  const retry = await view.findByRole('button', { name: label });
+  expect(retry.props.accessibilityState.disabled).toBe(true);
+  await fireEvent.press(retry);
+  expect(request.mock.calls.filter(([path]) => path.endsWith('/claim'))).toHaveLength(1);
+  await act(async () => resolveClaim());
+  expect(await view.findByText('rewards.claimed')).toBeTruthy();
+  expect(view.queryByRole('button', { name: label })).toBeNull();
+});
+
+it('keeps loaded inbox pages on a single read and opens rewards without waiting for background refetch', async () => {
+  const unavailable = new Promise<never>(() => {});
+  let read = false;
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/m1/read')) { read = true; return; }
+    if (read) return unavailable;
+    if (path.endsWith('?size=1')) return { unreadCount: 1 };
+    const old = path.includes('page=1');
+    return { page: old ? 1 : 0, hasMore: !old, items: [{
+      id: old ? 'm2' : 'm1', title: old ? 'Older item' : 'New badge', read: old, category: 'REWARD', body: 'Badge earned',
+    }] };
+  });
+  const view = await mount(<NotificationsScreen />, request);
+  await fireEvent.press(await view.findByRole('button', { name: 'notifications.loadMore' }));
+  await view.findByText('Older item');
+  await fireEvent.press(view.getAllByRole('button', { name: 'notifications.open.REWARD' })[0]);
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } }));
+  expect(view.getByText('Older item')).toBeTruthy();
+  expect(view.queryByRole('button', { name: 'notifications.markRead' })).toBeNull();
+});
+
+it('does not navigate if the learner changes filters while the read is pending', async () => {
+  let confirm!: () => void;
+  const outstanding = new Promise<void>(resolve => { confirm = resolve; });
+  let read = false;
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/m1/read')) {
+      await outstanding;
+      read = true;
+      return;
+    }
+    if (path.endsWith('?size=1')) return { unreadCount: read ? 0 : 1 };
+    return { page: 0, hasMore: false, items: read ? [] : [
+      { id: 'm1', title: 'Practice', category: 'STUDY_REMINDER', read: false, body: 'Time to study' },
+    ] };
+  });
+  const view = await mount(<NotificationsScreen />, request);
+  await fireEvent.press(await view.findByRole('button', { name: 'notifications.open.STUDY_REMINDER' }));
+  await fireEvent.press(view.getByRole('tab', { name: 'notifications.unread' }));
+  await act(async () => confirm());
+  expect(await view.findByText('notifications.noUnread')).toBeTruthy();
+  expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+it('rejects an invalid target and clears just the TOEIC score without overwriting other settings or navigating after blur', async () => {
+  const request = jest.fn(async () => ({ ...profile, toeicTargetScore: null }));
+  const view = await mount(<ProfileEditScreen />, request);
+  const save = () => view.getByRole('button', { name: 'common:actions.save' });
+  expect(save().props.accessibilityState.disabled).toBe(true);
+  const target = view.getByLabelText('onboarding.toeicTargetTitle');
+  await fireEvent.changeText(target, '752');
+  await fireEvent.press(save());
+  expect(view.getByText('onboarding.toeicInvalid')).toBeTruthy();
+  expect(request).not.toHaveBeenCalled();
+  await fireEvent.changeText(target, '');
+  mockFocused = false;
+  await fireEvent.press(save());
+  await waitFor(() => expect(saved).toHaveBeenCalledWith({ ...profile, toeicTargetScore: null }));
+  expect(request).toHaveBeenCalledWith('/api/v1/learner/profile', { method: 'PATCH', body: '{"toeicTargetScore":null}' });
+  expect(mockDismiss).not.toHaveBeenCalled();
+});
+
+it('offers settings when camera access is blocked and still permits a preset change', async () => {
+  jest.mocked(ImagePicker.requestCameraPermissionsAsync).mockResolvedValue({
+    granted: false, canAskAgain: false, expires: 'never', status: 'denied',
+  } as ImagePicker.CameraPermissionResponse);
+  const request = jest.fn(async () => ({ ...profile, avatarPreset: 'PANDA' }));
+  const view = await mount(<ProfileAvatarScreen />, request);
+  await fireEvent.press(view.getByRole('button', { name: 'profile.takePhoto' }));
+  expect(await view.findByText('profile.openSettings')).toBeTruthy();
+  expect(ImagePicker.launchCameraAsync).not.toHaveBeenCalled();
+  expect(view.getAllByRole('radio')).toHaveLength(27);
+  await fireEvent.press(view.getAllByRole('radio')[1]);
+  await fireEvent.press(view.getByRole('button', { name: 'common:actions.save' }));
+  await waitFor(() => expect(mockDismiss).toHaveBeenCalledWith(APP_ROUTES.profile));
+  expect(request).toHaveBeenCalledWith('/api/v1/learner/profile', { method: 'PATCH', body: '{"avatarPreset":"PANDA"}' });
+});
+
+it('does not start a photo upload after the learner leaves during JPEG processing', async () => {
+  jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValue({
+    canceled: false, assets: [{ uri: 'file:///photo.jpg', width: 600, height: 600 }],
+  });
+  jest.mocked(withAvatarJpeg).mockImplementationOnce(async (_uri, upload) => {
+    mockFocused = false;
+    return upload({} as Parameters<typeof upload>[0]);
+  });
+  const request = jest.fn();
+  const view = await mount(<ProfileAvatarScreen />, request);
+  await fireEvent.press(view.getByRole('button', { name: 'profile.choosePhoto' }));
+  await fireEvent.press(view.getByRole('button', { name: 'common:actions.save' }));
+  expect(await view.findByText('profile.saveFailed')).toBeTruthy();
+  expect(withAvatarJpeg).toHaveBeenCalledWith('file:///photo.jpg', expect.any(Function));
+  expect(request).not.toHaveBeenCalled();
+  expect(mockDismiss).not.toHaveBeenCalled();
+});
+
+it('shows the exhausted plan capacity without inventing usage for an unmetered grant', async () => {
+  const request = jest.fn(async () => ({ tier: 'FREE', entitlements: [
+    { featureKey: 'vocabulary.saved-cards', granted: true, limit: 10, used: 10, remaining: 0, lockReason: 'QUOTA_EXCEEDED' },
+    { featureKey: 'grammar.advanced', granted: true },
+  ] }));
+  const view = await mount(<PlanScreen />, request);
+  expect(await view.findByText('plan.locks.QUOTA_EXCEEDED')).toBeTruthy();
+  expect(view.getAllByRole('progressbar')).toHaveLength(1);
+  expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(100);
+  expect(view.getByText('plan.available')).toBeTruthy();
+});
