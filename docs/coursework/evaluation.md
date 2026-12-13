@@ -2,7 +2,7 @@
 
 [Báo cáo CS2028](final-report.md) · [Nhật ký và hội thoại gốc](ai-usage-log.md) · [Gói minh chứng thô](evidence/prompts-manifest.json) · Ngày cập nhật 13/12/2026
 
-Tài liệu này tổng hợp bốn nhóm phép đo thực nghiệm có dữ liệu thô đóng gói sẵn trong [`docs/coursework/evidence/`](evidence/prompts-manifest.json). Để đối chiếu toàn bộ SHA-256, phân rã lỗi và bảng số liệu offline trong < 1 giây (không cần GPU hay mạng):
+Tài liệu này tổng hợp bốn nhóm phép đo thực nghiệm có dữ liệu thô đóng gói sẵn trong [`docs/coursework/evidence/`](evidence/prompts-manifest.json). Lệnh sau kiểm tra SHA-256 của các tệp trong manifest và tính lại các chỉ số từ dữ liệu đã lưu. Lệnh không so sánh trực tiếp các bảng Markdown và không cần GPU hay mạng:
 
 ```bash
 python3 tools/research/verify_coursework_evidence.py
@@ -148,20 +148,20 @@ Máy đo Intel Core i7-11800H, Python 3.12.16, Uvicorn 0.52.4, HTTPX 0.28.1. M�
 
 ### Vì sao đo lần thứ hai?
 
-Lần đầu dùng socket do đoạn mã đo tạo sẵn. Ở mức một tác vụ, thời gian trung vị gần 43 ms ngay cả với dữ liệu ngắn. Lần thứ hai bật `TCP_NODELAY` trên socket lắng nghe trước khi bind để kiểm tra độ nhạy với thiết lập vận chuyển. Hai lượt dùng cùng hàm xử lý và payload. Không thay đổi máy chủ triển khai.
+Lần đầu dùng socket do đoạn mã đo tạo sẵn. Với một tác vụ, trung vị của ba giá trị p50 là 42,41 ms. Lần thứ hai bật `TCP_NODELAY` trên socket lắng nghe trước khi bind để kiểm tra độ nhạy với thiết lập vận chuyển. Hai lượt dùng cùng hàm xử lý và payload. Không thay đổi máy chủ triển khai.
 
 | Socket trong phép đo | Đồng thời | Yêu cầu/giây | p50 (ms) | p95 (ms) |
 |---|---:|---:|---:|---:|
-| Không đặt thêm cờ | 1 | 23,4 | 42,82 | 43,88 |
-| Không đặt thêm cờ | 4 | 92,2 | 42,77 | 45,82 |
-| Không đặt thêm cờ | 16 | 347,8 | 43,99 | 49,82 |
-| Bật TCP_NODELAY | 1 | 654,2 | 1,43 | 1,64 |
-| Bật TCP_NODELAY | 4 | 631,6 | 5,92 | 7,14 |
-| Bật TCP_NODELAY | 16 | 611,8 | 24,06 | 38,30 |
+| Không đặt thêm cờ | 1 | 23,5 | 42,41 | 43,83 |
+| Không đặt thêm cờ | 4 | 93,1 | 42,69 | 44,75 |
+| Không đặt thêm cờ | 16 | 352,5 | 43,85 | 50,58 |
+| Bật TCP_NODELAY | 1 | 703,5 | 1,34 | 1,53 |
+| Bật TCP_NODELAY | 4 | 700,2 | 5,61 | 6,05 |
+| Bật TCP_NODELAY | 16 | 694,5 | 21,47 | 36,04 |
 
 Mỗi cột báo trung vị của ba giá trị theo lượt. p95 lấy phần tử thứ 456 sau khi sắp 480 thời gian tăng dần. **Cả 8.640 yêu cầu đo đều qua ba kiểm tra**, không tính phần làm nóng. Độ trễ HTTP đo đến khi nhận phản hồi, còn thông lượng tính cả lúc tạo yêu cầu và kiểm tra kết quả.
 
-Với cờ bật, tăng từ 4 lên 16 tác vụ không tăng thông lượng và p95 tăng từ 7,14 lên 38,30 ms. Kết quả cũng nhạy với socket của chính chương trình đo. Hai cấu hình chạy nối tiếp trên máy dùng chung nên chưa cô lập được toàn bộ nguyên nhân. Không dùng bảng này làm cam kết hiệu năng production. Cần tách máy tạo tải, thử đường đi qua Core và đo dài hạn trước khi xác lập ngưỡng vận hành.
+Khi bật `TCP_NODELAY` và tăng từ 4 lên 16 tác vụ đồng thời, p95 tăng từ 6,05 lên 36,04 ms trong khi thông lượng giảm nhẹ từ 700,2 xuống 694,5 yêu cầu/giây. Kết quả cũng nhạy với socket của chính chương trình đo. Hai cấu hình chạy nối tiếp trên máy dùng chung nên chưa cô lập được toàn bộ nguyên nhân. Không dùng bảng này làm cam kết hiệu năng production. Cần tách máy tạo tải, thử đường đi qua Core và đo dài hạn trước khi xác lập ngưỡng vận hành.
 
 <details>
 <summary>Mã đo cục bộ cho hai cấu hình</summary>
@@ -247,4 +247,4 @@ Phạm vi lưu ý: phép smoke này xác nhận luồng HTTP, PostgreSQL ACID, l
 ---
 
 > [!NOTE]
-> **Tổng hợp Phạm vi hiệu lực (Threats to Validity):** (1) Thử nghiệm dịch câu đo trên mô hình nhỏ cục bộ `Qwen2.5-0.5B-Instruct` nhằm tách tác động của cấu trúc prompt, không đại diện cho chất lượng ngữ nghĩa của Gemini/Groq trên luồng production; (2) Thử nghiệm ASR dùng âm tổng hợp `eSpeak NG` + nhiễu trắng chuẩn hóa thay cho giọng người nói tự nhiên trong lớp học; (3) Kết quả đo tải HTTP NLP (`POST /v1/nlp/analyze`, gói dữ liệu thô [nlp-load-trials.json](evidence/nlp-load-trials.json)) chạy trên loopback máy phát triển, không thay thế kiểm thử tải đầu-cuối qua Core/PostgreSQL.
+> **Tổng hợp Phạm vi hiệu lực (Threats to Validity):** (1) Thử nghiệm dịch câu đo trên mô hình nhỏ cục bộ `Qwen2.5-0.5B-Instruct` nhằm tách tác động của cấu trúc prompt, không đại diện cho chất lượng ngữ nghĩa của Gemini/Groq trên luồng production; (2) Thử nghiệm ASR dùng âm tổng hợp `eSpeak NG` + nhiễu trắng chuẩn hóa thay cho giọng người nói tự nhiên trong lớp học; (3) Kết quả đo tải HTTP NLP (`POST /v1/nlp/analyze`, số liệu từng lượt trong [nlp-load-trials.json](evidence/nlp-load-trials.json)) chạy trên loopback máy phát triển, không thay thế kiểm thử tải đầu-cuối qua Core/PostgreSQL.

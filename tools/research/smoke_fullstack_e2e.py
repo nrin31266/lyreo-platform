@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import subprocess
 import time
@@ -99,6 +100,38 @@ def git_head() -> str:
         return subprocess.check_output(["git", "rev-parse", "--short", "HEAD"], text=True).strip()
     except Exception:
         return "unknown"
+
+
+def shadowing_result_checks(mode: str, owner_status: int | None, view: dict) -> tuple[bool, dict]:
+    result = view.get("result")
+    result = result if isinstance(result, dict) else {}
+    scores = result.get("scores")
+    score = scores.get("overall") if isinstance(scores, dict) else None
+    words = result.get("words")
+    word_count = len(words) if isinstance(words, list) else 0
+    live_scored = (
+        view.get("status") == "SUCCEEDED"
+        and result.get("outcome") == "SCORED"
+        and type(score) in (int, float)
+        and 0 <= score <= 100
+        and math.isfinite(score)
+        and word_count > 0
+        and all(isinstance(word, dict) and word for word in words)
+    )
+    owner_visible = owner_status == 200 and bool(view)
+    no_provider_raw = owner_visible and '"providerRaw":' not in json.dumps(view)
+    return (
+        no_provider_raw and (mode != "live" or live_scored),
+        {
+            "owner_view_status": owner_status,
+            "polled_job_status": view.get("status"),
+            "assessment_outcome": result.get("outcome"),
+            "assessment_overall_score": score,
+            "assessment_scored_words": word_count,
+            "attempt_top_level_keys": sorted(view),
+            "provider_raw_absent": no_provider_raw if owner_visible else None,
+        },
+    )
 
 
 def main() -> None:
@@ -224,7 +257,7 @@ def main() -> None:
         "latencies_ms": [ms_m, ms_e, ms_ok],
     })
 
-    # 4. Shadowing idempotency + quota + providerRaw sanitization + cross-learner isolation
+    # 4. Shadowing idempotency, sanitized owner result, and cross-learner isolation
     shad_summary = next((s for s in detail_sents if s.get("shadowingSelected")), detail_sents[0])
     shad_sent = watch_by_id[shad_summary["id"]]
     raw_espeak = subprocess.check_output(["espeak-ng", "--stdout", "-v", "en-us", "-s", "150", shad_sent.get("text") or "Hello world."])
@@ -245,33 +278,26 @@ def main() -> None:
     attempt_id = s1_body.get("attemptId")
     same_attempt = (st_s1 == 202 and st_s2 == 202 and attempt_id is not None and attempt_id == s2_body.get("attemptId"))
 
-    # Poll briefly up to 10s so background worker runs; accept terminal or in-flight status honestly
-    view_status = None
+    # Poll for a bounded number of attempts while the worker processes the recording.
+    owner_status = None
     view_body = {}
-    for _ in range(40):
-        st_v, vb, _ = http_json("GET", f"{core}/api/v1/shadowing-attempts/{attempt_id}", token=token1)
-        if st_v == 200:
-            view_body = vb
-            view_status = vb.get("status")
-            if view_status in ("SUCCEEDED", "FAILED", "CANCELLED"):
+    st_other, ms_other = None, None
+    if same_attempt:
+        attempt_url = f"{core}/api/v1/shadowing-attempts/{attempt_id}"
+        for _ in range(40):
+            owner_status, body, _ = http_json("GET", attempt_url, token=token1)
+            view_body = body if owner_status == 200 and isinstance(body, dict) else {}
+            if view_body.get("status") in ("SUCCEEDED", "FAILED", "CANCELLED"):
                 break
-        time.sleep(0.5)
+            time.sleep(0.5)
+        st_other, _, ms_other = http_json("GET", attempt_url, token=token2)
 
-    no_provider_raw = "providerRaw" not in json.dumps(view_body)
-    # Cross-account isolation check (learner 2 reads learner 1's attempt)
-    st_other, _, ms_other = http_json("GET", f"{core}/api/v1/shadowing-attempts/{attempt_id}", token=token2)
-    isolated = st_other in (403, 404)
-
-    record("4_shadowing_idempotency_sanitization_isolation", same_attempt and no_provider_raw and isolated, {
+    result_ok, result_details = shadowing_result_checks(ai_mode, owner_status, view_body)
+    record("4_shadowing_idempotency_sanitization_isolation", same_attempt and result_ok and st_other in (403, 404), {
         "first_submit_status": st_s1, "replay_submit_status": st_s2,
         "first_error_detail": s1_body.get("detail") or s1_body.get("title") if st_s1 != 202 else None,
         "idempotent_same_attempt_id": same_attempt,
-        "polled_job_status": view_status,
-        "assessment_outcome": (view_body.get("result") or {}).get("outcome"),
-        "assessment_overall_score": ((view_body.get("result") or {}).get("scores") or {}).get("overall"),
-        "assessment_scored_words": len((view_body.get("result") or {}).get("words") or []),
-        "attempt_top_level_keys": sorted(view_body.keys()),
-        "provider_raw_absent": no_provider_raw,
+        **result_details,
         "cross_learner_access_status": st_other,
         "latencies_ms": [ms_s1, ms_s2, ms_other],
     })
