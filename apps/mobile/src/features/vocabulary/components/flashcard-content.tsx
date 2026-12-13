@@ -261,7 +261,7 @@ export function FlashcardAnswer({ entry, unitId, senseIndex, audio, audioDisable
           <Badge tone="outline" label={t('vocabularyFlashcards.moreSenses', { count: entry.content.senses.length - 1 })} />
         ) : <View />}
         <View className="flex-row items-center gap-1">
-          {sense ? <SaveWordButton item={entrySaveInput(entry, unitId, senseIndex)}
+          {sense ? <SaveWordButton controlled item={entrySaveInput(entry, unitId, senseIndex)}
             cardId={target[0] ? (saved.cardIdByTargetKey?.get(savedTargetKey(target[0])) ?? null) : null}
             disabled={disabled || saved.isLoading || saved.isError}
             onError={setSaveError} onSaved={() => setSaveError(null)} saved={isSaved} variant="ghost" iconOnly /> : null}

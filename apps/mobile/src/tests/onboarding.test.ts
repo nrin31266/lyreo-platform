@@ -7,6 +7,8 @@ import {
   isValidToeicTargetScore,
   mapOnboardingFieldErrors,
   normalizeDailyMinutes,
+  isValidDailyMinutes,
+  parseOnboardingNumber,
   stepToeicTargetScore,
 } from '@/features/onboarding/validation';
 
@@ -96,4 +98,19 @@ test('mapOnboardingFieldErrors maps validation ApiError fieldErrors cleanly', ()
     dailyMinutes: 'dailyMinutes must be at least 5',
   });
   assert.deepEqual(mapOnboardingFieldErrors(new Error('network')), {});
+});
+
+test('onboarding validates the value the learner typed instead of silently transforming it', () => {
+  for (const invalid of ['', '1.5', '-15', '1e2', '10m', '1 5', '1000']) {
+    assert.equal(parseOnboardingNumber(invalid), null, invalid);
+  }
+  assert.equal(parseOnboardingNumber(' 15 '), 15);
+  assert.equal(isValidDailyMinutes(5), true);
+  assert.equal(isValidDailyMinutes(240), true);
+  assert.equal(isValidDailyMinutes(241), false);
+  assert.equal(isValidDailyMinutes(4), false);
+  assert.equal(isValidDailyMinutes(15.5), false);
+  assert.equal(stepToeicTargetScore(602, -5), 600);
+  assert.equal(stepToeicTargetScore(602, 5), 605);
+  assert.equal(stepToeicTargetScore(null, 5), 605);
 });

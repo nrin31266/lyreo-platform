@@ -9,6 +9,8 @@ import { LoadingState } from '@/components/states/loading-state';
 import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { SaveWordButton } from '@/features/vocabulary/save-word-button';
+import { savedTargetKey } from '@/features/vocabulary/saved-vocabulary-api';
+import { useSavedVocabularyStatus } from '@/features/vocabulary/use-saved-vocabulary-status';
 import type { LessonAnnotation, LessonSentence } from './types';
 
 export type LessonWordSelection = {
@@ -60,6 +62,9 @@ export function LessonWordSheet({ selection, lessonId, revision, onClose }: {
       : `/api/v1/lexicon/${encodeURIComponent(entryId!)}`, { signal }),
   });
   const entry = detail.data;
+  const saved = useSavedVocabularyStatus(entry?.senses.map(sense => ({
+    type: 'LEXICON_SENSE' as const, lexiconSenseId: sense.id,
+  })) ?? [], 15_000);
   const failure = search.error ?? detail.error;
   const missing = failure instanceof ApiError && failure.kind === 'notFound';
   const context = {
@@ -83,20 +88,27 @@ export function LessonWordSheet({ selection, lessonId, revision, onClose }: {
           }} />
         ) : null}
         {missing || (search.isSuccess && !entryId) ? <Text variant="caption">{t('lessons.lookup.empty')}</Text> : null}
+        {saved.isError ? <Text variant="caption">{t('lexicon.savedStateUnknown')}</Text> : null}
         {entry?.senses.map((sense) => (
           <View className="gap-1.5" key={sense.id}>
             {sense.partOfSpeech ? <Text variant="caption">{sense.partOfSpeech}</Text> : null}
             {sense.translationVi ? <Text>{sense.translationVi}</Text> : null}
             {sense.definitionEn ? <Text>{sense.definitionEn}</Text> : null}
-            <SaveWordButton item={{
-              ...context,
-              headwordId: entry.headwordId,
-              term: entry.canonicalForm,
-              lexiconSenseId: sense.id,
-              partOfSpeech: sense.partOfSpeech ?? undefined,
-              meaningVi: sense.translationVi ?? undefined,
-              definitionEn: sense.definitionEn ?? undefined,
-            }} />
+            <SaveWordButton
+              controlled={!saved.isError}
+              disabled={saved.isLoading}
+              saved={saved.savedLexiconSenseIds.has(sense.id)}
+              cardId={saved.cardIdByTargetKey.get(savedTargetKey({ type: 'LEXICON_SENSE', lexiconSenseId: sense.id }))}
+              item={{
+                ...context,
+                headwordId: entry.headwordId,
+                term: entry.canonicalForm,
+                lexiconSenseId: sense.id,
+                partOfSpeech: sense.partOfSpeech ?? undefined,
+                meaningVi: sense.translationVi ?? undefined,
+                definitionEn: sense.definitionEn ?? undefined,
+              }}
+            />
           </View>
         ))}
         {annotation && !entry?.senses.length && !search.isLoading && !detail.isLoading && (!failure || missing) ? (

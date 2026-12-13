@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useIsFocused } from 'expo-router';
 import {
   useInfiniteQuery,
   useMutation,
@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-query';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
+import type { SavedVocabularyStatusResponse } from './saved-vocabulary-api';
 import {
   addCollectionItems,
   createCollection,
@@ -86,14 +87,14 @@ export function useCollectionItemsInfinite(collectionId: string | null, q = '', 
 
 export function useVocabularyDueSummary(collectionId?: string) {
   const client = useApiClient();
-  const query = useQuery({
+  const focused = useIsFocused();
+  return useQuery({
+    subscribed: focused,
     queryKey: queryKeys.vocabulary.dueList({ ...(collectionId ? { collectionId } : {}), page: 0, size: 1 }),
     queryFn: ({ signal }) => getDueCards(client, { ...(collectionId ? { collectionId } : {}), page: 0, size: 1 }, signal),
     staleTime: 15_000,
     refetchOnMount: true,
   });
-  useRefreshOnFocus(query.refetch);
-  return query;
 }
 
 export function useCreateCollection() {
@@ -166,6 +167,14 @@ export function useDeleteSavedCard() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (cardId: string) => deleteSavedCard(client, cardId),
-    onSuccess: () => invalidatePersonalVocabulary(queryClient),
+    onSuccess: async (_, cardId) => {
+      const statuses = { queryKey: ['vocabulary', 'saved-items', 'status'] };
+      await queryClient.cancelQueries(statuses);
+      queryClient.setQueriesData<SavedVocabularyStatusResponse>(statuses, previous => previous && ({
+        statuses: previous.statuses.map(status => status.cardId === cardId
+          ? { ...status, saved: false, cardId: null } : status),
+      }));
+      void invalidatePersonalVocabulary(queryClient);
+    },
   });
 }

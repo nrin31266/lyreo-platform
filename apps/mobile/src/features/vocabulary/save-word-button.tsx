@@ -1,7 +1,9 @@
 import * as Haptics from 'expo-haptics';
+import { useFocusEffect } from 'expo-router';
 import { Bookmark, BookmarkCheck } from 'lucide-react-native';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ApiError } from '@/api/errors';
 import { Button, type ButtonProps } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { useOptionalToast } from '@/components/ui/toast';
@@ -33,7 +35,18 @@ export type SaveWordButtonProps = {
   iconOnly?: boolean;
 };
 
-export function SaveWordButton({
+export function SaveWordButton(props: SaveWordButtonProps) {
+  const { item } = props;
+  // Reused flashcards and word sheets must never inherit the previous word's card ID.
+  // A saved-state refresh, in contrast, must keep the toast action connected.
+  const identity = JSON.stringify([
+    item.sourceEntryId, item.senseIndex, item.lexiconSenseId, item.headwordId,
+    item.term, item.partOfSpeech, item.meaningVi, item.definitionEn, item.sourceContextType, item.sourceContextId,
+  ]);
+  return <SaveWordAction key={identity} {...props} />;
+}
+
+function SaveWordAction({
   item,
   saved = false,
   controlled = false,
@@ -52,7 +65,10 @@ export function SaveWordButton({
   const toast = useOptionalToast();
   const [locallySaved, setLocallySaved] = useState(false);
   const [locallyRemoved, setLocallyRemoved] = useState(false);
-  const [lastSavedCard, setLastSavedCard] = useState<SavedVocabularyItem | null>(null);
+  const [localCardId, setLocalCardId] = useState<string | null>(null);
+  const saving = useRef(false);
+  const visit = useRef(0);
+  useFocusEffect(useCallback(() => () => { visit.current += 1; }, []));
   const [pickerOpen, setPickerOpen] = useState(false);
   const {
     saveItem,
@@ -63,27 +79,36 @@ export function SaveWordButton({
   } = useSaveVocabulary();
 
   const isSaved = controlled ? saved : !locallyRemoved && (saved || locallySaved);
-  const activeCard = controlled && (!isSaved || (cardId && lastSavedCard?.id !== cardId)) ? null : lastSavedCard;
-  const effectiveCardId = activeCard?.id ?? cardId;
+  const effectiveCardId = isSaved ? cardId ?? localCardId : null;
 
   const performSave = useCallback(
     async (collectionIds?: string[]): Promise<SavedVocabularyItem | undefined> => {
+      if (saving.current) return;
+      const origin = visit.current;
+      saving.current = true;
       try {
         const result = await saveItem(
           collectionIds ? { ...item, collectionIds } : item,
         );
+        if (origin !== visit.current) return;
         setLocallyRemoved(false);
         setLocallySaved(true);
-        setLastSavedCard(result);
+        setLocalCardId(result.id);
         onSaved?.(result);
         return result;
       } catch (error) {
-        // 403 keeps the shared paywall; callers can also present localized failure feedback.
+        if (origin !== visit.current) return;
+        const forbidden = error instanceof ApiError && (error.status === 403 || error.kind === 'forbidden');
+        if (!onError && !forbidden && !collectionIds) {
+          toast?.showToast({ tone: 'error', message: t('savedVocabulary.saveError') });
+        }
         onError?.(error);
         return undefined;
+      } finally {
+        saving.current = false;
       }
     },
-    [item, onError, onSaved, saveItem],
+    [item, onError, onSaved, saveItem, t, toast],
   );
 
   const openPicker = useCallback(() => {
@@ -103,6 +128,7 @@ export function SaveWordButton({
       onOpenCollectionPicker(item, performSave);
       return;
     }
+    const origin = visit.current;
     void performSave().then((result) => {
       if (!result) return;
       void Haptics.selectionAsync().catch(() => undefined);
@@ -110,7 +136,7 @@ export function SaveWordButton({
         tone: 'success',
         message: t('savedVocabulary.savedToDefaultToast'),
         actionLabel: t('savedVocabulary.changeCollection'),
-        onAction: () => setPickerOpen(true),
+        onAction: () => { if (visit.current === origin) setPickerOpen(true); },
       });
     });
   }, [isSaved, item, onOpenCollectionPicker, openPicker, performSave, t, toast]);
@@ -139,7 +165,7 @@ export function SaveWordButton({
           />
         }
         onPress={handlePress}
-        onLongPress={disabled ? undefined : openPicker}
+        onLongPress={disabled || isSaving ? undefined : openPicker}
       >
         {iconOnly ? null : label}
       </Button>
@@ -149,18 +175,11 @@ export function SaveWordButton({
           onClose={() => setPickerOpen(false)}
           item={item}
           cardId={effectiveCardId}
-          initialCollectionIds={activeCard?.collectionIds}
           saveWithCollections={performSave}
-          onCompleted={(savedCard) => {
-            setLocallyRemoved(false);
-            setLocallySaved(true);
-            setLastSavedCard(savedCard);
-            onSaved?.(savedCard);
-          }}
           onDeleted={() => {
             setLocallySaved(false);
             setLocallyRemoved(true);
-            setLastSavedCard(null);
+            setLocalCardId(null);
             onDeleted?.();
           }}
         />

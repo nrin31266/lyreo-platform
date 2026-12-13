@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRouter, type Href } from 'expo-router';
+import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { ArrowRight, Bell, BookOpen, Layers, Search, SpellCheck } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { View, useWindowDimensions } from 'react-native';
@@ -40,20 +40,24 @@ type HomeWeek = {
 export function HomeScreen() {
   const { t, i18n } = useTranslation('mobile');
   const router = useRouter();
+  const focused = useIsFocused();
   const client = useApiClient();
   const gate = useOptionalLearnerGate();
   const profile = gate?.status === 'ready' ? gate.profile.profile : null;
   const name = profile?.displayName?.trim()
     || (gate?.status === 'ready' ? gate.me.displayName?.trim() : undefined);
+  // Keep invalidations queued while studying instead of refreshing Home for every answer.
   const gamification = useQuery({
+    subscribed: focused,
     queryKey: queryKeys.gamification.summary(),
     queryFn: ({ signal }) => client.request<GamificationSummary & { studiedToday: boolean }>('/api/v1/gamification/summary', { signal }),
   });
   const analytics = useQuery({
+    subscribed: focused,
     queryKey: queryKeys.analytics.overview(),
     queryFn: ({ signal }) => client.request<HomeWeek>('/api/v1/analytics/overview', { signal }),
   });
-  const continuation = useQuery(curriculumContinue(client));
+  const continuation = useQuery({ ...curriculumContinue(client), subscribed: focused });
   const next = continuation.data?.hasNext ? continuation.data : null;
   const launcher = useCurriculumLauncher();
   const due = useVocabularyDueSummary();

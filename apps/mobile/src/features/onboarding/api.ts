@@ -40,9 +40,11 @@ export function getLearnerProfile(
 export function completeOnboarding(
   client: ApiClient,
   payload: OnboardingPayload,
+  signal?: AbortSignal,
 ): Promise<LearnerProfileDto> {
   return client.request<LearnerProfileDto>('/api/v1/learner/onboarding', {
     method: 'PUT',
+    signal,
     body: JSON.stringify(payload),
   });
 }

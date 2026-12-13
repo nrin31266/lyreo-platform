@@ -654,6 +654,13 @@ review counts, quotas or XP. Headword/text similarity is not evidence that a sen
 Clients invalidate the `['vocabulary','saved-items']` query prefix after save/delete, including
 MOB-07/10/11/14 callers. Missing/error results are unknown, not a fabricated unsaved state.
 
+`GET /api/v1/vocabulary/cards/{cardId}/collections` reads one saved card's memberships for
+the authenticated learner when the collection picker opens. It returns `{collectionIds: UUID[]}`
+in membership creation order, including an empty list for an unfiled card. Missing and unowned
+cards both return `404`. The indexed read scopes both card and collection ownership to the
+learner, never creates a default membership, and does not affect quotas or review history.
+Use the existing collection item and move endpoints to edit memberships, not another card save.
+
 ### Endpoint Summary by Module Owner
 
 - **Identity & Learner (`modules/identity`, `modules/learner`)**:

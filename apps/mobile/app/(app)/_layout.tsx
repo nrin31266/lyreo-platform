@@ -3,7 +3,7 @@ import { Stack } from 'expo-router/stack';
 import { useTranslation } from 'react-i18next';
 import { useSession } from '@/auth/use-session';
 import { ErrorState } from '@/components/states/error-state';
-import { LoadingState } from '@/components/states/loading-state';
+import { LaunchScreen } from '@/components/states/launch-screen';
 import { Button } from '@/components/ui/button';
 import { Screen } from '@/components/ui/screen';
 import { LearnerGateProvider, useOptionalLearnerGate } from '@/features/account/learner-gate';
@@ -21,11 +21,7 @@ function AppGateStack() {
   const isOnOnboardingRoute = (segments as string[]).includes('onboarding');
 
   if (gate?.status === 'loading') {
-    return (
-      <Screen scroll={false} className="justify-center">
-        <LoadingState label={t('mobile:account.gateLoading')} />
-      </Screen>
-    );
+    return <LaunchScreen />;
   }
 
   if (gate?.status === 'error') {
@@ -40,7 +36,12 @@ function AppGateStack() {
   }
 
   if (gate?.status === 'ready' && !gate.onboarded && !isOnOnboardingRoute) {
-    return <Redirect href={APP_ROUTES.onboarding} />;
+    return (
+      <>
+        <LaunchScreen />
+        <Redirect href={APP_ROUTES.onboarding} />
+      </>
+    );
   }
 
   return (

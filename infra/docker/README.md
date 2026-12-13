@@ -48,6 +48,14 @@ Build/run:
 Dùng để test full deployment topology hoặc self-host nhỏ. Tên `prod` chưa xác lập
 production contract; xem [OQ-006](../../docs/requirements/open-questions.md#oq-006--production-versus-deploy-terminology). Không mặc định là HA production.
 
+**Triển khai mới trên cùng Docker host:** cả hai tệp Compose mặc định dùng tên dự án
+`lyreo` và volume `lyreo-postgres-data` cho cơ sở dữ liệu ứng dụng và Keycloak. Nếu dùng
+chung dự án, thao tác xóa volume dev có thể làm mất cả dữ liệu triển khai. Dùng tên riêng
+như `-p lyreo-deploy` trong hai ví dụ dưới và giữ tên đó cho mọi lệnh quản trị bản triển khai.
+
+**Hệ thống đang chạy:** giữ nguyên tên dự án và xác minh volume đang dùng trước khi thao tác.
+Đổi tên dự án không tự chuyển dữ liệu sang volume mới.
+
 Trước chạy:
 
 ```bash
@@ -58,7 +66,7 @@ Trước chạy:
 Starter command:
 
 ```bash
-docker compose \
+docker compose -p lyreo-deploy \
   --env-file infra/docker/.env \
   -f compose.prod.yml \
   up -d --build
@@ -71,7 +79,7 @@ Runtime env của Core/AI vẫn đọc từ file riêng của từng service qua
 Override AI service bằng GPU image:
 
 ```bash
-docker compose \
+docker compose -p lyreo-deploy \
   --env-file infra/docker/.env \
   -f compose.prod.yml \
   -f compose.gpu.yml \

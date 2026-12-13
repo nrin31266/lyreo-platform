@@ -23,7 +23,7 @@
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/brand/adaptive-icon.png",
-        "backgroundColor": "#2563EB"
+        "backgroundColor": "#4F46E5"
       },
       "permissions": [
         "android.permission.RECORD_AUDIO",
@@ -37,12 +37,12 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/brand/splash-icon.png",
-          "imageWidth": 200,
+          "image": "./assets/brand/head.png",
+          "imageWidth": 112,
           "resizeMode": "contain",
           "backgroundColor": "#F8FAFC",
           "dark": {
-            "image": "./assets/brand/splash-icon.png",
+            "image": "./assets/brand/head.png",
             "backgroundColor": "#0B1120"
           }
         }

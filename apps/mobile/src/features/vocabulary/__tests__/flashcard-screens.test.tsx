@@ -24,7 +24,7 @@ const mockLocale = { language: 'vi' };
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('react-native-reanimated', () => ({ ...jest.requireActual('react-native-reanimated/mock'), useReducedMotion: () => true }));
 jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://10.0.2.2:8080' }) }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack, replace: mockPush, dismissTo: mockDismissTo }), useNavigation: () => ({ dispatch: mockDispatch }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush, canGoBack: () => true, back: mockBack, replace: mockPush, dismissTo: mockDismissTo }), useNavigation: () => ({ dispatch: mockDispatch }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
 jest.mock('expo-router/react-navigation', () => ({ usePreventRemove: (prevent: boolean, callback: (event: unknown) => void) => { mockGuard = { prevent, callback }; } }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, args?: Record<string, unknown>) => {
  if (mockLocalizedRatings && (key.startsWith('vocabularyFlashcards.ratings.') || key === 'vocabularyFlashcards.interval' || key === 'vocabularyFlashcards.intervalMinutes' || key === 'vocabularyFlashcards.intervalHours')) {

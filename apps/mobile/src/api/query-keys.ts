@@ -28,6 +28,7 @@ export const queryKeys = {
     collectionItems: (collectionId: string, params?: { q?: string; page?: number; size?: number }) =>
       ['vocabulary', 'collections', collectionId, 'items', params ?? {}] as const,
     savedItems: (params?: Record<string, unknown>) => ['vocabulary', 'saved-items', params ?? {}] as const,
+    savedMemberships: (cardId?: string | null) => ['vocabulary', 'saved-items', 'memberships', cardId] as const,
     savedStatus: (targets: readonly unknown[]) => ['vocabulary', 'saved-items', 'status', targets] as const,
   },
   curriculum: {

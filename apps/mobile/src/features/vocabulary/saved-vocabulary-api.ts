@@ -23,7 +23,8 @@ export async function getSavedVocabularyStatuses(client: ApiClient, targets: Sav
       });
       if (!Array.isArray(result?.statuses) || result.statuses.length !== batch.length
         || result.statuses.some((status, index) => !status?.target || status.target.type !== batch[index].type
-          || savedTargetKey(status.target) !== savedTargetKey(batch[index]) || typeof status.saved !== 'boolean')) {
+          || savedTargetKey(status.target) !== savedTargetKey(batch[index]) || typeof status.saved !== 'boolean'
+          || (status.saved && (typeof status.cardId !== 'string' || !status.cardId.trim())))) {
         throw new ApiError({ kind: 'server', code: 'SAVED_STATE_RESPONSE_INVALID' });
       }
       return result.statuses;

@@ -1,5 +1,5 @@
 import * as ExpoRouter from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { SHADOWING_AUDIO_CACHE_TTL_MS } from '@/media/audio-cache';
 import type { MediaErrorInfo } from '@/media/types';
 import { useAudioPlayer } from '@/media/use-audio-player';
@@ -27,11 +27,13 @@ export type ShadowingAttemptPlayerController = {
 export function useShadowingAttemptPlayer({
   attemptId,
   audioAvailable,
+  expiresAt,
   words,
   onBeforePlay,
 }: {
   attemptId?: string | null;
   audioAvailable: boolean;
+  expiresAt: string | null | undefined;
   words: readonly ShadowingWord[];
   onBeforePlay?: () => void;
 }): ShadowingAttemptPlayerController {
@@ -45,11 +47,29 @@ export function useShadowingAttemptPlayer({
   const onBeforePlayRef = useRef(onBeforePlay);
   onBeforePlayRef.current = onBeforePlay;
 
-  const sourceUri = audioAvailable && attemptId ? buildShadowingAttemptAudioUrl(attemptId) : null;
+  // A view may remain open past the server deadline. Passing null releases the
+  // native player as well as preventing a subsequent cache read.
+  const expiresAtMs = Date.parse(expiresAt ?? '');
+  const sourceUri = audioAvailable && attemptId && expiresAtMs > Date.now()
+    ? buildShadowingAttemptAudioUrl(attemptId) : null;
+  const [, recheckDeadline] = useReducer(n => n + 1, 0);
+  useEffect(() => {
+    if (!sourceUri) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      const remaining = expiresAtMs - Date.now();
+      if (remaining <= 0) recheckDeadline();
+      else timer = setTimeout(check, Math.min(remaining, SHADOWING_AUDIO_CACHE_TTL_MS));
+    };
+    check();
+    return () => clearTimeout(timer);
+  }, [expiresAtMs, sourceUri]);
+
   const player = useAudioPlayer({
     sourceUri,
     cacheKey: attemptId ? `shadowing-attempt-${attemptId}` : undefined,
     ttlMs: SHADOWING_AUDIO_CACHE_TTL_MS,
+    expiresAtMs,
     updateInterval: 50,
     isFocused,
     emitPositionState: false,
@@ -62,7 +82,7 @@ export function useShadowingAttemptPlayer({
     sliceEndMsRef.current = null;
     intentIdRef.current += 1;
     setActiveWordIndex(null);
-  }, [attemptId, audioAvailable]);
+  }, [sourceUri]);
 
   useEffect(() => {
     if (!player.isPlaying) {
@@ -95,7 +115,7 @@ export function useShadowingAttemptPlayer({
     });
   }, [subscribePosition]);
 
-  const audioUnavailable = !audioAvailable || !attemptId || player.error?.code === 'notFound';
+  const audioUnavailable = !sourceUri || player.error?.code === 'notFound';
 
   const pause = useCallback(() => {
     sliceEndMsRef.current = null;
@@ -106,7 +126,7 @@ export function useShadowingAttemptPlayer({
 
   const toggleFullPlayback = useCallback(async () => {
     const active = playerRef.current;
-    if (audioUnavailable || active.isLoading) return;
+    if (audioUnavailable || expiresAtMs <= Date.now() || active.isLoading) return;
     if (active.isPlaying) {
       pause();
       return;
@@ -115,28 +135,28 @@ export function useShadowingAttemptPlayer({
     sliceEndMsRef.current = null;
     const myIntent = ++intentIdRef.current;
     await active.play({ fromStart: active.didJustFinish });
-    if (intentIdRef.current !== myIntent) {
+    if (intentIdRef.current !== myIntent || expiresAtMs <= Date.now()) {
       active.pause();
     }
-  }, [audioUnavailable, pause]);
+  }, [audioUnavailable, expiresAtMs, pause]);
 
   const playSpan = useCallback(
     async (span: ShadowingSpan, durationMs: number) => {
       const active = playerRef.current;
       const range = wordPlaybackRangeMs(span, durationMs);
-      if (audioUnavailable || active.isLoading || !range) return;
+      if (audioUnavailable || expiresAtMs <= Date.now() || active.isLoading || !range) return;
 
       onBeforePlayRef.current?.();
       sliceEndMsRef.current = range.endMs;
       const myIntent = ++intentIdRef.current;
       await active.seekTo(range.startMs);
-      if (intentIdRef.current !== myIntent) return;
+      if (intentIdRef.current !== myIntent || expiresAtMs <= Date.now()) return;
       await active.play();
-      if (intentIdRef.current !== myIntent) {
+      if (intentIdRef.current !== myIntent || expiresAtMs <= Date.now()) {
         active.pause();
       }
     },
-    [audioUnavailable],
+    [audioUnavailable, expiresAtMs],
   );
 
   return useMemo(

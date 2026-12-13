@@ -40,6 +40,13 @@ public class VocabularyCommandService {
         }
         return List.copyOf(result);
     }
+
+    @Transactional(readOnly = true)
+    public List<UUID> savedCollectionIds(UUID learnerId, UUID cardId) {
+        return repository.findOwnedCollectionIds(learnerId, cardId)
+            .orElseThrow(() -> new ResourceNotFoundException("Vocabulary card not found"));
+    }
+
     private static final FeatureKey SAVED_CARDS_FEATURE = FeatureKey.of("vocabulary.saved-cards");
 
     private final VocabularyRepository repository;

@@ -54,6 +54,7 @@ export type AudioCacheEntry = {
   createdAt: number;
   lastAccessedAt: number;
   ttlMs?: number;
+  expiresAtMs?: number;
 };
 
 export type AudioCacheIndex = {
@@ -97,6 +98,7 @@ export type AudioCacheOptions = {
 export type GetCachedAudioOptions = {
   cacheKey?: string;
   ttlMs?: number;
+  expiresAtMs?: number;
   downloadTimeoutMs?: number;
   signal?: AbortSignal;
 };
@@ -482,6 +484,10 @@ export function createWebAudioCacheDriver(): AudioCacheDriver {
   };
 }
 
+function isAttemptAudio(url: string) {
+  return /\/api\/v1\/shadowing-attempts\/[^/]+\/audio(?:[?#]|$)/.test(url);
+}
+
 function isWebRuntime(): boolean {
   return typeof document !== 'undefined' && typeof URL?.createObjectURL === 'function';
 }
@@ -496,6 +502,8 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
   let loadedIndex: AudioCacheIndex | null = null;
   let metadataQueue: Promise<void> = Promise.resolve();
   let generation = 0;
+  let expiryTimer: ReturnType<typeof setTimeout> | undefined;
+  let nextExpiry = Infinity;
   let partNonceSeq = 0;
   type InFlightDownload = {
     promise: Promise<string>;
@@ -539,6 +547,9 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       await getDriver().ensureCacheDir();
       const raw = await getDriver().readIndexText();
       loadedIndex = parseIndexText(raw);
+      await pruneRecordingsUnsafe(loadedIndex);
+    } else if (now() >= nextExpiry) {
+      await pruneRecordingsUnsafe(loadedIndex);
     }
     return loadedIndex;
   }
@@ -546,6 +557,46 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
   async function persistIndexUnsafe(index: AudioCacheIndex): Promise<void> {
     await getDriver().ensureCacheDir();
     await getDriver().writeIndexText(JSON.stringify(index));
+  }
+
+  // One timer for all recordings. Recheck on cold load and on first access after
+  // suspension. Legacy attempt entries have no trustworthy server deadline.
+  async function pruneRecordingsUnsafe(index: AudioCacheIndex): Promise<void> {
+    clearTimeout(expiryTimer);
+    nextExpiry = Infinity;
+    let changed = false;
+    for (const entry of Object.values(index.entries)) {
+      if (!entry || typeof entry.url !== 'string' || typeof entry.fileName !== 'string') continue;
+      const deadline = entry.expiresAtMs;
+      if (deadline === undefined && !isAttemptAudio(entry.url)) continue;
+      if (deadline !== undefined && Number.isFinite(deadline) && deadline > now()) {
+        nextExpiry = Math.min(nextExpiry, deadline);
+        continue;
+      }
+      try {
+        await getDriver().deleteFile(entry.fileName);
+      } catch {
+        // Keep a reference for retry instead of orphaning a recording on disk.
+        nextExpiry = Math.min(nextExpiry, now() + 60_000);
+        continue;
+      }
+      delete index.entries[entry.key];
+      changed = true;
+    }
+    if (Number.isFinite(nextExpiry)) {
+      expiryTimer = setTimeout(() => {
+        void serializeMetadata(async () => {
+          if (loadedIndex === index) await pruneRecordingsUnsafe(index);
+        }).catch(() => undefined);
+      }, Math.min(SHADOWING_AUDIO_CACHE_TTL_MS, Math.max(1, nextExpiry - now())));
+    }
+    if (changed) await persistIndexUnsafe(index);
+  }
+
+  function assertAvailable(url: string, expiresAtMs?: number) {
+    if (expiresAtMs === undefined ? isAttemptAudio(url) : !Number.isFinite(expiresAtMs) || expiresAtMs <= now()) {
+      throw new AudioCacheError({ kind: 'notFound', status: 404 });
+    }
   }
 
   function isEntryExpired(entry: AudioCacheEntry, overrideTtlMs?: number): boolean {
@@ -578,6 +629,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     key: string,
     auth: MediaAuthAdapter,
     ttlMs: number | undefined,
+    expiresAtMs: number | undefined,
     partNonce: number,
     timeoutMs?: number,
     signal?: AbortSignal,
@@ -604,6 +656,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       if (signal?.aborted) {
         throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' });
       }
+      assertAvailable(url, expiresAtMs);
       try {
         const response = await driver.downloadToFile(url, partFileName, {
           Authorization: `Bearer ${token}`,
@@ -731,6 +784,10 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
         await cleanupPart();
         throw new AudioCacheError({ kind: 'cancelled' });
       }
+      if (expiresAtMs !== undefined && expiresAtMs <= now()) {
+        await cleanupPart();
+        throw new AudioCacheError({ kind: 'notFound', status: 404 });
+      }
       await driver.moveFile(partFileName, finalFileName);
       const sizeBytes = await driver.getFileSize(finalFileName);
       const timestamp = now();
@@ -749,11 +806,18 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
         createdAt: timestamp,
         lastAccessedAt: timestamp,
         ttlMs,
+        expiresAtMs: expiresAtMs === undefined ? undefined : Math.min(expiresAtMs, timestamp + SHADOWING_AUDIO_CACHE_TTL_MS),
       };
 
       await evictIfOverBudgetUnsafe(index);
+      if (expiresAtMs !== undefined) await pruneRecordingsUnsafe(index);
       await persistIndexUnsafe(index);
-      return resolveUri(finalFileName);
+      const uri = await resolveUri(finalFileName);
+      if (expiresAtMs !== undefined && expiresAtMs <= now()) {
+        await pruneRecordingsUnsafe(index);
+        throw new AudioCacheError({ kind: 'notFound', status: 404 });
+      }
+      return uri;
     });
   }
 
@@ -771,6 +835,8 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       throw new AudioCacheError({ kind: 'unknown', message: 'Audio URL is empty' });
     }
 
+    const { expiresAtMs } = requestOptions;
+    assertAvailable(normalizedUrl, expiresAtMs);
     // A purge can run while hashing, before a flight has registered its controller.
     const requestGeneration = generation;
     const key = await computeCacheKey(normalizedUrl, requestOptions.cacheKey);
@@ -780,6 +846,8 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       const index = await loadIndexUnsafe();
       const entry = index.entries[key];
       if (!entry) return null;
+      // A failed filesystem delete must never make an expired entry playable.
+      assertAvailable(entry.url, entry.expiresAtMs);
 
       if (isEntryExpired(entry, requestOptions.ttlMs)) {
         await getDriver().deleteFile(entry.fileName).catch(() => undefined);
@@ -795,6 +863,10 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
         return null;
       }
 
+      if (expiresAtMs !== undefined && expiresAtMs < (entry.expiresAtMs ?? Infinity)) {
+        entry.expiresAtMs = expiresAtMs;
+        await pruneRecordingsUnsafe(index);
+      }
       entry.lastAccessedAt = now();
       await persistIndexUnsafe(index);
       return resolveUri(entry.fileName);
@@ -804,6 +876,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     if (requestOptions.signal?.aborted) {
       throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' });
     }
+    assertAvailable(normalizedUrl, expiresAtMs);
     if (existingUri) return existingUri;
 
     const awaitFlight = (flight: InFlightDownload) => {
@@ -857,6 +930,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       key,
       auth,
       requestOptions.ttlMs,
+      expiresAtMs,
       partNonce,
       requestOptions.downloadTimeoutMs,
       flightController.signal,
@@ -884,6 +958,8 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     }
     inFlightDownloads.clear();
     await serializeMetadata(async () => {
+      clearTimeout(expiryTimer);
+      nextExpiry = Infinity;
       loadedIndex = createEmptyIndex();
       await getDriver().purgeCacheDir();
     });

@@ -58,6 +58,16 @@ class SavedVocabularyCollectionIT {
         var restarted=new com.lyreo.vocabulary.infrastructure.persistence.JdbcVocabularyRepository(namedJdbc,mapper);
         var ids=restarted.findSavedCardIds(a,targets.stream().map(com.lyreo.vocabulary.application.SavedVocabularyTarget::dedupKey).toList());
         assertThat(ids).hasSize(2);
+        UUID card = ids.get(targets.getFirst().dedupKey());
+        var original = commandService.savedCollectionIds(a, card);
+        assertThat(original).hasSize(1);
+        var custom = collectionService.createCollection(a, "Banking", "BLUE_BOOK");
+        collectionService.addItems(a, custom.id(), List.of(card));
+        assertThat(commandService.savedCollectionIds(a, card)).containsExactlyInAnyOrder(original.getFirst(), custom.id());
+        assertThatThrownBy(() -> commandService.savedCollectionIds(b, card))
+            .isInstanceOf(ResourceNotFoundException.class);
+        collectionService.removeItem(a, original.getFirst(), card);
+        assertThat(commandService.savedCollectionIds(a, card)).containsExactly(custom.id());
         assertThat(jdbc.queryForObject("SELECT sum(review_count) FROM vocabulary_card WHERE learner_id=?",Integer.class,a)).isZero();
     }
 

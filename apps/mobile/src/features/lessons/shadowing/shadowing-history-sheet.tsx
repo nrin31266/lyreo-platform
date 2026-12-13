@@ -135,6 +135,7 @@ export function ShadowingHistorySheet({
   const attemptPlayer = useShadowingAttemptPlayer({
     attemptId: open && selectedItem ? selectedItem.attemptId : null,
     audioAvailable,
+    expiresAt: detailAttemptQuery.data?.expiresAt,
     words: parsedDetail?.words ?? [],
     onBeforePlay: onPauseReference,
   });

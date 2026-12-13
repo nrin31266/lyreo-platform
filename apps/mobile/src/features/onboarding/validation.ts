@@ -35,6 +35,16 @@ export type OnboardingPayload = {
 export type OnboardingFieldName = keyof OnboardingPayload;
 export type OnboardingFieldErrors = Partial<Record<OnboardingFieldName, string>>;
 
+// Validate the text the learner actually sees. Stripping punctuation turns "1.5" into 15.
+export function parseOnboardingNumber(text: string): number | null {
+  const value = text.trim();
+  return /^\d{1,3}$/.test(value) ? Number(value) : null;
+}
+
+export function isValidDailyMinutes(minutes: number | null): minutes is number {
+  return minutes !== null && Number.isInteger(minutes) && minutes >= MIN_DAILY_MINUTES && minutes <= MAX_DAILY_MINUTES;
+}
+
 export function normalizeDailyMinutes(minutes: number): number {
   if (!Number.isFinite(minutes)) return DEFAULT_DAILY_MINUTES;
   return Math.round(Math.min(MAX_DAILY_MINUTES, Math.max(MIN_DAILY_MINUTES, minutes)));
@@ -51,8 +61,9 @@ export function isValidToeicTargetScore(score: number | null | undefined): score
 }
 
 export function stepToeicTargetScore(currentScore: number | null, delta: -5 | 5): number {
-  const base = Number.isFinite(currentScore) && currentScore !== null
-    ? Math.round(currentScore / TOEIC_SCORE_STEP) * TOEIC_SCORE_STEP
+  const round = delta > 0 ? Math.floor : Math.ceil;
+  const base = currentScore !== null && Number.isFinite(currentScore)
+    ? round(currentScore / TOEIC_SCORE_STEP) * TOEIC_SCORE_STEP
     : DEFAULT_TOEIC_SCORE;
   return Math.min(MAX_TOEIC_SCORE, Math.max(MIN_TOEIC_SCORE, base + delta));
 }

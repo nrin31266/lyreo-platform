@@ -28,6 +28,7 @@ const mockPush = jest.fn();
 const mockNavigate = jest.fn();
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   Link: ({ children }: { children: ReactNode }) => children,
   useFocusEffect: jest.fn(),
   useRouter: () => ({ push: mockPush, navigate: mockNavigate }),
@@ -92,10 +93,10 @@ it('shows lock feedback and submits a native identifier and password', async () 
 
   const submit = view.getByRole('button', { name: 'auth.signIn' });
   await fireEvent.press(submit);
-  expect(view.getByText('auth.requiredEmail')).toBeTruthy();
+  expect(view.getByText('auth.requiredIdentifier')).toBeTruthy();
   expect(session.login).not.toHaveBeenCalled();
 
-  await fireEvent.changeText(view.getByLabelText('auth.emailLabel'), ' learner ');
+  await fireEvent.changeText(view.getByLabelText('auth.identifierLabel'), ' learner ');
   await fireEvent.changeText(view.getByLabelText('auth.passwordLabel'), 'Password123!');
   await fireEvent.press(view.getByRole('button', { name: 'auth.showPassword' }));
   expect(view.getByLabelText('auth.passwordLabel').props.secureTextEntry).toBe(false);

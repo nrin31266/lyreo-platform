@@ -102,7 +102,7 @@ function RevealedEntry({ entry, unitId, allowed, showDetails, pinned, claimAutop
           <PartOfSpeechBadge pos={sense.pos} />
         </View>
         <Text selectable>{primaryMeaning(sense, i18n.language)}</Text>
-        <SaveWordButton key={`${entry.id}:${entry.revision}:${index}:${isSaved}`} item={pinned ? {
+        <SaveWordButton controlled item={pinned ? {
           term: entry.term, sourceEntryId: entry.id, senseIndex: index, sourceContextType: 'VOCABULARY',
           sourceContextId: unitId ?? undefined, meaningVi: sense.meaningVi || undefined, definitionEn: sense.definitionEn || undefined,
         } : entrySaveInput(entry, unitId!, index)} saved={isSaved} cardId={cardId} disabled={saved.isLoading || saved.isError} className="min-h-12" onError={setFailure} onSaved={() => setFailure(null)} />

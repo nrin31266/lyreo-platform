@@ -99,6 +99,13 @@ public class VocabularyController {
         List<@NotNull SavedVocabularyTarget> targets) {}
     public record SavedStatusResponse(List<VocabularyCommandService.SavedStatus> statuses) {}
 
+    @GetMapping("/cards/{cardId}/collections")
+    public CardCollectionsResponse cardCollections(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID cardId) {
+        return new CardCollectionsResponse(vocabulary.savedCollectionIds(learnerId(jwt), cardId));
+    }
+
+    public record CardCollectionsResponse(List<UUID> collectionIds) {}
+
     @DeleteMapping("/cards/{cardId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteCard(
