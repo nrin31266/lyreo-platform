@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from '@rn-primitives/portal';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
+import { ToastProvider } from '@/components/ui/toast';
 import { LexiconEntryScreen } from '../lexicon-entry-screen';
 import { entry, entryId, viSense } from './fixtures';
 
@@ -20,7 +21,15 @@ const clients: QueryClient[] = [];
 function harness() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } } });
   clients.push(client);
-  function Wrapper({ children }: PropsWithChildren) { return <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 640 }, insets: { top: 24, bottom: 24, left: 0, right: 0 } }}><QueryClientProvider client={client}>{children}<PortalHost /></QueryClientProvider></SafeAreaProvider>; }
+  function Wrapper({ children }: PropsWithChildren) {
+    return (
+      <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 640 }, insets: { top: 24, bottom: 24, left: 0, right: 0 } }}>
+        <QueryClientProvider client={client}>
+          <ToastProvider>{children}<PortalHost /></ToastProvider>
+        </QueryClientProvider>
+      </SafeAreaProvider>
+    );
+  }
   return { client, Wrapper };
 }
 afterEach(() => { clients.splice(0).forEach(client => client.clear()); jest.clearAllMocks(); });
@@ -69,5 +78,47 @@ it('a failed lookup stays unknown and leaves the idempotent save available', asy
   await waitFor(() => expect(view.getByText('lexicon.savedStateUnknown')).toBeTruthy());
   expect(view.getByRole('button', { name: 'savedVocabulary.save' })).toBeTruthy();
   expect(view.queryByRole('button', { name: 'savedVocabulary.saved' })).toBeNull();
+  await view.unmount();
+});
+
+it('keeps the toast action connected to the right saved sense after the status refresh', async () => {
+  let saved = false;
+  let lookupFailed = false;
+  const request = jest.fn(async (path: string, init?: RequestInit) => {
+    if (path.endsWith('/saved-items/status')) {
+      if (lookupFailed) throw new ApiError({ kind: 'network' });
+      const { targets } = JSON.parse(init?.body as string);
+      return { statuses: targets.map((target: { lexiconSenseId: string }) => {
+        const matches = saved && target.lexiconSenseId === viSense.id;
+        return { target, saved: matches, cardId: matches ? 'saved-card' : null };
+      }) };
+    }
+    if (path.endsWith('/saved-items')) {
+      saved = true;
+      return { id: 'saved-card', collectionIds: ['default'] };
+    }
+    if (path.endsWith('/cards/saved-card') && init?.method === 'DELETE') {
+      saved = false;
+      lookupFailed = true;
+      return undefined;
+    }
+    if (path.endsWith('/collections')) return [];
+    return entry();
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><LexiconEntryScreen target={{ entryId }} /></Wrapper>);
+  await waitFor(() => expect(view.getByRole('button', { name: 'savedVocabulary.save' })).toBeTruthy());
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.save' }));
+  const change = await view.findByRole('button', { name: 'savedVocabulary.changeCollection' });
+  expect(view.getByRole('button', { name: 'savedVocabulary.saved' })).toBeTruthy();
+  await fireEvent.press(change);
+  expect(await view.findByText('savedVocabulary.manageCollections')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.deleteFromNotebook' }));
+  await fireEvent.press(await view.findByRole('button', { name: 'savedVocabulary.confirmDelete' }));
+  expect(await view.findByText('lexicon.savedStateUnknown')).toBeTruthy();
+  expect(await view.findByRole('button', { name: 'savedVocabulary.save' })).toBeTruthy();
+  expect(saved).toBe(false);
+  expect(request.mock.calls.filter(([path]) => path.endsWith('/saved-items'))).toHaveLength(1);
   await view.unmount();
 });

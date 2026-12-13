@@ -16,6 +16,8 @@ import {
 export type SaveWordButtonProps = {
   item: SaveVocabularyItemInput;
   saved?: boolean;
+  /** Let a parent with a synchronized per-sense cache own the saved state without remounting this button. */
+  controlled?: boolean;
   cardId?: string | null;
   onSaved?: (savedItem: SavedVocabularyItem) => void;
   onDeleted?: () => void;
@@ -34,6 +36,7 @@ export type SaveWordButtonProps = {
 export function SaveWordButton({
   item,
   saved = false,
+  controlled = false,
   cardId = null,
   onSaved,
   onDeleted,
@@ -59,8 +62,9 @@ export function SaveWordButton({
     dismissUpgradePrompt,
   } = useSaveVocabulary();
 
-  const isSaved = !locallyRemoved && (saved || locallySaved);
-  const effectiveCardId = lastSavedCard?.id ?? cardId;
+  const isSaved = controlled ? saved : !locallyRemoved && (saved || locallySaved);
+  const activeCard = controlled && (!isSaved || (cardId && lastSavedCard?.id !== cardId)) ? null : lastSavedCard;
+  const effectiveCardId = activeCard?.id ?? cardId;
 
   const performSave = useCallback(
     async (collectionIds?: string[]): Promise<SavedVocabularyItem | undefined> => {
@@ -145,7 +149,7 @@ export function SaveWordButton({
           onClose={() => setPickerOpen(false)}
           item={item}
           cardId={effectiveCardId}
-          initialCollectionIds={lastSavedCard?.collectionIds}
+          initialCollectionIds={activeCard?.collectionIds}
           saveWithCollections={performSave}
           onCompleted={(savedCard) => {
             setLocallyRemoved(false);

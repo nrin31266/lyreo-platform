@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { ApiError } from '@/api/errors';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -15,14 +14,15 @@ import { buildLexiconSaveInput } from '../save-input';
 import type { LexiconEntry, LexiconSense, ReadingMode } from '../types';
 import { useRetryCooldown } from '../use-retry-cooldown';
 
-export function LexiconSenseCard({ entry, sense, mode, number, highlighted, saved, onSaved }: {
+export function LexiconSenseCard({ entry, sense, mode, number, highlighted, saved, cardId, onCardChange }: {
   entry: LexiconEntry;
   sense: LexiconSense;
   mode: ReadingMode;
   number: number;
   highlighted: boolean;
   saved: boolean;
-  onSaved: (senseId: string) => void;
+  cardId?: string;
+  onCardChange: (senseId: string, cardId: string | null) => void;
 }) {
   const { t } = useTranslation('mobile');
   const [error, setError] = useState<unknown>(null);
@@ -33,32 +33,36 @@ export function LexiconSenseCard({ entry, sense, mode, number, highlighted, save
   return (
     <View
       className={cn(
-        'gap-2.5 py-3',
-        number > 1 ? 'border-t border-border/60' : '',
-        highlighted ? 'my-1 rounded-lg border border-primary/20 bg-primary-subtle/60 px-3' : '',
+        'gap-1.5 pb-2',
+        number > 1 && 'border-t border-border/60 pt-1',
+        highlighted && 'border-l-2 border-primary bg-primary-subtle/60 pl-2',
       )}
     >
-      <View className="flex-row items-start gap-2.5">
-        <View className="mt-0.5 h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-subtle">
-          <Text variant="caption" numeric className="font-bold text-primary">
-            {number}
-          </Text>
+      <View className="flex-row items-start gap-2">
+        <Text numeric className="pt-3 text-sm font-semibold text-primary">{number}.</Text>
+        <View className="min-w-0 flex-1 gap-1 pt-2.5">
+          <Text selectable className="font-semibold">{senseDefinition(sense, mode)}</Text>
+          {sense.matchedQualifier ? <Text variant="caption">{sense.matchedQualifier}</Text> : null}
+          {sense.tags.length ? <Text variant="caption">{sense.tags.join(' · ')}</Text> : null}
         </View>
-        <Text selectable className="min-w-0 flex-1 text-base leading-6 text-foreground">
-          {senseDefinition(sense, mode)}
-        </Text>
+        <SaveWordButton
+          item={input}
+          saved={saved}
+          cardId={cardId}
+          controlled
+          iconOnly
+          disabled={tooLong || cooldown > 0}
+          variant="ghost"
+          onSaved={(card) => { setError(null); onCardChange(sense.id, card.id); }}
+          onDeleted={() => onCardChange(sense.id, null)}
+          onError={setError}
+        />
       </View>
-      {sense.matchedQualifier ? <Text variant="caption" className="pl-8 text-muted-foreground">{sense.matchedQualifier}</Text> : null}
-      {sense.tags.length ? (
-        <View className="flex-row flex-wrap gap-1.5 pl-8">
-          {sense.tags.map((tag, index) => <Badge key={`${tag}-${index}`} label={tag} tone="outline" />)}
-        </View>
-      ) : null}
       {examples.slice(0, expanded ? undefined : 2).map((example, index) => (
-        <View key={index} className="ml-8 gap-1 rounded-lg border-l-2 border-primary/40 bg-muted/45 px-3 py-2">
-          <Text selectable className="text-sm leading-5 text-foreground">{example.text}</Text>
+        <View key={index} className="ml-5 gap-0.5 border-l-2 border-primary/40 pl-3">
+          <Text selectable className="text-sm">{example.text}</Text>
           {mode === 'en-vi' && example.translation ? (
-            <Text selectable variant="caption" className="leading-4 text-muted-foreground">{example.translation}</Text>
+            <Text selectable variant="caption">{example.translation}</Text>
           ) : null}
         </View>
       ))}
@@ -66,35 +70,19 @@ export function LexiconSenseCard({ entry, sense, mode, number, highlighted, save
         <Button
           variant="ghost"
           size="sm"
-          shape="pill"
-          className="ml-6 self-start"
+          className="ml-5 min-h-11 self-start px-1"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded(value => !value)}
         >
           {expanded ? t('lexicon.showLess') : t('lexicon.moreExamples', { count: examples.length - 2 })}
         </Button>
       ) : null}
-      <View className="flex-row flex-wrap items-center justify-between gap-2 pl-8 pt-0.5">
-        <View className="min-w-0 flex-1 flex-row items-center gap-1">
-          {sense.translationStatus === 'VERIFIED' ? (
-            <>
-              <Icon icon={CheckCircle2} size="inline" tone="success" accessible={false} />
-              <Text variant="caption" className="font-medium text-success">{t('lexicon.verified')}</Text>
-            </>
-          ) : null}
+      {sense.translationStatus === 'VERIFIED' ? (
+        <View className="ml-5 flex-row items-center gap-1">
+          <Icon icon={CheckCircle2} size="inline" tone="success" />
+          <Text variant="caption" className="shrink font-medium text-success">{t('lexicon.verified')}</Text>
         </View>
-        <SaveWordButton
-          key={`${sense.id}-${saved}`}
-          item={input}
-          saved={saved}
-          disabled={tooLong || cooldown > 0}
-          variant="outline"
-          size="sm"
-          className="min-h-10 rounded-full px-3.5"
-          onSaved={() => { setError(null); onSaved(sense.id); }}
-          onError={setError}
-        />
-      </View>
+      ) : null}
       {tooLong ? <AlertBanner tone="warning" message={t('lexicon.saveTooLong')} /> : null}
       {error && !(error instanceof ApiError && error.status === 403) ? <AlertBanner tone="error" message={t(lexiconErrorKey(error, true))} /> : null}
       {cooldown > 0 ? <Text variant="caption">{t('lexicon.retryIn', { seconds: cooldown })}</Text> : null}
