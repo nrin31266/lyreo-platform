@@ -16,7 +16,7 @@ import { ProgressBar } from '@/components/ui/progress-bar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
-import { getMissions, isMissionClaimable, postMissionClaim, type Mission } from './gamification-api';
+import { getMissions, isMissionClaimable, postMissionClaim, REWARD_FRESH_MS, type Mission } from './gamification-api';
 import { groupMissions, missionAction } from './mission-actions';
 
 const claimKey = ['gamification', 'claim'] as const;
@@ -79,7 +79,8 @@ export function MissionList({ online }: { online: boolean }) {
   const missions = useQuery({
     queryKey: missionKey,
     queryFn: ({ signal }) => getMissions(client, signal),
-    refetchOnMount: 'always',
+    staleTime: REWARD_FRESH_MS,
+    refetchOnReconnect: 'always',
   });
   const { claim, claiming, handleClaim } = useClaimMission();
   const retry = () => void missions.refetch({ cancelRefetch: false });

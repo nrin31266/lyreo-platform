@@ -1,5 +1,6 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
@@ -9,6 +10,7 @@ import { HomeScreen } from '@/features/home/home-screen';
 import { HomeLevel, TodayMinutes } from '@/features/home/home-today';
 import { useTodayStudyMinutes } from '@/features/study-time/use-today-study-minutes';
 import { availability, pack as samplePack, unit as sampleUnit } from '@/features/vocabulary/__tests__/study-fixtures';
+import { invalidateDueReviewProgress } from '@/features/vocabulary/collections-queries';
 import { invalidateFlashcardProgress } from '@/features/vocabulary/flashcard-invalidation';
 import { APP_ROUTES } from '@/navigation/routes';
 
@@ -24,7 +26,6 @@ jest.mock('expo-image', () => ({ Image: 'ExpoImageFixture' }));
 jest.mock('@/features/study-time/use-today-study-minutes', () => ({ useTodayStudyMinutes: jest.fn(() => null) }));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: () => undefined }));
-jest.mock('@/features/entitlement/use-entitlements', () => ({ useEntitlements: () => ({ isPlus: false, getFeature: () => ({ granted: false }) }) }));
 jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptSheet: () => null }));
 jest.mock('@/providers/AppThemeProvider', () => {
   const theme = { mode: 'light', colors: require('@/theme').getSemanticTheme('light') };
@@ -44,6 +45,7 @@ jest.mock('react-i18next', () => ({
   }),
 }));
 
+const free = { tier: 'FREE', entitlements: [] };
 const next = {
   hasNext: true, pathId: 'path-1', pathName: 'Travel', sectionTitle: 'At the airport',
   itemId: 'item-1', contentType: 'LESSON', contentTitle: 'Checking in',
@@ -58,6 +60,7 @@ async function renderContinuation(continuation: () => Promise<unknown>, pathDeta
     if (url.endsWith('/gamification/missions')) return [{ missionId: 'm', recurrence: 'ONE_TIME', title: 'Claim me',
       completed: true, claimed: false, progress: 1, target: 1, periodEndsAt: null }];
     if (url.endsWith('/gamification/summary')) return { level: 7, currentStreak: 2, diamondBalance: 3 };
+    if (url.endsWith('/entitlements')) return free;
     if (url.endsWith('/analytics/overview')) return { hasHistory: true };
     if (url.endsWith('/curriculum/continue')) return continuation();
     if (pathDetail && url.endsWith('/curriculum/paths/path-1')) return pathDetail;
@@ -140,7 +143,8 @@ it('keeps paths reachable on failure, marks a stale continuation and recovers wi
 
 it('coalesces hidden Home invalidations and shows the new level and due count on return', async () => {
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000, gcTime: Infinity } } });
-  const packId = '3a3cc85f-191e-42d8-a787-bf6c4340696d';
+  const packId = samplePack.id;
+  const unit = sampleUnit();
   const calls: string[] = [];
   let level = 7;
   const request = jest.fn().mockImplementation(async (path: string) => {
@@ -148,12 +152,14 @@ it('coalesces hidden Home invalidations and shows the new level and due count on
     calls.push(url);
     if (url.endsWith('/gamification/missions')) return [];
     if (url.endsWith('/gamification/summary')) return { level, currentStreak: 2, diamondBalance: 3 };
+    if (url.endsWith('/entitlements')) return free;
     if (url.endsWith('/analytics/overview')) return { hasHistory: false };
     if (url.endsWith('/curriculum/continue')) return { hasNext: false };
     if (url.endsWith('/notifications')) return { unreadCount: 0 };
     if (url.endsWith('/vocabulary/due')) return { total: 10 - level };
-    if (url.endsWith('/vocabulary/packs')) return [{ id: packId, entryCount: 10, completedEntries: 2 }];
-    if (url.endsWith(`/vocabulary/packs/${packId}`)) return { modeAvailability: { GUESS_WORD: 4 } };
+    if (url.endsWith('/vocabulary/packs')) return [samplePack];
+    if (url.endsWith(`/vocabulary/packs/${packId}`)) return { pack: samplePack, units: [unit], modeAvailability: availability };
+    if (url.endsWith(`/vocabulary/units/${unit.id}`)) return unit;
     throw new Error('Unexpected path: ' + path);
   });
   jest.mocked(useApiClient).mockReturnValue({ request });
@@ -169,14 +175,24 @@ it('coalesces hidden Home invalidations and shows the new level and due count on
   try {
     expect(await view.findByText('7')).toBeTruthy();
     expect(await view.findByText('home.reviewCount: 3')).toBeTruthy();
-    await waitFor(() => expect(calls).toContain(`/api/v1/vocabulary/packs/${packId}`));
+    expect(await view.findByText('apple')).toBeTruthy();
+    expect(calls).not.toContain('/api/v1/analytics/overview');
+    calls.length = 0;
+    mockFocused = false;
+    await view.rerender(screen());
+    mockFocused = true;
+    await view.rerender(screen());
+    expect(view.getByText('apple')).toBeTruthy();
+    expect(calls).toEqual([]);
     mockFocused = false;
     await view.rerender(screen());
     level = 9;
     calls.length = 0;
     await act(async () => {
-      for (let i = 0; i < 3; i++) await invalidateFlashcardProgress(cache, packId);
-      await cache.invalidateQueries({ queryKey: queryKeys.vocabulary.due() });
+      for (let i = 0; i < 3; i++) {
+        await invalidateFlashcardProgress(cache, packId, unit.id);
+        await invalidateDueReviewProgress(cache);
+      }
       await cache.invalidateQueries({ queryKey: queryKeys.curriculum.all() });
     });
     expect(calls).toEqual([]);
@@ -186,9 +202,13 @@ it('coalesces hidden Home invalidations and shows the new level and due count on
     expect(await view.findByText('9')).toBeTruthy();
     expect(await view.findByText('home.reviewCount: 1')).toBeTruthy();
     expect(calls.sort()).toEqual([
-      '/api/v1/analytics/overview', '/api/v1/curriculum/continue', '/api/v1/gamification/missions', '/api/v1/gamification/summary',
-      '/api/v1/vocabulary/due', '/api/v1/vocabulary/packs', `/api/v1/vocabulary/packs/${packId}`,
+      '/api/v1/curriculum/continue', '/api/v1/entitlements', '/api/v1/gamification/missions', '/api/v1/gamification/summary',
+      '/api/v1/vocabulary/due', '/api/v1/vocabulary/packs', `/api/v1/vocabulary/packs/${packId}`, `/api/v1/vocabulary/units/${unit.id}`,
     ]);
+    calls.length = 0;
+    await fireEvent.press(view.getByText('home.weekTitle'));
+    expect(await view.findByText('home.weekEmpty')).toBeTruthy();
+    expect(calls).toEqual(['/api/v1/analytics/overview']);
   } finally {
     mockFocused = true;
     await view.unmount();
@@ -213,8 +233,9 @@ it('surfaces a due review and links a real claimable mission without auto-claimi
 });
 
 it('reveals a real meaning only on demand, opens the exact entry and never writes a review', async () => {
-  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
-  const fixture = { id: 'u', packId: 'p', entries: [
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30_000 } } });
+  cache.setQueryData(queryKeys.entitlements.all(), free);
+  const fixture = { id: 'u', packId: 'p', accessMode: 'PUBLIC', requiredFeatureKey: null, entries: [
     { id: 'skip', term: 'draft', content: { needsReview: true, senses: [{ meaningVi: 'draft' }] } },
     { id: 'word', term: 'itinerary', content: { senses: [{ meaningVi: 'lịch trình', definitionEn: 'route' }], examples: ['Check your itinerary.'] } },
   ] };
@@ -240,13 +261,15 @@ it('reveals a real meaning only on demand, opens the exact entry and never write
 });
 
 it('does not reveal cached word data once access to the protected unit has been denied', async () => {
-  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30_000 } } });
+  cache.setQueryData(queryKeys.entitlements.all(), free);
   const unit = { id: 'u', packId: 'p', accessMode: 'FEATURE', requiredFeatureKey: 'vocabulary.plus-packs',
     entries: [{ id: 'w', term: 'private sample', content: { senses: [{ meaningVi: 'sample' }] } }] };
   cache.setQueryData(queryKeys.vocabulary.unit('u'), unit);
   const request = jest.fn().mockResolvedValue(unit);
   jest.mocked(useApiClient).mockReturnValue({ request });
-  const pack = { pack: { ...samplePack, id: 'p' }, units: [{ ...sampleUnit(), id: 'u' }], modeAvailability: availability, attribution: null };
+  const pack = { pack: { ...samplePack, id: 'p', accessMode: 'FEATURE' as const, requiredFeatureKey: unit.requiredFeatureKey },
+    units: [{ ...sampleUnit(), id: 'u' }], modeAvailability: availability, attribution: null };
   const view = await render(<QueryClientProvider client={cache}><DailyWord pack={pack} day={1} /></QueryClientProvider>);
   try {
     expect(view.queryByText('private sample')).toBeNull();
@@ -254,6 +277,24 @@ it('does not reveal cached word data once access to the protected unit has been 
     await waitFor(() => expect(cache.isFetching()).toBe(0));
     expect(view.queryByText('private sample')).toBeNull();
     expect(view.queryByText('home.reveal')).toBeNull();
+  } finally { await view.unmount(); cache.clear(); }
+});
+
+it('does not reuse a public unit while revalidating a pack that now requires access', async () => {
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 30_000 } } });
+  const unit = sampleUnit();
+  cache.setQueryData(queryKeys.entitlements.all(), free);
+  cache.setQueryData(queryKeys.vocabulary.unit(unit.id), unit);
+  const request = jest.fn().mockResolvedValue(unit); // stale unit response still claims public
+  jest.mocked(useApiClient).mockReturnValue({ request });
+  const pack = { pack: { ...samplePack, accessMode: 'FEATURE' as const, requiredFeatureKey: 'vocabulary.plus-packs' },
+    units: [unit], modeAvailability: availability, attribution: null };
+  const view = await render(<QueryClientProvider client={cache}><DailyWord pack={pack} day={1} /></QueryClientProvider>);
+  try {
+    expect(view.queryByText('apple')).toBeNull();
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(cache.isFetching()).toBe(0));
+    expect(view.queryByText('apple')).toBeNull();
   } finally { await view.unmount(); cache.clear(); }
 });
 
@@ -294,6 +335,38 @@ it('refreshes time-sensitive data on return after UTC rollover, not on an ordina
     clock.mockRestore();
     await view.unmount();
     cache.clear();
+  }
+});
+
+it('defers the UTC day transition in the background and invalidates just once when active again', async () => {
+  jest.useFakeTimers({ now: 13 * DAY_MS - 500 });
+  const cache = new QueryClient({ defaultOptions: { queries: { gcTime: Infinity } } });
+  const invalidate = jest.spyOn(cache, 'invalidateQueries');
+  let onChange!: (state: AppStateStatus) => void;
+  const previous = AppState.currentState;
+  AppState.currentState = 'active';
+  jest.spyOn(AppState, 'addEventListener').mockImplementationOnce((type, callback) => {
+    if (type === 'change') onChange = callback;
+    return { remove: jest.fn() };
+  });
+  function DayProbe() { useHomeDay(); return null; }
+  const view = await render(<QueryClientProvider client={cache}><DayProbe /></QueryClientProvider>);
+  try {
+    await act(async () => {
+      AppState.currentState = 'background';
+      onChange('background');
+      jest.advanceTimersByTime(1000);
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+    await act(async () => { AppState.currentState = 'active'; onChange('active'); onChange('active'); });
+    expect(invalidate).toHaveBeenCalledTimes(4);
+    await act(async () => { onChange('active'); });
+    expect(invalidate).toHaveBeenCalledTimes(4);
+  } finally {
+    await view.unmount();
+    AppState.currentState = previous;
+    cache.clear();
+    jest.useRealTimers();
   }
 });
 

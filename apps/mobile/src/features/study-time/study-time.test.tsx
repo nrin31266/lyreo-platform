@@ -92,6 +92,28 @@ it('counts progressing playback but not paused, advertising, loading or hidden i
   expect(AsyncStorage.setItem).toHaveBeenCalledWith(expect.any(String), JSON.stringify({ day, ms: 2000 }));
 });
 
+it('keeps the Android drawer pause across a new practice scope while the screen is still blurred', async () => {
+  let scope: string | undefined = 'first';
+  let onPosition: ((ms: number) => void) | undefined;
+  const subscribePosition = (callback: (ms: number) => void) => {
+    onPosition = callback;
+    return () => { onPosition = undefined; };
+  };
+  const hook = await renderHook(() => usePracticeActivity(scope, { isPlaying: true, subscribePosition } as PlaybackController));
+  status('blur');
+  scope = undefined;
+  await hook.rerender({});
+  scope = 'second';
+  await hook.rerender({});
+  const tick = (position: number) => { jest.advanceTimersByTime(1000); onPosition?.(position); };
+  tick(0); tick(1000); tick(2000);
+  status('focus');
+  tick(3000); tick(4000);
+  await hook.unmount();
+  expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
+  expect(AsyncStorage.setItem).toHaveBeenCalledWith(expect.any(String), JSON.stringify({ day, ms: 1000 }));
+});
+
 it('reads serialized batches, resets at local midnight, and does not leak a stale reply across accounts', async () => {
   const home = await renderHook(useTodayStudyMinutes);
   expect(home.result.current).toBeNull();

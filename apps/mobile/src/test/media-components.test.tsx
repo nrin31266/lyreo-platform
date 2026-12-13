@@ -680,6 +680,8 @@ it('AuthImage sends Bearer + ETag headers, retries once on 401, and renders 403/
   expect((retriedProps.source as { headers: Record<string, string> }).headers.Authorization).toBe(
     'Bearer access-token-2',
   );
+  expect(retriedProps.source).toEqual(expect.objectContaining({ cacheKey: 'pack-1' }));
+  expect(retriedProps.recyclingKey).toBe('pack-1');
 
   await act(async () => {
     (retriedProps.onError as (event: { error: string }) => void)({

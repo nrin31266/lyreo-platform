@@ -153,6 +153,21 @@ function getHeaderCaseInsensitive(
   return undefined;
 }
 
+// Playback reuses one file for the entire clip. Never promote a successful
+// HTTP response that only contains a fragment (or no audio at all).
+function hasCompleteAudio({ status, headers }: AudioDownloadResponse, size: number): boolean {
+  if (!Number.isSafeInteger(size) || size <= 0) return false;
+  if (status === 206) {
+    const range = getHeaderCaseInsensitive(headers, 'Content-Range')?.trim().toLowerCase();
+    if (range !== `bytes 0-${size - 1}/${size}`) return false;
+  } else if (status !== 200) return false;
+
+  // Native and web transports can decode content before reporting file size.
+  const encoding = getHeaderCaseInsensitive(headers, 'Content-Encoding')?.trim().toLowerCase();
+  const length = getHeaderCaseInsensitive(headers, 'Content-Length');
+  return (!!encoding && encoding !== 'identity') || length === undefined || Number(length) === size;
+}
+
 export function parseRetryAfterSeconds(headers: Record<string, string>): number | undefined {
   const raw = getHeaderCaseInsensitive(headers, 'Retry-After');
   if (!raw) return undefined;
@@ -768,6 +783,16 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       });
     }
 
+    const sizeBytes = await driver.getFileSize(partFileName);
+    if (!hasCompleteAudio(response, sizeBytes) || sizeBytes > maxBytes) {
+      await discardFailedResponse();
+      throw new AudioCacheError({
+        kind: 'network',
+        status: response.status,
+        message: sizeBytes > maxBytes ? 'Audio exceeds cache capacity' : 'Incomplete audio download',
+      });
+    }
+
     const extension = inferAudioExtension(url, response.mimeType, response.headers);
     const finalFileName = `${key}${extension}`;
 
@@ -789,7 +814,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
         throw new AudioCacheError({ kind: 'notFound', status: 404 });
       }
       await driver.moveFile(partFileName, finalFileName);
-      const sizeBytes = await driver.getFileSize(finalFileName);
+      if (startGeneration !== generation) throw new AudioCacheError({ kind: 'purged' });
       const timestamp = now();
 
       const index = await loadIndexUnsafe();
@@ -813,6 +838,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       if (expiresAtMs !== undefined) await pruneRecordingsUnsafe(index);
       await persistIndexUnsafe(index);
       const uri = await resolveUri(finalFileName);
+      if (startGeneration !== generation) throw new AudioCacheError({ kind: 'purged' });
       if (expiresAtMs !== undefined && expiresAtMs <= now()) {
         await pruneRecordingsUnsafe(index);
         throw new AudioCacheError({ kind: 'notFound', status: 404 });
@@ -856,8 +882,9 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
         return null;
       }
 
-      const exists = await getDriver().fileExists(entry.fileName);
-      if (!exists) {
+      const sizeBytes = await getDriver().getFileSize(entry.fileName);
+      if (sizeBytes <= 0 || sizeBytes !== entry.sizeBytes) {
+        await getDriver().deleteFile(entry.fileName).catch(() => undefined);
         delete index.entries[key];
         await persistIndexUnsafe(index);
         return null;

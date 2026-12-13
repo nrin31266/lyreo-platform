@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useRouter } from 'expo-router';
 import { ArrowUpRight, Bell, ChevronDown, ChevronRight, ChevronUp, Gift, Target } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, Platform, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
@@ -27,6 +27,7 @@ export function useHomeDay() {
   const focused = useIsFocused();
   const cache = useQueryClient();
   const [day, setDay] = useState(() => Math.floor(Date.now() / DAY_MS));
+  const currentDay = useRef(day);
   useEffect(() => {
     if (!focused) return;
     let timer: ReturnType<typeof setTimeout>;
@@ -34,7 +35,9 @@ export function useHomeDay() {
       clearTimeout(timer);
       const now = Date.now();
       const today = Math.floor(now / DAY_MS);
-      if (today !== day) {
+      if (today !== currentDay.current) {
+        // A resumed timer and the AppState event may run before React commits.
+        currentDay.current = today;
         setDay(today);
         // A new UTC day also changes the streak, rolling week and due queue.
         for (const queryKey of [queryKeys.gamification.missions(), queryKeys.gamification.summary(),
@@ -44,10 +47,13 @@ export function useHomeDay() {
       }
       timer = setTimeout(sync, DAY_MS - now % DAY_MS + 100);
     };
-    sync();
-    const subscription = AppState.addEventListener('change', state => { if (state === 'active') sync(); });
+    if (AppState.currentState !== 'background' && AppState.currentState !== 'inactive') sync();
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') sync();
+      else clearTimeout(timer);
+    });
     return () => { clearTimeout(timer); subscription.remove(); };
-  }, [cache, day, focused]);
+  }, [cache, focused]);
   return day;
 }
 
@@ -112,8 +118,9 @@ export function HomeMissions() {
 export function DailyWord({ pack, day }: { pack?: StudyPackDetail; day: number }) {
   const { t } = useTranslation(['mobile', 'common']);
   const pick = dailyUnit(pack?.units ?? [], day);
-  const query = useVocabularyUnit(pick?.unit.id ?? null);
-  const access = useStudyAccess(query.data);
+  const focused = useIsFocused();
+  const query = useVocabularyUnit(pick?.unit.id ?? null, pack?.pack.accessMode === 'PUBLIC' ? 'preview' : 'study');
+  const access = useStudyAccess(query.data, { subscribed: focused });
   if (!pick || !pack) return null;
   if (query.isLoading) return <Skeleton className="h-36 w-full" />;
   if (query.isError || query.isPaused) return <View className="gap-1">
@@ -122,6 +129,7 @@ export function DailyWord({ pack, day }: { pack?: StudyPackDetail; day: number }
   </View>;
   const unit = query.data;
   if (!unit || unit.id !== pick.unit.id || unit.packId !== pack.pack.id) return null;
+  if (unit.accessMode !== pack.pack.accessMode || unit.requiredFeatureKey !== pack.pack.requiredFeatureKey) return null;
   if (access.blocked || (unit.accessMode === 'FEATURE' && (query.isFetching || access.isFetching))) return null;
   const entry = dailyEntry(unit.entries, pick.round);
   return entry ? <WordCard key={`${day}:${entry.id}`} entry={entry} unitId={unit.id} /> : null;

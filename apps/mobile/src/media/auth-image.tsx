@@ -159,12 +159,6 @@ function ImageRequest({
     headers['If-None-Match'] = etag;
   }
 
-  const effectiveCacheKey = cacheKey
-    ? retryCount > 0
-      ? `${cacheKey}:retry:${retryCount}`
-      : cacheKey
-    : undefined;
-
   if ((!uri || errorStatus !== null) && (locked || errorStatus === 403)) {
     return (
       <View
@@ -232,16 +226,17 @@ function ImageRequest({
     );
   }
 
+  // Renew the native request after a 401, not the asset's disk identity.
   const imageElement = (
     <Image
       key={`${uri}-${retryCount}`}
       source={{
         uri,
         headers: Object.keys(headers).length > 0 ? headers : undefined,
-        cacheKey: effectiveCacheKey,
+        cacheKey,
       }}
       accessibilityLabel={locked ? undefined : accessibilityLabel}
-      recyclingKey={effectiveCacheKey ?? uri}
+      recyclingKey={cacheKey ?? uri}
       contentFit={contentFit}
       cachePolicy={cachePolicy}
       transition={transition}

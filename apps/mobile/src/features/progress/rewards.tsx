@@ -22,7 +22,7 @@ import { cn } from '@/lib/utils';
 import { levelProgress } from './level-progress';
 import { MissionList } from './mission-list';
 import {
-  getAchievementBadge, getAchievements, getLedger, getRewardSummary, type Achievement, type RewardSummary,
+  getAchievementBadge, getAchievements, getLedger, getRewardSummary, REWARD_FRESH_MS, type Achievement, type RewardSummary,
 } from './gamification-api';
 
 const panels = ['missions', 'achievements', 'ledger'] as const;
@@ -85,6 +85,8 @@ export function Rewards() {
   const { data, dataUpdatedAt, isError, refetch } = useQuery({
     queryKey: queryKeys.gamification.summary(),
     queryFn: ({ signal }) => getRewardSummary(client, signal),
+    staleTime: REWARD_FRESH_MS,
+    refetchOnReconnect: 'always',
   });
   useFocusEffect(useCallback(() => {
     // Mission windows and streaks roll over at UTC midnight, even if this tab stays open.
@@ -92,12 +94,19 @@ export function Rewards() {
     function refresh() {
       clearTimeout(timer);
       // Hide yesterday's completion and claim buttons even if a refetch is offline.
-      setToday(utcDay(Date.now()));
+      const day = utcDay(Date.now());
+      setToday(day);
       const next = new Date();
       next.setUTCHours(24, 0, 0, 0);
       timer = setTimeout(refresh, Math.max(1_000, next.getTime() - Date.now()));
-      void cache.invalidateQueries({ queryKey: queryKeys.gamification.summary() }, { cancelRefetch: false });
-      void cache.invalidateQueries({ queryKey: queryKeys.gamification.missions() }, { cancelRefetch: false });
+      // A recent Home response is valid here too, except across UTC midnight.
+      // Study submissions and claims explicitly invalidate these shared keys.
+      for (const queryKey of [queryKeys.gamification.summary(), queryKeys.gamification.missions()]) {
+        const entry = cache.getQueryCache().find({ queryKey });
+        if (entry && (utcDay(entry.state.dataUpdatedAt) !== day || entry.isStaleByTime(REWARD_FRESH_MS))) {
+          void cache.invalidateQueries({ queryKey }, { cancelRefetch: false });
+        }
+      }
     }
     refresh();
     const resume = AppState.addEventListener('change', state => { if (state === 'active') refresh(); });

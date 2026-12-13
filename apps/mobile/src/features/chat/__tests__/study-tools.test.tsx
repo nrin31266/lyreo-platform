@@ -90,6 +90,44 @@ it('snaps a fast drag to the nearest safe edge without also opening the menu', a
     side: 'left', fraction: 0,
   })));
   expect(screen.queryByText('studyTools.lookup')).toBeNull();
+  expect(screen.getByTestId('study-tools-edge')).toHaveStyle({ left: 0, width: 36 });
+  expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
+  await screen.unmount();
+});
+
+it('lets the OS cancel a swipe without saving the provisional position or opening a menu', async () => {
+  const screen = await render(<TutorProvider />, { wrapper: wrapper() });
+  await act(async () => {
+    fireGestureHandler<PanGesture>(getByGestureTestId('study-tools-handle'), [
+      { state: State.BEGAN, translationX: 0, translationY: 0 },
+      { state: State.ACTIVE, translationX: -180, translationY: 10 },
+      { state: State.CANCELLED, translationX: -2000, translationY: 120 },
+    ]);
+  });
+  expect(screen.getByTestId('study-tools-edge')).toHaveStyle({ right: 0 });
+  expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('study-tools-menu')).toBeNull();
+  await screen.unmount();
+});
+
+it('opens from a tap on either outer lip without a duplicate accessibility action or drag', async () => {
+  const screen = await render(<TutorProvider />, { wrapper: wrapper() });
+  const right = screen.getByTestId('study-tools-edge');
+  expect(right).toHaveStyle({ right: 0, height: 40, width: 36 });
+  const lip = screen.getByTestId('study-tools-edge-tap');
+  expect(lip.props.accessible).toBe(false);
+  expect(screen.getAllByRole('button', { name: 'studyTools.open' })).toHaveLength(1);
+  await fireEvent.press(lip);
+  expect(screen.queryByTestId('study-tools-edge')).toBeNull();
+  expect(screen.getByTestId('study-tools-menu')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('studyTools.toLeft'));
+  expect(screen.getByTestId('study-tools-menu')).toHaveStyle({ left: 80 });
+  await fireEvent.press(screen.getByLabelText('studyTools.close'));
+  expect(screen.queryByTestId('study-tools-menu')).toBeNull();
+  expect(screen.getByTestId('study-tools-edge')).toHaveStyle({ left: 0, height: 40, width: 36 });
+  await fireEvent.press(screen.getByTestId('study-tools-edge-tap'));
+  expect(screen.getByTestId('study-tools-menu')).toBeTruthy();
+  expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
   await screen.unmount();
 });
 
@@ -136,6 +174,7 @@ it('keeps path rows clear and opens both tools from the catalog header, then res
   try {
     await screen.findByText('Chinh phục TOEIC 800+');
     expect(screen.queryByLabelText('studyTools.open')).toBeNull();
+    expect(screen.queryByTestId('study-tools-edge')).toBeNull();
     expect(AsyncStorage.getItem).not.toHaveBeenCalledWith(dockPreferenceKey);
     await fireEvent.press(screen.getByRole('button', { name: 'studyTools.lookup' }));
     await screen.findByLabelText('lexicon.searchLabel');

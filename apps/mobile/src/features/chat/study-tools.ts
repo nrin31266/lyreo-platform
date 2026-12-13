@@ -48,10 +48,30 @@ export function dockBounds(width: number, height: number, insets: {
   const top = insets.top + 64;
   const bottom = height - Math.max(insets.bottom + 80, tabHeight + 16) - handleSize;
   if (bottom < top || right - left < 160) return null;
-  return { left, right, top, bottom };
+  return { left, right, top, bottom, viewportWidth: width };
 }
 
 export type DockBounds = NonNullable<ReturnType<typeof dockBounds>>;
+
+// Extend the tab right through any lateral inset. The 48dp drag and accessibility
+// handle stays in the safe rectangle, separate from the tap-only outer lip.
+export const tabWidth = 24;
+export const tabHeight = 40;
+
+export function edgeFill(bounds: DockBounds, side: DockPosition['side']) {
+  const gap = side === 'left' ? bounds.left : bounds.viewportWidth - bounds.right - handleSize;
+  return { [side]: 0, width: gap + tabWidth / 2 };
+}
+
+export function menuFrame(bounds: DockBounds, position: DockPosition, height: number) {
+  const maxHeight = bounds.bottom - bounds.top + handleSize;
+  const center = bounds.top + (bounds.bottom - bounds.top) * position.fraction + handleSize / 2;
+  const size = Math.min(maxHeight, height);
+  const top = Math.max(bounds.top, Math.min(center - size / 2, bounds.top + maxHeight - size));
+  const width = Math.min(224, bounds.right - bounds.left - 8);
+  const left = position.side === 'left' ? bounds.left + handleSize + 8 : bounds.right - width - 8;
+  return { left, width, top, maxHeight };
+}
 
 export function snapPosition(x: number, y: number, bounds: DockBounds): DockPosition {
   'worklet';

@@ -89,9 +89,21 @@ function StarterPlan({ profile, differs, start }: SavedPlan & { start: () => voi
 }
 
 export function OnboardingScreen() {
+  const gate = useOptionalLearnerGate();
+  // AppGateStack owns the loading and error states. A different learner must
+  // never inherit a draft, pending request or result from the previous one.
+  if (gate?.status !== 'ready') return null;
+  return <OnboardingSteps key={gate.me.id} learnerId={gate.me.id}
+    onboarded={gate.onboarded} markOnboarded={gate.markOnboarded} />;
+}
+
+function OnboardingSteps({ learnerId, onboarded, markOnboarded }: {
+  learnerId: string;
+  onboarded: boolean;
+  markOnboarded: (profile: LearnerProfileDto) => void;
+}) {
   const client = useApiClient();
   const router = useRouter();
-  const gate = useOptionalLearnerGate();
   const { t } = useTranslation('mobile');
   const { fontScale } = useWindowDimensions();
 
@@ -175,12 +187,16 @@ export function OnboardingScreen() {
     try {
       const saved = await completeOnboarding(client, payload, controller.signal);
       if (controller.signal.aborted) return;
+      if (saved.learnerId !== learnerId) {
+        setSubmitError(t('onboarding.submitFailed'));
+        return;
+      }
       // Core returns the first saved profile on retries. A null score preserves an existing target.
       const differs = saved.goal !== payload.goal || saved.currentLevel !== payload.currentLevel
         || saved.dailyMinutes !== payload.dailyMinutes
         || (payload.toeicTargetScore !== null && saved.toeicTargetScore !== payload.toeicTargetScore);
       setCompleted({ profile: saved, differs });
-      gate?.markOnboarded(saved);
+      markOnboarded(saved);
     } catch (error) {
       if (controller.signal.aborted) return;
       const mapped = mapOnboardingFieldErrors(error);
@@ -206,7 +222,7 @@ export function OnboardingScreen() {
   }
 
   if (completed) return <StarterPlan {...completed} start={start} />;
-  if (gate?.onboarded) return <Redirect href={APP_ROUTES.tabs.home} />;
+  if (onboarded) return <Redirect href={APP_ROUTES.tabs.home} />;
 
   const progressLabel = t('onboarding.stepLabel', { step, total: 3 });
   const heading = t(`onboarding.step${step}Title`);

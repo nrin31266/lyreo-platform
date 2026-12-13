@@ -627,6 +627,84 @@ test('foreground playback starts a fresh flight when an aborted warmup finishes 
   assert.deepEqual([...harness.files.values()], [64]);
 });
 
+const audioFixtureAuth = { getValidAccessToken: async () => 'fixture', refreshSession: async () => null };
+
+test('incomplete audio and over-budget downloads never evict a good clip or become playable', async () => {
+  const valid = { status: 200, headers: {}, mimeType: 'audio/mpeg', bytes: 32 };
+  let next: AudioDownloadResponse & { bytes: number } = valid;
+  const harness = createMemoryAudioCacheDriver(async () => next);
+  const cache = createAudioCache({ driver: harness.driver, maxBytes: 100 });
+  const good = 'https://core.lyreo.test/good.mp3';
+  const pending = 'https://core.lyreo.test/incoming.mp3';
+  const original = await cache.getCachedAudioUri(good, audioFixtureAuth);
+  const invalid: typeof next[] = [
+    { ...valid, status: 204, bytes: 0 },
+    { ...valid, bytes: 0 },
+    { ...valid, status: 206, headers: { 'content-range': 'bytes 0-7/32' }, bytes: 8 },
+    { ...valid, headers: { 'Content-Length': '32' }, bytes: 8 },
+    { ...valid, bytes: 101 },
+  ];
+  for (next of invalid) {
+    await assert.rejects(cache.getCachedAudioUri(pending, audioFixtureAuth), { kind: 'network' });
+    assert.deepEqual([...harness.files.values()], [32]);
+    assert.equal(await cache.getCachedAudioUri(good, audioFixtureAuth), original);
+  }
+  next = valid;
+  assert.match(await cache.getCachedAudioUri(pending, audioFixtureAuth), /\.mp3$/);
+  assert.equal(harness.getDownloadCalls(), invalid.length + 2);
+});
+
+test('whole audio ranges and decoded responses are still cached', async () => {
+  const harness = createMemoryAudioCacheDriver(async (url): Promise<AudioDownloadResponse & { bytes: number }> => (
+    url.endsWith('range.mp3')
+      ? { status: 206, headers: { 'Content-Range': 'bytes 0-31/32' }, mimeType: 'audio/mpeg', bytes: 32 }
+      : { status: 200, headers: { 'Content-Encoding': 'gzip', 'Content-Length': '20' }, mimeType: 'audio/mpeg', bytes: 32 }
+  ));
+  const cache = createAudioCache({ driver: harness.driver });
+  for (const name of ['range', 'decoded']) {
+    const url = `https://core.lyreo.test/${name}.mp3`;
+    await cache.getCachedAudioUri(url, audioFixtureAuth);
+    await cache.getCachedAudioUri(url, audioFixtureAuth);
+  }
+  assert.equal(harness.getDownloadCalls(), 2);
+});
+
+test('a degraded audio cache hit is repaired once even with concurrent readers', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({
+    status: 200, headers: {}, mimeType: 'audio/mpeg', bytes: 32,
+  }));
+  const cache = createAudioCache({ driver: harness.driver });
+  const play = () => cache.getCachedAudioUri('https://core.lyreo.test/example.mp3', audioFixtureAuth);
+  const uri = await play();
+  harness.files.set([...harness.files.keys()][0]!, 8);
+  assert.deepEqual(await Promise.all([play(), play()]), [uri, uri]);
+  assert.equal(await play(), uri);
+  assert.equal(harness.getDownloadCalls(), 2);
+  assert.deepEqual([...harness.files.values()], [32]);
+});
+
+test('a purge during audio promotion cannot return a stale playback URI to the old session', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/mpeg' }));
+  let started!: () => void;
+  let release!: () => void;
+  const moved = new Promise<void>(resolve => { started = resolve; });
+  const resume = new Promise<void>(resolve => { release = resolve; });
+  const moveFile = harness.driver.moveFile;
+  harness.driver.moveFile = async (from, to) => {
+    await moveFile(from, to);
+    started();
+    await resume;
+  };
+  const cache = createAudioCache({ driver: harness.driver });
+  const pending = cache.getCachedAudioUri('https://core.lyreo.test/logout.mp3', audioFixtureAuth);
+  await moved;
+  const purge = cache.purgeAudioCache();
+  release();
+  await assert.rejects(pending, { kind: 'purged' });
+  await purge;
+  assert.equal(harness.files.size, 0);
+});
+
 test('a logout while computing an audio key stops the old caller before it can populate the new session cache', async () => {
   const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/mpeg' }));
   let release!: (digest: string) => void;

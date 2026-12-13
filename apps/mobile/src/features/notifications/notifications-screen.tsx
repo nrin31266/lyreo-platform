@@ -1,5 +1,5 @@
 import { onlineManager, type InfiniteData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
 import { Bell, BookOpen, CheckCheck, ChevronRight, Gift, MailOpen, Tag, type LucideIcon } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, View, useWindowDimensions } from 'react-native';
@@ -24,7 +24,7 @@ import {
   getNotificationPage, markNotificationsRead, mergeNotificationPages, notificationDestinations,
   type Announcement, type NotificationCategory, type NotificationPage,
 } from './notification-api';
-import { useUnreadNotifications } from './use-unread-notifications';
+import { INBOX_FRESH_MS, useUnreadNotifications } from './use-unread-notifications';
 
 const categoryIcons: Record<NotificationCategory, LucideIcon> = {
   SYSTEM: Bell,
@@ -36,6 +36,7 @@ const categoryIcons: Record<NotificationCategory, LucideIcon> = {
 export function NotificationsScreen() {
   const { t, i18n } = useTranslation(['mobile', 'common']);
   const online = useQueryOnline();
+  const focused = useIsFocused();
   const router = useRouter();
   const { width, fontScale } = useWindowDimensions();
   const client = useApiClient();
@@ -47,6 +48,9 @@ export function NotificationsScreen() {
   const visit = useRef(0);
   const badgeQuery = () => cache.getQueryCache().find({ queryKey: queryKeys.notifications.unreadCount() });
   const feed = useInfiniteQuery({
+    // Do not replay every loaded page on a quick tab switch or while hidden.
+    subscribed: focused,
+    staleTime: INBOX_FRESH_MS,
     queryKey: queryKeys.notifications.feed(unreadOnly),
     initialPageParam: 0,
     queryFn: async ({ pageParam, signal }) => {
@@ -65,10 +69,7 @@ export function NotificationsScreen() {
     getNextPageParam: page => page.hasMore ? page.page + 1 : undefined,
   });
   const { refetch: refetchFeed } = feed;
-  useFocusEffect(useCallback(() => {
-    if (!mutationLock.current) void refetchFeed({ cancelRefetch: false });
-    return () => { visit.current += 1; };
-  }, [refetchFeed]));
+  useFocusEffect(useCallback(() => () => { visit.current += 1; }, []));
   const items = useMemo(() => mergeNotificationPages(feed.data?.pages ?? []), [feed.data]);
   const mark = useMutation({
     onMutate: badgeQuery,

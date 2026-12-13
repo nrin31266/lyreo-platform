@@ -7,6 +7,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
+import { registerPurgeHandler } from '@/api/purge-registry';
 import { layout, motion, spacing } from '@/theme';
 import { alertTones, type AlertTone } from './alert-banner';
 import { Icon } from './icon';
@@ -29,6 +30,10 @@ export function ToastProvider({ children }: PropsWithChildren) {
   // A finishing swipe or timer must not clear a newer notification.
   const dismiss = useCallback(() => setToast(current => current === toast ? null : current), [toast]);
   const api = useMemo(() => ({ showToast }), [showToast]);
+
+  // ToastProvider outlives the authenticated stack. Clear the old learner's
+  // message and action even on rejected refreshes that emit no logout event.
+  useEffect(() => registerPurgeHandler('mobile:toast', () => setToast(null)), []);
 
   useEffect(() => {
     if (!toast) return;

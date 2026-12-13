@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { useKeyboardState } from 'react-native-keyboard-controller';
-import Animated, { FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, FadeIn, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { getTabBarSizing } from '@/components/navigation/modern-tab-bar';
@@ -14,7 +14,8 @@ import { IconButton } from '@/components/ui/icon-button';
 import { useModalOverlayActive } from '@/components/ui/modal-overlay';
 import { Text } from '@/components/ui/text';
 import {
-  defaultPosition, dockBounds, dockPreferenceKey, handleSize, readPosition, shiftPosition, snapPosition,
+  defaultPosition, dockBounds, dockPreferenceKey, edgeFill, handleSize, menuFrame, readPosition, shiftPosition,
+  snapPosition, tabHeight, tabWidth,
   type DockBounds, type DockPosition,
 } from './study-tools';
 
@@ -67,10 +68,19 @@ function DockHandle({ bounds, position, move, onAsk, onLookup }: Actions & {
   const originX = useSharedValue(startX);
   const originY = useSharedValue(startY);
   const duration = reduced ? 0 : 160;
+  const released = useRef<DockPosition | null>(null);
+  const commitDrag = useCallback((next: DockPosition) => {
+    // The UI thread already started snapping. Do not restart that animation on commit.
+    released.current = next;
+    move(next);
+  }, [move]);
   useEffect(() => {
+    const snapped = released.current === position;
+    released.current = null;
+    if (snapped) return;
     x.set(withTiming(startX, { duration }));
     y.set(withTiming(startY, { duration }));
-  }, [duration, startX, startY, x, y]);
+  }, [duration, position, startX, startY, x, y]);
 
   useEffect(() => {
     if (!expanded) return;
@@ -83,34 +93,51 @@ function DockHandle({ bounds, position, move, onAsk, onLookup }: Actions & {
 
   const pan = useMemo(() => Gesture.Pan().withTestId('study-tools-handle').enabled(!expanded).minDistance(8)
     .onStart(() => {
-      originX.set(x.get());
-      originY.set(y.get());
+      cancelAnimation(x);
+      cancelAnimation(y);
+      originX.set(Math.max(bounds.left, Math.min(bounds.right, x.get())));
+      originY.set(Math.max(bounds.top, Math.min(bounds.bottom, y.get())));
     })
     .onUpdate(event => {
       x.set(Math.max(bounds.left, Math.min(bounds.right, originX.get() + event.translationX)));
       y.set(Math.max(bounds.top, Math.min(bounds.bottom, originY.get() + event.translationY)));
     })
-    .onEnd(event => {
+    .onEnd((event, success) => {
+      if (!success) return;
       // Fast swipes can finish before the last update frame is delivered.
       const next = snapPosition(originX.get() + event.translationX, originY.get() + event.translationY, bounds);
       x.set(withTiming(bounds[next.side], { duration }));
       y.set(bounds.top + (bounds.bottom - bounds.top) * next.fraction);
-      scheduleOnRN(move, next);
+      scheduleOnRN(commitDrag, next);
     })
     .onFinalize((_event, success) => {
       if (!success) {
         x.set(withTiming(startX, { duration }));
         y.set(withTiming(startY, { duration }));
       }
-    }), [bounds, duration, expanded, move, originX, originY, startX, startY, x, y]);
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { translateY: y.get() }] }));
+    }), [bounds, commitDrag, duration, expanded, originX, originY, startX, startY, x, y]);
+  // Clamp the rendered coordinates as well as drag updates: rotations and split
+  // view resize the safe rectangle before an in-flight snap can finish.
+  const style = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: Math.max(bounds.left, Math.min(bounds.right, x.get())) },
+      { translateY: Math.max(bounds.top, Math.min(bounds.bottom, y.get())) },
+    ],
+  }));
   const left = position.side === 'left';
+  const edge = edgeFill(bounds, position.side);
+  const hideOffset = left ? -edge.width : edge.width;
+  // Move the lip fully offscreen while detached. Opacity alone would leave an
+  // invisible tap target behind when a drag or a side change is in progress.
+  const edgeStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: hideOffset * Math.min(1, Math.abs(x.get() - startX) / 8) },
+      { translateY: Math.max(bounds.top, Math.min(bounds.bottom, y.get())) },
+    ],
+  }));
   const action = (name: string) => {
     if (name === 'flip' || name === 'up' || name === 'down') move(shiftPosition(position, name));
   };
-  const maxHeight = bounds.bottom - bounds.top + handleSize;
-  const top = Math.max(bounds.top, Math.min(startY + handleSize / 2 - menuHeight / 2, bounds.top + maxHeight - menuHeight));
-  const width = Math.min(224, bounds.right - bounds.left - 8);
   const toggleLabel = t(expanded ? 'studyTools.close' : 'studyTools.open');
   const controls = [
     { name: 'up', label: t('studyTools.up'), icon: ArrowUp, disabled: position.fraction <= 0 },
@@ -122,6 +149,14 @@ function DockHandle({ bounds, position, move, onAsk, onLookup }: Actions & {
     accessibilityViewIsModal={expanded} onAccessibilityEscape={() => setExpanded(false)}>
     {expanded ? <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill}
       onPress={() => setExpanded(false)} /> : null}
+    {!expanded ? <Animated.View testID="study-tools-edge" pointerEvents="box-none" accessible={false}
+      importantForAccessibility="no" className="absolute bg-primary"
+      style={[{ top: (handleSize - tabHeight) / 2, height: tabHeight, ...edge }, edgeStyle]}>
+      {/* A tap on the visible lip must not open an unrelated card underneath.
+          No pan handler, gesture exclusion rect, or second accessibility target. */}
+      <Pressable testID="study-tools-edge-tap" accessible={false} importantForAccessibility="no"
+        focusable={false} pressRetentionOffset={0} style={StyleSheet.absoluteFill} onPress={() => setExpanded(true)} />
+    </Animated.View> : null}
     <GestureDetector gesture={pan}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, width: handleSize, height: handleSize }, style]}>
         <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel} accessibilityHint={t('studyTools.hint')}
@@ -129,16 +164,19 @@ function DockHandle({ bounds, position, move, onAsk, onLookup }: Actions & {
           onAccessibilityAction={event => action(event.nativeEvent.actionName)}
           onPress={() => setExpanded(value => !value)}
           className={left ? 'flex-1 items-start justify-center' : 'flex-1 items-end justify-center'}>
-          <View className="h-10 w-7 items-center justify-center rounded-md border border-primary bg-primary">
-            <Icon icon={expanded ? X : left ? ChevronRight : ChevronLeft} tone="primaryForeground" accessible={false} />
+          <View pointerEvents="none" className="items-center justify-center rounded-md bg-primary"
+            style={{ width: expanded ? 28 : tabWidth, height: tabHeight }}>
+            <View style={{ transform: [{ translateX: expanded ? 0 : left ? -5 : 5 }] }}>
+              <Icon icon={expanded ? X : left ? ChevronRight : ChevronLeft} tone="primaryForeground" accessible={false} />
+            </View>
           </View>
         </Pressable>
       </Animated.View>
     </GestureDetector>
-    {expanded ? <Animated.View entering={!reduced && FadeIn?.duration ? FadeIn.duration(130) : undefined}
+    {expanded ? <Animated.View testID="study-tools-menu" entering={!reduced && FadeIn?.duration ? FadeIn.duration(130) : undefined}
       onLayout={event => setMenuHeight(event.nativeEvent.layout.height)}
       className="absolute overflow-hidden rounded-xl border border-border bg-surface-elevated"
-      style={{ width, maxHeight, top, left: left ? startX + handleSize + 8 : startX - width - 8, elevation: 6 }}>
+      style={{ ...menuFrame(bounds, position, menuHeight), elevation: 6 }}>
       <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
         {[
           { label: t('chat.askAi'), icon: MessageCircleQuestion, open: onAsk },

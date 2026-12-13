@@ -1,21 +1,24 @@
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
-import type { ReactElement } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import PracticeTabScreen from '../../app/(app)/(tabs)/practice';
 import { useApiClient } from '@/api/api-provider';
 import type { ApiClient } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { NotificationsScreen } from '@/features/notifications/notifications-screen';
+import { useUnreadNotifications } from '@/features/notifications/use-unread-notifications';
 import { Rewards } from '@/features/progress/rewards';
 import { APP_ROUTES } from '@/navigation/routes';
 
 const mockNavigate = jest.fn();
 const mockSetParams = jest.fn();
 let mockDomain: unknown;
+let mockFocused = true;
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('expo-image', () => ({ Image: 'ExpoImageFixture' }));
 jest.mock('expo-router', () => ({
+  useIsFocused: () => mockFocused,
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
   useRouter: () => ({ navigate: mockNavigate, setParams: mockSetParams }),
   useLocalSearchParams: () => ({ domain: mockDomain }),
@@ -52,6 +55,7 @@ let cache: QueryClient;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocused = true;
   cache = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: Infinity, staleTime: 15_000 }, mutations: { gcTime: Infinity } },
   });
@@ -63,13 +67,13 @@ afterEach(() => {
 
 async function mount(screen: ReactElement, request: jest.Mock, requestRaw?: ApiClient['requestRaw']) {
   jest.mocked(useApiClient).mockReturnValue({ request: request as ApiClient['request'], requestRaw });
-  return render(<QueryClientProvider client={cache}>
+  return render(screen, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={cache}>
     <SafeAreaProvider initialMetrics={{
       frame: { x: 0, y: 0, width: 320, height: 680 }, insets: { top: 20, left: 0, right: 0, bottom: 18 },
     }}>
-      {screen}
+      {children}
     </SafeAreaProvider>
-  </QueryClientProvider>);
+  </QueryClientProvider> });
 }
 
 it('offers only real actions, reflects the level cap and opens the ledger from the diamond balance', async () => {
@@ -169,6 +173,38 @@ it('does not queue offline claims for reconnection, even with a cached complete 
   expect(request.mock.calls.some(([path]) => path.endsWith('/claim'))).toBe(false);
 });
 
+it('reuses a fresh Home reward snapshot but refreshes both resources when the study result changes', async () => {
+  cache.setQueryData(queryKeys.gamification.summary(), summary);
+  cache.setQueryData(queryKeys.gamification.missions(), [mission]);
+  const request = jest.fn(async (path: string) => path.endsWith('/missions') ? [{ ...mission, title: 'Refreshed' }] : summary);
+  const view = await mount(<Rewards />, request);
+  await view.findByText('Listen');
+  expect(request.mock.calls.map(([path]) => path)).toEqual([]);
+  await act(async () => { await cache.invalidateQueries({ queryKey: queryKeys.gamification.all() }); });
+  expect(await view.findByText('Refreshed')).toBeTruthy();
+  expect(request.mock.calls.map(([path]) => path).sort()).toEqual([
+    '/api/v1/gamification/missions', '/api/v1/gamification/summary',
+  ]);
+});
+
+it('refreshes a just-cached reward snapshot at the UTC boundary even when still fresh', async () => {
+  jest.useFakeTimers({ now: Date.UTC(2026, 11, 14, 0, 0, 1) });
+  try {
+    const previousDay = { updatedAt: Date.now() - 2000 };
+    cache.setQueryData(queryKeys.gamification.summary(), summary, previousDay);
+    cache.setQueryData(queryKeys.gamification.missions(), [mission], previousDay);
+    const request = jest.fn(async (path: string) =>
+      path.endsWith('/missions') ? [{ ...mission, title: 'New day' }] : { ...summary, studiedToday: false });
+    const view = await mount(<Rewards />, request);
+    expect(await view.findByText('New day')).toBeTruthy();
+    expect(await view.findByText('rewards.awaitingStudy')).toBeTruthy();
+    expect(request).toHaveBeenCalledTimes(2);
+    await view.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it('rejects a mismatched receipt and does not claim another mission by mistake', async () => {
   const request = jest.fn(async (path: string) => {
     if (path.endsWith('/summary')) return summary;
@@ -195,6 +231,64 @@ it('updates the shared tab badge from the first refreshed page without extra cou
   expect(await view.findByText('notifications.remaining: 4')).toBeTruthy();
   expect(cache.getQueryData(queryKeys.notifications.unreadCount())).toEqual({ unreadCount: 4 });
   expect(countRequests()).toBe(initial);
+});
+
+function TabBadge() {
+  useUnreadNotifications();
+  return null;
+}
+
+it('keeps the newer first-page count when an older tab count arrives last', async () => {
+  let resolveOld!: (value: { unreadCount: number }) => void;
+  const old = new Promise<{ unreadCount: number }>(resolve => { resolveOld = resolve; });
+  const request = jest.fn(async (path: string) => path.endsWith('?size=1') ? old
+    : { page: 0, unreadCount: 4, hasMore: false, items: [announcement] });
+  const tab = await mount(<TabBadge />, request);
+  const inbox = await mount(<NotificationsScreen />, request);
+  await inbox.findByText('notifications.remaining: 4');
+  await act(async () => { resolveOld({ unreadCount: 1 }); });
+  await waitFor(() => expect(cache.isFetching()).toBe(0));
+  expect(cache.getQueryData(queryKeys.notifications.unreadCount())).toEqual({ unreadCount: 4 });
+  expect(request.mock.calls.filter(([path]) => path.endsWith('?size=1'))).toHaveLength(1);
+  await inbox.unmount();
+  await tab.unmount();
+});
+
+it('returns to a fresh two-page inbox without another count or page request, but refreshes when invalidated', async () => {
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('?size=1')) return { unreadCount: 2 };
+    const page = path.includes('page=1') ? 1 : 0;
+    return { page, items: [{ ...announcement, id: 'n' + page, title: 'Notice ' + page }],
+      hasMore: !page, unreadCount: 2 };
+  });
+  const tab = await mount(<TabBadge />, request);
+  await waitFor(() => expect(cache.getQueryData(queryKeys.notifications.unreadCount())).toEqual({ unreadCount: 2 }));
+  const before = request.mock.calls.length;
+  const first = await mount(<NotificationsScreen />, request);
+  await first.findByText('Notice 0');
+  await fireEvent.press(first.getByRole('button', { name: 'notifications.loadMore' }));
+  await first.findByText('Notice 1');
+  await first.unmount();
+  const second = await mount(<NotificationsScreen />, request);
+  await second.findByText('Notice 1');
+  await waitFor(() => expect(cache.isFetching()).toBe(0));
+  expect(request.mock.calls.slice(before).map(([path]) => path)).toEqual([
+    '/api/v1/notifications?page=0&size=20&unreadOnly=false',
+    '/api/v1/notifications?page=1&size=20&unreadOnly=false',
+  ]);
+  mockFocused = false;
+  await second.rerender(<NotificationsScreen />);
+  await act(async () => {
+    await cache.invalidateQueries({ queryKey: queryKeys.notifications.feed(false) });
+  });
+  expect(request.mock.calls).toHaveLength(before + 2);
+  mockFocused = true;
+  await second.rerender(<NotificationsScreen />);
+  await waitFor(() => expect(cache.isFetching()).toBe(0));
+  expect(request.mock.calls.filter(([path]) => path.includes('page=0'))).toHaveLength(2);
+  expect(second.getByText('Notice 1')).toBeTruthy();
+  await second.unmount();
+  await tab.unmount();
 });
 
 it('retains an unread row and never navigates when the server rejects a read', async () => {

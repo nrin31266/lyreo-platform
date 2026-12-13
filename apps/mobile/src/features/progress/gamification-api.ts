@@ -1,6 +1,9 @@
 import type { ApiClient } from '@/api/client';
 import type { GamificationSummary } from './progress-summary';
 
+// A short hand-off from Home, not a delay for invalidated study results.
+export const REWARD_FRESH_MS = 15_000;
+
 export type RewardSummary = GamificationSummary & {
   xp: number;
   xpIntoCurrentLevel: number;

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultPosition, dockBounds, handleSize, isStudyToolsRoute, readPosition, shiftPosition, snapPosition, studyToolsPlacement } from '@/features/chat/study-tools';
+import {
+  defaultPosition, dockBounds, edgeFill, handleSize, isStudyToolsRoute, menuFrame,
+  readPosition, shiftPosition, snapPosition, studyToolsPlacement, tabWidth,
+} from '@/features/chat/study-tools';
 import { visibleTutorContext } from '@/features/chat/tutor-api';
 
 test('tools are opt-in on signed-in browsing routes, including both index shapes', () => {
@@ -42,6 +45,29 @@ test('drag targets keep room for cutouts, back swipe, top actions and bottom tab
   }
   assert.equal(dockBounds(190, 420, { left: 0, right: 0, top: 0, bottom: 0 }, 60), null);
   assert.equal(dockBounds(420, 160, { left: 0, right: 0, top: 0, bottom: 0 }, 60), null);
+});
+
+test('closed tabs meet both physical edges while gestures and expanded controls stay inside on resize', () => {
+  for (const [width, height, left, right] of [[320, 640, 0, 0], [390, 844, 0, 0], [844, 390, 47, 0], [844, 390, 0, 47]]) {
+    const bounds = dockBounds(width, height, { top: 30, bottom: 24, left, right }, 96);
+    assert.ok(bounds);
+    assert.equal(handleSize, 48);
+    assert.deepEqual(edgeFill(bounds, 'left'), { left: 0, width: bounds.left + tabWidth / 2 });
+    assert.deepEqual(edgeFill(bounds, 'right'), { right: 0, width: width - (bounds.right + handleSize - tabWidth / 2) });
+    for (const side of ['left', 'right'] as const) {
+      const target = bounds[side];
+      assert.ok(target >= left + 24 && target + handleSize <= width - right - 24);
+      for (const fraction of [0, 0.66, 1]) {
+        for (const height of [156, 480]) {
+          const menu = menuFrame(bounds, { side, fraction }, height);
+          assert.ok(menu.top >= bounds.top);
+          assert.ok(menu.top + Math.min(menu.maxHeight, height) <= bounds.bottom + handleSize);
+          assert.ok(menu.left >= bounds.left && menu.left + menu.width <= bounds.right + handleSize);
+          assert.ok(side === 'left' ? menu.left >= target + handleSize + 8 : menu.left + menu.width <= target - 8);
+        }
+      }
+    }
+  }
 });
 
 test('tap controls do not require a drag and stored preferences restore only side and vertical fraction', () => {

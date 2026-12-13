@@ -21,6 +21,7 @@ jest.mock('@/providers/AppThemeProvider', () => ({
 }));
 const mockNavigate = jest.fn();
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useFocusEffect: jest.fn(),
   useRouter: () => ({ canGoBack: () => false, replace: jest.fn(), navigate: mockNavigate }),
 }));

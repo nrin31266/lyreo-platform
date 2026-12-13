@@ -49,6 +49,7 @@ function page(screen: ReactElement) {
 const markOnboarded = jest.fn();
 const request = jest.fn();
 const saved = {
+  learnerId: 'learner',
   goal: 'TOEIC', currentLevel: 'B2', toeicTargetScore: 750, dailyMinutes: 30,
   starterSuggestion: { topic: 'TOEIC', dailyMinutes: 30, difficulty: 'INTERMEDIATE' },
 };
@@ -207,6 +208,49 @@ it('returns to the rejected field, keeps other answers and drops a hidden TOEIC 
     goal: 'WORK', currentLevel: 'B2', dailyMinutes: 19, toeicTargetScore: null,
   });
   await view.unmount();
+});
+
+it('never previews a plan for another learner and allows retry with the same answers', async () => {
+  request.mockResolvedValueOnce({ ...saved, learnerId: 'different', toeicTargetScore: 985 })
+    .mockResolvedValueOnce(saved);
+  const view = await choosePath();
+  try {
+    await fireEvent.press(view.getByText('onboarding.finish'));
+    expect(await view.findByText('onboarding.submitFailed')).toBeTruthy();
+    expect(view.queryByText('onboarding.resultTitle')).toBeNull();
+    expect(view.queryByText('onboarding.targetSummary:985')).toBeNull();
+    expect(markOnboarded).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByText('onboarding.finish'));
+    await view.findByText('onboarding.resultTitle');
+    expect(request.mock.calls[1][1].body).toEqual(request.mock.calls[0][1].body);
+    expect(markOnboarded).toHaveBeenCalledWith(saved);
+  } finally {
+    await view.unmount();
+  }
+});
+
+it('discards the draft and aborts a pending submission if the learner changes on the same route', async () => {
+  let finish!: (data: typeof saved) => void;
+  request.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  const view = await choosePath();
+  try {
+    await fireEvent.press(view.getByText('onboarding.finish'));
+    const signal = request.mock.calls[0][1].signal as AbortSignal;
+    jest.mocked(useOptionalLearnerGate).mockReturnValue({
+      status: 'ready', onboarded: false, markOnboarded, reload: jest.fn(),
+      me: { id: 'second', subject: 'second', email: 'second@example.test', roles: ['LEARNER'] },
+      profile: { userId: 'second', onboarded: false, profile: null },
+    });
+    await view.rerender(page(<OnboardingRoute />));
+    expect(signal.aborted).toBe(true);
+    await act(async () => finish(saved));
+    expect(view.getByText('onboarding.step1Title')).toBeTruthy();
+    expect(view.queryByRole('radio', { checked: true })).toBeNull();
+    expect(view.queryByText('onboarding.resultTitle')).toBeNull();
+    expect(markOnboarded).not.toHaveBeenCalled();
+  } finally {
+    await view.unmount();
+  }
 });
 
 it('ignores a late result after leaving a session', async () => {

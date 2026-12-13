@@ -16,18 +16,20 @@ export function usePracticeActivity(
   const owner = gate?.status === 'ready' && gate.onboarded ? gate.me.id : undefined;
   const blocked = useModalOverlayActive();
   const meter = useRef<ReturnType<typeof createStudyWindow> | null>(null);
+  const foreground = useRef(false);
   const playing = Boolean(player?.isPlaying && !player.isLoading && !player.isAdPlaying &&
     !player.hasEnded && !player.error && recordingMs == null);
   const recording = recordingMs != null;
   const subscribe = player?.subscribePosition;
 
+  // Window focus belongs to the route, not a particular card, recorder or player.
+  // A new scope can arrive under Android's notification drawer while AppState is
+  // still 'active'; it must wait for the matching focus event to resume counting.
   useFocusEffect(useCallback(() => {
-    if (!owner || !scope || blocked) return;
-    const window = createStudyWindow(practiceWriter(owner));
     let focused = true;
     function sync() {
-      meter.current = focused && AppState.currentState === 'active' ? window : null;
-      if (!meter.current) window.pause();
+      foreground.current = focused && AppState.currentState === 'active';
+      if (!foreground.current) meter.current?.pause();
     }
     sync();
     const change = AppState.addEventListener('change', sync);
@@ -35,29 +37,42 @@ export function usePracticeActivity(
     const blur = AppState.addEventListener('blur', () => { focused = false; sync(); });
     const focus = AppState.addEventListener('focus', () => { focused = true; sync(); });
     return () => {
-      meter.current = null;
+      foreground.current = false;
       change.remove();
       blur.remove();
       focus.remove();
+    };
+  }, []));
+
+  useFocusEffect(useCallback(() => {
+    if (!owner || !scope || blocked) return;
+    const window = createStudyWindow(practiceWriter(owner));
+    meter.current = window;
+    return () => {
+      meter.current = null;
       window.pause();
     };
   }, [owner, scope, blocked]));
 
+  const observe = useCallback<ReturnType<typeof createStudyWindow>['observe']>((kind, value) => {
+    if (foreground.current) meter.current?.observe(kind, value);
+  }, []);
+
   useFocusEffect(useCallback(() => {
     if (!owner || !scope || blocked || (!playing && !recording)) return;
-    const unsubscribe = playing && subscribe ? subscribe(position => meter.current?.observe('play', position)) : null;
+    const unsubscribe = playing && subscribe ? subscribe(position => observe('play', position)) : null;
     return () => {
       unsubscribe?.();
       meter.current?.pause();
     };
-  }, [owner, scope, blocked, playing, recording, subscribe]));
+  }, [owner, scope, blocked, playing, recording, subscribe, observe]));
 
   const position = playing && !subscribe ? player?.positionMs : undefined;
   useEffect(() => {
-    if (position != null) meter.current?.observe('play', position);
-  }, [position]);
+    if (position != null) observe('play', position);
+  }, [position, observe]);
   useEffect(() => {
-    if (recordingMs != null) meter.current?.observe('record', recordingMs);
-  }, [recordingMs]);
-  return useCallback(() => meter.current?.observe('answer'), []);
+    if (recordingMs != null) observe('record', recordingMs);
+  }, [recordingMs, observe]);
+  return useCallback(() => observe('answer'), [observe]);
 }

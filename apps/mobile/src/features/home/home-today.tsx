@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { ChevronDown, ChevronRight, ChevronUp, Clock3, Flame, Gem } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View, useWindowDimensions } from 'react-native';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
@@ -19,7 +19,7 @@ export function TodayMinutes({ goal }: { goal?: number | null }) {
   // Allow the study-tool handle to occupy the trailing gutter on tall phones.
   const reserveEdge = height >= 860 && width < 640;
   const { t, i18n } = useTranslation('mobile');
-  const format = new Intl.NumberFormat(i18n.resolvedLanguage);
+  const format = useMemo(() => new Intl.NumberFormat(i18n.resolvedLanguage), [i18n.resolvedLanguage]);
   const duration = minutes == null ? t('home.notRecorded')
     : minutes === 0 ? t('home.underMinute') : t('home.timeSpent', { minutes: format.format(minutes) });
   return (
@@ -42,7 +42,7 @@ export function TodayMinutes({ goal }: { goal?: number | null }) {
 export function HomeLevel({ summary }: { summary: RewardSummary }) {
   const { t, i18n } = useTranslation('mobile');
   const router = useRouter();
-  const format = new Intl.NumberFormat(i18n.resolvedLanguage);
+  const format = useMemo(() => new Intl.NumberFormat(i18n.resolvedLanguage), [i18n.resolvedLanguage]);
   const progress = levelProgress(summary);
   const { width, height } = useWindowDimensions();
   const reserveEdge = height >= 910 && width < 640;
@@ -89,13 +89,14 @@ export function HomeLevel({ summary }: { summary: RewardSummary }) {
 }
 
 // Keep the rolling week available on demand, not as a proxy for today's activity.
-export function WeekDisclosure({ children }: { children: ReactNode }) {
-  const [expanded, setExpanded] = useState(false);
+export function WeekDisclosure({ children, expanded, onToggle }: {
+  children: ReactNode; expanded: boolean; onToggle: () => void;
+}) {
   const { t } = useTranslation('mobile');
   return (
     <View className="gap-1">
       <AnimatedPressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={t('home.weekTitle')}
-        className="min-h-12 flex-row items-center justify-between gap-2" onPress={() => setExpanded(value => !value)}>
+        className="min-h-12 flex-row items-center justify-between gap-2" onPress={onToggle}>
         <Text className="shrink text-sm font-medium text-muted-foreground">{t('home.weekTitle')}</Text>
         <Icon icon={expanded ? ChevronUp : ChevronDown} size="inline" tone="muted" />
       </AnimatedPressable>

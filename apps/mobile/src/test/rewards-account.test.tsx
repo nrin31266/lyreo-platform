@@ -33,6 +33,7 @@ const mockSetParams = jest.fn();
 let mockPanel: string | undefined;
 let mockFocused = true;
 jest.mock('expo-router', () => ({
+  useIsFocused: () => mockFocused,
   useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
   useRouter: () => ({ navigate: mockNavigate, push: mockPush, dismissTo: mockDismiss, setParams: mockSetParams }),
   useNavigation: () => ({ isFocused: () => mockFocused }),

@@ -28,10 +28,11 @@ export {
   type UpgradePromptResolution,
 };
 
-export function useEntitlements() {
+export function useEntitlements({ subscribed = true }: { subscribed?: boolean } = {}) {
   const client = useApiClient();
 
   const query = useQuery({
+    subscribed,
     queryKey: queryKeys.entitlements.all(),
     queryFn: ({ signal }) =>
       client.request<LearnerEntitlementsResponse>('/api/v1/entitlements', { signal }),

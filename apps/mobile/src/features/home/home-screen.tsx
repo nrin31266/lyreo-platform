@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useIsFocused, useRouter, type Href } from 'expo-router';
 import { BookMarked, BookOpen, ChevronRight, Layers, Search, SpellCheck } from 'lucide-react-native';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
@@ -51,25 +51,23 @@ export function HomeScreen() {
     queryKey: queryKeys.gamification.summary(),
     queryFn: ({ signal }) => getRewardSummary(client, signal),
   });
-  const analytics = useQuery({
-    subscribed: focused,
-    queryKey: queryKeys.analytics.overview(),
-    queryFn: ({ signal }) => client.request<HomeWeek>('/api/v1/analytics/overview', { signal }),
-  });
   const continuation = useQuery({ ...curriculumContinue(client), subscribed: focused });
   const next = continuation.data?.hasNext ? continuation.data : null;
   const launcher = useCurriculumLauncher();
   const due = useVocabularyDueSummary();
   const day = useHomeDay();
-  const packs = useVocabularyPacks();
-  const { isPlus, getFeature, isError: entitlementError, isLoading: entitlementPending } = useEntitlements();
+  const packs = useVocabularyPacks('preview');
+  const { isPlus, getFeature, isError: entitlementError, isLoading: entitlementPending } = useEntitlements({ subscribed: focused });
   const available = (packs.data ?? []).filter(pack => !pack.locked && pack.entryCount > 0 &&
-    (pack.accessMode !== 'FEATURE' || (!entitlementPending && !entitlementError &&
-      getFeature(pack.requiredFeatureKey ?? 'vocabulary.plus-packs')?.granted)));
+    (pack.accessMode === 'PUBLIC' || (pack.accessMode === 'FEATURE' && pack.requiredFeatureKey
+      && !entitlementPending && !entitlementError && getFeature(pack.requiredFeatureKey)?.granted)));
   const pack = available.find(candidate => candidate.completedEntries > 0 && candidate.completedEntries < candidate.entryCount) ?? available[0];
-  const packDetails = useVocabularyPack(pack?.id ?? null);
+  const packDetails = useVocabularyPack(pack?.id ?? null, pack?.accessMode === 'PUBLIC' ? 'preview' : 'study');
+  // The list, detail and unit may have been cached at different times. Never
+  // fall back to a formerly public preview after the pack's policy changed.
   const wordPack = !packs.isError && !packs.isPaused && !packDetails.isError && !packDetails.isPaused &&
     pack && packDetails.data?.pack?.id === pack.id && !packDetails.data.pack.locked &&
+    packDetails.data.pack.accessMode === pack.accessMode && packDetails.data.pack.requiredFeatureKey === pack.requiredFeatureKey &&
     !(pack.accessMode === 'FEATURE' && (packs.isFetching || packDetails.isFetching)) ? packDetails.data : undefined;
   const dueTotal = due.data?.total ?? 0;
   const reviewFirst = continuation.isSuccess && !continuation.isPaused && !next &&
@@ -83,10 +81,19 @@ export function HomeScreen() {
   const goalLabel = goal === 'TOEIC' ? goal : goal ? t(`onboarding.goals.${goal}`) : undefined;
   const level = profile?.currentLevel?.match(/^[ABC][12]$/)?.[0];
   const statusLabel = [goalLabel, level].filter(Boolean).join(' · ');
-  // No next item can also mean a returning learner has finished or lost access to a path.
-  const starterTopic = continuation.isSuccess && !continuation.isPaused
-    && analytics.isSuccess && !analytics.isPaused && analytics.data.hasHistory === false
-    && profile?.starterSuggestion?.topic === goal ? goal : undefined;
+  // Overview also includes every weakness. Do not download it for a collapsed week
+  // unless we really need to distinguish a first visit from a finished path.
+  const [weekOpen, setWeekOpen] = useState(false);
+  const needsStarter = Boolean(goal && profile?.starterSuggestion?.topic === goal
+    && continuation.isSuccess && !continuation.isPaused && !next && !due.isLoading && !reviewFirst);
+  const analytics = useQuery({
+    subscribed: focused,
+    enabled: weekOpen || needsStarter,
+    queryKey: queryKeys.analytics.overview(),
+    queryFn: ({ signal }) => client.request<HomeWeek>('/api/v1/analytics/overview', { signal }),
+  });
+  const starterTopic = needsStarter && analytics.isSuccess && !analytics.isPaused && analytics.data.hasHistory === false
+    ? goal : undefined;
   const launchError = next && launcher.errorItemId === next.itemId ? launcher.error : null;
   const forbidden = launchError instanceof ApiError && launchError.kind === 'forbidden' ? launchError : null;
   const guessRoute = pack && (packDetails.data?.modeAvailability?.GUESS_WORD ?? 0) > 0
@@ -184,7 +191,7 @@ export function HomeScreen() {
                 ))}
               </View>
             </View>
-            <WeekDisclosure>
+            <WeekDisclosure expanded={weekOpen} onToggle={() => setWeekOpen(value => !value)}>
               {!analytics.isError && analytics.data?.hasHistory && week
                 ? <Text variant="caption">{t('progress.activeDays', { count: week.activeDays })}</Text> : null}
               {analytics.isLoading ? <Skeleton className="h-24 w-full" /> : analytics.isError || !analytics.data ? (
