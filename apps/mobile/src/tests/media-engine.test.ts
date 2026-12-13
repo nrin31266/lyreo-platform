@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { registerPurgeHandler, runRegisteredPurgeHandlers } from '../api/purge-registry';
+import { sharedRateLimitTracker } from '../api/rate-limit';
 import { sessionEvents } from '../auth/session-events';
 import {
   type AudioCacheDriver,
@@ -232,6 +233,7 @@ test('audio cache deletes .part and throws typed error on 403, 404, and 429 Retr
 
   nextStatus = 429;
   nextHeaders = { 'retry-after': '42' };
+  const beforeRateLimit = Date.now();
   await assert.rejects(
     () => cache.getCachedAudioUri('https://core.lyreo.test/c.mp3', auth),
     (err) =>
@@ -241,6 +243,8 @@ test('audio cache deletes .part and throws typed error on 403, 404, and 429 Retr
       && err.retryAfterSeconds === 42,
   );
   assert.equal(harness.files.size, 0);
+  assert.ok((sharedRateLimitTracker.getCooldownUntil('media') ?? 0) >= beforeRateLimit + 42_000);
+  sharedRateLimitTracker.clear();
 });
 
 test('audio cache refreshes token once on 401 and retries download once', async () => {
@@ -569,4 +573,80 @@ test('audio cache aborts single-subscriber downloads on AbortSignal without brea
   sole.abort();
   await assert.rejects(() => solePromise, (err) => err instanceof AudioCacheError && err.kind === 'cancelled');
   assert.equal(soleAborted, true);
+});
+
+test('foreground playback starts a fresh flight when an aborted warmup finishes late', async () => {
+  let release!: () => void;
+  let ready!: () => void;
+  const started = new Promise<void>((resolve) => { ready = resolve; });
+  const delayed = new Promise<void>((resolve) => { release = resolve; });
+  let count = 0;
+  const harness = createMemoryAudioCacheDriver(async () => {
+    if (++count === 1) {
+      ready();
+      await delayed;
+      return { status: 200, headers: {}, mimeType: 'audio/mpeg', bytes: 8 };
+    }
+    return { status: 200, headers: {}, mimeType: 'audio/mpeg', bytes: 64 };
+  });
+  const cache = createAudioCache({ driver: harness.driver });
+  const auth = { getValidAccessToken: async () => 'token', refreshSession: async () => null };
+  const controller = new AbortController();
+  const url = 'https://core.lyreo.test/card.mp3';
+  const warm = cache.getCachedAudioUri(url, auth, { signal: controller.signal });
+  await started;
+  controller.abort();
+  await assert.rejects(warm, { kind: 'cancelled' });
+  const play = cache.getCachedAudioUri(url, auth);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  release();
+  assert.match(await play, /\.mp3$/);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(harness.getDownloadCalls(), 2);
+  assert.deepEqual([...harness.files.values()], [64]);
+});
+
+test('a logout while computing an audio key stops the old caller before it can populate the new session cache', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/mpeg' }));
+  let release!: (digest: string) => void;
+  harness.driver.digestSha256 = () => new Promise((resolve) => { release = resolve; });
+  const cache = createAudioCache({ driver: harness.driver });
+  const request = cache.getCachedAudioUri('https://core.lyreo.test/pending.mp3', {
+    getValidAccessToken: async () => 'token', refreshSession: async () => null,
+  });
+  await cache.purgeAudioCache();
+  release('abc');
+  await assert.rejects(request, { kind: 'purged' });
+  assert.equal(harness.getDownloadCalls(), 0);
+  assert.equal(harness.files.size, 0);
+});
+
+test('a locked 401 cannot invalidate a new session if logout runs during temporary file cleanup', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({
+    status: 401,
+    headers: { 'WWW-Authenticate': 'Bearer error="invalid_token", error_description="This session is no longer valid"' },
+    mimeType: null,
+  }));
+  let release!: () => void;
+  let started!: () => void;
+  const cleaning = new Promise<void>(resolve => { started = resolve; });
+  const waitForLogout = new Promise<void>(resolve => { release = resolve; });
+  const remove = harness.driver.deleteFile;
+  harness.driver.deleteFile = async name => {
+    started();
+    await waitForLogout;
+    await remove(name);
+  };
+  let invalidations = 0;
+  const cache = createAudioCache({ driver: harness.driver });
+  const request = cache.getCachedAudioUri('https://core.lyreo.test/old.mp3', {
+    getValidAccessToken: async () => 'old-token',
+    refreshSession: async () => null,
+    invalidateSession: async () => { invalidations++; },
+  });
+  await cleaning;
+  await cache.purgeAudioCache();
+  release();
+  await assert.rejects(request, { kind: 'purged' });
+  assert.equal(invalidations, 0);
 });

@@ -365,12 +365,21 @@ class AnalyticsAndChatIT {
                 );
             });
 
+        Map<String, String> studyContext = Map.of(
+            "sourceType", "lesson_sentence",
+            "title", "Time expressions",
+            "excerpt", "I have lived here since 2018."
+        );
+        String questionWithContext = mapper.writeValueAsString(Map.of(
+            "learnerLevel", "B1", "question", "When do I use since vs for?", "context", studyContext
+        ));
+
         // Ask first question with Idempotency-Key -> creates conversation and persists USER + ASSISTANT messages
         String askBody = mvc.perform(post("/api/v1/chat/ask")
                 .with(learnerA)
                 .header("Idempotency-Key", "chat-ask-1")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"learnerLevel\":\"B1\",\"question\":\"When do I use since vs for?\"}"))
+                .content(questionWithContext))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.conversationId").isNotEmpty())
             .andExpect(jsonPath("$.messageId").isNotEmpty())
@@ -385,7 +394,7 @@ class AnalyticsAndChatIT {
                 .with(learnerA)
                 .header("Idempotency-Key", "chat-ask-1")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"learnerLevel\":\"B1\",\"question\":\"When do I use since vs for?\"}"))
+                .content(questionWithContext))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.remainingQuota").value(9));
 
@@ -397,11 +406,19 @@ class AnalyticsAndChatIT {
                 .content("{\"learnerLevel\":\"B1\",\"question\":\"Changed question\"}"))
             .andExpect(status().isConflict());
 
+        mvc.perform(post("/api/v1/chat/ask")
+                .with(learnerA)
+                .header("Idempotency-Key", "chat-ask-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(questionWithContext.replace("since 2018", "since 2020")))
+            .andExpect(status().isConflict());
+
         UUID conversationId = UUID.fromString(mapper.readTree(askBody).get("conversationId").asString());
         verify(aiInvocationService, times(1)).execute(
             eq(AiCapability.GENERAL_LLM),
             anyString(),
-            anyMap(),
+            argThat(input -> studyContext.equals(input.get("studyContext"))
+                && "When do I use since vs for?".equals(input.get("question"))),
             argThat(opts -> "text".equals(opts.get("response_format"))
                 && "disabled".equals(opts.get("thinking"))
                 && Integer.valueOf(1100).equals(opts.get("max_output_tokens")))
@@ -454,7 +471,7 @@ class AnalyticsAndChatIT {
                 .with(learnerA)
                 .header("Idempotency-Key", "chat-ask-1")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"learnerLevel\":\"B1\",\"question\":\"When do I use since vs for?\"}"))
+                .content(questionWithContext))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.remainingQuota").value(8));
         verify(aiInvocationService, times(2)).execute(eq(AiCapability.GENERAL_LLM), anyString(), anyMap(), anyMap());

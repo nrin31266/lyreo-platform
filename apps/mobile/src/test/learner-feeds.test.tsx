@@ -144,12 +144,13 @@ it('uses the authenticated analytics result instead of showing a sample weakness
   await view.unmount();
 });
 
-it('renders active days and makes weakness severity available as a badge and progress value', async () => {
+it('compares activity periods and makes weakness severity available as a badge and progress value', async () => {
   coreResource.mockReturnValue({
     resource: {
       status: 'ready',
       data: {
         hasHistory: true,
+        today: { activeDays: 1, studySeconds: 0 },
         week: { activeDays: 3, studySeconds: 0 },
         skills: [{ skillCode: 'GENERAL', score: 65 }],
         weaknesses: [{
@@ -165,7 +166,7 @@ it('renders active days and makes weakness severity available as a badge and pro
   });
 
   const view = await render(<LearnerProgress />);
-  expect(view.getByText('progress.activeDays: 3')).toBeTruthy();
+  expect(view.getByLabelText('progress.activeDaysLabel, progress.today: 1, progress.week: 3')).toBeTruthy();
   expect(view.queryByText('progress.activitySummary')).toBeNull();
   expect(view.getByText('progress.weaknessSeverity: 72%')).toBeTruthy();
   expect(view.getByRole('progressbar', { name: 'Past perfect', value: { min: 0, max: 100, now: 72 } })).toBeTruthy();

@@ -154,6 +154,25 @@ beforeEach(async () => {
   await clearLessonModeSettings();
 });
 
+it('opens the requested Shadowing mode from a weakness link', async () => {
+  const route = { ...mockRouteParams, activity: 'SHADOWING' };
+  mockRouteParams = route;
+  const request = jest.fn(async (path: string) => path.includes('activity=SHADOWING')
+    ? { items: [catalogItems[0]], total: 1, page: 0, size: 12, hasMore: false }
+    : []);
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+  const { client, view } = await renderWithClient(<LessonLibraryScreen />);
+  await fireEvent.press(await view.findByText('TED-Ed English'));
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/(app)/lessons/[lessonId]/activities/[activityId]',
+    params: { lessonId: 'lesson-yt', activityId: 'act-yt-shad' },
+  });
+
+  await view.unmount();
+  client.clear();
+});
+
 it('hides raw Source/Activity rows behind filter bottom sheet, supports channel/category drill-down, and launches activity directly', async () => {
   const request = jest.fn(async (path: string) => {
     if (path === '/api/v1/lessons/categories') {

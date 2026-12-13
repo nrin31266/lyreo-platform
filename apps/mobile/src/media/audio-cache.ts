@@ -1,5 +1,6 @@
 import { runFullPurgePipeline } from '@/api/full-purge';
 import { registerPurgeHandler } from '@/api/purge-registry';
+import { sharedRateLimitTracker } from '@/api/rate-limit';
 import { sessionEvents } from '@/auth/session-events';
 import { type MediaAuthAdapter, refreshMediaToken } from './types';
 
@@ -591,14 +592,25 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       await driver.deleteFile(partFileName).catch(() => undefined);
     };
 
+    const discardFailedResponse = async () => {
+      await cleanupPart();
+      // Logout can finish while native file I/O is pending. An old 401 or 429
+      // must not refresh, invalidate or throttle the session that replaced it.
+      if (startGeneration !== generation) throw new AudioCacheError({ kind: 'purged' });
+      if (signal?.aborted) throw new AudioCacheError({ kind: 'cancelled' });
+    };
+
     const runDownloadAttempt = async (token: string): Promise<AudioDownloadResponse> => {
       if (signal?.aborted) {
         throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' });
       }
       try {
-        return await driver.downloadToFile(url, partFileName, {
+        const response = await driver.downloadToFile(url, partFileName, {
           Authorization: `Bearer ${token}`,
         }, timeoutMs, signal);
+        // Native cancellation can finish late, including a stale 401 from the old session.
+        if (signal?.aborted) throw new AudioCacheError({ kind: 'cancelled' });
+        return response;
       } catch (error) {
         await cleanupPart();
         if (error instanceof AudioCacheError && error.kind === 'cancelled') {
@@ -625,7 +637,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     let response = await runDownloadAttempt(accessToken);
 
     if (response.status === 401) {
-      await cleanupPart();
+      await discardFailedResponse();
       const handleLockedSession = async () => {
         await purgeAudioCache().catch(() => undefined);
         await runFullPurgePipeline({
@@ -661,7 +673,7 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       response = await runDownloadAttempt(refreshedToken);
 
       if (response.status === 401) {
-        await cleanupPart();
+        await discardFailedResponse();
         if (isLockedSessionHeaders(response.headers)) {
           await handleLockedSession();
           throw new AudioCacheError({
@@ -685,11 +697,13 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     }
 
     if (response.status < 200 || response.status >= 300) {
-      await cleanupPart();
+      await discardFailedResponse();
+      const retryAfterSeconds = parseRetryAfterSeconds(response.headers);
+      if (response.status === 429) sharedRateLimitTracker.recordCooldown('media', retryAfterSeconds);
       throw new AudioCacheError({
         kind: errorKindForStatus(response.status),
         status: response.status,
-        retryAfterSeconds: parseRetryAfterSeconds(response.headers),
+        retryAfterSeconds,
       });
     }
 
@@ -713,6 +727,10 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
         });
       }
 
+      if (signal?.aborted) {
+        await cleanupPart();
+        throw new AudioCacheError({ kind: 'cancelled' });
+      }
       await driver.moveFile(partFileName, finalFileName);
       const sizeBytes = await driver.getFileSize(finalFileName);
       const timestamp = now();
@@ -753,9 +771,12 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       throw new AudioCacheError({ kind: 'unknown', message: 'Audio URL is empty' });
     }
 
+    // A purge can run while hashing, before a flight has registered its controller.
+    const requestGeneration = generation;
     const key = await computeCacheKey(normalizedUrl, requestOptions.cacheKey);
 
     const existingUri = await serializeMetadata(async () => {
+      if (requestGeneration !== generation) throw new AudioCacheError({ kind: 'purged' });
       const index = await loadIndexUnsafe();
       const entry = index.entries[key];
       if (!entry) return null;
@@ -779,13 +800,11 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
       return resolveUri(entry.fileName);
     });
 
-    if (existingUri) {
-      return existingUri;
-    }
-
+    if (requestGeneration !== generation) throw new AudioCacheError({ kind: 'purged' });
     if (requestOptions.signal?.aborted) {
       throw new AudioCacheError({ kind: 'cancelled', message: 'Audio download cancelled' });
     }
+    if (existingUri) return existingUri;
 
     const awaitFlight = (flight: InFlightDownload) => {
       const callerSignal = requestOptions.signal;
@@ -825,7 +844,9 @@ export function createAudioCache(options: AudioCacheOptions = {}) {
     };
 
     const existingFlight = inFlightDownloads.get(key);
-    if (existingFlight) {
+    // Switching cards cancels speculative warmup just as playback can request the
+    // same URL. Never attach a foreground listener to an already aborted flight.
+    if (existingFlight && !existingFlight.controller.signal.aborted) {
       return awaitFlight(existingFlight);
     }
 

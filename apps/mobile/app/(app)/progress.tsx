@@ -5,6 +5,7 @@ import { Screen } from '@/components/ui/screen';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { UnderlineTabs } from '@/components/ui/underline-tabs';
 import { LearnerProgress } from '@/features/progress/learner-progress';
+import { RecentPractice } from '@/features/progress/recent-practice';
 import { Rewards } from '@/features/progress/rewards';
 
 export default function ProgressScreen() {
@@ -25,7 +26,12 @@ export default function ProgressScreen() {
         ]}
         onValueChange={next => router.setParams({ view: next })}
       />
-      {selected === 'rewards' ? <Rewards /> : <LearnerProgress />}
+      {selected === 'rewards' ? <Rewards /> : (
+        <>
+          <LearnerProgress />
+          <RecentPractice />
+        </>
+      )}
     </Screen>
   );
 }

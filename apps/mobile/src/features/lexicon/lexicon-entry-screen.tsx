@@ -11,6 +11,8 @@ import { Screen } from '@/components/ui/screen';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
+import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
+import { dictionaryExcerpt } from '@/features/chat/study-excerpt';
 import { APP_ROUTES, buildLexiconSearchRoute, type LexiconEntryTarget } from '@/navigation/routes';
 import { spacing } from '@/theme';
 import { LexiconErrorState } from './components/lexicon-error-state';
@@ -97,6 +99,10 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
       {!modes.includes('en-vi') ? <AlertBanner message={t('lexicon.missingVi')} /> : null}
       {!modes.includes('en-en') ? <AlertBanner message={t('lexicon.missingEn')} /> : null}
       <LexiconPronunciationSection entry={entry} />
+      <AskAiTrigger className="self-start" context={{
+        sourceType: 'lexicon_entry', title: entry.canonicalForm,
+        excerpt: dictionaryExcerpt(groups, mode, senseId),
+      }} />
       <View className="gap-2.5">
         <View className="flex-row items-center justify-between gap-2 px-0.5">
           <Text variant="h2" accessibilityRole="header">{t('lexicon.meanings')}</Text>

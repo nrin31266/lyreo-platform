@@ -84,9 +84,10 @@ class OpenAICompatibleProvider:
         if "max_tokens" in body and "max_completion_tokens" in body:
             raise ValueError("Specify only one completion token budget")
         if thinking is not None:
-            if not deepseek or thinking not in ("enabled", "disabled"):
-                raise ValueError("thinking is only supported for DeepSeek with enabled/disabled")
-            body["thinking"] = {"type": thinking}
+            if thinking not in ("enabled", "disabled") or (not deepseek and thinking == "enabled"):
+                raise ValueError("Explicit thinking is only supported for DeepSeek")
+            if deepseek:
+                body["thinking"] = {"type": thinking}
         if deepseek and "max_completion_tokens" in body:
             body["max_tokens"] = body.pop("max_completion_tokens")
         schema = request.options.get("json_schema")

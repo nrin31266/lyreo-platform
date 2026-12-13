@@ -84,11 +84,20 @@ it('uses real Unit/Pack scope params, validates 1–200 and leaves server counts
  expect(request.mock.calls.some(([path]) => path.includes(`packId=${packId}`) && path.includes('scope=DUE_AND_NEW'))).toBe(true);
  await fireEvent.press(view.getByRole('tab', { name: 'vocabularyFlashcards.all' }));
  await waitFor(() => expect(request.mock.calls.some(([path]) => path.includes('scope=ALL'))).toBe(true));
- await fireEvent.changeText(view.getByLabelText('vocabularyFlashcards.limitLabel'), '201');
- expect(view.getByText('vocabularyFlashcards.limitError')).toBeTruthy();
- await fireEvent.changeText(view.getByLabelText('vocabularyFlashcards.limitLabel'), '1');
- await waitFor(() => expect(request.mock.calls.some(([path]) => path.includes('limit=1'))).toBe(true));
- await view.unmount();
+ const sentLimit = (limit: string) => request.mock.calls.some(([path]) =>
+  path.includes('/flashcards?') && new URLSearchParams(path.split('?')[1]).get('limit') === limit);
+ jest.useFakeTimers();
+ try {
+  await fireEvent.changeText(view.getByLabelText('vocabularyFlashcards.limitLabel'), '201');
+  expect(view.getByText('vocabularyFlashcards.limitError')).toBeTruthy();
+  await act(async () => { jest.advanceTimersByTime(350); });
+  expect(sentLimit('201')).toBe(false);
+  await fireEvent.changeText(view.getByLabelText('vocabularyFlashcards.limitLabel'), '1');
+  await act(async () => { jest.advanceTimersByTime(349); });
+  expect(sentLimit('1')).toBe(false);
+  await act(async () => { jest.advanceTimersByTime(1); });
+  await waitFor(() => expect(sentLimit('1')).toBe(true));
+ } finally { await view.unmount(); jest.useRealTimers(); }
 });
 for (const rating of FLASHCARD_RATINGS) it(`${rating}: meaning hidden until flip; previews and immutable review identity; confirmed summary only`, async () => {
  const request = requestHandler(); const { view, client } = await open(request); const invalidate = jest.spyOn(client, 'invalidateQueries');
@@ -145,6 +154,23 @@ it('retains the session queue across cache invalidation, resets flip, and AGAIN 
  expect(mockStop).toHaveBeenCalled(); expect(mockGuard.prevent).toBe(false);
  await view.unmount();
 });
+
+it('can browse cards in both directions and resets the reveal without recording a review', async () => {
+ const items = [card(), { ...card('second'), term: 'banana' }];
+ const request = requestHandler(undefined, items);
+ const { view } = await open(request);
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.nextCard' }));
+ expect(await view.findByText('banana')).toBeTruthy();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.flip' }));
+ expect(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' })).toBeTruthy();
+ await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.previousCard' }));
+ expect(await view.findByText('apple')).toBeTruthy();
+ expect(view.queryByRole('button', { name: /vocabularyFlashcards.ratings.GOOD/ })).toBeNull();
+ expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
+ await view.unmount();
+});
+
 it('acknowledges a restored receipt without resending or counting it in a new session', async () => {
  mockPending = { version: 1, learnerId: 'learner', backend: 'local', key: 'saved-key', entryId, unitId, packId, rating: 'HARD', expectedReviewCount: 0, createdAt: 1, receipt: { ...card(), packId, reviewCount: 1 } };
  const request = requestHandler(); const { view } = await open(request);

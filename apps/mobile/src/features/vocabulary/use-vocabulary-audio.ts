@@ -7,7 +7,7 @@ import { getMobileEnv } from '@/config/env';
 import { AudioCacheError, getCachedAudioUri } from '@/media/audio-cache';
 import { useAudioPlayer } from '@/media/use-audio-player';
 import { useLearnerPreferences } from '@/features/preferences/use-learner-preferences';
-import { protectedEntryMedia } from './study-presentation';
+import { protectedEntryMedia, vocabularyAudioCacheKey } from './study-presentation';
 import type { EntryAudioSlot, StudyEntry } from './study-types';
 
 export function useVocabularyAudio(entry: StudyEntry, allowed: boolean, speedOverride?: number) {
@@ -73,7 +73,7 @@ export function useVocabularyAudio(entry: StudyEntry, allowed: boolean, speedOve
     setPreparing(slot);
     try {
       const uri = await getCachedAudioUri(`${getMobileEnv().coreApiUrl}${endpoint}`, auth, {
-        cacheKey: `vocabulary:${entry.id}:${entry.revision}:${entry[`${slot}Id`]}`, downloadTimeoutMs: 30_000,
+        cacheKey: vocabularyAudioCacheKey(entry, slot), downloadTimeoutMs: 30_000,
       });
       if (current !== generation.current || !active.current || !foreground.current || !permitted.current) return;
       autoplay.current = current; setSelected({ slot, uri, generation: current });

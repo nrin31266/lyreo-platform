@@ -24,11 +24,12 @@ export type SheetProps = {
   footer?: ReactNode;
   scrollable?: boolean;
   className?: string;
+  contentClassName?: string;
   portalName?: string;
 };
 
 export function Sheet({
-  open, onClose, title, closeLabel = 'Close', children, footer, scrollable = true, className, portalName,
+  open, onClose, title, closeLabel = 'Close', children, footer, scrollable = true, className, contentClassName, portalName,
 }: SheetProps) {
   const id = useId();
   const insets = useSafeAreaInsets();
@@ -116,7 +117,7 @@ export function Sheet({
             </GestureDetector>
             {scrollable ? (
               <KeyboardAwareScrollView
-                className="shrink"
+                className={cn('shrink', contentClassName)}
                 showsVerticalScrollIndicator={false}
                 bottomOffset={16}
                 keyboardShouldPersistTaps="handled"
@@ -124,7 +125,7 @@ export function Sheet({
                 {children}
               </KeyboardAwareScrollView>
             ) : (
-              <View className="shrink">
+              <View className={cn('shrink', contentClassName)}>
                 {children}
               </View>
             )}

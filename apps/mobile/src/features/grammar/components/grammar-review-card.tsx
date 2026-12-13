@@ -18,6 +18,9 @@ import { Text } from '@/components/ui/text';
 import type { AssessmentFeedback } from '@/features/assessment/assessment-types';
 import { DifficultyLevelBadge } from '@/features/assessment/components/difficulty-level-badge';
 import { AskAiTrigger, type AskAiContext } from '@/features/chat/ask-ai-trigger';
+import { useTutorLauncher } from '@/features/chat/tutor-launcher';
+import { SaveWordButton } from '@/features/vocabulary/save-word-button';
+import { vocabularyNoteEntries } from '@/features/vocabulary/vocabulary-note';
 import { formatStudyText } from '@/lib/format-study-text';
 import { cn } from '@/lib/utils';
 import { buildLexiconSearchRoute } from '@/navigation/routes';
@@ -37,6 +40,8 @@ export const GrammarReviewCard = memo(function GrammarReviewCard({
 }: GrammarReviewCardProps) {
   const { t } = useTranslation('mobile');
   const router = useRouter();
+  const tutor = useTutorLauncher();
+  const launchTutor = onAskAi ?? tutor;
   const { content } = feedback;
   const skipped = !feedback.answer;
 
@@ -75,12 +80,15 @@ export const GrammarReviewCard = memo(function GrammarReviewCard({
   const combinedTranslationVi = content.combinedTranslationVi?.trim() || null;
   const answerTranslationVi = content.answerTranslationVi?.trim() || null;
   const vocabularyNote = content.vocabularyNote?.trim() || null;
+  const vocabularyTerms = vocabularyNote ? vocabularyNoteEntries(vocabularyNote) : [];
+  const singleTerm = vocabularyNote && !vocabularyTerms.length && vocabularyNote.split(/\s+/).length <= 5
+    ? vocabularyNote : undefined;
 
   const hasTranslations = Boolean(translationVi || combinedTranslationVi || answerTranslationVi);
 
   const askAiContext = useMemo(
-    () => (onAskAi ? buildGrammarAskAiContext(feedback, sessionTitle) : null),
-    [feedback, onAskAi, sessionTitle],
+    () => (launchTutor ? buildGrammarAskAiContext(feedback, sessionTitle) : null),
+    [feedback, launchTutor, sessionTitle],
   );
 
   return (
@@ -274,18 +282,23 @@ export const GrammarReviewCard = memo(function GrammarReviewCard({
               size="sm"
               variant="outline"
               leftIcon={<Icon icon={BookOpen} size="inline" tone="primary" />}
-              onPress={() => router.push(buildLexiconSearchRoute())}
+              onPress={() => router.push(buildLexiconSearchRoute(vocabularyTerms[0]?.term ?? singleTerm))}
             >
               {t('grammar.review.openLexicon')}
             </Button>
-            {askAiContext && onAskAi ? (
-              <AskAiTrigger context={askAiContext} onPress={onAskAi} />
+            {askAiContext ? (
+              <AskAiTrigger context={askAiContext} onPress={launchTutor} />
             ) : null}
+            {singleTerm ? <SaveWordButton item={{ term: singleTerm, sourceContextType: 'GRAMMAR', sourceContextId: feedback.itemId }} /> : null}
           </View>
+          {vocabularyTerms.map(({ term, meaningVi }) => <View key={term} className="flex-row flex-wrap items-center gap-2">
+            <Text variant="caption" className="min-w-24 flex-1">{term}</Text>
+            <SaveWordButton item={{ term, meaningVi, sourceContextType: 'GRAMMAR', sourceContextId: feedback.itemId }} />
+          </View>)}
         </View>
-      ) : askAiContext && onAskAi ? (
+      ) : askAiContext ? (
         <View className="flex-row">
-          <AskAiTrigger context={askAiContext} onPress={onAskAi} />
+          <AskAiTrigger context={askAiContext} onPress={launchTutor} />
         </View>
       ) : null}
     </View>

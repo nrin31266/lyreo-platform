@@ -2,6 +2,8 @@ import { ApiError } from '@/api/errors';
 import type { AssessmentFeedback, AssessmentGroup } from '@/features/assessment/assessment-types';
 import type { FeatureAccess } from '@/features/entitlement/entitlement-model';
 import type { AskAiContext } from '@/features/chat/ask-ai-trigger';
+import { reviewExcerpt } from '@/features/chat/study-excerpt';
+import { parseToeicPassage, type PassageNode } from './toeic-html-parser';
 import type { ToeicCatalogItem } from './toeic-types';
 
 export const TOEIC_PARTS = [1, 2, 3, 4, 5, 6, 7] as const;
@@ -45,12 +47,32 @@ export function toeicErrorKey(error: unknown) {
   return 'toeic.loadError';
 }
 
+// Only called on a Tutor press. Reuse the passage renderer’s allowlist rather
+// than forwarding HTML, media URLs, or script/style contents to the model.
+function readingEvidence(question: AssessmentFeedback, documents: string[]) {
+  function plainText(nodes: PassageNode[]): string {
+    return nodes.map(node => node.kind === 'element' ? plainText(node.children)
+      : node.kind === 'text' ? node.text : String(node.number)).join(' ');
+  }
+
+  // Reserve room for each document in a multi-passage set. For a cloze,
+  // include the sentence around this gap even when it is near the end.
+  const perDocument = Math.floor(720 / Math.max(1, documents.length));
+  return documents.map(html => {
+    const text = plainText(parseToeicPassage(html)).replace(/\s+/g, ' ').trim();
+    const marker = question.part === 6 ? text.indexOf('(' + (question.gapNumber ?? question.number) + ')') : -1;
+    const start = Math.max(0, Math.min(marker - Math.floor(perDocument / 2), text.length - perDocument));
+    return text.slice(start, start + perDocument);
+  }).join('\n');
+}
+
 export function buildToeicAskAiContext(question: AssessmentFeedback, group: AssessmentGroup | undefined, title: string): AskAiContext {
   return {
     sourceType: 'toeic_question',
     sourceId: question.itemId,
     title,
-    excerpt: question.content.title ?? question.content.transcriptEn ?? group?.transcriptEn ?? undefined,
+    excerpt: reviewExcerpt(question, question.part >= 6 && group?.documents.length
+      ? readingEvidence(question, group.documents) : group?.transcriptEn),
     promptHint: question.explanationVi ?? undefined,
     metadata: { part: question.part, number: question.number, selected: question.answer ?? undefined, correct: question.correctAnswer ?? undefined },
   };

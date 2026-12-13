@@ -53,9 +53,11 @@ const BATCH_SIZE = 30;
 export function VocabularyDueScreen({
   collectionId,
   collectionName,
+  focusCardId,
 }: {
   collectionId: string | null;
   collectionName?: string | null;
+  focusCardId?: string | null;
 }) {
   const { t, i18n } = useTranslation('mobile');
   const client = useApiClient();
@@ -129,11 +131,12 @@ export function VocabularyDueScreen({
 
   useEffect(() => {
     if (!dueQuery.data || snapshot) return;
-    setSnapshot(dueQuery.data);
+    const focused = focusCardId ? dueQuery.data.items.find((item) => item.id === focusCardId) : undefined;
+    setSnapshot(focused ? { ...dueQuery.data, items: [focused, ...dueQuery.data.items.filter((item) => item !== focused)] } : dueQuery.data);
     setIndex(0);
     setFlipped(false);
     setRevealed(false);
-  }, [dueQuery.data, snapshot]);
+  }, [dueQuery.data, focusCardId, snapshot]);
 
   useEffect(() => {
     let active = true;

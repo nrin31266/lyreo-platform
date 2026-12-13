@@ -362,6 +362,7 @@ export function LessonActivityScreen() {
         </ScrollView>
       ) : (
         <WatchPractice
+          lessonTitle={detail.data.title}
           key={activityId}
           lessonId={lessonId}
           activityId={activityId}

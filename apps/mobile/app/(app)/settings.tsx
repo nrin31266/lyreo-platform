@@ -1,10 +1,12 @@
 import { useNetInfo } from '@react-native-community/netinfo';
+import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Linking, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/errors';
+import { queryKeys } from '@/api/query-keys';
 import { BackButton } from '@/components/navigation/back-button';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
@@ -38,6 +40,7 @@ function formatSpeed(speed: number) {
 export default function SettingsScreen() {
   const { t } = useTranslation(['mobile', 'common']);
   const { showToast } = useToast();
+  const cache = useQueryClient();
   const { isConnected, isInternetReachable } = useNetInfo();
   const offline = isConnected === false || isInternetReachable === false;
   const { preferences, isFallback, isError, refetch, updatePreferences } = useLearnerPreferences();
@@ -85,8 +88,11 @@ export default function SettingsScreen() {
     setDataActionPending(true);
     try {
       if (action === 'clearCache') {
-        const [audio, images] = await Promise.allSettled([purgeAudioCache(), Image.clearDiskCache()]);
-        if (audio.status === 'rejected' || images.status === 'rejected' || !images.value) {
+        const warmMedia = { queryKey: queryKeys.mediaWarmup() };
+        await cache.cancelQueries(warmMedia);
+        cache.removeQueries(warmMedia);
+        const results = await Promise.allSettled([purgeAudioCache(), Image.clearDiskCache(), Image.clearMemoryCache()]);
+        if (results.some(result => result.status === 'rejected' || result.value === false)) {
           showToast({ message: t('settings.clearCacheFailed'), tone: 'error' });
           return;
         }
