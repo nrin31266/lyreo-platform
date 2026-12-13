@@ -11,7 +11,7 @@ import { defaultLearnerPreferences } from '@/features/preferences/api';
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
-let mockRouteParams: { lessonId: string; activityId: string } = { lessonId: 'l1', activityId: 'act-watch' };
+let mockRouteParams: { lessonId: string; activityId: string; curriculumContext?: string } = { lessonId: 'l1', activityId: 'act-watch' };
 
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/providers/AppThemeProvider', () => ({
@@ -240,7 +240,14 @@ it('hides raw Source/Activity rows behind filter bottom sheet, supports channel/
   client.clear();
 });
 
-it('switches between Watch and Dictation modes directly inside LessonActivityScreen', async () => {
+it.each([false, true])('can switch from Watch to Shadowing (curriculum Watch target: %s)', async (scoped) => {
+  if (scoped) mockRouteParams.curriculumContext = JSON.stringify({
+    pathId: 'path-1',
+    itemId: 'item-1',
+    contentType: 'LESSON',
+    sectionTitle: 'Curriculum Watch',
+    config: { activityType: 'WATCH' },
+  });
   const activities = [
     { id: 'act-watch', activityType: 'WATCH', position: 0, enabled: true, status: 'NOT_STARTED', completedItems: 0, totalItems: 1, bestScore: null, startedAt: null, completedAt: null, lastPracticedAt: null },
     { id: 'act-dict', activityType: 'DICTATION', position: 1, enabled: true, status: 'NOT_STARTED', completedItems: 0, totalItems: 5, bestScore: null, startedAt: null, completedAt: null, lastPracticedAt: null },
@@ -307,6 +314,7 @@ it('switches between Watch and Dictation modes directly inside LessonActivityScr
 
   const { client, view } = await renderWithClient(<LessonActivityScreen />);
   const switcher = await view.findByRole('button', { name: 'lessons.switchModeTitle' });
+  if (scoped) expect(view.getByText('Curriculum Watch')).toBeTruthy();
   // Redundant horizontal mode pill bar is removed; Watch auto-next defaults to selected.
   expect(view.queryByText('lessons.tabs.WATCH')).toBeNull();
   expect(view.getByRole('button', { name: 'lessons.watch.continuousPlayback' }).props.accessibilityState?.selected).toBe(true);

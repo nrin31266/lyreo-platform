@@ -17,6 +17,8 @@ import { useAudioRecorder } from '@/media/use-audio-recorder';
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
+const mockDismissTo = jest.fn();
+let mockCurriculumContext: string | undefined;
 const mockPlay = jest.fn(async () => undefined);
 const mockPause = jest.fn(async () => undefined);
 const mockSeekTo = jest.fn(async () => undefined);
@@ -64,8 +66,9 @@ jest.mock('@/providers/AppThemeProvider', () => ({
   }),
 }));
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockPush, replace: mockReplace, back: mockBack }),
-  useLocalSearchParams: () => ({ lessonId: 'lesson-1', activityId: 'act-shad' }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace, back: mockBack, dismissTo: mockDismissTo }),
+  useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
+  useLocalSearchParams: () => ({ lessonId: 'lesson-1', activityId: 'act-shad', curriculumContext: mockCurriculumContext }),
   useIsFocused: () => true,
 }));
 jest.mock('expo-haptics', () => ({
@@ -304,6 +307,7 @@ async function renderShadowing() {
 beforeEach(async () => {
   jest.clearAllMocks();
   mockUpgradeSheetProps = null;
+  mockCurriculumContext = undefined;
   mockWordSheetSelection = null;
   await clearAllPendingShadowingAttempts();
   await clearLessonModeSettings();
@@ -689,6 +693,48 @@ it('resumes pending attempt from AsyncStorage and supports History sheet with 24
   await fireEvent.press(within(sheet).getByText('76%'));
   expect(await within(sheet).findByText('lessons.shadowing.recordingExpired24h')).toBeTruthy();
 
+  await view.unmount();
+  client.clear();
+});
+
+it('shows the next path activity for a scoped Shadowing result only when Core confirms completion', async () => {
+  mockCurriculumContext = JSON.stringify({
+    pathId: 'path-1', itemId: 'item-1', contentType: 'LESSON',
+    config: { activityType: 'SHADOWING', sentenceIds: ['sent-1'] },
+  });
+  let confirmed = false;
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/preferences')) return defaultLearnerPreferences;
+    if (path === '/api/v1/lessons/lesson-1') return baseLessonDetail;
+    if (path.endsWith('/activities/act-shad?sentenceIds=sent-1')) return {
+      ...baseActivityPayload,
+      sentences: baseActivityPayload.sentences.map(row => ({ ...row, bestScore: 85, attempted: true })),
+    };
+    if (path.includes('/constraints?')) return { quotaAllowed: true, revision: 7 };
+    if (path === '/api/v1/curriculum/paths/path-1') return {
+      id: 'path-1', enrollmentStatus: 'ACTIVE', locked: false,
+      sections: [{ id: 'section-1', title: 'This week', items: [
+        { id: 'item-1', progressStatus: confirmed ? 'COMPLETED' : 'IN_PROGRESS', contentType: 'LESSON', required: true },
+        { id: 'item-2', progressStatus: 'UNLOCKED', contentType: 'LESSON', contentReferenceId: 'lesson-2',
+          contentTitle: 'Second lesson', required: true, config: {} },
+      ] }],
+    };
+    throw new Error('Unexpected request: ' + path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { view, client } = await renderShadowing();
+  expect(await view.findByText('curriculum.updating')).toBeTruthy();
+  expect(view.queryByText('curriculum.next')).toBeNull();
+  expect(view.queryByText('lessons.shadowing.summary.backToCurriculum')).toBeNull();
+  confirmed = true;
+  await fireEvent.press(await view.findByText('curriculum.next', {}, { timeout: 4000 }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(expect.objectContaining({
+    pathname: '/(app)/lessons/[lessonId]', params: expect.objectContaining({ lessonId: 'lesson-2' }),
+  })));
+  await fireEvent.press(view.getByText('curriculum.returnToPath'));
+  expect(mockDismissTo).toHaveBeenCalledWith({
+    pathname: '/(app)/curriculum/[pathId]', params: { pathId: 'path-1' },
+  });
   await view.unmount();
   client.clear();
 });

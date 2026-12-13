@@ -58,6 +58,8 @@ test('Expo Router resolves the root path and registers the 5-tab authenticated r
     './(app)/lessons/index.tsx',
     './(app)/lessons/[lessonId]/index.tsx',
     './(app)/lessons/[lessonId]/activities/[activityId].tsx',
+    './(app)/curriculum/index.tsx',
+    './(app)/curriculum/[pathId].tsx',
     './(app)/lexicon.tsx',
     './(app)/lexicon-entry.tsx',
     './(app)/vocabulary-pack.tsx',

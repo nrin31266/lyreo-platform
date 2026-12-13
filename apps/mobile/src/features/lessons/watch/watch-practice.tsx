@@ -13,6 +13,8 @@ import { IconButton } from '@/components/ui/icon-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
+import { CurriculumNextStepBar } from '@/features/curriculum/curriculum-study';
+import type { CurriculumContext } from '@/navigation/routes';
 import type { PlaybackController } from '@/media';
 import { formatTimeMs } from '@/media/types';
 import { completeWatchActivity } from '../api';
@@ -215,6 +217,7 @@ export const WatchPractice = memo(function WatchPractice({
   data,
   controller,
   isYouTube,
+  curriculumContext,
   onAnnotation,
   onLookupWord,
 }: {
@@ -223,6 +226,7 @@ export const WatchPractice = memo(function WatchPractice({
   data: LessonActivity;
   controller: PlaybackController | null;
   isYouTube: boolean;
+  curriculumContext?: CurriculumContext;
   onAnnotation: (sentence: LessonSentence, annotation: LessonAnnotation) => void;
   onLookupWord: (sentence: LessonSentence, word: LessonWord) => void;
 }) {
@@ -258,7 +262,7 @@ export const WatchPractice = memo(function WatchPractice({
   }, [activityId, data.sentences, lessonId]);
 
   const complete = useMutation({
-    mutationFn: () => completeWatchActivity(client, lessonId, activityId, completionKeyRef.current),
+    mutationFn: () => completeWatchActivity(client, lessonId, activityId, completionKeyRef.current, curriculumContext?.itemId),
     onSuccess: async () => {
       completionKeyRef.current = generateIdempotencyKey();
       await Promise.all([
@@ -478,7 +482,7 @@ export const WatchPractice = memo(function WatchPractice({
     ],
   );
 
-  const watchCompleted = complete.isSuccess || data.activity.status === 'COMPLETED';
+  const watchCompleted = complete.isSuccess || (!curriculumContext && data.activity.status === 'COMPLETED');
   const showFollowPill = !isFollowingAudio && Boolean(karaokeCursor.activeSentenceId || selectedSentenceId);
   const showEndedBanner = Boolean(controller?.hasEnded && !watchCompleted);
   const hasAnyLessonNotes = useMemo(
@@ -536,7 +540,7 @@ export const WatchPractice = memo(function WatchPractice({
 
   const listFooter = useMemo(
     () => (
-      <View className="px-3 pt-3">
+      <View className="gap-2 px-3 pt-3">
         <Button
           loading={complete.isPending}
           disabled={watchCompleted}
@@ -548,9 +552,10 @@ export const WatchPractice = memo(function WatchPractice({
               ? t('lessons.watch.retryComplete')
               : t('lessons.watch.markComplete')}
         </Button>
+        {curriculumContext && complete.isSuccess ? <CurriculumNextStepBar context={curriculumContext} /> : null}
       </View>
     ),
-    [complete.isError, complete.isPending, handleComplete, t, watchCompleted],
+    [complete.isError, complete.isPending, complete.isSuccess, curriculumContext, handleComplete, t, watchCompleted],
   );
 
   const activeNotesSentenceId = currentActiveSentence?.id ?? sentences[0]?.id ?? null;

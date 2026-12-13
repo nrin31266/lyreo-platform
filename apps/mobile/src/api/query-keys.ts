@@ -44,6 +44,7 @@ export const queryKeys = {
   },
   notifications: {
     all: () => ['notifications'] as const,
+    unreadCount: () => ['notifications', 'unread-count'] as const,
     feed: (unreadOnly = false) => ['notifications', 'feed', { unreadOnly }] as const,
   },
   analytics: {

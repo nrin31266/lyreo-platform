@@ -54,6 +54,7 @@ import {
   startGrammarSession,
 } from './grammar-api';
 import { readGrammarCurriculumStatus } from './grammar-curriculum';
+import { CurriculumNextStepBar, CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { grammarErrorKey } from './grammar-presentation';
 
 type ReviewFilter = 'all' | 'wrong' | 'correct' | 'skipped';
@@ -194,16 +195,6 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
 
   const curriculumContext =
     launch.kind === 'CREATE_DIFFICULTY' ? undefined : launch.curriculumContext;
-
-  const curriculumPathQuery = useQuery({
-    queryKey: queryKeys.curriculum.path(curriculumContext?.pathId ?? 'none'),
-    queryFn: ({ signal }) =>
-      client.request(
-        `/api/v1/curriculum/paths/${encodeURIComponent(curriculumContext!.pathId)}`,
-        { signal },
-      ),
-    enabled: Boolean(curriculumContext && activeSession?.status === 'SUBMITTED'),
-  });
 
   const handleBack = useCallback(async () => {
     await controller.flushBeforeExit();
@@ -354,15 +345,6 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
       return true;
     });
 
-    const curriculumStatus =
-      curriculumContext && curriculumPathQuery.data
-        ? readGrammarCurriculumStatus(
-            curriculumPathQuery.data,
-            curriculumContext,
-            activeSession,
-          )
-        : null;
-
     const reviewHeader = (
       <View className="gap-4 pb-3">
         <StudySessionHeader
@@ -418,14 +400,6 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
             />
           </View>
 
-          {curriculumStatus === 'completed' ? (
-            <Badge
-              tone="success"
-              label={t('grammar.curriculumCompleted')}
-              icon={<Icon icon={CheckCircle2} size="inline" tone="success" accessible={false} importantForAccessibility="no" />}
-            />
-          ) : null}
-
           <View className="flex-row flex-wrap gap-2">
             {launch.kind !== 'RESUME' ? (
               <Button
@@ -446,6 +420,8 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
           </View>
         </View>
 
+        {curriculumContext ? <CurriculumNextStepBar context={curriculumContext}
+          matchesOutcome={path => readGrammarCurriculumStatus(path, curriculumContext, activeSession) === 'completed'} /> : null}
         <View className="flex-row flex-wrap gap-2">
           <Chip
             label={t('grammar.review.filterAll', { count: allFeedback.length })}
@@ -583,13 +559,7 @@ export function GrammarSessionScreen({ launch }: { launch: GrammarQuizLaunch }) 
           </View>
         </View>
 
-        {curriculumContext?.sectionTitle ? (
-          <View className="rounded-lg bg-primary-subtle px-3 py-2">
-            <Text variant="caption" className="font-medium text-primary-subtle-foreground">
-              {curriculumContext.sectionTitle}
-            </Text>
-          </View>
-        ) : null}
+        {curriculumContext ? <CurriculumStudyBanner context={curriculumContext} /> : null}
 
         <View className="gap-2">
           <View className="flex-row flex-wrap items-center justify-between gap-2">
