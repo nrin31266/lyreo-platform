@@ -1,0 +1,105 @@
+{
+  "executed_at_utc": "2026-12-12T20:14:38.649100+00:00",
+  "git_head": "71725d6d",
+  "environment": "local-live-stack (Core + PostgreSQL + Keycloak + FastAPI AI Service runtime_mode=live)",
+  "ai_runtime_mode": "live",
+  "all_passed": true,
+  "steps": [
+    {
+      "step": "0_service_health",
+      "passed": true,
+      "core_health_status": 200,
+      "core_ms": 7.0,
+      "ai_health_status": 200,
+      "ai_runtime_mode": "live",
+      "ai_ms": 11.9
+    },
+    {
+      "step": "1_core_keycloak_auth",
+      "passed": true,
+      "learner1_login_status": 200,
+      "learner1_ms": 64.2,
+      "learner2_auth_mode": "register",
+      "learner2_status": 201,
+      "learner2_ms": 97.9,
+      "token_type": "Bearer"
+    },
+    {
+      "step": "2_lesson_catalog_and_range_audio",
+      "passed": true,
+      "lesson_id": "2eb1d014-7da8-484b-874a-6338c4e0fe80",
+      "revision": 22,
+      "source_type": "TEXT",
+      "audio_range_status": 206,
+      "bytes_received": 1024,
+      "content_range": "bytes 0-1023/926478",
+      "ms": 562.4
+    },
+    {
+      "step": "3_dictation_progressive_check",
+      "passed": true,
+      "sentence_words": 6,
+      "missing_matched": false,
+      "missing_hint_present": true,
+      "extra_matched": false,
+      "extra_first_wrong_idx": 6,
+      "exact_matched": true,
+      "latencies_ms": [
+        20.9,
+        12.6,
+        49.4
+      ]
+    },
+    {
+      "step": "4_shadowing_idempotency_sanitization_isolation",
+      "passed": true,
+      "first_submit_status": 202,
+      "replay_submit_status": 202,
+      "first_error_detail": null,
+      "idempotent_same_attempt_id": true,
+      "polled_job_status": "SUCCEEDED",
+      "assessment_outcome": "SCORED",
+      "assessment_overall_score": 85.3,
+      "assessment_scored_words": 2,
+      "attempt_top_level_keys": [
+        "activityId",
+        "attemptId",
+        "audioAvailable",
+        "createdAt",
+        "errorCode",
+        "expiresAt",
+        "jobId",
+        "lessonId",
+        "outcome",
+        "overallScore",
+        "recordingPurgedAt",
+        "referenceText",
+        "result",
+        "revision",
+        "sentenceId",
+        "status"
+      ],
+      "provider_raw_absent": true,
+      "cross_learner_access_status": 404,
+      "latencies_ms": [
+        579.4,
+        7.6,
+        22.2
+      ]
+    },
+    {
+      "step": "5_lexicon_and_vocabulary_save",
+      "passed": true,
+      "lexicon_search_status": 200,
+      "lexicon_hits": 5,
+      "save_item_status": 200,
+      "status_check_http": 200,
+      "saved_verified": true,
+      "cleaned_up_created_card": false,
+      "latencies_ms": [
+        16.1,
+        13.3
+      ]
+    }
+  ]
+}
