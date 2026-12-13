@@ -24,7 +24,10 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/features/vocabulary/use-saved-vocabulary-status', () => ({ useSavedVocabularyStatus: () => ({ savedLexiconSenseIds: new Set(), isLoading: false, isError: false }) }));
 jest.mock('../use-pronunciation-playback', () => ({ usePronunciationPlayback: () => ({ currentId: null, isLoading: false, isPlaying: false, error: null, selected: null, toggle: mockToggleRecording }) }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn() }) }));
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn() }),
+  useFocusEffect: (effect: () => void | (() => void)) => jest.requireActual('react').useEffect(effect, [effect]),
+}));
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('@/components/ui/mascot', () => ({ Mascot: () => null }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key, i18n: mockLocale }) }));
