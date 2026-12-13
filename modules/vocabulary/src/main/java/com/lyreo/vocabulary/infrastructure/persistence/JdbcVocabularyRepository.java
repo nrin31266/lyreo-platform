@@ -250,6 +250,23 @@ public class JdbcVocabularyRepository implements VocabularyRepository {
     }
 
     @Override
+    public Optional<List<UUID>> findOwnedCollectionIds(UUID learnerId, UUID cardId) {
+        // A card with no memberships still has a row; a missing or unowned card has none.
+        var ids = jdbc.query("""
+            SELECT col.id AS collection_id
+              FROM vocabulary_card card
+              LEFT JOIN vocabulary_collection_item item ON item.card_id = card.id
+              LEFT JOIN vocabulary_collection col ON col.id = item.collection_id
+                   AND col.learner_id = card.learner_id
+             WHERE card.id = :card AND card.learner_id = :learner
+             ORDER BY item.added_at, col.id
+            """, Map.of("card", cardId, "learner", learnerId),
+            (rs, index) -> rs.getObject("collection_id", UUID.class));
+        if (ids.isEmpty()) return Optional.empty();
+        return Optional.of(ids.stream().filter(java.util.Objects::nonNull).toList());
+    }
+
+    @Override
     public List<UUID> findCollectionIdsForCard(UUID cardId) {
         return jdbc.queryForList(
             "SELECT collection_id FROM vocabulary_collection_item WHERE card_id = :cardId ORDER BY added_at ASC",

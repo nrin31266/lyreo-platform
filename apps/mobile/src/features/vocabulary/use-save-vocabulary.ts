@@ -82,12 +82,18 @@ export function useSaveVocabulary() {
             ? { ...status, saved: true, cardId: savedItem.id } : status) } : previous,
         );
       }
-      await Promise.all([
+      // The POST is authoritative. A slow Home or quota refresh must not delay
+      // the success action or keep the save button spinning.
+      void Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.due() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.collections() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary.savedItems().slice(0, 2) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.entitlements.all() }),
       ]);
+      // The save response already includes the authoritative membership list.
+      if (Array.isArray(savedItem.collectionIds)) {
+        queryClient.setQueryData(queryKeys.vocabulary.savedMemberships(savedItem.id), savedItem.collectionIds);
+      }
     },
     onError: (error) => {
       if (error instanceof ApiError && (error.status === 403 || error.kind === 'forbidden')) {

@@ -650,3 +650,94 @@ test('a locked 401 cannot invalidate a new session if logout runs during tempora
   await assert.rejects(request, { kind: 'purged' });
   assert.equal(invalidations, 0);
 });
+
+test('a late first playback preserves Core’s absolute deadline through cache hits and a fresh index load', async () => {
+  let time = 10_000;
+  const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/wav' }));
+  const options = { driver: harness.driver, now: () => time };
+  const cache = createAudioCache(options);
+  const auth = { getValidAccessToken: async () => 'fixture', refreshSession: async () => null };
+  const url = 'https://core.lyreo.test/api/v1/shadowing-attempts/one/audio';
+  const access = { expiresAtMs: time + 60_000, ttlMs: SHADOWING_AUDIO_CACHE_TTL_MS };
+  const first = await cache.getCachedAudioUri(url, auth, access);
+  time += 59_000;
+  assert.equal(await cache.getCachedAudioUri(url, auth, access), first);
+  assert.equal(harness.getDownloadCalls(), 1);
+  time += 1_000;
+  const restored = createAudioCache(options);
+  assert.deepEqual(await restored.getCacheStats(), { entryCount: 0, totalBytes: 0 });
+  assert.equal(harness.files.size, 0);
+  await assert.rejects(restored.getCachedAudioUri(url, auth, access), { kind: 'notFound' });
+  assert.equal(harness.getDownloadCalls(), 1);
+  await cache.purgeAudioCache();
+});
+
+test('expired, invalid and missing Shadowing deadlines cannot initiate downloads', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/wav' }));
+  const cache = createAudioCache({ driver: harness.driver, now: () => 10_000 });
+  const auth = { getValidAccessToken: async () => 'fixture', refreshSession: async () => null };
+  const url = 'https://core.lyreo.test/api/v1/shadowing-attempts/expired/audio';
+  for (const expiresAtMs of [10_000, 0, Number.NaN, undefined]) {
+    await assert.rejects(cache.getCachedAudioUri(url, auth, { expiresAtMs }), { kind: 'notFound' });
+  }
+  assert.equal(harness.getDownloadCalls(), 0);
+  assert.equal(harness.files.size, 0);
+});
+
+test('a download that completes after Core expiry leaves neither a playable URI nor a temporary file', async () => {
+  let time = 20_000;
+  const harness = createMemoryAudioCacheDriver(async () => {
+    time += 3_000;
+    return { status: 200, headers: {}, mimeType: 'audio/wav' };
+  });
+  const cache = createAudioCache({ driver: harness.driver, now: () => time });
+  const auth = { getValidAccessToken: async () => 'fixture', refreshSession: async () => null };
+  await assert.rejects(cache.getCachedAudioUri('https://core.lyreo.test/api/v1/shadowing-attempts/late/audio',
+    auth, { expiresAtMs: time + 2_000 }), { kind: 'notFound' });
+  assert.equal(harness.getDownloadCalls(), 1);
+  assert.equal(harness.files.size, 0);
+  assert.equal((await cache.getCacheStats()).entryCount, 0);
+});
+
+test('the expiry timer removes recordings without a player, retrying a failed deletion without exposing audio', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let time = 20_000;
+  const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/wav' }));
+  const cache = createAudioCache({ driver: harness.driver, now: () => time });
+  const auth = { getValidAccessToken: async () => 'fixture', refreshSession: async () => null };
+  const url = 'https://core.lyreo.test/api/v1/shadowing-attempts/idle/audio';
+  const remove = harness.driver.deleteFile;
+  const access = { expiresAtMs: time + 1_000 };
+  await cache.getCachedAudioUri(url, auth, access);
+  let attempts = 0;
+  harness.driver.deleteFile = async name => {
+    if (++attempts === 1) throw new Error('Temporary filesystem error');
+    await remove(name);
+  };
+  time += 1_000;
+  t.mock.timers.tick(1_000);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(attempts, 1);
+  await assert.rejects(cache.getCachedAudioUri(url, auth, { expiresAtMs: time + 500 }), { kind: 'notFound' });
+  time += 60_000;
+  t.mock.timers.tick(60_000);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(attempts, 2);
+  assert.equal(harness.files.size, 0);
+  assert.equal((await cache.getCacheStats()).entryCount, 0);
+});
+
+test('legacy Shadowing entries without a known deadline are purged on first cache access, not lesson audio', async () => {
+  const harness = createMemoryAudioCacheDriver(async () => ({ status: 200, headers: {}, mimeType: 'audio/wav' }));
+  const audio = { sizeBytes: 10, createdAt: 10_000, lastAccessedAt: 10_000 };
+  const entries = {
+    old: { ...audio, key: 'old', fileName: 'old.wav', url: 'https://core.lyreo.test/api/v1/shadowing-attempts/old/audio' },
+    ref: { ...audio, key: 'ref', fileName: 'ref.wav', url: 'https://core.lyreo.test/lesson.wav' },
+  };
+  harness.files.set('old.wav', 10);
+  harness.files.set('ref.wav', 10);
+  await harness.driver.writeIndexText(JSON.stringify({ version: 1, entries }));
+  const cache = createAudioCache({ driver: harness.driver, now: () => 11_000 });
+  assert.deepEqual(await cache.getCacheStats(), { entryCount: 1, totalBytes: 10 });
+  assert.deepEqual([...harness.files.keys()], ['ref.wav']);
+});

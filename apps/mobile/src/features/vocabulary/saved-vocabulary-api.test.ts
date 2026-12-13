@@ -21,3 +21,9 @@ test('missing status rows are an API error instead of silently marking senses un
   const client: ApiClient = { request: async () => ({ statuses: [] }) as never };
   await assert.rejects(() => getSavedVocabularyStatuses(client, [{ type: 'LEXICON_SENSE', lexiconSenseId: 'sense' }]), { code: 'SAVED_STATE_RESPONSE_INVALID' });
 });
+
+test('a saved status without a card ID cannot be edited as if it were a new save', async () => {
+  const target = { type: 'LEXICON_SENSE' as const, lexiconSenseId: 'sense' };
+  const client: ApiClient = { request: async () => ({ statuses: [{ target, saved: true, cardId: null }] }) as never };
+  await assert.rejects(() => getSavedVocabularyStatuses(client, [target]), { code: 'SAVED_STATE_RESPONSE_INVALID' });
+});

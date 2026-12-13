@@ -5,7 +5,7 @@ import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
 import { getSavedVocabularyStatuses, savedTargetKey, type SavedVocabularyTarget } from './saved-vocabulary-api';
 
-export function useSavedVocabularyStatus(input: SavedVocabularyTarget[]) {
+export function useSavedVocabularyStatus(input: SavedVocabularyTarget[], staleTime = 0) {
   const client = useApiClient();
   const targets = useMemo(() => [...new Map(input.map(target => [savedTargetKey(target), target])).entries()]
     .sort(([a], [b]) => a.localeCompare(b)).map(([, target]) => target), [input]);
@@ -14,13 +14,14 @@ export function useSavedVocabularyStatus(input: SavedVocabularyTarget[]) {
     enabled: targets.length > 0,
     queryFn: ({ signal }) => getSavedVocabularyStatuses(client, targets, signal),
     retry: false,
-    staleTime: 0,
-    refetchOnMount: 'always',
+    staleTime,
+    refetchOnMount: true,
   });
   const { refetch } = result;
   useFocusEffect(useCallback(() => {
-    if (targets.length) void refetch();
-  }, [refetch, targets.length]));
+    // Word sheets remount for every lookup; let React Query reuse their short-lived batch.
+    if (!staleTime && targets.length) void refetch({ cancelRefetch: false });
+  }, [refetch, staleTime, targets.length]));
   const savedLexiconSenseIds = useMemo(() => new Set(result.data?.statuses.flatMap(status =>
     status.saved && status.target.type === 'LEXICON_SENSE' ? [status.target.lexiconSenseId] : []) ?? []), [result.data]);
   const savedEntrySenseKeys = useMemo(() => new Set(result.data?.statuses.flatMap(status =>

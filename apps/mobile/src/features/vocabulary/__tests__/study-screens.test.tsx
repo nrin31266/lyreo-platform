@@ -24,7 +24,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('react-native-reanimated', () => ({ ...jest.requireActual('react-native-reanimated/mock'), useReducedMotion: () => true }));
 jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'http://10.0.2.2:8080' }) }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn() }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
+jest.mock('expo-router', () => ({ useIsFocused: () => true, useRouter: () => ({ push: mockPush, canGoBack: () => false, replace: jest.fn() }), useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]) }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, args?: Record<string, unknown>) => {
  const translated = key.startsWith('vocabularyStudy.a11y.') || key.startsWith('lexicon.pos.') || ['tabs.planFree', 'lessons.plus', 'entitlement.badges.plus', 'vocabularyStudy.progress', 'vocabularyStudy.progressShort', 'vocabularyStudy.completed'].includes(key);
  if (!translated) return key;

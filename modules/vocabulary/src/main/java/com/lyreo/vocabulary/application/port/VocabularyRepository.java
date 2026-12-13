@@ -9,6 +9,7 @@ import java.util.UUID;
 public interface VocabularyRepository {
     VocabularyCard addIfAbsent(UUID learnerId, UUID headwordId, String sourceContextType, UUID sourceContextId, Instant now);
     Optional<VocabularyCard> findCard(UUID learnerId, UUID cardId);
+    Optional<List<UUID>> findOwnedCollectionIds(UUID learnerId, UUID cardId);
     List<VocabularyCard> due(UUID learnerId, Instant now, int limit);
     void applyReview(UUID cardId, SpacedRepetitionScheduler.Rating rating, SpacedRepetitionScheduler.ScheduleResult result, Instant reviewedAt);
 

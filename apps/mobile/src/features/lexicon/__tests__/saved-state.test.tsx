@@ -102,7 +102,8 @@ it('keeps the toast action connected to the right saved sense after the status r
       lookupFailed = true;
       return undefined;
     }
-    if (path.endsWith('/collections')) return [];
+    if (path.endsWith('/cards/saved-card/collections')) return { collectionIds: ['default'] };
+    if (path.endsWith('/collections')) return [{ id: 'default', name: 'Default', itemCount: 1, isDefault: true }];
     return entry();
   });
   jest.mocked(useApiClient).mockReturnValue({ request: request as never });
@@ -114,7 +115,7 @@ it('keeps the toast action connected to the right saved sense after the status r
   expect(view.getByRole('button', { name: 'savedVocabulary.saved' })).toBeTruthy();
   await fireEvent.press(change);
   expect(await view.findByText('savedVocabulary.manageCollections')).toBeTruthy();
-  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.deleteFromNotebook' }));
+  await fireEvent.press(await view.findByRole('button', { name: 'savedVocabulary.deleteFromNotebook' }));
   await fireEvent.press(await view.findByRole('button', { name: 'savedVocabulary.confirmDelete' }));
   expect(await view.findByText('lexicon.savedStateUnknown')).toBeTruthy();
   expect(await view.findByRole('button', { name: 'savedVocabulary.save' })).toBeTruthy();

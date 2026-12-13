@@ -330,6 +330,20 @@ They neither compute rewards nor report Unit/Curriculum completion. Curated SRS 
 `vocabulary_card` review endpoints. Slice filtering, practice gameplay and cross-device session
 continuation remain follow-ups. No native dependencies/configuration or Dev Client rebuild required.
 
+### Saved word management (MOB-14)
+
+A tap saves a new word; a long press opens the collection picker before saving. For a saved
+card, both the bookmark and the toast action load [its current memberships](../../docs/architecture/http-api-contract.md#batch-saved-vocabulary-state)
+on demand. Deploy the Core read endpoint before Mobile. If the read fails, retry it instead
+of assuming the default collection. A one-to-one move uses Core's transaction; for multi-select,
+destinations are added before removals and a partial failure reloads the actual selections.
+
+Device QA: save one sense from a lesson, reopen it in the dictionary and use **Change**.
+Move it to a second collection, close and reopen the picker, and verify only that collection
+is checked. Try an offline read and retry, and confirm that leaving a save in flight does
+not open the picker on the next word. Check the fixed action with a long list, keyboard,
+large text and both themes. Use disposable test cards only for confirmed deletion.
+
 ## Guess Word (MOB-12)
 
 `practice-types.ts`, `practice-api.ts`, `practice-session-coordinator.ts` and

@@ -1,10 +1,11 @@
 import type { PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from '@rn-primitives/portal';
 import { useApiClient } from '@/api/api-provider';
 import { ToastProvider } from '@/components/ui/toast';
+import { LessonWordSheet } from '@/features/lessons/lesson-word-sheet';
 import { SaveWordButton } from '../save-word-button';
 import { PersonalNotebookPanel } from '../components/personal-notebook-panel';
 import { VocabularyCollectionScreen } from '../vocabulary-collection-screen';
@@ -46,6 +47,7 @@ jest.mock('expo-router', () => ({
     back: jest.fn(),
   }),
   useNavigation: () => ({ dispatch: jest.fn() }),
+  useIsFocused: () => true,
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
 }));
 jest.mock('expo-router/react-navigation', () => ({
@@ -157,9 +159,9 @@ const dueCard = {
 };
 
 const clients: QueryClient[] = [];
-function harness() {
+function harness(gcTime = 0) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+    defaultOptions: { queries: { retry: false, gcTime }, mutations: { retry: false } },
   });
   clients.push(client);
   function Wrapper({ children }: PropsWithChildren) {
@@ -176,7 +178,7 @@ function harness() {
       </SafeAreaProvider>
     );
   }
-  return { Wrapper };
+  return { Wrapper, client };
 }
 
 beforeEach(() => {
@@ -193,6 +195,7 @@ it('SaveWordButton saves immediately on 1st tap, shows [Change collection] toast
     if (path === '/api/v1/vocabulary/saved-items' && init?.method === 'POST') {
       return { id: CARD_ID, term: 'resilient', collectionIds: [COL_DEFAULT] };
     }
+    if (path === `/api/v1/vocabulary/cards/${CARD_ID}/collections`) return { collectionIds: [COL_DEFAULT] };
     if (path === '/api/v1/vocabulary/collections') {
       return [defaultCollection, workCollection];
     }
@@ -203,7 +206,7 @@ it('SaveWordButton saves immediately on 1st tap, shows [Change collection] toast
   });
   jest.mocked(useApiClient).mockReturnValue({ request: request as never });
 
-  const { Wrapper } = harness();
+  const { Wrapper } = harness(Infinity);
   const view = await render(
     <Wrapper>
       <SaveWordButton
@@ -222,6 +225,7 @@ it('SaveWordButton saves immediately on 1st tap, shows [Change collection] toast
 
   await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.changeCollection' }));
   await waitFor(() => expect(view.getByText('IELTS Work')).toBeTruthy());
+  expect(request.mock.calls.some(([path]) => path.endsWith(`/cards/${CARD_ID}/collections`))).toBe(false);
   await view.unmount();
 });
 
@@ -351,5 +355,178 @@ it('VocabularyDueScreen flips card, posts GOOD review, and reaches summary', asy
   );
 
   await waitFor(() => expect(view.getByText('vocabularyDue.summaryTitle')).toBeTruthy());
+  await view.unmount();
+});
+
+it('restores actual memberships and moves a saved word atomically without posting another save', async () => {
+  let member = COL_WORK;
+  const request = jest.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/vocabulary/collections') return [defaultCollection, workCollection];
+    if (path.endsWith(`/cards/${CARD_ID}/collections`)) return { collectionIds: [member] };
+    if (path.endsWith(`/collections/${COL_WORK}/move`) && init?.method === 'POST') {
+      member = COL_DEFAULT;
+      return { movedCount: 1 };
+    }
+    throw new Error(path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><SaveWordButton saved cardId={CARD_ID} item={{ term: 'resilient' }} /></Wrapper>);
+  const manage = () => fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.saved' }));
+  await manage();
+  expect((await view.findByRole('checkbox', { name: 'IELTS Work' })).props.accessibilityState.checked).toBe(true);
+  expect(view.getByRole('checkbox', { name: 'Đã lưu' }).props.accessibilityState.checked).toBe(false);
+  await fireEvent.press(view.getByRole('checkbox', { name: 'IELTS Work' }));
+  expect(view.getByText('savedVocabulary.chooseAtLeastOne')).toBeTruthy();
+  expect(view.getByRole('button', { name: 'savedVocabulary.done' }).props.accessibilityState.disabled).toBe(true);
+  await fireEvent.press(view.getByRole('checkbox', { name: 'Đã lưu' }));
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.saveToCount(count=1)' }));
+  expect(await view.findByText('savedVocabulary.updatedToast')).toBeTruthy();
+  expect(request).toHaveBeenCalledWith(`/api/v1/vocabulary/collections/${COL_WORK}/move`,
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ targetCollectionId: COL_DEFAULT, cardIds: [CARD_ID] }) }));
+  await manage();
+  expect((await view.findByRole('checkbox', { name: 'Đã lưu' })).props.accessibilityState.checked).toBe(true);
+  expect(view.getByRole('checkbox', { name: 'IELTS Work' }).props.accessibilityState.checked).toBe(false);
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.done' }));
+  expect(request.mock.calls.filter(([, init]) => init?.method)).toHaveLength(1);
+  await view.unmount();
+});
+
+it('does not guess the default when the membership read fails, and offers retry', async () => {
+  let readable = false;
+  const request = jest.fn(async (path: string, _init?: RequestInit) => {
+    if (path === '/api/v1/vocabulary/collections') return [defaultCollection, workCollection];
+    if (path.endsWith(`/cards/${CARD_ID}/collections`)) return readable ? { collectionIds: [COL_WORK] } : {};
+    throw new Error(path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><SaveWordButton saved cardId={CARD_ID} item={{ term: 'resilient' }} /></Wrapper>);
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.saved' }));
+  expect(await view.findByText('vocabularyCollections.errors.load')).toBeTruthy();
+  expect(view.queryAllByRole('checkbox')).toHaveLength(0);
+  expect(view.queryByRole('button', { name: 'savedVocabulary.deleteFromNotebook' })).toBeNull();
+  readable = true;
+  await fireEvent.press(view.getByRole('button', { name: 'common:actions.retry' }));
+  expect((await view.findByRole('checkbox', { name: 'IELTS Work' })).props.accessibilityState.checked).toBe(true);
+  expect(request.mock.calls.some(([, init]) => init?.method)).toBe(false);
+  await view.unmount();
+});
+
+it('keeps the source membership if adding another destination fails, and reloads partial progress', async () => {
+  const extra = { ...workCollection, id: 'extra', name: 'Extra' };
+  const current = [COL_DEFAULT];
+  const request = jest.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/vocabulary/collections') return [defaultCollection, workCollection, extra];
+    if (path.endsWith(`/cards/${CARD_ID}/collections`)) return { collectionIds: [...current] };
+    if (path.endsWith(`/collections/${COL_WORK}/items`) && init?.method === 'POST') {
+      current.push(COL_WORK);
+      return workCollection;
+    }
+    throw new Error('Destination unavailable');
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><SaveWordButton saved cardId={CARD_ID} item={{ term: 'bank' }} /></Wrapper>);
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.saved' }));
+  for (const name of ['Đã lưu', 'IELTS Work', 'Extra']) {
+    await fireEvent.press(await view.findByRole('checkbox', { name }));
+  }
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.saveToCount(count=2)' }));
+  expect(await view.findByText('savedVocabulary.updateError')).toBeTruthy();
+  await waitFor(() => expect(view.getByRole('checkbox', { name: 'Đã lưu' }).props.accessibilityState.checked).toBe(true));
+  expect(view.getByRole('checkbox', { name: 'IELTS Work' }).props.accessibilityState.checked).toBe(true);
+  expect(view.getByRole('checkbox', { name: 'Extra' }).props.accessibilityState.checked).toBe(false);
+  expect(request.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  expect(view.queryByText('savedVocabulary.updatedToast')).toBeNull();
+  await view.unmount();
+});
+
+it('creates and selects a collection on long press and delivers the saved card once', async () => {
+  let created = false;
+  const onSaved = jest.fn();
+  const request = jest.fn(async (path: string, init?: RequestInit) => {
+    if (path === '/api/v1/vocabulary/collections') {
+      if (init?.method === 'POST') { created = true; return workCollection; }
+      return created ? [defaultCollection, workCollection] : [defaultCollection];
+    }
+    if (path.endsWith('/saved-items')) return { id: CARD_ID, collectionIds: [COL_WORK] };
+    if (path.endsWith('/collections')) return { collectionIds: [COL_WORK] };
+    throw new Error(path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><SaveWordButton onSaved={onSaved} item={{ term: 'resilient' }} /></Wrapper>);
+  await fireEvent(view.getByRole('button', { name: 'savedVocabulary.save' }), 'longPress');
+  await fireEvent.press(await view.findByRole('checkbox', { name: 'Đã lưu' }));
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.createInlineToggle' }));
+  await fireEvent.changeText(view.getByLabelText('vocabularyCollections.collectionNameLabel'), ' IELTS Work ');
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.createAndSelect' }));
+  expect((await view.findByRole('checkbox', { name: 'IELTS Work' })).props.accessibilityState.checked).toBe(true);
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.saveToCount(count=1)' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+  expect(request).toHaveBeenCalledWith('/api/v1/vocabulary/saved-items',
+    expect.objectContaining({ method: 'POST', body: JSON.stringify({ term: 'resilient', collectionIds: [COL_WORK] }) }));
+  await view.unmount();
+});
+
+it('does not transfer a late save or its toast to a new word in the same sheet', async () => {
+  let finish!: () => void;
+  const pending = new Promise<void>(resolve => { finish = resolve; });
+  const request = jest.fn(async () => { await pending; return { id: CARD_ID, collectionIds: [COL_DEFAULT] }; });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper } = harness();
+  const show = (term: string) => <Wrapper><SaveWordButton item={{ term }} /></Wrapper>;
+  const view = await render(show('bank'));
+  await fireEvent.press(view.getByRole('button', { name: 'savedVocabulary.save' }));
+  await view.rerender(show('river'));
+  await act(async () => finish());
+  expect(view.getByRole('button', { name: 'savedVocabulary.save' })).toBeTruthy();
+  expect(view.queryByText('savedVocabulary.savedToDefaultToast')).toBeNull();
+  await view.unmount();
+});
+
+it('uses a single batch to restore the exact lesson sense and opens its saved card without re-saving', async () => {
+  const request = jest.fn(async (path: string, init?: RequestInit) => {
+    if (path.startsWith('/api/v1/lexicon/search?')) return { results: [{ entryId: ENTRY_ID }] };
+    if (path.endsWith(`/lexicon/${ENTRY_ID}`)) return {
+      headwordId: 'bank', canonicalForm: 'bank', senses: [
+        { id: 'sense-finance', translationVi: 'ngân hàng' }, { id: 'sense-river', translationVi: 'bờ sông' },
+      ],
+    };
+    if (path.endsWith('/saved-items/status')) {
+      const { targets } = JSON.parse(init?.body as string);
+      return { statuses: targets.map((target: { lexiconSenseId: string }) => {
+        const saved = target.lexiconSenseId === 'sense-river';
+        return { target, saved, cardId: saved ? CARD_ID : null };
+      }) };
+    }
+    if (path.endsWith(`/cards/${CARD_ID}/collections`)) return { collectionIds: [COL_WORK] };
+    if (path.endsWith('/collections')) return [defaultCollection, workCollection];
+    throw new Error(path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { Wrapper, client } = harness(Infinity);
+  client.setDefaultOptions({ queries: { retry: false, gcTime: Infinity, staleTime: 30_000 } });
+  const sheet = (
+    <LessonWordSheet lessonId="lesson" revision={1} onClose={jest.fn()} selection={{
+      term: 'bank', sentence: {
+        id: 'line', position: 0, text: 'The river bank.', attempted: false, audioStartMs: null, audioEndMs: null,
+        words: [], properNounHints: [], vocabulary: [], grammar: [], notes: [], thoughtGroups: [], wordPool: [],
+      },
+    }} />
+  );
+  const view = await render(<Wrapper>{sheet}</Wrapper>);
+  expect(await view.findByRole('button', { name: 'savedVocabulary.saved' })).toBeTruthy();
+  await view.rerender(<Wrapper>{null}</Wrapper>);
+  await view.rerender(<Wrapper>{sheet}</Wrapper>);
+  await fireEvent.press(await view.findByRole('button', { name: 'savedVocabulary.saved' }));
+  expect((await view.findByRole('checkbox', { name: 'IELTS Work' })).props.accessibilityState.checked).toBe(true);
+  // Only the foreground picker is accessible, not the lesson sheet underneath.
+  expect(view.getByText('bờ sông')).toBeTruthy();
+  expect(view.queryByText('ngân hàng')).toBeNull();
+  expect(request.mock.calls.filter(([path]) => path.startsWith('/api/v1/lexicon/'))).toHaveLength(2);
+  expect(request.mock.calls.filter(([path]) => path.endsWith('/saved-items/status'))).toHaveLength(1);
+  expect(request.mock.calls.some(([path]) => path.endsWith('/saved-items'))).toBe(false);
   await view.unmount();
 });

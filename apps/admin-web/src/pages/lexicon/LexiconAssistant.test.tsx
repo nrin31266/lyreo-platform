@@ -65,3 +65,22 @@ it('supports a Vietnamese source meaning without inventing an English definition
   await waitFor(()=>expect(screen.getByRole('button',{name:'Translate meaning'})).toBeEnabled());
   cache.clear();
 });
+
+it('stops observing active jobs when collapsed and restores a single observer on reopen', async () => {
+  const { cache } = await mount({ status: 'RUNNING' });
+  const observers = () => cache.getQueryCache().find({ queryKey: ['job', 'job'] })?.getObserversCount() ?? 0;
+  try {
+    await screen.findByRole('button', { name: 'Cancel' });
+    await userEvent.click(screen.getByText('AI for this meaning'));
+    await waitFor(() => expect(observers()).toBe(0));
+    const calls = vi.mocked(api).mock.calls.length;
+    await cache.invalidateQueries({ queryKey: ['job', 'job'] });
+    expect(api).toHaveBeenCalledTimes(calls);
+    await userEvent.click(screen.getByText('AI for this meaning'));
+    await screen.findByRole('button', { name: 'Cancel' });
+    expect(observers()).toBe(1);
+    expect(screen.getByRole('button', { name: 'Translate meaning' })).toBeDisabled();
+  } finally {
+    cache.clear();
+  }
+});

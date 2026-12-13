@@ -23,6 +23,7 @@ export type UseAudioPlayerOptions = {
   sourceUri: string | number | null | undefined;
   cacheKey?: string;
   ttlMs?: number;
+  expiresAtMs?: number;
   defaultPlaybackSpeed?: number;
   initialLoopRange?: LoopRange | null;
   isFocused?: boolean;
@@ -117,6 +118,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     sourceUri,
     cacheKey,
     ttlMs,
+    expiresAtMs,
     defaultPlaybackSpeed = 1.0,
     initialLoopRange = null,
     isFocused = true,
@@ -479,7 +481,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
     setLocalUri(null);
     const controller = new AbortController();
 
-    void getCachedAudioUri(sourceUri, auth, { cacheKey, ttlMs, signal: controller.signal })
+    void getCachedAudioUri(sourceUri, auth, { cacheKey, ttlMs, expiresAtMs, signal: controller.signal })
       .then((fileUri) => {
         if (!mountedRef.current || requestIdRef.current !== requestId) return;
         setLocalUri(fileUri);
@@ -522,7 +524,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions): UseAudioPlayerRe
       requestIdRef.current += 1;
       controller.abort();
     };
-  }, [auth, cacheKey, player, reloadNonce, sourceUri, syncPlaybackRate, ttlMs]);
+  }, [auth, cacheKey, expiresAtMs, player, reloadNonce, sourceUri, syncPlaybackRate, ttlMs]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {

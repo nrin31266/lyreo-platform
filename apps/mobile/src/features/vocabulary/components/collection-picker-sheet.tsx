@@ -1,11 +1,14 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
+import { useFocusEffect } from 'expo-router';
 import { Check, Plus, Trash2 } from 'lucide-react-native';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
+import { queryKeys } from '@/api/query-keys';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Icon } from '@/components/ui/icon';
@@ -14,14 +17,13 @@ import { Sheet } from '@/components/ui/sheet';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { useOptionalToast } from '@/components/ui/toast';
-import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { cn } from '@/lib/utils';
+import { getCardCollectionIds, updateCardCollections } from '../collection-memberships';
 import { COLLECTION_PRESETS, resolveCollectionPreset } from '../collection-presets';
 import {
-  useAddCollectionItems,
+  invalidatePersonalVocabulary,
   useCreateCollection,
   useDeleteSavedCard,
-  useRemoveCollectionItem,
   useVocabularyCollections,
 } from '../collections-queries';
 import type { CollectionCoverPreset } from '../collections-types';
@@ -32,133 +34,128 @@ export function CollectionPickerSheet({
   onClose,
   item,
   cardId,
-  initialCollectionIds,
   saveWithCollections,
-  onCompleted,
   onDeleted,
 }: {
   open: boolean;
   onClose: () => void;
   item: SaveVocabularyItemInput;
   cardId?: string | null;
-  initialCollectionIds?: string[];
   saveWithCollections: (collectionIds?: string[]) => Promise<SavedVocabularyItem | undefined>;
-  onCompleted?: (saved: SavedVocabularyItem) => void;
   onDeleted?: () => void;
 }) {
   const { t } = useTranslation(['mobile', 'common']);
   const toast = useOptionalToast();
+  const client = useApiClient();
+  const cache = useQueryClient();
   const collectionsQuery = useVocabularyCollections(open);
+  const memberships = useQuery({
+    queryKey: queryKeys.vocabulary.savedMemberships(cardId),
+    enabled: open && Boolean(cardId),
+    queryFn: ({ signal }) => getCardCollectionIds(client, cardId!, signal),
+    staleTime: 15_000,
+    refetchOnMount: true,
+    retry: false,
+  });
   const createCollection = useCreateCollection();
-  const addItems = useAddCollectionItems();
-  const removeItem = useRemoveCollectionItem();
   const deleteCard = useDeleteSavedCard();
-
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [draft, setDraft] = useState<string[] | null>(null);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [newPreset, setNewPreset] = useState<CollectionCoverPreset>('BLUE_BOOK');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [upgradeError, setUpgradeError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
+  const working = useRef(false);
+  const operation = useRef<AbortController | null>(null);
+  useFocusEffect(useCallback(() => () => {
+    operation.current?.abort();
+  }, []));
 
   const collections = collectionsQuery.data ?? [];
-  const defaultCollection = useMemo(
-    () => collections.find((col) => col.isDefault),
-    [collections],
-  );
-  const defaultCollectionId = defaultCollection?.id;
-  const didInitRef = useRef(false);
+  const defaultId = collections.find(col => col.isDefault)?.id;
+  const original = cardId ? memberships.data ?? [] : defaultId ? [defaultId] : [];
+  const selectedIds = draft ?? original;
+  const pending = collectionsQuery.isPending || Boolean(cardId && (memberships.isPending || memberships.isFetching));
+  const failed = collectionsQuery.isError || Boolean(cardId && memberships.isError)
+    || [...original, ...selectedIds].some(id => !collections.some(col => col.id === id));
+  const busy = saving || createCollection.isPending;
+  const unchanged = cardId && original.length === selectedIds.length && original.every(id => selectedIds.includes(id));
+  const tooMany = !cardId && selectedIds.length > 50;
+  const invalid = !selectedIds.length || tooMany;
 
-  useEffect(() => {
-    if (!open) {
-      didInitRef.current = false;
-      return;
-    }
-    if (didInitRef.current) return;
-
-    setCreating(false);
-    setNewName('');
-    setNewPreset('BLUE_BOOK');
+  function toggleCollection(id: string) {
+    if (working.current) return;
     setErrorMsg(null);
-    if (initialCollectionIds?.length) {
-      setSelectedIds(initialCollectionIds);
-      didInitRef.current = true;
-    } else if (defaultCollectionId) {
-      setSelectedIds([defaultCollectionId]);
-      didInitRef.current = true;
-    }
-  }, [defaultCollectionId, initialCollectionIds, open]);
+    setDraft(previous => {
+      const ids = previous ?? original;
+      return ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id];
+    });
+  }
 
-  const toggleCollection = (id: string) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((itemId) => itemId !== id) : [...prev, id],
-    );
-  };
-
-  const handleCreateInline = async () => {
+  async function handleCreateInline() {
+    if (working.current) return;
     const clean = newName.trim();
     if (!clean) {
       setErrorMsg(t('vocabularyCollections.errors.blankName'));
       return;
     }
+    working.current = true;
     setErrorMsg(null);
     try {
       const created = await createCollection.mutateAsync({ name: clean, coverPreset: newPreset });
-      setSelectedIds((prev) => (prev.includes(created.id) ? prev : [...prev, created.id]));
+      setDraft([...selectedIds, created.id]);
       setNewName('');
       setCreating(false);
       void Haptics.selectionAsync().catch(() => undefined);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 409) {
-        setErrorMsg(t('vocabularyCollections.errors.duplicateName'));
-      } else {
-        setErrorMsg(t('vocabularyCollections.errors.load'));
-      }
+      setErrorMsg(t(error instanceof ApiError && error.status === 409
+        ? 'vocabularyCollections.errors.duplicateName' : 'vocabularyCollections.errors.load'));
+    } finally {
+      working.current = false;
     }
-  };
+  }
 
-  const handleSave = async () => {
-    const targetIds = selectedIds.length
-      ? selectedIds
-      : defaultCollection
-        ? [defaultCollection.id]
-        : [];
-    setErrorMsg(null);
+  async function handleSave() {
+    if (working.current || pending || failed || invalid || creating) return;
+    if (unchanged) {
+      onClose();
+      return;
+    }
+    working.current = true;
     setSaving(true);
+    setErrorMsg(null);
+    const controller = new AbortController();
+    operation.current = controller;
     try {
-      if (cardId && initialCollectionIds?.length) {
-        const toAdd = targetIds.filter((id) => !initialCollectionIds.includes(id));
-        const toRemove = initialCollectionIds.filter((id) => !targetIds.includes(id));
-        await Promise.all([
-          ...toAdd.map((collectionId) => addItems.mutateAsync({ collectionId, cardIds: [cardId] })),
-          ...toRemove.map((collectionId) => removeItem.mutateAsync({ collectionId, cardId })),
-        ]);
-        toast?.showToast({ tone: 'success', message: t('savedVocabulary.updatedToast') });
-        onClose();
+      if (cardId) {
+        await updateCardCollections(client, cardId, original, selectedIds, controller.signal);
       } else {
-        const result = await saveWithCollections(targetIds.length ? targetIds : undefined);
-        if (result) {
-          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
-          toast?.showToast({ tone: 'success', message: t('savedVocabulary.updatedToast') });
-          onCompleted?.(result);
-          onClose();
+        const saved = await saveWithCollections(selectedIds);
+        if (!saved) {
+          setErrorMsg(t('savedVocabulary.saveError'));
+          return;
         }
       }
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 403 || error.kind === 'forbidden')) {
-        setUpgradeError(error);
-      } else {
-        setErrorMsg(t('savedVocabulary.saveError'));
-      }
+      if (controller.signal.aborted) return;
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined);
+      toast?.showToast({ tone: 'success', message: t('savedVocabulary.updatedToast') });
+      onClose();
+    } catch {
+      // A multi-collection change can partially succeed. Re-read before allowing a retry.
+      setDraft(null);
+      setErrorMsg(t('savedVocabulary.updateError'));
     } finally {
+      if (cardId) void invalidatePersonalVocabulary(cache);
+      working.current = false;
+      operation.current = null;
       setSaving(false);
     }
-  };
+  }
 
-  const handleDeleteCard = async () => {
-    if (!cardId) return;
+  async function handleDeleteCard() {
+    if (!cardId || working.current) return;
+    working.current = true;
     setConfirmDelete(false);
     setSaving(true);
     try {
@@ -166,173 +163,140 @@ export function CollectionPickerSheet({
       onDeleted?.();
       onClose();
     } catch {
-      setErrorMsg(t('savedVocabulary.saveError'));
+      setErrorMsg(t('savedVocabulary.deleteError'));
     } finally {
+      working.current = false;
       setSaving(false);
     }
+  }
+
+  const retry = () => {
+    setDraft(null);
+    setErrorMsg(null);
+    void collectionsQuery.refetch({ cancelRefetch: false });
+    if (cardId) void memberships.refetch({ cancelRefetch: false });
   };
 
   return (
     <>
       <Sheet
         open={open}
-        onClose={onClose}
+        onClose={() => { if (!working.current) onClose(); }}
         title={t(cardId ? 'savedVocabulary.manageCollections' : 'savedVocabulary.chooseCollection')}
-        closeLabel={t('savedVocabulary.cancel')}
+        closeLabel={t('common:actions.close')}
+        footer={!creating && !failed ? (
+          <View className="gap-2">
+            {!pending && invalid ? <Text variant="caption" accessibilityLiveRegion="polite">
+              {t(tooMany ? 'savedVocabulary.collectionLimit' : 'savedVocabulary.chooseAtLeastOne')}
+            </Text> : null}
+            <Button loading={saving} disabled={busy || pending || invalid} onPress={() => void handleSave()}>
+              {unchanged || !selectedIds.length
+                ? t('savedVocabulary.done')
+                : t('savedVocabulary.saveToCount', { count: selectedIds.length })}
+            </Button>
+          </View>
+        ) : undefined}
       >
-        <View className="gap-3 pb-4">
+        <View className="gap-2 pb-2">
           {item.term ? (
-            <View className="gap-0.5 rounded-md border border-border/60 bg-muted/50 px-3.5 py-2.5">
-              <Text variant="h3" className="font-bold">
-                {item.term}
-              </Text>
+            <View className="gap-0.5 border-b border-border/60 pb-3">
+              <Text variant="h3" selectable>{item.term}</Text>
               {item.meaningVi || item.definitionEn ? (
-                <Text variant="caption" numberOfLines={2} className="text-muted-foreground">
-                  {item.meaningVi ?? item.definitionEn}
-                </Text>
+                <Text variant="caption" numberOfLines={2}>{item.meaningVi || item.definitionEn}</Text>
               ) : null}
             </View>
           ) : null}
-
-          <Text variant="caption" className="text-muted-foreground">
-            {t('savedVocabulary.pickerHint')}
-          </Text>
-
-          {!creating ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setCreating(true)}
-              className="min-h-12 flex-row items-center gap-2 rounded-lg border border-dashed border-primary/50 bg-primary-subtle px-3.5 py-2.5 active:opacity-80"
-            >
-              <Icon icon={Plus} size="inline" tone="primary" />
-              <Text className="font-semibold text-primary-subtle-foreground">
-                {t('savedVocabulary.createInlineToggle')}
-              </Text>
-            </Pressable>
-          ) : (
-            <View className="gap-3 rounded-lg border border-border/70 bg-surface p-3.5">
+          {errorMsg ? <AlertBanner tone="error" message={errorMsg} /> : null}
+          {pending ? (
+            <View className="gap-2">
+              <Skeleton className="h-12 rounded-md" />
+              <Skeleton className="h-12 rounded-md" />
+            </View>
+          ) : failed ? (
+            <AlertBanner tone="error" message={t('vocabularyCollections.errors.load')}
+              actionLabel={t('common:actions.retry')} onAction={retry} />
+          ) : creating ? (
+            <View className="gap-3 py-1">
               <Input
                 label={t('vocabularyCollections.collectionNameLabel')}
                 placeholder={t('savedVocabulary.createInlinePlaceholder')}
                 value={newName}
                 onChangeText={setNewName}
+                editable={!busy}
                 maxLength={120}
               />
-              <View className="flex-row flex-wrap gap-2">
-                {COLLECTION_PRESETS.map((preset) => {
+              <View className="flex-row flex-wrap gap-2" accessibilityRole="radiogroup">
+                {COLLECTION_PRESETS.map(preset => {
                   const selected = newPreset === preset.key;
                   return (
-                    <Pressable
-                      key={preset.key}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: selected }}
+                    <Pressable key={preset.key} accessibilityRole="radio" disabled={busy}
+                      accessibilityState={{ checked: selected, disabled: busy }}
                       accessibilityLabel={t(`vocabularyCollections.presets.${preset.key}`)}
                       onPress={() => setNewPreset(preset.key)}
-                      className={cn(
-                        'h-10 w-10 items-center justify-center rounded-md',
-                        selected
-                          ? 'border-2 border-primary bg-primary-subtle'
-                          : cn('border border-border/60', preset.bgClass),
-                      )}
-                    >
+                      className={cn('h-11 w-11 items-center justify-center rounded-md', preset.bgClass,
+                        selected && 'border-2 border-primary')}>
                       <Icon icon={preset.icon} size="inline" tone={preset.tone} />
                     </Pressable>
                   );
                 })}
               </View>
-              <View className="flex-row gap-2">
-                <Button
-                  size="sm"
-                  className="flex-1"
-                  loading={createCollection.isPending}
-                  onPress={() => void handleCreateInline()}
-                >
+              <View className="flex-row flex-wrap gap-2">
+                <Button size="sm" className="min-w-[136px] flex-1" loading={createCollection.isPending}
+                  disabled={busy} onPress={() => void handleCreateInline()}>
                   {t('savedVocabulary.createAndSelect')}
                 </Button>
-                <Button variant="ghost" size="sm" onPress={() => setCreating(false)}>
+                <Button variant="ghost" size="sm" disabled={busy}
+                  onPress={() => { setCreating(false); setErrorMsg(null); }}>
                   {t('common:actions.cancel')}
                 </Button>
               </View>
             </View>
-          )}
-
-          {collectionsQuery.isPending ? (
-            <View className="gap-2">
-              <Skeleton className="h-14 rounded-lg" />
-              <Skeleton className="h-14 rounded-lg" />
-            </View>
-          ) : collectionsQuery.isError ? (
-            <AlertBanner tone="error" message={t('vocabularyCollections.errors.load')} />
           ) : (
-            <View className="overflow-hidden rounded-lg border border-border/70 bg-surface">
-              {collections.map((col, index) => {
-                const preset = resolveCollectionPreset(col.coverPreset);
-                const checked = selectedIds.includes(col.id);
-                const isLast = index === collections.length - 1;
-                return (
-                  <Pressable
-                    key={col.id}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{ checked }}
-                    accessibilityLabel={col.name}
-                    onPress={() => toggleCollection(col.id)}
-                    className={cn(
-                      'min-h-14 flex-row items-center gap-3 px-3.5 py-2.5 active:opacity-80',
-                      checked && 'bg-primary-subtle/35',
-                      !isLast && 'border-b border-border/50',
-                    )}
-                  >
-                    <View className={cn('h-10 w-10 shrink-0 items-center justify-center rounded-md', preset.bgClass)}>
-                      <Icon icon={preset.icon} size="inline" tone={preset.tone} />
-                    </View>
-                    <View className="min-w-0 flex-1 gap-0.5">
-                      <View className="flex-row flex-wrap items-center gap-1.5">
-                        <Text className="shrink font-semibold text-foreground">{col.name}</Text>
-                        {col.isDefault ? <Badge label={t('savedVocabulary.defaultBadge')} tone="outline" /> : null}
+            <>
+              <Button size="sm" variant="ghost" disabled={busy} className="self-start px-1"
+                labelClassName="text-primary" leftIcon={<Icon icon={Plus} size="inline" tone="primary" />}
+                onPress={() => { setErrorMsg(null); setCreating(true); }}>
+                {t('savedVocabulary.createInlineToggle')}
+              </Button>
+              <View className="overflow-hidden rounded-md border border-border/70 bg-surface">
+                {collections.map((col, index) => {
+                  const preset = resolveCollectionPreset(col.coverPreset);
+                  const checked = selectedIds.includes(col.id);
+                  return (
+                    <Pressable key={col.id} accessibilityRole="checkbox" disabled={busy}
+                      accessibilityState={{ checked, disabled: busy }}
+                      accessibilityLabel={col.name} onPress={() => toggleCollection(col.id)}
+                      className={cn('min-h-14 flex-row items-center gap-3 px-3 py-2 active:opacity-80',
+                        checked && 'bg-primary-subtle/35', index > 0 && 'border-t border-border/50')}>
+                      <View className={cn('h-9 w-9 shrink-0 items-center justify-center rounded-md', preset.bgClass)}>
+                        <Icon icon={preset.icon} size="inline" tone={preset.tone} />
                       </View>
-                      <Text variant="caption" numberOfLines={1} className="text-muted-foreground">
-                        {t('savedVocabulary.cardCount', { count: col.itemCount })}
-                      </Text>
-                    </View>
-                    <View
-                      className={cn(
-                        'h-6 w-6 shrink-0 items-center justify-center rounded-sm border',
-                        checked ? 'border-primary bg-primary' : 'border-input bg-background',
-                      )}
-                    >
-                      {checked ? <Icon icon={Check} size="inline" tone="primaryForeground" /> : null}
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
+                      <View className="min-w-0 flex-1">
+                        <Text className="font-semibold">{col.name}</Text>
+                        <Text variant="caption" numeric>
+                          {col.isDefault ? `${t('savedVocabulary.defaultBadge')} · ` : ''}
+                          {t('savedVocabulary.cardCount', { count: col.itemCount })}
+                        </Text>
+                      </View>
+                      <View className={cn('h-5 w-5 shrink-0 items-center justify-center rounded-sm border',
+                        checked ? 'border-primary bg-primary' : 'border-input bg-background')}>
+                        {checked ? <Icon icon={Check} size="inline" tone="primaryForeground" /> : null}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {cardId ? (
+                <Button variant="ghost" size="sm" className="self-start px-1" labelClassName="text-destructive"
+                  disabled={busy} leftIcon={<Icon icon={Trash2} size="inline" tone="destructive" />}
+                  onPress={() => setConfirmDelete(true)}>
+                  {t('savedVocabulary.deleteFromNotebook')}
+                </Button>
+              ) : null}
+            </>
           )}
-
-          {errorMsg ? <AlertBanner tone="error" message={errorMsg} /> : null}
-
-          <Button
-            loading={saving}
-            disabled={collectionsQuery.isPending}
-            onPress={() => void handleSave()}
-          >
-            {selectedIds.length
-              ? t('savedVocabulary.saveToCount', { count: selectedIds.length })
-              : t('savedVocabulary.done')}
-          </Button>
-
-          {cardId ? (
-            <Button
-              variant="ghost"
-              disabled={saving}
-              leftIcon={<Icon icon={Trash2} size="inline" tone="destructive" />}
-              onPress={() => setConfirmDelete(true)}
-            >
-              {t('savedVocabulary.deleteFromNotebook')}
-            </Button>
-          ) : null}
         </View>
       </Sheet>
-
       <Dialog
         open={confirmDelete}
         onClose={() => setConfirmDelete(false)}
@@ -350,13 +314,6 @@ export function CollectionPickerSheet({
       >
         <Text>{t('savedVocabulary.deleteConfirmBody')}</Text>
       </Dialog>
-
-      <UpgradePromptSheet
-        open={upgradeError !== null}
-        onClose={() => setUpgradeError(null)}
-        error={upgradeError}
-        featureLabel={item.term}
-      />
     </>
   );
 }

@@ -52,6 +52,7 @@ jest.mock('@/features/account/learner-gate', () => ({
   }),
 }));
 jest.mock('expo-router', () => ({
+  useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
   useRouter: () => ({ back: mockBack, push: mockPush, replace: mockReplace }),
 }));
 jest.mock('expo-haptics', () => ({

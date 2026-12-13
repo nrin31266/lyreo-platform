@@ -130,12 +130,11 @@ function VocabularyEntryDetails({ entry, unitId, level, audio }: {
               <View className="flex-row items-center justify-between gap-2">
                 <PartOfSpeechBadge pos={sense.pos} />
                 <SaveWordButton
-                  key={`${senseIndex}:${isSaved}`}
+                  controlled
                   item={entrySaveInput(entry, unitId, senseIndex)}
                   saved={isSaved}
                   cardId={cardId}
                   disabled={saved.isLoading || saved.isError}
-                  className="rounded-full"
                   onSaved={() => setSaveError(null)}
                   onError={setSaveError}
                 />

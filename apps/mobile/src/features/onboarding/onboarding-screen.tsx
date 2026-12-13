@@ -1,18 +1,16 @@
-import { useRouter } from 'expo-router';
-import { CheckCircle2, Minus, Plus } from 'lucide-react-native';
-import { useState } from 'react';
+import { Redirect, useFocusEffect, useRouter } from 'expo-router';
+import { ArrowLeft, ArrowRight, CheckCircle2, Clock3, Minus, Plus, Target } from 'lucide-react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { BackHandler, Keyboard, useWindowDimensions, View } from 'react-native';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
-import { ErrorState } from '@/components/states/error-state';
 import { ChoiceRow } from '@/components/study/choice-row';
 import { DifficultyBadge } from '@/components/study/study-badges';
 import { StudyProgress } from '@/components/study/study-progress';
-import { Badge } from '@/components/ui/badge';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
@@ -26,11 +24,14 @@ import {
   DAILY_MINUTES_PRESETS,
   DEFAULT_DAILY_MINUTES,
   DEFAULT_TOEIC_SCORE,
+  isValidDailyMinutes,
   isValidToeicTargetScore,
   mapOnboardingFieldErrors,
-  normalizeDailyMinutes,
+  MAX_TOEIC_SCORE,
+  MIN_TOEIC_SCORE,
   ONBOARDING_GOALS,
   ONBOARDING_LEVELS,
+  parseOnboardingNumber,
   stepToeicTargetScore,
   TOEIC_SCORE_PRESETS,
   type OnboardingFieldErrors,
@@ -38,326 +39,304 @@ import {
   type OnboardingLevel,
 } from './validation';
 
-const TOTAL_STEPS = 3;
+type Step = 1 | 2 | 3;
+
+function Preset({ label, selected, disabled, onPress }: {
+  label: string; selected: boolean; disabled?: boolean; onPress: () => void;
+}) {
+  return (
+    <Button
+      accessibilityState={{ selected }}
+      variant={selected ? 'soft' : 'outline'}
+      disabled={disabled}
+      onPress={onPress}
+      className={selected ? 'min-w-16 grow border border-primary px-3' : 'min-w-16 grow px-3'}
+    >
+      {label}
+    </Button>
+  );
+}
+
+type SavedPlan = { profile: LearnerProfileDto; differs: boolean };
+
+function StarterPlan({ profile, differs, start }: SavedPlan & { start: () => void }) {
+  const { t } = useTranslation('mobile');
+  const suggestion = profile.starterSuggestion ?? {
+    topic: profile.goal === 'WORK' || profile.goal === 'TOEIC' ? profile.goal : 'CONVERSATION',
+    difficulty: profile.currentLevel === 'B1' || profile.currentLevel === 'B2'
+      ? 'INTERMEDIATE' : profile.currentLevel === 'C1' || profile.currentLevel === 'C2' ? 'ADVANCED' : 'BEGINNER',
+    dailyMinutes: profile.dailyMinutes,
+  };
+  return (
+    <Screen contentWidth="form" contentClassName="flex-grow justify-center py-4">
+      <View className="gap-2">
+        <Icon icon={CheckCircle2} tone="success" size={36} />
+        <Text variant="h1" accessibilityRole="header" accessibilityLiveRegion="polite">
+          {t('onboarding.resultTitle')}
+        </Text>
+        {differs ? <AlertBanner tone="info" message={t('onboarding.savedPlanDiffers')} />
+          : <Text className="text-sm text-muted-foreground">{t('onboarding.resultSubtitle')}</Text>}
+      </View>
+      <Card className="gap-3">
+        <View className="gap-1">
+          <Text variant="caption">{t('onboarding.resultTopic')}</Text>
+          <Text variant="h2">{t(`onboarding.goals.${suggestion.topic}`)}</Text>
+          {profile.goal === 'TOEIC' && profile.toeicTargetScore ? (
+            <Text numeric className="font-semibold text-primary">
+              {t('onboarding.targetSummary', { score: profile.toeicTargetScore })}
+            </Text>
+          ) : null}
+        </View>
+        <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <Text className="shrink text-sm">{t('onboarding.resultDifficulty')}</Text>
+          <DifficultyBadge difficulty={suggestion.difficulty} />
+        </View>
+        <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <Text className="shrink text-sm">{t('onboarding.resultDailyMinutes')}</Text>
+          <Text numeric className="font-semibold">{t('onboarding.dailyMinutesUnit', { minutes: suggestion.dailyMinutes })}</Text>
+        </View>
+      </Card>
+      <Button onPress={start} rightIcon={<Icon icon={ArrowRight} tone="primaryForeground" size="inline" />}>
+        {t('onboarding.startLearning')}
+      </Button>
+    </Screen>
+  );
+}
 
 export function OnboardingScreen() {
   const client = useApiClient();
   const router = useRouter();
   const gate = useOptionalLearnerGate();
   const { t } = useTranslation('mobile');
+  const { width, fontScale } = useWindowDimensions();
+  const stackActions = width < 360 || fontScale >= 1.3;
 
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [goal, setGoal] = useState<OnboardingGoal>('CONVERSATION');
-  const [toeicTargetScore, setToeicTargetScore] = useState<number>(DEFAULT_TOEIC_SCORE);
-  const [toeicScoreText, setToeicScoreText] = useState<string>(String(DEFAULT_TOEIC_SCORE));
-  const [currentLevel, setCurrentLevel] = useState<OnboardingLevel>('B1');
-  const [dailyMinutes, setDailyMinutes] = useState<number>(DEFAULT_DAILY_MINUTES);
-  const [minutesText, setMinutesText] = useState<string>(String(DEFAULT_DAILY_MINUTES));
+  const [step, setStep] = useState<Step>(1);
+  const [goal, setGoal] = useState<OnboardingGoal | null>(null);
+  const [currentLevel, setCurrentLevel] = useState<OnboardingLevel | null>(null);
+  const [scoreText, setScoreText] = useState(String(DEFAULT_TOEIC_SCORE));
+  const [minutesText, setMinutesText] = useState(String(DEFAULT_DAILY_MINUTES));
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<OnboardingFieldErrors>({});
-  const [completedProfile, setCompletedProfile] = useState<LearnerProfileDto | null>(null);
+  const [completed, setCompleted] = useState<SavedPlan | null>(null);
+  const request = useRef<AbortController | null>(null);
 
-  const parsedToeic = Number(toeicScoreText.trim());
-  const toeicValid = goal !== 'TOEIC' || (toeicScoreText.trim().length > 0 && isValidToeicTargetScore(parsedToeic));
+  const score = parseOnboardingNumber(scoreText);
+  const minutes = parseOnboardingNumber(minutesText);
+  const validScore = goal !== 'TOEIC' || isValidToeicTargetScore(score);
+  const validMinutes = isValidDailyMinutes(minutes);
+  const canAdvance = step === 1 ? Boolean(goal && validScore && !fieldErrors.goal && !fieldErrors.toeicTargetScore)
+    : step === 2 ? Boolean(currentLevel && !fieldErrors.currentLevel)
+    : validMinutes && !fieldErrors.dailyMinutes;
 
-  const parsedMinutes = Number(minutesText.trim());
-  const minutesInputValid = minutesText.trim().length > 0 && Number.isFinite(parsedMinutes);
+  useEffect(() => () => request.current?.abort(), []);
 
-  function selectGoal(nextGoal: OnboardingGoal) {
-    setGoal(nextGoal);
-    setFieldErrors((prev) => ({ ...prev, goal: undefined, toeicTargetScore: undefined }));
-  }
-
-  function applyToeicScore(score: number) {
-    setToeicTargetScore(score);
-    setToeicScoreText(String(score));
-    setFieldErrors((prev) => ({ ...prev, toeicTargetScore: undefined }));
-  }
-
-  function handleToeicTextChange(text: string) {
-    const digitsOnly = text.replace(/[^0-9]/g, '');
-    setToeicScoreText(digitsOnly);
-    const parsed = Number(digitsOnly);
-    if (digitsOnly.length > 0 && Number.isFinite(parsed)) {
-      setToeicTargetScore(parsed);
+  const start = useCallback(() => router.replace(APP_ROUTES.tabs.home), [router]);
+  const goBack = useCallback(() => {
+    if (request.current) return true;
+    if (completed) {
+      start();
+      return true;
     }
-    setFieldErrors((prev) => ({ ...prev, toeicTargetScore: undefined }));
+    if (step === 1) return false;
+    Keyboard.dismiss();
+    setSubmitError(null);
+    setStep(step === 3 ? 2 : 1);
+    return true;
+  }, [completed, start, step]);
+
+  useFocusEffect(useCallback(() => {
+    const subscription = BackHandler.addEventListener('hardwareBackPress', goBack);
+    return () => subscription.remove();
+  }, [goBack]));
+
+  function changeScore(value: string) {
+    setScoreText(value);
+    setFieldErrors(previous => ({ ...previous, toeicTargetScore: undefined }));
   }
 
-  function applyMinutes(minutes: number) {
-    const normalized = normalizeDailyMinutes(minutes);
-    setDailyMinutes(normalized);
-    setMinutesText(String(normalized));
-    setFieldErrors((prev) => ({ ...prev, dailyMinutes: undefined }));
+  function changeMinutes(value: string) {
+    setMinutesText(value);
+    setSubmitError(null);
+    setFieldErrors(previous => ({ ...previous, dailyMinutes: undefined }));
   }
 
-  function handleMinutesTextChange(text: string) {
-    const digitsOnly = text.replace(/[^0-9]/g, '');
-    setMinutesText(digitsOnly);
-    const parsed = Number(digitsOnly);
-    if (digitsOnly.length > 0 && Number.isFinite(parsed)) {
-      setDailyMinutes(parsed);
+  async function advance() {
+    if (request.current || !canAdvance || !goal || !validScore) return;
+    Keyboard.dismiss();
+    if (step !== 3) {
+      // Repeated taps in the same frame must not skip a question.
+      setStep(step === 1 ? 2 : 3);
+      return;
     }
-    setFieldErrors((prev) => ({ ...prev, dailyMinutes: undefined }));
-  }
-
-  async function handleSubmit() {
-    if (!minutesInputValid) return;
+    if (!currentLevel || !validMinutes) return;
+    const controller = new AbortController();
+    request.current = controller;
     setSubmitting(true);
     setSubmitError(null);
-    setFieldErrors({});
-
     const payload = buildOnboardingPayload({
-      goal,
-      currentLevel,
-      dailyMinutes: parsedMinutes,
-      toeicTargetScore: goal === 'TOEIC' ? parsedToeic : null,
+      goal, currentLevel, dailyMinutes: minutes, toeicTargetScore: score,
     });
-
     try {
-      const saved = await completeOnboarding(client, payload);
+      const saved = await completeOnboarding(client, payload, controller.signal);
+      if (controller.signal.aborted) return;
+      // Core returns the first saved profile on retries. A null score preserves an existing target.
+      const differs = saved.goal !== payload.goal || saved.currentLevel !== payload.currentLevel
+        || saved.dailyMinutes !== payload.dailyMinutes
+        || (payload.toeicTargetScore !== null && saved.toeicTargetScore !== payload.toeicTargetScore);
+      setCompleted({ profile: saved, differs });
       gate?.markOnboarded(saved);
-      setCompletedProfile(saved);
     } catch (error) {
+      if (controller.signal.aborted) return;
       const mapped = mapOnboardingFieldErrors(error);
-      setFieldErrors(mapped);
-      if (mapped.goal || mapped.toeicTargetScore) {
-        setStep(1);
-      } else if (mapped.currentLevel) {
-        setStep(2);
-      }
-      if (error instanceof ApiError && error.detail) {
-        setSubmitError(error.detail);
-      } else {
-        setSubmitError(t('onboarding.submitFailed'));
+      const fields: OnboardingFieldErrors = {};
+      // Use local, actionable copy rather than echoing backend diagnostics.
+      if (mapped.goal || (goal !== 'TOEIC' && mapped.toeicTargetScore)) fields.goal = t('onboarding.goalError');
+      if (mapped.toeicTargetScore && goal === 'TOEIC') fields.toeicTargetScore = t('onboarding.toeicInvalid');
+      if (mapped.currentLevel) fields.currentLevel = t('onboarding.levelError');
+      if (mapped.dailyMinutes) fields.dailyMinutes = t('onboarding.dailyMinutesInvalid');
+      setFieldErrors(fields);
+      if (fields.goal || fields.toeicTargetScore) setStep(1);
+      else if (fields.currentLevel) setStep(2);
+      else if (!fields.dailyMinutes) {
+        setSubmitError(error instanceof ApiError && error.kind === 'network' ? t('api.networkError')
+          : error instanceof ApiError && error.kind === 'timeout' ? t('api.timeoutError')
+          : error instanceof ApiError && error.kind === 'rateLimited' ? t('api.rateLimited')
+          : t('onboarding.submitFailed'));
       }
     } finally {
-      setSubmitting(false);
+      request.current = null;
+      if (!controller.signal.aborted) setSubmitting(false);
     }
   }
 
-  if (completedProfile) {
-    const suggestion = completedProfile.starterSuggestion ?? {
-      topic: goal === 'WORK' || goal === 'TOEIC' ? goal : 'CONVERSATION',
-      difficulty: currentLevel === 'B1' || currentLevel === 'B2'
-        ? 'INTERMEDIATE'
-        : currentLevel === 'C1' || currentLevel === 'C2'
-          ? 'ADVANCED'
-          : 'BEGINNER',
-      dailyMinutes: normalizeDailyMinutes(dailyMinutes),
-    };
+  if (completed) return <StarterPlan {...completed} start={start} />;
+  if (gate?.onboarded) return <Redirect href={APP_ROUTES.tabs.home} />;
 
-    return (
-      <Screen contentWidth="reading" contentClassName="flex-grow justify-center py-4">
-        <Badge
-          label={t('onboarding.resultEyebrow')}
-          tone="primary"
-          icon={<Icon icon={CheckCircle2} tone="primary" size="inline" />}
-        />
-        <Text variant="display">{t('onboarding.resultTitle')}</Text>
-        <Text className="text-muted-foreground">{t('onboarding.resultSubtitle')}</Text>
-
-        <Card variant="elevated" className="gap-4">
-          <View className="gap-1">
-            <Text variant="caption">{t('onboarding.resultTopic')}</Text>
-            <Text variant="title">{t(`onboarding.goals.${suggestion.topic}`)}</Text>
-          </View>
-          <View className="flex-row gap-4 border-t border-border pt-4">
-            <View className="flex-1 gap-1">
-              <Text variant="caption">{t('onboarding.resultDifficulty')}</Text>
-              <DifficultyBadge difficulty={suggestion.difficulty} />
-            </View>
-            <View className="flex-1 gap-1">
-              <Text variant="caption">{t('onboarding.resultDailyMinutes')}</Text>
-              <Text variant="subtitle">
-                {t('onboarding.dailyMinutesUnit', { minutes: suggestion.dailyMinutes })}
-              </Text>
-            </View>
-          </View>
-        </Card>
-
-        <Button
-          size="lg"
-          onPress={() => router.replace(APP_ROUTES.tabs.home)}
-        >
-          {t('onboarding.startLearning')}
-        </Button>
-      </Screen>
-    );
-  }
+  const progressLabel = t('onboarding.stepLabel', { step, total: 3 });
+  const heading = t(`onboarding.step${step}Title`);
+  const scoreError = fieldErrors.toeicTargetScore ?? (!validScore ? t('onboarding.toeicInvalid') : undefined);
+  const minutesError = fieldErrors.dailyMinutes ?? (!validMinutes ? t('onboarding.dailyMinutesInvalid') : undefined);
 
   return (
-    <Screen keyboardAware contentWidth="reading" contentClassName="flex-grow justify-between">
+    <Screen key={step} keyboardAware contentWidth="form" contentClassName="flex-grow justify-between gap-5 py-2">
       <View className="gap-4">
-        <View className="gap-2">
-          <StudyProgress
-            current={step}
-            total={TOTAL_STEPS}
-            label={t('onboarding.stepLabel', { step, total: TOTAL_STEPS })}
-          />
-          <Text variant="display" className="mt-1">{t('onboarding.title')}</Text>
+        <StudyProgress current={step} total={3} label={progressLabel} compactLabel={progressLabel} />
+        <View className="gap-1">
+          <Text variant="h1" accessibilityRole="header" accessibilityLiveRegion="polite">{heading}</Text>
+          <Text className="text-sm text-muted-foreground">{t(`onboarding.step${step}Subtitle`)}</Text>
         </View>
 
-        {submitError ? <ErrorState message={submitError} /> : null}
-
         {step === 1 ? (
-          <View className="gap-3">
-            <Text variant="title">{t('onboarding.step1Title')}</Text>
-            <Text className="text-sm text-muted-foreground">{t('onboarding.step1Subtitle')}</Text>
-            {fieldErrors.goal ? (
-              <Text className="text-xs text-destructive">{fieldErrors.goal}</Text>
-            ) : null}
-
-            <View className="gap-2.5" accessibilityRole="radiogroup">
-              {ONBOARDING_GOALS.map((option) => (
+          <>
+            {fieldErrors.goal ? <AlertBanner tone="error" message={fieldErrors.goal} /> : null}
+            <View className="gap-2" accessibilityRole="radiogroup" accessibilityLabel={heading}>
+              {ONBOARDING_GOALS.map(option => (
                 <ChoiceRow
                   key={option}
                   label={t(`onboarding.goals.${option}`)}
                   description={t(`onboarding.goalDescriptions.${option}`)}
                   selected={goal === option}
-                  onPress={() => selectGoal(option)}
-                />
-              ))}
-            </View>
-
-            {goal === 'TOEIC' ? (
-              <Card className="mt-2 gap-3">
-                <View className="gap-0.5">
-                  <Text variant="subtitle">{t('onboarding.toeicTargetTitle')}</Text>
-                  <Text variant="caption">{t('onboarding.toeicTargetHint')}</Text>
-                </View>
-
-                <View className="flex-row flex-wrap gap-2">
-                  {TOEIC_SCORE_PRESETS.map((preset) => (
-                    <Chip
-                      key={preset}
-                      label={String(preset)}
-                      selected={parsedToeic === preset}
-                      onPress={() => applyToeicScore(preset)}
-                    />
-                  ))}
-                </View>
-
-                <View className="flex-row items-center gap-2">
-                  <IconButton
-                    accessibilityLabel={t('onboarding.decreaseScore')}
-                    icon={<Icon icon={Minus} />}
-                    onPress={() => applyToeicScore(stepToeicTargetScore(Number.isFinite(parsedToeic) ? parsedToeic : toeicTargetScore, -5))}
-                  />
-                  <View className="flex-1">
-                    <Input
-                      accessibilityLabel={t('onboarding.toeicTargetTitle')}
-                      keyboardType="number-pad"
-                      value={toeicScoreText}
-                      onChangeText={handleToeicTextChange}
-                      error={
-                        fieldErrors.toeicTargetScore
-                        ?? (!toeicValid ? t('onboarding.toeicInvalid') : undefined)
-                      }
-                      maxLength={3}
-                    />
-                  </View>
-                  <IconButton
-                    accessibilityLabel={t('onboarding.increaseScore')}
-                    icon={<Icon icon={Plus} />}
-                    onPress={() => applyToeicScore(stepToeicTargetScore(Number.isFinite(parsedToeic) ? parsedToeic : toeicTargetScore, 5))}
-                  />
-                </View>
-              </Card>
-            ) : null}
-          </View>
-        ) : null}
-
-        {step === 2 ? (
-          <View className="gap-3">
-            <Text variant="title">{t('onboarding.step2Title')}</Text>
-            <Text className="text-sm text-muted-foreground">{t('onboarding.step2Subtitle')}</Text>
-            {fieldErrors.currentLevel ? (
-              <Text className="text-xs text-destructive">{fieldErrors.currentLevel}</Text>
-            ) : null}
-
-            <View className="gap-2" accessibilityRole="radiogroup">
-              {ONBOARDING_LEVELS.map((option) => (
-                <ChoiceRow
-                  key={option}
-                  label={t(`onboarding.levels.${option}`)}
-                  selected={currentLevel === option}
                   onPress={() => {
-                    setCurrentLevel(option);
-                    setFieldErrors((prev) => ({ ...prev, currentLevel: undefined }));
+                    Keyboard.dismiss();
+                    setGoal(option);
+                    setFieldErrors(previous => ({ ...previous, goal: undefined, toeicTargetScore: undefined }));
                   }}
                 />
               ))}
             </View>
-          </View>
+            {goal === 'TOEIC' ? (
+              <View className="gap-2 border-t border-border pt-3">
+                <View className="flex-row items-center gap-2">
+                  <Icon icon={Target} tone="primary" size="inline" />
+                  <Text className="shrink font-semibold">{t('onboarding.toeicTargetTitle')}</Text>
+                </View>
+                <View className="flex-row flex-wrap gap-2">
+                  {TOEIC_SCORE_PRESETS.map(preset => (
+                    <Preset key={preset} label={String(preset)} selected={score === preset}
+                      onPress={() => { Keyboard.dismiss(); changeScore(String(preset)); }} />
+                  ))}
+                </View>
+                <View className="flex-row items-center gap-2">
+                  <IconButton variant="outline" className="rounded-md"
+                    accessibilityLabel={t('onboarding.decreaseScore')} disabled={score === MIN_TOEIC_SCORE}
+                    icon={<Icon icon={Minus} />} onPress={() => changeScore(String(stepToeicTargetScore(score, -5)))} />
+                  <View className="flex-1">
+                    <Input accessibilityLabel={t('onboarding.toeicTargetTitle')} keyboardType="number-pad"
+                      className="text-center font-semibold" value={scoreText} returnKeyType="done"
+                      onSubmitEditing={Keyboard.dismiss} onChangeText={changeScore}
+                      accessibilityHint={scoreError ?? t('onboarding.toeicTargetHint')} />
+                  </View>
+                  <IconButton variant="outline" className="rounded-md"
+                    accessibilityLabel={t('onboarding.increaseScore')} disabled={score === MAX_TOEIC_SCORE}
+                    icon={<Icon icon={Plus} />} onPress={() => changeScore(String(stepToeicTargetScore(score, 5)))} />
+                </View>
+                {scoreError ? <Text variant="caption" accessibilityRole="alert" className="text-destructive">{scoreError}</Text>
+                  : <Text variant="caption">{t('onboarding.toeicTargetHint')}</Text>}
+              </View>
+            ) : null}
+          </>
         ) : null}
 
-        {step === 3 ? (
-          <View className="gap-3">
-            <Text variant="title">{t('onboarding.step3Title')}</Text>
-            <Text className="text-sm text-muted-foreground">{t('onboarding.step3Subtitle')}</Text>
-
-            <View className="flex-row flex-wrap gap-2">
-              {DAILY_MINUTES_PRESETS.map((preset) => (
-                <Chip
-                  key={preset}
-                  label={t('onboarding.dailyMinutesUnit', { minutes: preset })}
-                  selected={minutesInputValid && normalizeDailyMinutes(parsedMinutes) === preset}
-                  onPress={() => applyMinutes(preset)}
+        {step === 2 ? (
+          <>
+            {fieldErrors.currentLevel ? <AlertBanner tone="error" message={fieldErrors.currentLevel} /> : null}
+            <View className="gap-2" accessibilityRole="radiogroup" accessibilityLabel={heading}>
+              {ONBOARDING_LEVELS.map(option => (
+                <ChoiceRow
+                  key={option} density="compact" className="min-h-12 rounded-md px-3 py-2"
+                  label={t(`onboarding.levels.${option}`)}
+                  description={t(`onboarding.levelDescriptions.${option}`)}
+                  selected={currentLevel === option}
+                  onPress={() => {
+                    setCurrentLevel(option);
+                    setFieldErrors(previous => ({ ...previous, currentLevel: undefined }));
+                  }}
                 />
               ))}
             </View>
+          </>
+        ) : null}
 
+        {step === 3 && goal && currentLevel ? (
+          <>
+            <View className="flex-row flex-wrap gap-2">
+              {DAILY_MINUTES_PRESETS.map(preset => (
+                <Preset key={preset} label={t('onboarding.minuteOption', { minutes: preset })}
+                  selected={minutes === preset} disabled={submitting}
+                  onPress={() => { Keyboard.dismiss(); changeMinutes(String(preset)); }} />
+              ))}
+            </View>
             <Input
               label={t('onboarding.dailyMinutesCustom')}
               helperText={t('onboarding.dailyMinutesHint')}
-              keyboardType="number-pad"
-              value={minutesText}
-              onChangeText={handleMinutesTextChange}
-              error={
-                fieldErrors.dailyMinutes
-                ?? (!minutesInputValid ? t('onboarding.dailyMinutesInvalid') : undefined)
-              }
-              maxLength={3}
+              keyboardType="number-pad" returnKeyType="done" onSubmitEditing={Keyboard.dismiss}
+              value={minutesText} onChangeText={changeMinutes} editable={!submitting}
+              error={minutesError} leftIcon={<Icon icon={Clock3} tone="muted" size="inline" />}
             />
-          </View>
+            <Card padding="sm" className="gap-1">
+              <Text variant="caption">{t('onboarding.review')}</Text>
+              <Text className="font-semibold">
+                {goal === 'TOEIC' ? t('onboarding.targetSummary', { score }) : t(`onboarding.goals.${goal}`)}
+              </Text>
+              <Text className="text-sm text-muted-foreground">{t(`onboarding.levels.${currentLevel}`)}</Text>
+            </Card>
+            {submitError ? <AlertBanner tone="error" message={submitError} /> : null}
+          </>
         ) : null}
       </View>
 
-      <View className="mt-6 flex-row gap-3">
+      <View className={stackActions ? 'flex-col-reverse gap-2' : 'flex-row items-center gap-2'}>
         {step > 1 ? (
-          <Button
-            className="flex-1"
-            variant="outline"
-            size="lg"
-            disabled={submitting}
-            onPress={() => setStep((current) => (current === 3 ? 2 : 1))}
-          >
-            {t('onboarding.back')}
-          </Button>
+          <Button variant="ghost" disabled={submitting} onPress={goBack}
+            leftIcon={<Icon icon={ArrowLeft} size="inline" />}>{t('onboarding.back')}</Button>
         ) : null}
-
-        {step < 3 ? (
-          <Button
-            className="flex-1"
-            size="lg"
-            disabled={step === 1 && !toeicValid}
-            onPress={() => setStep((current) => (current === 1 ? 2 : 3))}
-          >
-            {t('onboarding.next')}
-          </Button>
-        ) : (
-          <Button
-            className="flex-1"
-            size="lg"
-            loading={submitting}
-            disabled={!minutesInputValid}
-            onPress={() => void handleSubmit()}
-          >
-            {t('onboarding.finish')}
-          </Button>
-        )}
+        <Button className={stackActions ? 'w-full' : 'flex-1'} loading={submitting} disabled={!canAdvance}
+          onPress={() => void advance()}
+          rightIcon={submitting ? undefined : <Icon icon={ArrowRight} size="inline" tone="primaryForeground" />}>
+          {submitting ? t('onboarding.saving') : step === 3 ? t('onboarding.finish') : t('onboarding.next')}
+        </Button>
       </View>
     </Screen>
   );

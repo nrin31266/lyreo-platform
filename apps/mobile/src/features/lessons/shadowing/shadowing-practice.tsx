@@ -320,6 +320,7 @@ export const ShadowingPractice = memo(function ShadowingPractice({
   const attemptPlayer = useShadowingAttemptPlayer({
     attemptId: activeView?.attemptId,
     audioAvailable: Boolean(activeView?.audioAvailable),
+    expiresAt: activeView?.expiresAt,
     words: scoredResult?.words ?? [],
     onBeforePlay: () => {
       transportRef.current?.pause();

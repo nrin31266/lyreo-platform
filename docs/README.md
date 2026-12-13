@@ -24,6 +24,7 @@ then open only the linked canonical context. Do not scan all documentation for a
 | AI execution boundary (Core vs FastAPI) | [architecture/ai-execution.md](architecture/ai-execution.md) |
 | Frontend foundation: tokens, translations, platform UI | [i18n](../packages/i18n/README.md), [Admin Web](../apps/admin-web/README.md), [Mobile](../apps/mobile/README.md#ui-theme-ownership) |
 | Mobile engineering handoff, UI redesign & backlog | [mobile/HANDOFF_AND_BACKLOG.md](mobile/HANDOFF_AND_BACKLOG.md) |
+| Mobile follow-up proposals after MOB-01–27 | [mobile/HANDOFF_2.md](mobile/HANDOFF_2.md) |
 | Library editorial, publication and session cutover | [architecture/library-editorial.md](architecture/library-editorial.md) |
 | Data import implementation and operator setup | [DATA_PIPELINES.md](DATA_PIPELINES.md), [Data Import](../tools/data-import/README.md) |
 | Local infrastructure and Keycloak setup | [Docker](../infra/docker/README.md), [Keycloak](../infra/keycloak/README.md), [CONFIGURATION.md](CONFIGURATION.md) for configuration; [operational questions](requirements/open-questions.md) when relevant |

@@ -87,6 +87,19 @@ class VocabularyPersonalDueControllerTest {
     }
 
     @Test
+    void savedCardMembershipsUseTheProvisionedLearnerAndReturnOnlyCollectionIds() throws Exception {
+        UUID card = UUID.randomUUID(), first = UUID.randomUUID(), second = UUID.randomUUID();
+        when(commandService.savedCollectionIds(learnerId, card)).thenReturn(List.of(first, second));
+
+        mvc.perform(get("/api/v1/vocabulary/cards/{cardId}/collections", card))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.collectionIds.length()").value(2))
+            .andExpect(jsonPath("$.collectionIds[0]").value(first.toString()))
+            .andExpect(jsonPath("$.collectionIds[1]").value(second.toString()))
+            .andExpect(jsonPath("$.learnerId").doesNotExist());
+    }
+
+    @Test
     void dueAndReviewEndpointsExposeSrsStateAndIntervalPreviews() throws Exception {
         UUID collectionId = UUID.randomUUID();
         UUID cardId = UUID.randomUUID();

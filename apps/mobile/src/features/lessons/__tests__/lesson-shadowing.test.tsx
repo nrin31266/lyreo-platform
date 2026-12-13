@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, waitFor, within } from '@testing-library/react-native';
 import type { PropsWithChildren, ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
@@ -10,6 +10,7 @@ import {
   clearAllPendingShadowingAttempts,
   savePendingShadowingAttempt,
 } from '@/features/lessons/shadowing/pending-attempt-store';
+import { useShadowingAttemptPlayer } from '@/features/lessons/shadowing/use-shadowing-attempt-player';
 import { defaultLearnerPreferences } from '@/features/preferences/api';
 import { useAudioPlayer } from '@/media/use-audio-player';
 import { useAudioRecorder } from '@/media/use-audio-recorder';
@@ -347,7 +348,7 @@ it('runs full Shadowing submit, stepped polling, word/IPA inspection, slice repl
           sentenceId: 'sent-1',
           revision: 7,
           referenceText: 'Hello world.',
-          expiresAt: '2026-12-12T00:00:00Z',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
           audioAvailable: true,
           recordingPurgedAt: null,
           status: 'QUEUED',
@@ -366,7 +367,7 @@ it('runs full Shadowing submit, stepped polling, word/IPA inspection, slice repl
         sentenceId: 'sent-1',
         revision: 7,
         referenceText: 'Hello world.',
-        expiresAt: '2026-12-12T00:00:00Z',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
         audioAvailable: true,
         recordingPurgedAt: null,
         status: 'SUCCEEDED',
@@ -387,7 +388,7 @@ it('runs full Shadowing submit, stepped polling, word/IPA inspection, slice repl
     return {
       attemptId: 'att-1',
       jobId: 'job-1',
-      expiresAt: '2026-12-12T00:00:00Z',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       quotaLimit: 5,
       quotaRemaining: 4,
       quotaResetAt: '2026-12-12T00:00:00Z',
@@ -458,7 +459,7 @@ it('handles 403 QUOTA_EXCEEDED, 413 payloadTooLarge, 409 STALE_REVISION, retry p
         sentenceId: 'sent-1',
         revision: 7,
         referenceText: 'Hello world.',
-        expiresAt: '2026-12-12T00:00:00Z',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
         audioAvailable: true,
         recordingPurgedAt: null,
         status: 'SUCCEEDED',
@@ -478,7 +479,7 @@ it('handles 403 QUOTA_EXCEEDED, 413 payloadTooLarge, 409 STALE_REVISION, retry p
         sentenceId: 'sent-1',
         revision: 7,
         referenceText: 'Hello world.',
-        expiresAt: '2026-12-12T00:00:00Z',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
         audioAvailable: true,
         recordingPurgedAt: null,
         status: attemptMode === 'cancel' ? 'QUEUED' : 'CANCELLED',
@@ -524,7 +525,7 @@ it('handles 403 QUOTA_EXCEEDED, 413 payloadTooLarge, 409 STALE_REVISION, retry p
       return {
         attemptId: 'att-cancel',
         jobId: 'job-c',
-        expiresAt: '2026-12-12T00:00:00Z',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
         quotaLimit: null,
         quotaRemaining: null,
         quotaResetAt: null,
@@ -533,7 +534,7 @@ it('handles 403 QUOTA_EXCEEDED, 413 payloadTooLarge, 409 STALE_REVISION, retry p
     return {
       attemptId: 'att-ns',
       jobId: 'job-ns',
-      expiresAt: '2026-12-12T00:00:00Z',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
       quotaLimit: null,
       quotaRemaining: null,
       quotaResetAt: null,
@@ -623,7 +624,7 @@ it('resumes pending attempt from AsyncStorage and supports History sheet with 24
         sentenceId: 'sent-1',
         revision: 7,
         referenceText: 'Hello world.',
-        expiresAt: '2026-12-12T00:00:00Z',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
         audioAvailable: true,
         recordingPurgedAt: null,
         status: 'SUCCEEDED',
@@ -737,4 +738,27 @@ it('shows the next path activity for a scoped Shadowing result only when Core co
   });
   await view.unmount();
   client.clear();
+});
+
+it('releases an open Shadowing recording at Core expiry and blocks even an old play callback', async () => {
+  jest.useFakeTimers();
+  try {
+    const deadline = Date.now() + 2_000;
+    const hook = await renderHook(() => useShadowingAttemptPlayer({
+      attemptId: 'deadline', audioAvailable: true, expiresAt: new Date(deadline).toISOString(), words: [],
+    }));
+    expect(useAudioPlayer).toHaveBeenLastCalledWith(expect.objectContaining({
+      sourceUri: 'https://core.lyreo.test/api/v1/shadowing-attempts/deadline/audio', expiresAtMs: deadline,
+    }));
+    const playback = hook.result.current.toggleFullPlayback;
+    expect(hook.result.current.audioUnavailable).toBe(false);
+    await act(async () => { jest.advanceTimersByTime(2_000); });
+    expect(hook.result.current.audioUnavailable).toBe(true);
+    expect(useAudioPlayer).toHaveBeenLastCalledWith(expect.objectContaining({ sourceUri: null }));
+    await playback();
+    expect(mockAttemptPlay).not.toHaveBeenCalled();
+    await hook.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
 });
