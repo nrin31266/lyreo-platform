@@ -3,6 +3,12 @@ import test from 'node:test';
 import type { ApiClient, ApiRequestInit } from '@/api/client';
 import { ApiError } from '@/api/errors';
 import { askTutor } from '@/features/chat/tutor-api';
+import type { AssessmentFeedback } from '@/features/assessment/assessment-types';
+import { dictionaryExcerpt } from '@/features/chat/study-excerpt';
+import { buildGrammarAskAiContext } from '@/features/grammar/grammar-presentation';
+import { buildToeicAskAiContext } from '@/features/toeic/toeic-presentation';
+import { senseGroups } from '@/features/lexicon/presentation';
+import { entry, enSense, viSense } from '@/features/lexicon/__tests__/fixtures';
 import { resolveWeaknessAction } from '@/features/progress/weakness-action-router';
 import { APP_ROUTES } from '@/navigation/routes';
 
@@ -72,4 +78,40 @@ test('TOEIC weakness selects the requested part or playable parts of its section
     assert.equal(route.params?.parts, parts);
   }
   assert.equal(calls.length, 6);
+});
+
+test('dictionary Tutor follows the chosen language and the visible deep-linked meaning', () => {
+  const second = { ...viSense, id: 'second', translationVi: 'đi' };
+  const term = entry({ senses: [enSense, viSense, second] });
+  assert.equal(dictionaryExcerpt(senseGroups(term, 'en-vi'), 'en-vi', second.id), 'đi');
+  assert.equal(dictionaryExcerpt(senseGroups(term, 'en-vi'), 'en-vi', enSense.id), 'di chuyển');
+  assert.equal(dictionaryExcerpt(senseGroups(term, 'en-en'), 'en-en', second.id), 'To move.');
+  assert.equal(dictionaryExcerpt([], 'en-vi'), undefined);
+});
+
+test('review prompts include the answer key and choices without sending the learner selection or item ID', async () => {
+  const feedback = {
+    id: 'question-id', itemId: 'internal-id', part: 5, number: 101, groupId: null, gapNumber: null,
+    answer: 'private-choice', correctAnswer: 'B', correct: false, explanationVi: 'Chia động từ.', translationVi: null,
+    content: {
+      title: 'She ___ home.', kind: 'quiz', options: [{ key: 'A', text: 'go' }, { key: 'B', text: 'goes' }],
+      correctOption: 'B', difficultyLevel: 1, explanationVi: null, translationVi: null,
+      answerTranslationVi: null, vocabularyNote: null, transcriptEn: 'She goes home.', media: [],
+    },
+  } satisfies AssessmentFeedback;
+  for (const context of [buildGrammarAskAiContext(feedback), buildToeicAskAiContext(feedback, undefined, 'Part 5')]) {
+    await askTutor(clientFor((_path, init) => {
+      const body = String(init?.body);
+      assert.doesNotMatch(body, /private-choice|internal-id/);
+      assert.match(JSON.parse(body).context.excerpt, /A go \| ✓ B goes\nShe goes home\./);
+      return { answer: 'OK' };
+    }), { question: 'Why?', context }, 'question');
+  }
+  const reading = buildToeicAskAiContext({ ...feedback, number: 134, part: 6 }, {
+    id: 'internal-id', part: 6, media: [],
+    documents: ['<p>' + 'Intro. '.repeat(150) + '</p><p>They (134) &amp; leave.</p>' +
+      '<script>private-choice</script><img src="internal-id">'],
+  }, 'Part 6');
+  assert.match(reading.excerpt!, /They \(134\) & leave/);
+  assert.doesNotMatch(reading.excerpt!, /private-choice|internal-id|<p>/);
 });

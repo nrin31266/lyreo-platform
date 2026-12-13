@@ -91,6 +91,15 @@ newer than the installed app dependencies; manifests and project contracts still
 `pr-review` is a customized fork with its own `UPSTREAM.md`: reconcile compatible fixes without
 overwriting its worktree or posting safeguards. Do not replace it through a generic registry install.
 
+## Optional library documentation with Context7
+
+For Codex, use the [Context7 setup guide](https://context7.com/get-started.md) or the
+[Codex remote configuration](https://context7.com/docs/resources/all-clients) in your personal
+`~/.codex/config.toml`. Keep credentials out of the checkout. Start a new Codex session after setup.
+Use `/mcp` to confirm availability. Resolve the library ID, then query its docs with a generic
+technical question. Check the installed version and local caller before adopting an example.
+Do not send source files, learner data, keys or internal logs. Context7 is optional for builds and CI.
+
 ## CodeGraph pilot
 
 MCP clients that read `.mcp.json` (Claude Code, Antigravity, Cursor): `cp .mcp.example.json .mcp.json`.

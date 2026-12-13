@@ -127,10 +127,11 @@ public class LearnerLessonController {
         @AuthenticationPrincipal Jwt jwt,
         @PathVariable UUID lessonId,
         @PathVariable UUID activityId,
+        @RequestParam(required = false) UUID curriculumItemId,
         @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey
     ) {
         UUID learnerId = provision(jwt);
-        return practice.completeWatch(learnerId, lessonId, activityId, idempotencyKey);
+        return practice.completeWatch(learnerId, lessonId, activityId, idempotencyKey, curriculumItemId);
     }
 
     private UUID provision(Jwt jwt) {

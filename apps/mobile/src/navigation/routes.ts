@@ -37,6 +37,7 @@ export const APP_ROUTES = {
     notifications: '/(app)/(tabs)/notifications',
   },
   lessons: '/(app)/lessons',
+  curriculum: '/(app)/curriculum',
   lexicon: {
     search: '/(app)/lexicon',
     entry: '/(app)/lexicon-entry',
@@ -64,6 +65,9 @@ export const APP_ROUTES = {
     history: '/(app)/toeic-history',
   },
   profile: '/(app)/profile',
+  profileEdit: '/(app)/profile-edit',
+  profileAvatar: '/(app)/profile-avatar',
+  plan: '/(app)/plan',
   progress: '/(app)/progress',
   settings: '/(app)/settings',
   sources: '/(app)/sources',
@@ -82,6 +86,10 @@ export function buildTutorConversationRoute(conversationId: string) {
 export function parseVocabularyId(raw: string | string[] | undefined): string | null {
   const value = Array.isArray(raw) ? (raw.length === 1 ? raw[0] : undefined) : raw;
   return value && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null;
+}
+
+export function buildCurriculumPathRoute(pathId: string) {
+  return { pathname: '/(app)/curriculum/[pathId]', params: { pathId } } as const;
 }
 export const buildVocabularyPackRoute = (packId: string) => ({ pathname: APP_ROUTES.vocabulary.pack, params: { packId } } as const);
 export const buildVocabularyUnitRoute = (unitId: string) => ({ pathname: APP_ROUTES.vocabulary.unit, params: { unitId } } as const);

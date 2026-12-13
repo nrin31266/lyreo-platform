@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUp } from 'lucide-react-native';
-import { useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, View, type TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
@@ -34,6 +34,21 @@ const suggestions = {
   general: ['examples', 'rule', 'strategy'],
 } as const;
 
+const Message = memo(function Message({ role, content }: Pick<TutorMessage, 'role' | 'content'>) {
+  const { t } = useTranslation('mobile');
+  const learner = role === 'USER';
+  return <View className={cn('gap-1', learner ? 'max-w-[88%] self-end rounded-md bg-primary-subtle px-3 py-2' : 'self-stretch py-1')}>
+    <Text variant="caption" className={cn('font-semibold', learner ? 'text-primary-subtle-foreground' : 'text-primary')}>
+      {t(learner ? 'chat.you' : 'chat.tutor')}
+    </Text>
+    <Text selectable className={learner ? 'text-primary-subtle-foreground' : undefined}>{content}</Text>
+  </View>;
+});
+
+const renderMessage = ({ item }: { item: TutorMessage }) => <Message role={item.role} content={item.content} />;
+const messageKey = (message: TutorMessage) => message.id;
+const secondsLeft = (deadline: number) => Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+
 export function TutorThread({ initialId, studyContext, onConversationStart, onOpenHistory }: {
   initialId?: string;
   studyContext?: AskAiContext;
@@ -44,10 +59,23 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
   const client = useApiClient();
   const queryClient = useQueryClient();
   const gate = useOptionalLearnerGate();
-  const { getFeature, isFetching } = useEntitlements();
+  const { getFeature, isFetching, isError: quotaUnavailable } = useEntitlements();
   const learnerLevel = gate?.status === 'ready' ? gate.profile.profile?.currentLevel : undefined;
   const [conversationId, setConversationId] = useState(initialId);
   const [draft, setDraft] = useState('');
+  const [retryAt, setRetryAt] = useState(() => client.getRateLimitCooldownUntil?.('chat') ?? 0);
+  const [cooldown, setCooldown] = useState(() => secondsLeft(retryAt));
+  useEffect(() => {
+    const remaining = secondsLeft(retryAt);
+    setCooldown(remaining);
+    if (!remaining) return;
+    const timer = setInterval(() => {
+      const seconds = secondsLeft(retryAt);
+      setCooldown(seconds);
+      if (!seconds) clearInterval(timer);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [retryAt]);
   const [turns, setTurns] = useState<{ question: string; reply: TutorReply }[]>([]);
   const [upgradeOpen, setUpgradeOpen] = useState(false);
   const inFlight = useRef(false);
@@ -62,10 +90,16 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
   });
   const feature = getFeature(chatFeature);
   const latestReply = turns.at(-1)?.reply;
-  const quota = isFetching ? latestReply?.remainingQuota ?? feature?.remaining : feature?.remaining ?? latestReply?.remainingQuota;
-  const resetAt = formatResetAtUtc(feature?.resetAt ?? latestReply?.quotaResetAt, i18n.resolvedLanguage);
+  const preferReply = (isFetching || quotaUnavailable) && latestReply != null;
+  const quota = preferReply ? latestReply.remainingQuota : feature?.remaining ?? latestReply?.remainingQuota;
+  const resetDate = preferReply ? latestReply.quotaResetAt : feature?.resetAt ?? latestReply?.quotaResetAt;
+  const resetAt = useMemo(
+    () => quota === 0 ? formatResetAtUtc(resetDate, i18n.resolvedLanguage) : undefined,
+    [quota, resetDate, i18n.resolvedLanguage],
+  );
 
   const send = useMutation({
+    mutationKey: queryKeys.chat.conversation(conversationId ?? 'new'),
     mutationFn: (turn: NonNullable<typeof attempt.current>) => askTutor(client, turn.request, turn.idempotencyKey),
     onSuccess: (reply, turn) => {
       if (!conversationId) onConversationStart?.(reply.conversationId);
@@ -77,14 +111,23 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
       void queryClient.invalidateQueries({ queryKey: queryKeys.chat.conversation(reply.conversationId) });
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.kind === 'forbidden') setUpgradeOpen(true);
+      if (!(error instanceof ApiError)) return;
+      if (error.kind === 'forbidden') setUpgradeOpen(true);
+      if (error.kind === 'rateLimited') {
+        setRetryAt(client.getRateLimitCooldownUntil?.('chat') ?? Date.now() + (error.retryAfterSeconds ?? 60) * 1000);
+      }
     },
     onSettled: () => { void queryClient.invalidateQueries({ queryKey: queryKeys.entitlements.all() }); },
   });
 
   async function sendQuestion() {
     const question = draft.trim();
-    if (!question || question.length > TUTOR_QUESTION_LIMIT || inFlight.current) return;
+    if (!question || question.length > TUTOR_QUESTION_LIMIT || inFlight.current || sendDisabled) return;
+    const blockedUntil = client.getRateLimitCooldownUntil?.('chat');
+    if (blockedUntil && blockedUntil > Date.now()) {
+      setRetryAt(blockedUntil);
+      return;
+    }
     inFlight.current = true;
     followingReply.current = true;
     if (attempt.current?.request.question !== question || attempt.current.request.conversationId !== conversationId) {
@@ -101,39 +144,31 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
     }
   }
 
-  const storedMessages = detail.data?.messages ?? [];
-  const storedIds = new Set(storedMessages.map((message) => message.id));
-  const messages: TutorMessage[] = [
-    ...storedMessages,
-    ...turns.filter(({ reply }) => !storedIds.has(reply.messageId)).flatMap(({ question, reply }): TutorMessage[] => [
+  // Reconcile server replies only when the feed changes, never per keystroke.
+  const messages = useMemo(() => {
+    const saved = detail.data?.messages ?? [];
+    const storedIds = new Set(saved.map((message) => message.id));
+    const unsynced = turns.filter(({ reply }) => !storedIds.has(reply.messageId));
+    if (!unsynced.length) return saved;
+    return [...saved, ...unsynced.flatMap(({ question, reply }): TutorMessage[] => [
       { id: `local:${reply.messageId}`, role: 'USER', content: question },
       { id: reply.messageId, role: 'ASSISTANT', content: reply.answer },
-    ]),
-  ];
+    ])];
+  }, [detail.data?.messages, turns]);
   const sendError = send.error instanceof ApiError ? send.error : null;
   const unavailable = Boolean(initialId && detail.isError && !detail.data);
   const waiting = Boolean(initialId && detail.isPending);
   const hasContext = Boolean(studyContext && (studyContext.title || studyContext.excerpt));
   const chips = suggestions[studyContext?.sourceType ?? 'general'];
   const pendingQuestion = send.isPending ? send.variables?.request.question : undefined;
-  const sendDisabled = !draft.trim() || send.isPending || unavailable || waiting;
-
-  function renderMessage(role: TutorMessage['role'], content: string) {
-    const learner = role === 'USER';
-    return <View className={cn('gap-1 rounded-lg p-3', learner ? 'max-w-[88%] self-end bg-primary-subtle' : 'self-stretch bg-muted')}>
-      <Text variant="caption" className={cn('font-semibold', learner && 'text-primary-subtle-foreground')}>
-        {t(learner ? 'chat.you' : 'chat.tutor')}
-      </Text>
-      <Text selectable className={learner ? 'text-primary-subtle-foreground' : undefined}>{content}</Text>
-    </View>;
-  }
+  const sendDisabled = !draft.trim() || send.isPending || unavailable || waiting || cooldown > 0;
 
   return <View className="min-h-0 flex-1">
     <FlatList
       ref={list}
       data={messages}
-      keyExtractor={(message) => message.id}
-      renderItem={({ item }) => renderMessage(item.role, item.content)}
+      keyExtractor={messageKey}
+      renderItem={renderMessage}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       contentContainerClassName="gap-3 pb-3"
@@ -144,7 +179,7 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
         if (followingReply.current && (messages.length || pendingQuestion)) list.current?.scrollToEnd({ animated: false });
       }}
       ListHeaderComponent={hasContext || detail.isError ? <View className="gap-3">
-        {hasContext ? <View className="gap-1.5 rounded-lg border border-border bg-surface p-3">
+        {hasContext ? <View className="gap-1 border-l-2 border-primary pl-3">
           {studyContext?.title ? <Text variant="caption" className="font-semibold">{studyContext.title}</Text> : null}
           {studyContext?.excerpt ? <Text numberOfLines={4}>{studyContext.excerpt}</Text> : null}
         </View> : null}
@@ -162,14 +197,16 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
           </View>
         </View> : null}
       ListFooterComponent={pendingQuestion ? <View className="gap-3">
-        {renderMessage('USER', pendingQuestion)}
+        <Message role="USER" content={pendingQuestion} />
         <Text accessibilityLiveRegion="polite" variant="caption">{t('chat.replying')}</Text>
       </View> : null}
     />
     <View className="gap-2 border-t border-border pb-2 pt-2">
-      {send.isError && sendError?.kind !== 'forbidden' ? <Text variant="caption" accessibilityLiveRegion="polite" className="text-destructive">
-        {t(sendError?.kind === 'timeout' ? 'chat.timeout' : sendError?.kind === 'rateLimited' ? 'chat.rateLimited' : 'chat.sendFailed')}
-      </Text> : null}
+      {cooldown > 0 ? <Text variant="caption" numeric>{t('chat.retryIn', { seconds: cooldown })}</Text>
+        : send.isError && sendError?.kind !== 'forbidden' && sendError?.kind !== 'rateLimited'
+          ? <Text variant="caption" accessibilityLiveRegion="polite" className="text-destructive">
+            {t(sendError?.kind === 'timeout' ? 'chat.timeout' : 'chat.sendFailed')}
+          </Text> : null}
       <Input ref={input} accessibilityLabel={t('chat.question')} placeholder={t('chat.questionPlaceholder')} value={draft} onChangeText={setDraft}
         multiline maxLength={TUTOR_QUESTION_LIMIT} editable={!send.isPending && !unavailable && !waiting}
         className="max-h-24"

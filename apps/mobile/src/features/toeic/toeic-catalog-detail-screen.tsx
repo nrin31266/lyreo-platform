@@ -73,7 +73,7 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
   const learnerId = gate?.status === 'ready' ? gate.me.id : 'anonymous';
   const context = route.curriculumContext;
   const fullAvailable = item.type === 'FULL_TEST';
-  const requiredParts = context?.contentType === 'TOEIC_DRILL' ? context.config?.parts ?? [] : [];
+  const requiredParts = context?.config?.parts ?? [];
   const requiredCount = context?.config?.questionCount ?? 1;
   const open = useOpenToeicSessions(item.id);
   const { refetch: refetchOpen } = open;
@@ -88,7 +88,10 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
     }, [refetchOpen]),
   );
 
-  const [mode, setMode] = useState<ToeicSessionMode>(context?.contentType === 'TOEIC_DRILL' || !fullAvailable ? 'DRILL' : 'FULL_TEST');
+  const [mode, setMode] = useState<ToeicSessionMode>(() => {
+    if (context?.contentType === 'TOEIC_TEST') return 'FULL_TEST';
+    return context?.contentType === 'TOEIC_DRILL' || !fullAvailable ? 'DRILL' : 'FULL_TEST';
+  });
   const [parts, setParts] = useState<number[]>(() => requiredParts.length ? requiredParts : item.parts.map((part) => part.part));
   const [minutes, setMinutes] = useState<number>();
   const [paywall, setPaywall] = useState(false);
@@ -104,8 +107,11 @@ function ToeicTestSetup({ item, route }: { item: ToeicCatalogItem; route: ToeicD
   const suggestedDrillMinutes = Math.max(5, Math.min(120, Math.round(selectedCount * 0.65 / 5) * 5 || 15));
   const invalid = mode === 'FULL_TEST'
     ? !fullAvailable || item.questionCount < requiredCount
+      || requiredParts.some(part => !item.parts.some(value => value.part === part && value.questionCount > 0))
     : selectedCount < requiredCount || requiredParts.some((part) => !parts.includes(part));
-  const resume = open.data?.items.find((session) => !session.expiresAt || Date.parse(session.expiresAt) > Date.now());
+  const resume = open.data?.items.find((session) =>
+    (!session.expiresAt || Date.parse(session.expiresAt) > Date.now())
+    && (!context || (context.contentType === 'TOEIC_TEST' && session.mode === 'FULL_TEST')));
 
   const pushCreateSession = () => {
     const common = { testId: item.id, title: item.title, curriculumContext: context };

@@ -1,5 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Pencil, Trash2 } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +11,8 @@ import { BackButton } from '@/components/navigation/back-button';
 import { ErrorState } from '@/components/states/error-state';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { Icon } from '@/components/ui/icon';
+import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
 import { Screen } from '@/components/ui/screen';
 import { Text } from '@/components/ui/text';
@@ -29,6 +32,7 @@ export function TutorConversationScreen() {
   const cache = useQueryClient();
   const [action, setAction] = useState<'rename' | 'delete' | null>(null);
   const [title, setTitle] = useState('');
+  const sending = useIsMutating({ mutationKey: queryKeys.chat.conversation(id ?? 'new') }) > 0;
   const details = useQuery({
     queryKey: queryKeys.chat.conversation(id ?? 'new'),
     queryFn: ({ signal }) => getTutorConversation(client, id!, signal),
@@ -41,6 +45,8 @@ export function TutorConversationScreen() {
       return null;
     },
     onSuccess: async (updated) => {
+      // A detail refresh started before this edit must not restore the old title.
+      await cache.cancelQueries({ queryKey: queryKeys.chat.conversation(id!), exact: true });
       if (updated) {
         cache.setQueryData(queryKeys.chat.conversation(id!), (previous: typeof details.data) =>
           previous ? { ...previous, conversation: updated } : previous);
@@ -57,22 +63,26 @@ export function TutorConversationScreen() {
 
   return <Screen contentWidth="reading" scroll={false}>
     <KeyboardAvoidingView behavior="padding" automaticOffset className="min-h-0 flex-1 gap-3">
-      <BackButton label={t('chat.history')} fallbackHref={APP_ROUTES.tutor} />
-      <Text variant="h1" accessibilityRole="header" accessibilityLabel={heading} numberOfLines={2}>{heading}</Text>
-      {id || isNew ? <>
-        {details.data ? <View className="flex-row flex-wrap gap-2">
-          <Button size="sm" variant="outline" onPress={() => {
-            mutate.reset();
-            setTitle(details.data.conversation.title);
-            setAction('rename');
-          }}>{t('chat.rename')}</Button>
-          <Button size="sm" variant="ghost" onPress={() => {
-            mutate.reset();
-            setAction('delete');
-          }}>{t('chat.delete')}</Button>
-        </View> : null}
+      <View className="flex-row items-center gap-1">
+        <BackButton className="mr-auto shrink" label={t('chat.history')} fallbackHref={APP_ROUTES.tutor} />
+        {details.data ? <>
+          <IconButton icon={<Icon icon={Pencil} tone="muted" />} accessibilityLabel={t('chat.rename')}
+            disabled={sending || mutate.isPending} onPress={() => {
+              mutate.reset();
+              setTitle(details.data.conversation.title);
+              setAction('rename');
+            }} />
+          <IconButton icon={<Icon icon={Trash2} tone="muted" />} accessibilityLabel={t('chat.delete')}
+            disabled={sending || mutate.isPending} onPress={() => {
+              mutate.reset();
+              setAction('delete');
+            }} />
+        </> : null}
+      </View>
+      <Text variant="h2" accessibilityRole="header" accessibilityLabel={heading} numberOfLines={2}>{heading}</Text>
+      {id || isNew ? (
         <TutorThread key={conversationId} initialId={initialId ?? undefined} onConversationStart={setCreatedId} />
-      </> : <ErrorState message={t('chat.unavailable')} />}
+      ) : <ErrorState message={t('chat.unavailable')} />}
     </KeyboardAvoidingView>
     <Dialog open={Boolean(action)} title={t(action === 'rename' ? 'chat.rename' : 'chat.deleteConfirm')} onClose={close}
       footer={action ? <View className="flex-row flex-wrap gap-2">

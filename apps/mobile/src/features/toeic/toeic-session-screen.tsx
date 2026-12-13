@@ -26,6 +26,7 @@ import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { useAssessmentSession } from '@/features/assessment/assessment-queries';
 import type { AssessmentSessionView } from '@/features/assessment/assessment-types';
 import { useAssessmentSessionController } from '@/features/assessment/use-assessment-session';
+import { CurriculumNextStepBar, CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { AudioPlayerBar } from '@/media/audio-player-bar';
 import { APP_ROUTES, type CurriculumContext } from '@/navigation/routes';
@@ -387,6 +388,7 @@ function ToeicWorkspace({ initial, launch }: { initial: AssessmentSessionView; l
         </View>
       </View>
       <View className="min-h-0 flex-1 gap-1.5 px-2.5 pt-1.5">
+      {context ? <CurriculumStudyBanner context={context} /> : null}
       {timeUp && !submitError && <AlertBanner tone="warning" message={t('toeic.timeUp')} />}
       {submitError ? <View className="gap-1.5">
         <AlertBanner tone="error" message={t(toeicErrorKey(submitError), { seconds: submitError instanceof ApiError ? submitError.retryAfterSeconds ?? 30 : 30 })} />
@@ -560,10 +562,9 @@ function ToeicReview({ session, flags, context }: {
       onAutoTranscript={progress.toggleTranscript} />
       : <ToeicReviewOverview result={session.result} model={model} target={target} flags={flags} reviewed={progress.ids}
         canRetry={Boolean(session.catalogId)}
-        onFocus={openFocus} onRetry={retry} curriculum={context ? <View className="gap-2 rounded-md bg-muted p-3">
-          <Text variant="subtitle">{context.sectionTitle ?? t('toeic.curriculum')}</Text>
-          <Text>{t(resolveToeicCurriculumStatus(context, session) ? 'toeic.curriculumReady' : 'toeic.curriculumPending')}</Text>
-          <Button size="sm" variant="outline" onPress={() => router.navigate(APP_ROUTES.tabs.learn)}>{t('toeic.continueCurriculum')}</Button>
-        </View> : undefined} />}
+        onFocus={openFocus} onRetry={retry} curriculum={context ? <CurriculumNextStepBar context={context}
+          matchesOutcome={path => resolveToeicCurriculumStatus(context, session) && path.sections
+            .some(section => section.items.some(item => item.id === context.itemId && item.contentReferenceId === session.catalogId))} />
+          : undefined} />}
   </Screen>;
 }

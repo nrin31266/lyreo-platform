@@ -16,15 +16,15 @@ stops doing the right thing, not when internal structure is refactored. This mea
 outputs, state transitions, published events, and HTTP responses rather than on which internal
 method was called or how many times.
 
-## 2. Scaffold tests vs product tests
+## 2. Structural guardrails vs product behavioral tests
 
-Lyreo is in its foundation/scaffold phase. Existing starter tests verify that architectural
-patterns, module boundaries, database baselines, and infrastructure rails work correctly. They do
-not represent product completeness and must not be cited as evidence that a feature is done.
+Starter architecture and migration guardrails verify module boundaries, database baselines, and
+infrastructure rails. They do not represent product completeness and must not be cited alone as
+evidence that a feature is done.
 
-As product features are built, tests transition from scaffold verification to behavioral coverage
-of real business rules. The scaffold tests remain as guardrails but are not sufficient for claiming
-a feature is complete.
+Product features are covered by behavioral unit, `@ApplicationModuleTest`, Testcontainers integration,
+and frontend component tests exercising real business rules, alongside live full-stack smoke checks.
+The structural guardrails remain active as invariants alongside behavioral coverage.
 
 ## 3. Java testing
 
@@ -156,13 +156,15 @@ the standard pre-merge gate.
 
 ## 13. End-to-end testing
 
-E2E testing is intentionally deferred. Do not set up Playwright, Detox, Maestro, or any mobile E2E
-framework until a meaningful vertical slice — from mobile/web UI through Core Service to database
-and back — exists and is stable enough to make E2E tests a net positive rather than a maintenance
-burden.
+A live full-stack E2E smoke script ([`smoke_fullstack_e2e.py`](../tools/research/smoke_fullstack_e2e.py))
+verifies real HTTP flows across Core Service, PostgreSQL, Keycloak, and FastAPI AI Service (login,
+audio byte-range streaming, dictation progressive checks, shadowing idempotency & cross-learner
+isolation, and lexicon-to-vocabulary persistence). Mobile end-to-end walkthroughs are additionally
+verified locally against the Android emulator (`make emu`) and recorded in `docs/assets/`.
 
-When the time comes, E2E scope and tooling will be decided as an architecture decision and
-documented in [`DECISIONS.md`](DECISIONS.md).
+CI-hosted browser/device E2E farms (Playwright, Detox, Maestro) remain deferred so CI stays fast and
+deterministic. If CI-hosted UI E2E is adopted later, its scope and tooling will be recorded in
+[`DECISIONS.md`](DECISIONS.md).
 
 ## Library cutover verification
 

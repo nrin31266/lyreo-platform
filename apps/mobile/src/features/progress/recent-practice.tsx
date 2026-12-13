@@ -70,11 +70,12 @@ export function RecentPractice() {
     },
   ];
   const hasHistory = sections.some((section) => section.items?.length);
+  if (!hasHistory && sections.every(({ query }) => query.isSuccess)) {
+    return <EmptyState title={t('progress.noRecentPractice')} message={t('progress.noRecentPracticeHelp')} />;
+  }
   return <>
     <SectionHeader title={t('progress.recentPractice')} />
-    {!hasHistory && sections.every(({ query }) => query.isSuccess)
-      ? <EmptyState title={t('progress.noRecentPractice')} message={t('progress.noRecentPracticeHelp')} /> : null}
-    {sections.map(({ key, title, history, query, items }) => (
+    {sections.map(({ key, title, history, query, items }) => query.isSuccess && !items?.length ? null : (
       <ListSection key={key} title={title}>
         {query.isPending ? <Skeleton className="m-3 h-12" /> : null}
         {query.isError ? <ErrorState onRetry={() => void query.refetch()} /> : null}

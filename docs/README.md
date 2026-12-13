@@ -36,7 +36,7 @@ then open only the linked canonical context. Do not scan all documentation for a
 | Generated Core API documentation | [API_DOCS.md](API_DOCS.md) |
 | Data pipelines, dataset import | [DATA_PIPELINES.md](DATA_PIPELINES.md) |
 | Documentation governance, drift rules | [DOCUMENTATION.md](DOCUMENTATION.md) |
-| Coursework / academic evidence | [coursework/final-report.md](coursework/final-report.md), [coursework/](coursework/) |
+| Coursework / academic evidence | [coursework/final-report.md](coursework/final-report.md), [requirements and traceability](coursework/chapter-03.md), [AI usage](coursework/ai-usage-log.md), [defense guide](coursework/defense-guide.md) |
 
 ## Document type entrypoints
 

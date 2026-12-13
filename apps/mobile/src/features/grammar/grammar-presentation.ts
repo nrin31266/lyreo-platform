@@ -1,6 +1,7 @@
 import { ApiError } from '@/api/errors';
 import type { AssessmentFeedback } from '@/features/assessment/assessment-types';
 import type { AskAiContext } from '@/features/chat/ask-ai-trigger';
+import { reviewExcerpt } from '@/features/chat/study-excerpt';
 import type { FeatureAccess } from '@/features/entitlement/entitlement-model';
 import type { GrammarCatalogItem, GrammarDifficultyLevel } from './grammar-types';
 
@@ -104,16 +105,11 @@ export function buildGrammarAskAiContext(
   sessionTitle?: string,
 ): AskAiContext {
   const stem = feedback.content.title?.trim() ?? '';
-  const optionsText = feedback.content.options
-    .map((opt) => `${opt.key}. ${opt.text}`)
-    .join(' | ');
-  const excerpt = [stem, optionsText].filter(Boolean).join('\n');
-
   return {
     sourceType: 'grammar_question',
     sourceId: feedback.itemId,
     title: sessionTitle ?? stem,
-    excerpt,
+    excerpt: reviewExcerpt(feedback),
     metadata: {
       questionNumber: feedback.number,
       selectedOption: feedback.answer ?? undefined,

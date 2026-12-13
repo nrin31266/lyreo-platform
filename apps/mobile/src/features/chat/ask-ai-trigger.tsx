@@ -8,7 +8,7 @@ import { useTutorLauncher } from './tutor-launcher';
 export type { AskAiContext, AskAiSourceType } from './tutor-api';
 
 export type AskAiTriggerProps = {
-  context: AskAiContext;
+  context: AskAiContext | (() => AskAiContext);
   onPress?: (context: AskAiContext) => void;
   label?: string;
   disabled?: boolean;
@@ -40,7 +40,7 @@ export function AskAiTrigger({
       className={className}
       disabled={disabled}
       leftIcon={<Icon icon={MessageSquare} size="inline" tone="primary" />}
-      onPress={() => launch(context)}
+      onPress={() => launch(typeof context === 'function' ? context() : context)}
     >
       {resolvedLabel}
     </Button>

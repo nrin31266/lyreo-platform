@@ -44,6 +44,9 @@ const skillLabels = {
   TOEIC_READING: 'progress.toeicReading',
 } as const;
 
+const INITIAL_WEAKNESSES = 3;
+const WEAKNESS_PAGE = 5;
+
 const activityMetrics = [
   ['lessonCount', 'progress.activityLessons'],
   ['vocabularyReviewCount', 'progress.activityVocabulary'],
@@ -58,8 +61,9 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
   const { resource, reload } = useCoreResource<Overview>('/api/v1/analytics/overview');
   const activeRequest = useRef<AbortController | null>(null);
   const [launching, setLaunching] = useState<string | null>(null);
-  const [launchError, setLaunchError] = useState<unknown>(null);
-  const forbidden = launchError instanceof ApiError && launchError.kind === 'forbidden' ? launchError : null;
+  const [visibleCount, setVisibleCount] = useState(INITIAL_WEAKNESSES);
+  const [failure, setFailure] = useState<{ key: string; error: unknown } | null>(null);
+  const forbidden = failure?.error instanceof ApiError && failure.error.kind === 'forbidden' ? failure.error : null;
   const language = i18n.resolvedLanguage;
   const percent = useMemo(
     () => new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 0 }),
@@ -79,12 +83,12 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
     const controller = new AbortController();
     activeRequest.current = controller;
     setLaunching(key);
-    setLaunchError(null);
+    setFailure(null);
     try {
       const route = await resolveWeaknessAction(client, item, controller.signal);
       if (route && !controller.signal.aborted) router.push(route);
     } catch (error) {
-      if (!controller.signal.aborted) setLaunchError(error);
+      if (!controller.signal.aborted) setFailure({ key, error });
     } finally {
       if (activeRequest.current === controller) {
         activeRequest.current = null;
@@ -97,7 +101,10 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
   if (resource.status === 'error') return <ErrorState onRetry={reload} />;
 
   const { data } = resource;
-  const weaknesses = summary ? data.weaknesses.slice(0, 3) : data.weaknesses;
+  // Core returns all entries, already ranked by severity. A long word history
+  // must not mount hundreds of controls or bury the other skills on first paint.
+  const weaknesses = data.weaknesses.slice(0, summary ? INITIAL_WEAKNESSES : visibleCount);
+  const remaining = data.weaknesses.length - weaknesses.length;
   const skills = new Map(data.skills?.map((skill) => [skill.skillCode, skill]));
   return (
     <>
@@ -105,13 +112,11 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
       {!summary ? data.hasHistory ? <ActivitySection today={data.today} week={data.week} />
         : <EmptyState title={t('progress.noActivity')} message={t('progress.noActivityHelp')} /> : null}
       {weaknesses.length === 0 ? (
-        <EmptyState title={t('common:weakness.title')} message={t('common:weakness.empty')} />
+        summary || data.hasHistory ? <EmptyState title={t('common:weakness.title')} message={t('common:weakness.empty')} /> : null
       ) : (
         <>
-          <SectionHeader title={t('common:weakness.title')} />
+          <SectionHeader title={t('common:weakness.title')} count={summary ? undefined : data.weaknesses.length} />
           <Card padding={summary ? 'sm' : 'md'} className="gap-3">
-            {Boolean(launchError) && !forbidden ? <Text variant="caption" accessibilityLiveRegion="polite"
-              className="text-destructive">{t('progress.practiceFailed')}</Text> : null}
             {weaknesses.map((item, index) => {
               const key = `${item.weaknessType}:${item.weaknessKey}`;
               const label = language?.startsWith('vi') ? item.label : item.labelEn ?? item.label;
@@ -130,7 +135,9 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
                     <Badge tone={tone} label={t('progress.weaknessSeverity', { severity: percent.format(item.severity / 100) })} />
                   </View>
                   <ProgressBar className="h-1" value={item.severity} tone={tone} accessibilityLabel={title} />
-                  {supportsWeaknessAction(item.weaknessType) ? <Button size="sm" variant="outline" className="min-h-12 self-start"
+                  {failure?.key === key && !forbidden ? <Text variant="caption" accessibilityLiveRegion="polite"
+                    className="text-destructive">{t('progress.practiceFailed')}</Text> : null}
+                  {supportsWeaknessAction(item.weaknessType) ? <Button size="sm" variant="soft" className="min-h-12 self-start"
                     accessibilityLabel={t('progress.practiceNamedSkill', { skill: title })}
                     disabled={Boolean(launching)} loading={launching === key} onPress={() => void openWeakness(item, key)}>
                     {t('progress.practiceWeakness')}
@@ -138,6 +145,18 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
                 </View>
               );
             })}
+            {!summary && data.weaknesses.length > INITIAL_WEAKNESSES ? (
+              <View className="flex-row flex-wrap items-center justify-between gap-1 border-t border-border pt-1">
+                {remaining > 0 ? <Button variant="ghost" size="sm" labelClassName="text-primary"
+                  disabled={Boolean(launching)} onPress={() => setVisibleCount(count => count + WEAKNESS_PAGE)}>
+                  {t('progress.moreWeaknesses', { amount: Math.min(remaining, WEAKNESS_PAGE) })}
+                </Button> : null}
+                {visibleCount > INITIAL_WEAKNESSES ? <Button variant="ghost" size="sm" disabled={Boolean(launching)}
+                  onPress={() => { setVisibleCount(INITIAL_WEAKNESSES); setFailure(null); }}>
+                  {t('progress.collapseWeaknesses')}
+                </Button> : null}
+              </View>
+            ) : null}
           </Card>
         </>
       )}
@@ -159,7 +178,7 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
           })}
         </Card>
       </> : null}
-      {forbidden ? <UpgradePromptSheet open error={forbidden} onClose={() => setLaunchError(null)} /> : null}
+      {forbidden ? <UpgradePromptSheet open error={forbidden} onClose={() => setFailure(null)} /> : null}
     </>
   );
 }

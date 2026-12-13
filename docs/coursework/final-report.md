@@ -1,330 +1,319 @@
-# Báo cáo Tổng hợp Đồ án Cuối kỳ — Lyreo Platform
+# Lyreo · Từ một câu tiếng Anh đến một lượt luyện nói
 
-> Tài liệu hồ sơ học phần (Coursework Evidence). Nguồn chuẩn về sản phẩm, yêu cầu, kiến trúc và kiểm thử nằm tại các owner docs trong [`docs/README.md`](../README.md).
+**Báo cáo đồ án cuối kỳ CS2028 · AI Product Development: End to End**
 
----
+Trường Đại học Công nghệ Thông tin và Truyền thông Việt – Hàn (VKU) · Lớp AI Product Development (3) · Học kỳ I, 2026–2027
 
-## Thông tin Học phần & Nhóm thực hiện
+Giảng viên phụ trách ThS. Lê Thành Công · Nguyễn Văn Rin (23IT231), Hồ Văn Sơn (23IT235), Huỳnh Tuấn Tú (23IT293)
 
-| Thông tin | Chi tiết |
-|---|---|
-| **Trường / Khoa** | Trường Đại học Công nghệ Thông tin và Truyền thông Việt - Hàn (VKU) — Khoa Khoa học Máy tính |
-| **Học phần** | Chuyên đề 4 — *AI Product Development: End to End* (`CS2028`) · Lớp `AI Product Development (3)` · HK I (2026–2027) |
-| **Giảng viên phụ trách** | ThS. Lê Thành Công |
-| **Tên đề tài** | **Lyreo — Phát triển nền tảng học tiếng Anh** |
-| **Repository** | `lyreo-platform` (Branch `main` tại `d575b82`, `223+` commits) |
+[Video Admin](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Video Mobile](../assets/demos/demo-mobile-learning-journey.mp4) · [Nhật ký AI & Hội thoại gốc](ai-usage-log.md) · [Thực nghiệm & Độ bền ASR](evaluation.md) · [E2E Smoke xuyên stack](evidence/fullstack-e2e-smoke.json) · [Phân tích yêu cầu](chapter-03.md) · [Bảo vệ](defense-guide.md) · [CI](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820)
 
-### Danh sách thành viên & Tuyên bố phạm vi hoàn thành (Scope Clarity)
+> **Kiểm chứng nhanh toàn bộ minh chứng thực nghiệm (offline, < 1s):** `python3 tools/research/verify_coursework_evidence.py` đối chiếu SHA-256 của 18 tệp trong [`docs/coursework/evidence/`](evidence/prompts-manifest.json) và tính lại toàn bộ bảng số liệu từ dữ liệu thô.
 
-| MSSV | Họ và tên | Vai trò & Phân công chính (theo module & PR thực tế) | Tỷ lệ đóng góp |
-|---|---|---|---|
-| `23IT231` | **Nguyễn Văn Rin** | Kiến trúc hệ thống (Spring Modulith), Backend Core (17 business modules, 7 platform modules, 24 Flyway migrations `V001`–`V024`), AI Service (FastAPI, WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech, LLM routing), Admin Lesson Authoring & Pronunciation Pilot, Mobile Core Learning Flows (`MOB-13..17`, `MOB-06..09`: Vocabulary 6 modes/Notebook, Grammar, TOEIC Parts 1–7, Watch Karaoke, DailyDictation progressive check & Shadowing `.m4a`/IPA), Data Pipelines, CI/CD & Docs Governance | Tích cực / Chủ trì kiến trúc, Core/AI/Admin & Mobile Learning |
-| `23IT235` | **Hồ Văn Sơn** | Admin Web Foundation (theme tokens, layout, OIDC PKCE), Mobile Lexicon & Pronunciation Playback (`MOB-10`, PR `#49`), Mobile Vocabulary & SRS Flashcards (`MOB-11`, PR `#50`), Mobile Guess Word (`MOB-12`, PR `#54`) | Tích cực / Admin & Mobile Learning Flows |
-| `23IT293` | **Huỳnh Tuấn Tú** | Mobile Root Navigation & Home Screen Layout (`tu-setupmobile`), Mobile FCM setup (`pr-8`), Mobile Learning Paths, Progression & Home (`MOB-18..23`, PR `#65`, `#66`), khởi tạo quy tắc tài liệu dự án | Tích cực / Mobile Shell, Paths, Home & Docs |
+## Tóm tắt
 
-**Phạm vi hoàn thành cho Chuyên đề 4 (`CS2028`):**
-- **Hoàn thành đầy đủ phạm vi Chuyên đề 4:** Toàn bộ **Backend Core** (`apps/core-service`, `17` business modules, `7` platform modules, `24` Flyway migrations), **AI Service** (`apps/ai-service` với WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech Pronunciation, multi-provider LLM routing), và **Admin Web** (`apps/admin-web` với `18` phân hệ vận hành, bao gồm **AI Lesson Authoring**, **Learner Preview** và **Pronunciation Assessment Pilot**) đã hoàn thiện và vận hành end-to-end.
-- **Phần mở rộng Mobile App (`apps/mobile`):** Đã hoàn tất toàn bộ luồng học lõi (OIDC PKCE auth, 3-step onboarding, 5-tab navigation, Bài học thực tế Watch/Dictation/Shadowing `.m4a` + chấm phát âm IPA, Từ điển Lexicon, Từ vựng Flashcard SRS + Guess Word + 6 mode + Sổ từ, Grammar & TOEIC Parts 1–7 full runner với `33` Jest suites / `228` tests + `225` Node/tsx logic tests pass) và đang hợp nhất các PR Lộ trình/Home/Gamification (`PR #65`, `#66`) cùng Analytics & AI Tutor cho đợt bảo vệ và học phần Mobile kế tiếp.
+Lyreo là nền tảng học tiếng Anh AI end-to-end gồm **Core Service** (Spring Boot Modular Monolith, 17 module nghiệp vụ, 7 module nền tảng, 24 Flyway migrations), **AI Service** (FastAPI điều phối WhisperX, Kokoro, eSpeak-ng, Azure Speech và LLM), **Admin Web** (18 workspace) và **Mobile App** (React Native / Expo). Toàn bộ hệ thống gắn kết quanh một câu tiếng Anh xuyên suốt — từ nghe, tra đúng nghĩa theo ngữ cảnh, chép chính tả kiểm tra tiến độ phía server đến nói nhại chấm phát âm từng từ/IPA.
 
----
+**Trọng tâm học thuật CS2028:** *AI có thể sinh câu trả lời đúng định dạng, nhưng hệ thống phần mềm và người chịu trách nhiệm mới đảm bảo câu đó đúng nghĩa và an toàn dữ liệu.* Báo cáo chứng minh ba quyết định kiểm soát đã triển khai và kiểm thử:
+1. **Bảo vệ dữ liệu đã duyệt khi gọi lại AI:** Gán và giữ nguyên ID câu nguồn thay vì cho mô hình đánh số lại từ 1 (`AuthoringContentGeneratorTest`).
+2. **Kiểm soát luồng học ở server:** Chấm tiền tố, phát hiện từ thừa (`DictationProgressiveMatcher`) và ngăn chặn gửi lặp/đọc trộm bản thu bằng khóa idempotency kết hợp lọc `providerRaw` (`LearnerShadowingIT`, xác nhận lại trên stack sống tại [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json)).
+3. **Phân tách đo cấu trúc với đo nghĩa & độ bền âm thanh:** Lưu trọn 400 phản hồi thô OPUS-100 (cả ca lỗi), 192 mẫu ASR dưới 4 mức nhiễu nền và 5 trích đoạn hội thoại đa lượt ngay trong repository để kiểm tra độc lập.
 
-## 1. Khám phá sản phẩm, PRD & Phân tích yêu cầu (Chương 1 & 3)
+Mốc đối chiếu mã nguồn & CI chính là [main tại 95da63e](https://github.com/nrin31266/lyreo-platform/tree/95da63ea283f77db4ce1caf1de5ed16e87ccd748) (`1.764` test đạt trên GitHub Actions [48912244820](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820)). Các phép đo thực nghiệm bổ sung, đóng gói dữ liệu thô, video walkthrough Mobile và live E2E smoke test được thực hiện ngày 13/12/2026 trên cùng kiến trúc ứng dụng mà không thay đổi logic sản phẩm.
 
-Lyreo giải quyết bài toán học tiếng Anh thiếu ngữ cảnh thực tế: giúp người học chuyển hóa nội dung nghe–nhìn (YouTube, Audio, Text) thành bài học tương tác có **Dictation**, **Shadowing**, phiên âm **IPA**, **dịch nghĩa theo ngữ cảnh**, **từ vựng SRS** và **luyện thi Grammar / TOEIC L&R**, đồng thời tách bạch quyền kiểm soát nghiệp vụ tại Backend Core.
+## Đối chiếu tiêu chí học phần
 
-- **Product Discovery & Assumption Separation:** [`docs/product/discovery.md`](../product/discovery.md)
-- **Product Requirement Document (PRD):** [`docs/product/prd.md`](../product/prd.md)
-- **Domain Requirements, User Stories & Acceptance Criteria (9 lĩnh vực):** [`docs/README.md`](../README.md) và [`docs/coursework/chapter-03.md`](chapter-03.md)
+Theo bảng 6.1 của đề cương CS2028, đồ án chiếm 70% điểm học phần; mục 10 quy định trọng số ba nhóm tiêu chí:
 
----
+| Tiêu chí | Câu hỏi kiểm chứng | Minh chứng kiểm tra trực tiếp trong repository |
+|---|---|---|
+| **CLO2 · 30%** | Vì sao chọn công cụ, ngữ cảnh đó và phản hồi AI qua nhiều vòng ra sao? | [40 trích đoạn nhật ký](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) · [5 phiên hội thoại gốc đa lượt](evidence/conversations/README.md) |
+| **CLO2** | Cải tiến prompt tác động gì đến cấu trúc và lỗi ngữ nghĩa? | [400 phản hồi thô OPUS-100](evidence/translation-opus100-400.jsonl) · [Kiểm toán bề mặt](evidence/translation-auto-audit.json) · [Thay đổi prompt trong Git](ai-usage-log.md#một-thay-đổi-prompt-có-lịch-sử-git) |
+| **CLO3 · 35%** | Yêu cầu bắt nguồn từ đâu, giả định nào được kiểm chứng bằng thực nghiệm? | [9 bài học nghe thực tế](../product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai) · [192 lượt ASR đa mức nhiễu](evaluation.md#3-độ-bền-nhận-dạng-tiếng-nói-dưới-nhiễu-nền-và-tốc-độ-nói-192-lượt) · [Truy vết Chapter 3](chapter-03.md) |
+| **CLO3** | Kiến trúc bảo vệ ranh giới module, quyền sở hữu và retry ra sao? | `ArchitectureTest`, `LearnerShadowingIT`, [quyết định ADR](../DECISIONS.md) |
+| **CLO4 · 35%** | Sản phẩm chạy xuyên stack và trên thiết bị thật ra sao? | [Video Admin](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Video Mobile](../assets/demos/demo-mobile-learning-journey.mp4) · [Smoke E2E 6/6](evidence/fullstack-e2e-smoke.json) · [CI 1.764 tests](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) |
+| **CLO4** | Phân công, phối hợp và sẵn sàng phản biện của từng thành viên? | Mục 6 bên dưới · [Kịch bản bảo vệ & 4 câu hỏi trọng tâm](defense-guide.md) |
 
-## 2. Prompt Engineering, Context Engineering & Responsible AI — CLO1 & CLO2 (30%)
+## 1. Vấn đề và phạm vi
 
-### 2.1 Context Engineering trong quy trình phát triển (Chương 2 & 9)
+Một người học [mô tả việc tua lại trên Netflix](https://www.reddit.com/r/languagelearning/comments/gmkggi/anyone_regularly_do_dictation_here/) để chép vài từ. Mỗi lần nhấn, video lùi tới mười giây. Trong [khảo sát tư liệu công khai](../product/discovery.md#khảo-sát-trải-nghiệm-học-nghe-qua-bài-viết-công-khai), nhóm chọn chín bài từ 16 kết quả để đối chiếu hai quyết định của Lyreo là phát lại theo câu và cho người học chọn lúc xem toàn bộ lời. Các bài phản ánh trải nghiệm với công cụ khác. Mức độ hữu ích trên Lyreo cần được đo trực tiếp.
 
-Thay vì dùng prompt rời rạc, dự án thiết lập kiến trúc ngữ cảnh nhiều tầng để mọi AI coding agent tuân thủ kỷ luật kỹ thuật:
-1. **Contract Layer (`AGENTS.md` + symlinks `CLAUDE.md`, `GEMINI.md`, `AGENT.md`):** Quy định ranh giới Spring Modulith, Flyway ownership, server-side scoring, bảo mật credential và gate kiểm thử (`make validate`, `make check`).
-2. **Task-Routed Documentation ([`docs/README.md`](../README.md) & [`docs/DOCUMENTATION.md`](../DOCUMENTATION.md)):** Ánh xạ từng intent đến đúng canonical owner, tránh nhồi toàn bộ docs vào context window (giảm nhiễu và tiết kiệm token).
-3. **Reusable Skills & Code Intelligence:** Thư mục `.agents/skills/` (Spring Boot Modulith, TDD, FastAPI, shadcn, Expo Router, Verification before completion) kết hợp `codegraph.json` và `.mcp.json`.
+Người soạn bài cần biến nguồn có sẵn thành nội dung có thể duyệt và sửa. Người học cần biết mình nghe sai ở đâu và nghe lại đúng đoạn đó. Hai nhu cầu dẫn đến một lựa chọn chung là tách **nội dung câu**, **chú thích** và **hoạt động học**. Một câu có thể dùng để nghe mà chưa cần chú thích IPA. Một bản dịch được tạo lại cũng không tự trở thành câu hỏi được phép chấm điểm.
 
-### 2.2 Prompt Engineering & Structured Outputs trong mã nguồn thực tế (Chương 2 & 6)
+Nhóm chọn luồng soạn bài, xem trước, thử phát âm và luyện tập làm trọng tâm đánh giá. Từ điển, từ vựng, Grammar và TOEIC cho thấy các cách dùng lại dữ liệu trong những ngữ cảnh khác nhau. [Phân tích yêu cầu](chapter-03.md) giải thích thứ tự ưu tiên. Các giả thuyết về hiệu quả học tập cần được kiểm tra với người dùng.
 
-Các business prompt của sản phẩm được quản lý tập trung bằng code Java tại [`LessonPromptFactory.java`](../../modules/lesson/src/main/java/com/lyreo/lesson/application/build/LessonPromptFactory.java) (có unit test kiểm chứng tại [`LessonPromptFactoryTest.java`](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java)) và [`EnglishTutorPrompt.java`](../../modules/chat/src/main/java/com/lyreo/chat/application/EnglishTutorPrompt.java):
+## 2. AI trong phát triển và trong sản phẩm
 
-- **6 tác vụ Lesson Enrichment có Structured JSON Output:** `translation`, `lexicalDetection`, `grammarDetection`, `thoughtGroups`, `learningTips`, `sentenceIpa`.
-- **Ràng buộc chống Hallucination trích trực tiếp từ `LessonPromptFactory`:**
-  - *Groundedness & Boundary:* `"Do not invent dictionary senses"`, `"Do not generate practice questions; Lyreo uses its curated Grammar Bank"`, `"Do not rewrite words. Preserve the original order and punctuation"`.
-  - *Strict JSON Schema:* Ép schema đầu ra rõ ràng (`{"items":[{"sentence_index":0,"translation_vi":"..."}]}`) và enum cụ thể (`WORD|PHRASE|PHRASAL_VERB|IDIOM|COLLOCATION`, `LOW|MEDIUM|HIGH`).
+| Giai đoạn | Đầu ra được đề xuất | Quyết định cần người phụ trách kiểm tra |
+|---|---|---|
+| Khám phá và đặc tả | Nhóm nhu cầu, dự thảo user story | Tách giả định khỏi quan sát, viết điều kiện bác bỏ được |
+| Thiết kế | Ranh giới module, thứ tự bước xử lý | Xác định bên sở hữu dữ liệu và điểm có thể ghi sai sau retry |
+| Lập trình | Thay đổi theo phạm vi, ví dụ đầu vào | Đọc diff, đối chiếu quyền truy cập, kiểm tra hành vi khi lỗi |
+| Kiểm thử | Ca biên và dữ liệu giả lập | Kiểm tra assertion thực sự quan sát kết quả cần bảo vệ |
+| Tài liệu | Sơ đồ, bảng số liệu, hướng dẫn | So commit, trạng thái, log và ảnh với nhận định trong báo cáo |
 
-### 2.3 Vòng lặp cải tiến Prompt (Prompt Iteration)
+### Một vòng phản hồi từ giao diện đến kiểm thử
 
-| Giai đoạn | Prompt v1 (Sơ khai) | Vấn đề phát hiện | Prompt v2 (Đã tối ưu & kiểm chứng) |
-|---|---|---|---|
-| **Product Prompt (`LessonPromptFactory`)** | *"Phân tích ngữ pháp và từ vựng cho các câu sau."* | AI tự bịa nghĩa từ điển, sinh thêm câu hỏi ngoài ngân hàng dữ liệu, output văn xuôi khó parse. | Bổ sung role, danh sách câu đánh số (`0..N`), enum cố định, ràng buộc không tự bịa sense/câu hỏi và ép JSON schema chuẩn hóa; kiểm chứng bằng `LessonPromptFactoryTest`. |
-| **SDLC Prompt (Feature & UI)** | *"Làm màn hình từ vựng và flashcards cho Mobile."* | Dễ lệch theme token giữa Admin/Mobile hoặc gọi sai API contract. | Đính kèm context contract từ `AGENTS.md`, `docs/mobile/HANDOFF_AND_BACKLOG.md`, `docs/architecture/http-api-contract.md` và tiêu chí chấp nhận cụ thể (`MOB-10`, `MOB-11`, `MOB-12`). |
+Trong phiên Antigravity về MOB-09, người phát triển ban đầu báo phụ đề đôi lúc tô sáng sai câu. Sau đó họ chỉ ra lỗi xảy ra trong quảng cáo, rồi thu hẹp tiếp đến quảng cáo đầu video khiến câu chép hoặc nói nhại dừng trước khi kịp phát. Nhờ điều kiện cụ thể này, người đọc có thể kiểm tra bản sửa bằng cách tìm tình huống tín hiệu quảng cáo xuất hiện trong khi metadata vẫn thuộc video chính.
 
-### 2.4 Responsible AI & Kiểm soát rủi ro (CLO1)
+[Phiên hội thoại gốc](evidence/conversations/03-youtube-ad-timing-repro.md) · [Thay đổi trình phát và kiểm thử trong cùng commit](https://github.com/nrin31266/lyreo-platform/commit/5a812ad) · [Test xử lý tiến độ và vị trí dừng](../../apps/mobile/src/test/media-components.test.tsx)
 
-- **Human-in-the-loop:** Mọi transcript, word timing, bản dịch và ghi chú do AI sinh ra đi qua trạng thái Draft trên Admin Lesson Builder để biên tập viên rà soát trước khi Publish ([`docs/features/lesson-build.md`](../features/lesson-build.md)).
-- **Server-Side Authority:** Điểm Dictation, Shadowing/Pronunciation, TOEIC, XP và ví Diamond do Core Service quyết định ([`BR-AI-001`](../requirements/ai.md#br-ai-001--java-s%E1%BB%9F-h%E1%BB%AFu-business-ai-intent)).
-- **Bảo mật & Audit:** API key provider được mã hóa phía server, không lộ ra `VITE_*` / `EXPO_PUBLIC_*` hay màn hình UI ([`BR-AI-003`](../requirements/ai.md#br-ai-003--provider-credential-confidentiality)); tách raw output và normalized output ([`BR-AI-004`](../requirements/ai.md#br-ai-004--raw-versus-normalized-output)); mọi lời gọi AI được ghi vết (`AiInvocationAuditIT`). Xem nhật ký chi tiết tại [`ai-usage-log.md`](ai-usage-log.md).
+Nhật ký còn ghi lại các phiên phản biện trực tiếp kết quả của agent: trang Curriculum của [Claude Code](evidence/conversations/01-curriculum-false-completion.md), 5 vòng chỉnh vùng chạm flashcard với [Codex](evidence/conversations/02-flashcard-gesture-iteration.md), kiểm toán pipeline âm thanh & công thức chấm phát âm (`91/100` dù âm vị `/dʒ/` chỉ đạt `43`) với [Codex](evidence/conversations/04-audio-pipeline-and-scoring-audit.md), và nghiên cứu UX bằng `agent-reach` với [Antigravity](evidence/conversations/05-mob13-14-ux-research-and-handoff.md). Toàn bộ [40 trích đoạn tóm tắt](ai-usage-log.md#trích-đoạn-trao-đổi-trong-quá-trình-phát-triển) và 5 bản hội thoại đa lượt đã ẩn thông tin nhạy cảm nằm trực tiếp trong repository.
 
----
+### Hai cách tham chiếu cùng một câu
 
-## 3. Thiết kế Hệ thống, Mô hình hóa & Phản biện AI — CLO3 (35%)
+| Luồng | Quy ước | Lỗi cần phát hiện |
+|---|---|---|
+| [LessonPromptFactory](../../modules/lesson/src/main/java/com/lyreo/lesson/application/build/LessonPromptFactory.java) | Sáu tác vụ gồm dịch, từ vựng, ngữ pháp, ngắt cụm, gợi ý và IPA. Câu đầu có chỉ số 0 trong danh sách gửi đi | Không được dùng chỉ số ngoài danh sách. Xem [hai chuỗi xuất từ Java](ai-usage-log.md#hai-prompt-từ-mã-nguồn) |
+| [AuthoringContentGenerator](../../modules/lesson/src/main/java/com/lyreo/lesson/application/authoring/AuthoringContentGenerator.java) | Trình soạn Admin dùng ID từ 1 theo vị trí trong bài. Dịch câu thứ hai vẫn phải trả ID 2 khi lô chỉ còn câu này | Đánh số lại từ 1 có thể gắn bản dịch vào câu đã duyệt |
 
-### 3.1 Kiến trúc Modular Monolith, Bounded Contexts & Hexagonal Kernel (Chương 5)
+Trong [kiểm thử gửi lại câu](../../modules/lesson/src/test/java/com/lyreo/lesson/AuthoringContentGeneratorTest.java), câu thứ nhất đã có bản dịch. Mô hình giả lập trả ID 1 khi chỉ câu thứ hai được gửi. Test kiểm tra thông báo thiếu bản dịch câu 2 và xác nhận câu 1 không bị ghi đè. Đếm số dòng trả về sẽ bỏ sót lỗi này.
 
-Hệ thống tổ chức thành `17` business modules độc lập trong `modules/*`, giao tiếp liên module qua Public/Named APIs và Domain Events tại `libs/contracts`, chia sẻ hạ tầng kỹ thuật tại `platform/*` và được bảo vệ tự động bởi `ArchitectureTest` (Spring Modulith + ArchUnit):
+### Đo tác động của việc sửa prompt
 
-```mermaid
-flowchart TB
-  classDef ctxA fill:#e0e7ff,stroke:#4f46e5,stroke-width:2px,color:#0f172a
-  classDef ctxB fill:#d1fae5,stroke:#059669,stroke-width:2px,color:#0f172a
-  classDef ctxC fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#0f172a
-  classDef ctxD fill:#fae8ff,stroke:#a21caf,stroke-width:2px,color:#0f172a
-  classDef kernel fill:#f1f5f9,stroke:#334155,stroke-width:2px,color:#0f172a
-  classDef guard fill:#fee2e2,stroke:#dc2626,stroke-width:2px,color:#0f172a
+Để kiểm tra đầu ra thực tế ngoài các test giả lập, nhóm dùng Qwen2.5-0.5B-Instruct chạy cục bộ. Hai câu đầu dùng để nhận diện lỗi và soạn ví dụ. Tám câu khác được giữ riêng. Mỗi biến thể chạy một lần cho từng câu, cùng trọng số và cấu hình sinh.
 
-  ARCH["ArchitectureTest.java (Spring Modulith + ArchUnit)\nEnforces inward dependencies & zero cross-module repository leaks"]:::guard
+| Chỉ dẫn | JSON đọc được | Đúng cấu trúc dịch và ID |
+|---|---:|---:|
+| A · Chỉ yêu cầu dịch và trả JSON | 8/8 | 0/8 |
+| B · Nội dung prompt chỉ dịch của Admin | 8/8 | 0/8 |
+| C · B bổ sung chỉ dẫn tên khóa và hai ví dụ | 6/8 | 6/8 |
 
-  subgraph BC["4 Bounded Contexts (17 Business Modules)"]
-    C1["Identity & AI Policy\nidentity · learner · entitlement · ai · chat"]:::ctxA
-    C2["Authoring & Speech\nlesson · speech-assessment · dataset"]:::ctxB
-    C3["Language Practice\nlexicon · vocabulary · grammar · toeic · assessment"]:::ctxC
-    C4["Growth & Realtime\ncurriculum · gamification · analytics · notification"]:::ctxD
-  end
+Ở B, mô hình dùng tên trường `vi-VN` thay cho `tr`. Ở C, sáu phản hồi đúng cấu trúc nhưng hai phản hồi thiếu dấu ngoặc. Trong sáu phản hồi đúng cấu trúc có lỗi dịch *apples* nói trên. Vì vậy, nhóm giữ C ở mức thử nghiệm. Kết quả không đo chất lượng các nhà cung cấp đang tích hợp, cũng chưa tách được tác động của chỉ dẫn và ví dụ. [Nhật ký](ai-usage-log.md#đối-chứng-prompt-dịch-câu) công bố từng đầu ra C, cách chấm, trường hợp đổi ID và mã tái lập.
 
-  HEX["Hexagonal Layer & Contracts (libs/contracts)\napi -> application -> domain <- infrastructure · Modulith Events"]:::kernel
+### Kiểm tra lại trên dữ liệu ngoài dự án và lỗi ngữ nghĩa ẩn sau JSON hợp lệ
 
-  subgraph PLAT["Platform Kernel (platform/* — 7 Technical Modules)"]
-    P1["security & config\nOIDC · RBAC · Encrypted Keys"]:::kernel
-    P2["jobs & observability\nDurable Queue · Lease Fencing"]:::kernel
-    P3["storage, content & cache\nR2 Blobs · Media Guard"]:::kernel
-  end
+[Phép đo thứ hai](evaluation.md#1-đối-chứng-trên-100-cặp-câu-anhviệt-400-lượt-sinh) dùng 100 cặp Anh–Việt từ OPUS-100 (`400` phản hồi thô đóng gói tại [translation-opus100-400.jsonl](evidence/translation-opus100-400.jsonl)). Tỷ lệ đúng cấu trúc và ID tăng từ `0/100` (`B`, `I`) lên `66/100` (`E`) và `74/100` (`C`). Trên 60 câu cùng hợp lệ, `chrF++` nghiêng về `E` (26,60 vs 25,99) còn MiniLM cosine nghiêng về `C` (0,699 vs 0,679), khẳng định chỉ số tự động không đủ để kết luận chất lượng dịch.
 
-  ARCH -.-> C1
-  ARCH -.-> C2
-  ARCH -.-> C3
-  ARCH -.-> C4
-  C1 --> HEX
-  C2 --> HEX
-  C3 --> HEX
-  C4 --> HEX
-  HEX --> P1
-  HEX --> P2
-  HEX --> P3
-```
+Kiểm toán bề mặt trên các phản hồi **đã đạt 100% chuẩn JSON & ID** ([translation-auto-audit.json](evidence/translation-auto-audit.json)) cho thấy `24/74` câu của `C` vẫn mang lỗi: `23` câu sót từ tiếng Anh và `2` câu lẫn chữ Hán (như `sample_id=389` trả `"Justin đã缺席了两天。"`), còn biến thể `E` bịa thông tin `"VĐQG Đà Nẵng năm 2023"` ở `sample_id=676`.
 
-### 3.2 Sequence Diagram — Pipeline AI Lesson Authoring & Chấm điểm phát âm (Chương 4 & 5)
+### Độ bền nhận dạng tiếng nói theo giọng nói, tốc độ và mức nhiễu (192 lượt)
 
-Luồng xử lý bất đồng bộ đảm bảo HTTP request không bị block, có lease-fencing chống ghi đè đồng thời và ghi nhận đầy đủ `ai_invocation` audit:
+Mở rộng phép thử [48 mẫu sạch](ai-usage-log.md#nhận-dạng-tiếng-nói-trên-48-mẫu-tổng-hợp) (`4,92%` WER thô → `2,87%` sau chuẩn hóa số, phát hiện *called off* biến thành *coiled off*), nhóm đo thêm **192 lượt** `faster-whisper-small.en` qua 4 điều kiện nhiễu trắng (`clean`, `20 dB`, `10 dB`, `5 dB`) và 2 giọng × 2 tốc độ ([asr-noise-robustness.jsonl](evidence/asr-noise-robustness.jsonl)). WER sau chuẩn hóa số tăng từ **2,87%** (`clean`) lên **10,25%** (`20 dB`), **34,43%** (`10 dB`) và **56,97%** (`5 dB`, riêng `en-gb 210 wpm` tới **70,49%**). Bằng chứng này giải thích lý do Lyreo giữ quy trình duyệt transcript thủ công và thông báo *"Lượt chấm chưa bị trừ"* khi bản thu không nhận ra lời nói.
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor Admin as Admin Web
-  participant Core as Core Service
-  participant DB as PostgreSQL & R2
-  participant AI as AI Service (FastAPI)
-  participant Cloud as Cloud AI (LLM / Azure)
-
-  Note over Admin,DB: 1. Enqueue Durable Authoring Job
-  Admin->>Core: POST /api/v1/admin/lessons (Source + AI Presets)
-  Core->>DB: Save draft + background_job (PENDING)
-  Core-->>Admin: 202 Accepted (lessonId, jobId)
-
-  Note over Core,Cloud: 2. Lease Claim & Parallel AI Pipeline
-  Core->>DB: Claim job + monotonic fence_token
-  Core->>AI: /v1/stt & /v1/align (WhisperX + Wav2Vec2)
-  AI-->>Core: Sentence & word timestamps
-  par Parallel Enrichment
-    Core->>AI: /v1/ipa (eSpeak-ng US/UK)
-  and
-    Core->>AI: /v1/llm (6 prompts from LessonPromptFactory)
-    AI->>Cloud: DeepSeek / Groq / Gemini (Structured JSON)
-    Cloud-->>AI: Translations, notes & thought groups
-  end
-  AI-->>Core: Normalized JSON + usage diagnostics
-
-  Note over Admin,DB: 3. Fence-Verified Commit & SSE Push
-  Core->>DB: Verify fence_token -> save sentences & ai_invocation
-  Core-->>Admin: SSE push (Checkpoint saved) -> Review & Publish
-
-  Note over Admin,Cloud: 4. Live Pronunciation Pilot Scoring
-  Admin->>Core: Upload WAV (16kHz mono) for sentence
-  Core->>DB: Store private audio key in R2
-  Core->>AI: /v1/pronunciation (Azure Speech Assessment)
-  AI->>Cloud: Score Accuracy, Fluency, Completeness & Phonemes
-  Cloud-->>AI: Word & phoneme IPA scores
-  AI-->>Core: Normalized PronunciationResult
-  Core->>DB: Persist attempt + ai_invocation audit
-  Core-->>Admin: Return Overall 98 + Phoneme breakdown
-```
-
-### 3.3 State Machine — Durable Background Job & Lease-Fencing Recovery
-
-```mermaid
-stateDiagram-v2
-  [*] --> PENDING: Enqueue job
-  PENDING --> CLAIMED: Acquire lease & fence
-  CLAIMED --> RUNNING: Start step
-  CLAIMED --> PENDING: Lease expired
-  RUNNING --> RETRY: Transient error
-  RETRY --> PENDING: Backoff elapsed
-  RUNNING --> CANCELLED: Cancel verified
-  RUNNING --> SUCCEEDED: Fence valid -> commit
-  RUNNING --> FAILED: Max retries / fatal
-  SUCCEEDED --> [*]
-  CANCELLED --> [*]
-  FAILED --> [*]
-```
-
-### 3.4 Relational Database Schema cốt lõi (Flyway `V001`–`V024`)
-
-```mermaid
-erDiagram
-  app_user ||--|| learner_profile : "has"
-  app_user ||--o{ vocabulary_card : "reviews"
-  app_user ||--o{ diamond_transaction : "earns"
-  lesson ||--o{ lesson_sentence : "contains"
-  lesson ||--o{ background_job : "runs"
-  lesson_sentence ||--o{ admin_pronunciation_attempt : "scores"
-  ai_capability_route ||--o{ ai_invocation : "audits"
-
-  app_user {
-    uuid id PK
-    string keycloak_sub UK
-    string role
-  }
-  learner_profile {
-    uuid user_id PK,FK
-    string onboarding_status
-    int toeic_target
-  }
-  lesson {
-    uuid id PK
-    string source_type
-    string cefr_level
-    string status
-  }
-  lesson_sentence {
-    uuid id PK
-    uuid lesson_id FK
-    int sentence_index
-    text content_en
-    text translation_vi
-  }
-  background_job {
-    uuid id PK
-    uuid lesson_id FK
-    string status
-    bigint fence_token
-  }
-  ai_capability_route {
-    uuid id PK
-    string capability
-    string provider_code
-    int priority
-  }
-  ai_invocation {
-    uuid id PK
-    uuid route_id FK
-    string status
-    int latency_ms
-  }
-  admin_pronunciation_attempt {
-    uuid id PK
-    uuid sentence_id FK
-    int overall_score
-    int accuracy_score
-  }
-  vocabulary_card {
-    uuid id PK
-    uuid user_id FK
-    timestamp next_review_at
-  }
-  diamond_transaction {
-    uuid id PK
-    uuid user_id FK
-    int delta
-    string idempotency_key UK
-  }
-```
-
-- **Design Patterns & ADRs ([`docs/DECISIONS.md`](../DECISIONS.md) — 40 ADRs):** Hexagonal / Ports & Adapters trong từng module; Policy/Strategy Pattern cho Dictation/Speech Scoring & SRS Scheduler; Durable PostgreSQL Job Queue with Lease Fencing ([`D-005`](../DECISIONS.md#d-005--postgresql-job-queue)); RFC 9457 Problem Details ([`D-021`](../DECISIONS.md#d-021--rfc-9457-problem-details-and-core-http-foundation-2026-09-09)); OpenAPI Contract ([`API_DOCS.md`](../API_DOCS.md)).
-
-### 3.5 Quy trình AI-Assisted SDLC & Multi-Layer Quality Gate (Chương 1–9)
+## 3. Thiết kế và triển khai
 
 ```mermaid
 flowchart LR
-  classDef ctx fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0f172a
-  classDef build fill:#eef2ff,stroke:#4f46e5,stroke-width:2px,color:#0f172a
-  classDef review fill:#fef3c7,stroke:#d97706,stroke-width:2px,color:#0f172a
-  classDef gate fill:#ecfdf5,stroke:#059669,stroke-width:2px,color:#0f172a
-
-  CTX["Context Engineering\nAGENTS.md · docs/README.md\n.agents/skills · CodeGraph"]:::ctx
-  BUILD["AI-Assisted Authoring\nDiscovery & PRD · UI & UML\nModular Code · Prompts"]:::build
-  CRITIQUE["Human Critique & PR Review\nPR #47-#62+ Fixes\nPrompt v1 -> v2 Iteration"]:::review
-  GATES["Automated Quality Gates\nArchitectureTest · validate_docs\n1,769 Tests · 4-Job CI"]:::gate
-
-  CTX --> BUILD --> CRITIQUE --> GATES
-  CRITIQUE -.->|"Refine context & prompt constraints"| CTX
+  A[Admin Web] --> C[Core Spring Boot]
+  M[Mobile] --> C
+  C --> P[(PostgreSQL)]
+  C --> R[Kho tệp riêng]
+  C --> F[FastAPI]
+  F --> L[Mô hình cục bộ]
+  F --> E[Nhà cung cấp AI]
 ```
 
-### 3.6 Bảng Phản biện & Cải tiến kết quả do AI tạo ra (AI Critique Log — Chương 7)
+Core gồm [17 module nghiệp vụ](../../modules/) và [7 module kỹ thuật](../../platform/). Core quản lý quyền, nội dung, prompt và trạng thái. FastAPI thực thi tác vụ được giao. PostgreSQL giữ trạng thái công việc để có thể tiếp tục sau gián đoạn. Chi tiết nằm trong [kiến trúc](../ARCHITECTURE.md), [giao thức AI](../architecture/ai-execution.md) và [thiết kế công việc nền](../architecture/background-jobs.md).
 
-Các kết quả do AI sinh ra trong quá trình code đều được kiểm chứng qua review, kiểm thử tự động và công cụ kiến trúc trước khi merge vào `main`:
+### Các lựa chọn và chi phí
 
-| Nguồn / PR / Gate | Vấn đề trong kết quả AI sinh ra | Cách con người phát hiện | Biện pháp cải tiến & Bằng chứng sửa lỗi |
+Bảng phân tích các phương án đối chiếu dựa trên [ADR](../DECISIONS.md). Đây là đánh giá thiết kế, chưa có phép đo hiệu năng so sánh giữa các phương án.
+
+| Lựa chọn | Lợi ích trong Lyreo | Chi phí và lúc cần xem lại |
+|---|---|---|
+| Modular Monolith thay cho nhiều microservice nghiệp vụ (D-001) | Giữ giao dịch trong Core, triển khai chung cho nhóm ba người | Phải kiểm tra phụ thuộc. Xem lại khi một miền cần phát hành hoặc mở rộng riêng |
+| Core điều phối, Python xử lý AI (D-004, D-015) | Dùng thư viện tiếng nói Python mà vẫn giữ quyết định nghiệp vụ ở Java | Phát sinh lỗi mạng, cần quản lý timeout và hợp đồng |
+| Hàng đợi PostgreSQL (D-002–005) | Ghi công việc cùng trạng thái nghiệp vụ, chưa cần vận hành broker | Theo dõi thời gian chờ và tranh chấp trước khi cân nhắc broker |
+| Quan hệ và khóa dữ liệu cho ví | Đối soát số dư với giao dịch, phát hiện số dư âm | Phải lập kế hoạch sửa dữ liệu cũ khi siết ràng buộc |
+| Flyway và Hibernate validation (D-007) | Đọc được thứ tự thay đổi schema qua SQL | Mỗi lần đổi schema phải kiểm tra đường nâng cấp |
+| Admin dùng OIDC PKCE; Mobile qua Core confidential client | Tách đăng nhập khỏi API nghiệp vụ, không lộ client secret xuống thiết bị | Core vẫn phải kiểm tra chủ sở hữu trên từng thao tác |
+| Định tuyến nhà cung cấp ở Core | Có thể thay đổi cấu hình mà không đưa khóa xuống client | Phải đối chiếu ý nghĩa trường kết quả giữa nhà cung cấp |
+| Expo và React Native | Dùng chung luồng học giữa các nền tảng di động | Vẫn phải thử quyền microphone, phát và thu trên thiết bị đích |
+| Chấm ở server | Không trao quyền quyết định điểm cho client | Phải xử lý gửi lặp, mất mạng và phiên cũ |
+| Ngân hàng câu hỏi duyệt trước | Giữ nguồn câu hỏi tách biệt với gợi ý của mô hình | Cần công sức biên tập và kiểm tra độ phủ |
+
+### Một lượt soạn và thử bài
+
+```mermaid
+sequenceDiagram
+  actor A as Người soạn
+  participant C as Core
+  participant D as PostgreSQL
+  participant F as FastAPI
+  A->>C: Chọn nguồn và hoạt động
+  C->>D: Lưu bản nháp và công việc
+  C->>D: Nhận quyền xử lý có thời hạn
+  opt Cần xử lý tiếng nói hoặc chú thích
+    C->>F: Gửi tác vụ theo kế hoạch
+    F-->>C: Trả kết quả từng tác vụ
+  end
+  C->>D: Kiểm tra quyền ghi và lưu checkpoint
+  A->>C: Xem trước và chọn câu thử
+  C->>D: Gắn lượt thử với chủ sở hữu và phiên bản
+  C->>F: Yêu cầu đánh giá phát âm
+  F-->>C: Kết quả đánh giá
+  A->>C: Đọc kết quả của lượt thử
+```
+
+Sơ đồ lược bỏ các lần đọc trạng thái. Khi văn bản không có hoạt động âm thanh, [bộ lập kế hoạch](../../modules/lesson/src/main/java/com/lyreo/lesson/application/build/LessonBuildPlanner.java) có thể bỏ qua tổng hợp giọng nói và căn thời gian. Cùng nguồn văn bản nhưng bật Shadowing sẽ thay đổi các bước cần chạy.
+
+```mermaid
+stateDiagram-v2
+  [*] --> QUEUED
+  QUEUED --> RUNNING
+  RUNNING --> RETRY_WAIT
+  RETRY_WAIT --> RUNNING
+  RUNNING --> CANCEL_REQUESTED
+  CANCEL_REQUESTED --> CANCELLED
+  RUNNING --> SUCCEEDED
+  RUNNING --> FAILED
+```
+
+Đây là các nhánh tiêu biểu. Worker có thể tính xong khi quyền xử lý đã hết hạn. Vì vậy, kiểm tra quyền khi nhận công việc chưa đủ. Trước khi ghi kết quả cần kiểm tra lại quyền ghi và đầu vào còn hiệu lực. SSE báo thay đổi để giao diện đọc lại trạng thái lưu trong cơ sở dữ liệu.
+
+### Dữ liệu của một lượt luyện nói
+
+```mermaid
+erDiagram
+  app_user ||--o{ learner_pronunciation_attempt : owns
+  lesson ||--o{ learner_pronunciation_attempt : references
+  lesson_activity ||--o{ learner_pronunciation_attempt : scopes
+  lesson_sentence ||--o{ learner_pronunciation_attempt : anchors
+  background_job |o--o| learner_pronunciation_attempt : processes
+  learner_pronunciation_attempt {
+    uuid id PK
+    uuid learner_id FK
+    uuid idempotency_key
+    bigint revision
+    uuid job_id FK
+    jsonb result_json
+  }
+```
+
+Trích từ [Flyway V010](../../apps/core-service/src/main/resources/db/migration/V010__learner_platform_core.sql). Cặp `(learner_id, idempotency_key)` là duy nhất. Nếu kết nối ngắt sau khi đã gửi bản thu, dùng lại khóa cho cùng yêu cầu giúp nhận diện lần gửi lặp. Khóa này khác `revision`, trường dùng để xác định phiên bản bài. [Kiểm thử Mobile](../../apps/mobile/src/features/lessons/__tests__/lesson-shadowing.test.tsx) có cả tình huống giữ khóa khi thử lại và nhận lỗi phiên bản cũ.
+
+## 4. Phản biện và kiểm chứng
+
+### Một trường dữ liệu, hai chính sách
+
+[FR-LSN-006A](../requirements/lesson.md) cho phép Admin tạo lượt thử xem chi tiết từ nhà cung cấp. Nếu áp dụng cùng cách hiển thị cho người học, dữ liệu kỹ thuật có thể đi theo kết quả cá nhân. Nếu chỉ ẩn trên giao diện, dữ liệu vẫn có thể tồn tại trong cơ sở dữ liệu.
+
+1. [LearnerShadowingIT](../../modules/speech-assessment/src/test/java/com/lyreo/speechassessment/LearnerShadowingIT.java) đưa vào kết quả giả lập có điểm tổng 92 và trường `providerRaw`.
+2. [Handler](../../modules/speech-assessment/src/main/java/com/lyreo/speechassessment/application/LearnerPronunciationJobHandler.java) gọi [sanitizeResult](../../modules/speech-assessment/src/main/java/com/lyreo/speechassessment/application/LearnerPronunciationAttempts.java) trước khi lưu. Bước dựng kết quả cho người học cũng áp dụng bộ lọc.
+3. Kiểm thử đọc cả `scoredView.result()` lẫn `storedDetail`. Truy vấn SQL kiểm tra trực tiếp `lesson_practice_attempt.detail_json`. Đây là bản ghi luyện tập, khác cột `learner_pronunciation_attempt.result_json` trong sơ đồ. Không nên dùng assertion này để kết luận đã kiểm tra mọi nơi lưu dữ liệu.
+4. Phạm vi bảo đảm là trường cấp cao nhất trong ca kiểm thử. Nếu nhà cung cấp đổi tên hoặc lồng dữ liệu sâu hơn, cần đánh giá lại bộ lọc. [AdminPronunciationIT](../../apps/core-service/src/test/java/com/lyreo/database/AdminPronunciationIT.java) kiểm tra quyền chủ sở hữu, phiên bản và thời hạn ở luồng Admin.
+
+### Từ đề xuất đến bằng chứng
+
+Bảng ghi nhận thay đổi trong quá trình phát triển có AI hỗ trợ. Git xác nhận nội dung sửa. Tác giả của từng dòng do AI gợi ý không thể suy ra chỉ từ commit.
+
+| Tình huống và cách phát hiện | Quyết định sửa và cách kiểm tra | Điều cần lưu ý |
+|---|---|---|
+| Số dư đã đưa về 0 có thể vẫn lệch sổ giao dịch | Đọc [V020](../../apps/core-service/src/main/resources/db/migration/V020__pr47_integrity_hardening.sql) cùng [V021](../../apps/core-service/src/main/resources/db/migration/V021__reconcile_wallets_and_seed_lesson_audio.sql). Đối chiếu giao dịch bù tại [ab64f9a](https://github.com/nrin31266/lyreo-platform/commit/ab64f9a) | Kiểm tra số dư riêng lẻ chưa chứng minh khớp sổ |
+| Dữ liệu mẫu có bài học nhưng thiếu điều kiện phát audio | Kiểm tra phần seed trong V021 và [bài kiểm thử nạp seed hai lần](../../apps/core-service/src/test/java/com/lyreo/database/LearnerPlatformIntegrationIT.java) | Kiểm thử fixture không chứng minh mọi tệp ngoài hệ thống tồn tại |
+| Điều hướng và phiên đăng nhập có nhiều đường quay lại | Đọc các thay đổi sau review tại [cb953ba](https://github.com/nrin31266/lyreo-platform/commit/cb953ba), kiểm tra màn hình đích sau đổi phiên | Cần thử cả khởi động lại |
+| Phát âm từ điển và trạng thái giao diện lệch nhau | Đối chiếu [4e7324f](https://github.com/nrin31266/lyreo-platform/commit/4e7324f) với [kiểm thử phát âm](../../apps/mobile/src/features/lexicon/__tests__/pronunciation-playback.test.tsx) | Mô phỏng phát không đo chất lượng âm thanh |
+| Luyện từ và cập nhật lịch ôn dễ bị gộp | So [9c04497](https://github.com/nrin31266/lyreo-platform/commit/9c04497) và [5124276](https://github.com/nrin31266/lyreo-platform/commit/5124276) với [kiểm thử sáu chế độ](../../modules/vocabulary/src/test/java/com/lyreo/vocabulary/VocabularyStudyIT.java) | Gửi lại cùng lượt phải giữ nguyên hiệu ứng |
+| Tua bài nghe cần đọc một phần tệp | Rà soát xử lý luồng tại [5124276](https://github.com/nrin31266/lyreo-platform/commit/5124276) và [kiểm thử Range cho bài học](../../modules/lesson/src/test/java/com/lyreo/lesson/LearnerLessonPracticeIT.java) | Test bài học không thay cho đo tải TOEIC |
+| Chép đúng tiền tố nhưng thừa từ cuối | [Matcher](../../modules/lesson/src/main/java/com/lyreo/lesson/domain/practice/DictationProgressiveMatcher.java) và [ca từ thừa](../../modules/lesson/src/test/java/com/lyreo/lesson/DictationProgressiveMatcherTest.java) phân biệt khớp một phần và hoàn tất | Chuẩn hóa dấu câu không được nuốt từ thừa |
+| Quảng cáo làm lệch mốc câu | Xem thay đổi cầu nối iframe và [test media](../../apps/mobile/src/test/media-components.test.tsx) tại [5a812ad](https://github.com/nrin31266/lyreo-platform/commit/5a812ad) | Kiểm tra lại khi player bên ngoài thay đổi |
+| Con trỏ karaoke cập nhật thường xuyên | Thu hẹp phần giao diện theo dõi con trỏ tại [e6c0ee9](https://github.com/nrin31266/lyreo-platform/commit/e6c0ee9) | Chưa đo FPS trước và sau |
+| Lượt thu thứ hai nhận trạng thái cũ | [Test media](../../apps/mobile/src/test/media-components.test.tsx) mô phỏng `isRecording=false` và thời lượng cũ ngay khi bắt đầu lượt mới | Phải thử thêm trên thiết bị thật |
+
+### Khi chính báo cáo cần được kiểm chứng
+
+Bản [trước khi rà soát](https://github.com/nrin31266/lyreo-platform/blob/95da63e/docs/coursework/final-report.md) mô tả `PENDING → CLAIMED` và gắn nhãn “đã tối ưu & kiểm chứng” cho prompt. Đối chiếu với giao thức job và hai phương thức trong [LessonPromptFactoryTest](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java) dẫn đến hai sửa đổi. Sơ đồ dùng tên trạng thái thật. Phần đánh giá phân biệt kiểm tra chuỗi trong prompt với kiểm tra đầu ra mô hình. Đây cũng là cách nhóm rà soát một bản thảo do công cụ AI hỗ trợ tổng hợp.
+
+
+### Phân tách Kiểm thử logic hệ thống và Đánh giá chất lượng AI
+
+| Tầng kiểm chứng | Đối tượng đo | Minh chứng cụ thể | Điều khẳng định được |
 |---|---|---|---|
-| **PR `#47`** (`V020`, `V021`) | Logic cập nhật số dư ví Diamond và dữ liệu seed audio bài học có nguy cơ sai lệch đối soát khi chạy thực tế. | Code review & kiểm thử tích hợp DB (`LearnerPlatformCoreIT`). | Bổ sung migration `V020__pr47_integrity_hardening.sql` và `V021__reconcile_wallets_and_seed_lesson_audio.sql` để khóa toàn vẹn dữ liệu ở tầng PostgreSQL. |
-| **PR `#48`** (`cb953ba`) | Code UI Mobile Wave 1 còn thiếu xử lý edge case navigation/session và chưa đồng bộ UX polish theo thiết kế. | Strict PR review checklist trên `feat/mobile-wave-1`. | Commit `cb953ba` khắc phục toàn bộ strict review findings, chuẩn hóa flow 5-tab & onboarding, pass 100% Mobile Jest. |
-| **PR `#49` & `#50`** (`4e7324f`, `9c04497`) | Bản nháp đầu của Lexicon (`MOB-10`) và Vocabulary Flashcards (`MOB-11`) cần tối ưu state/audio cache & review feedback. | Review chéo thành viên & đối chiếu với `docs/mobile/HANDOFF_AND_BACKLOG.md`. | Tái cấu trúc qua commits `4e7324f` và `9c04497`, bổ sung unit test cho `Lexicon` và `Vocabulary` trước khi merge. |
-| **PR `#54`** (`2a8abcf`, `6eef3f2`) | Script cài đặt Expo Android sinh xung đột đối số CLI; luồng Guess Word thiếu retry UX. | Chạy thực tế trên Android emulator & test user flow. | Sửa script CLI (`2a8abcf`) và tinh chỉnh retry UX (`6eef3f2`) trước khi merge PR `#54`. |
-| **PR `#58`, `#60` & `#62`** (`fab7465`, `c8311d1`, `5124276`) | Bài thi TOEIC còn thiếu audio tổng và hướng dẫn từng Part (`V023`, `V024`); streaming range & SRS lock cần gia cố cạnh tranh; luồng Dictation cần khớp tiến độ từng từ phía server (`check-progress`). | Đối chiếu chuẩn đề thi ETS TOEIC, test tải audio & review code đa tầng. | Bổ sung `V023__toeic_full_listening_audio.sql`, `V024__toeic_shared_directions.sql`, gia cố streaming/SRS (`5124276`), hợp nhất transport engine và chuyển Dictation sang progressive server matcher. |
-| **MOB-09 Shadowing & Lesson UX** (`feat/mob-09-shadowing-and-lesson-ux`) | Payload `providerRaw` từ AI Speech có thể lọt vào `detail_json`; quảng cáo YouTube làm lệch vị trí highlight câu; re-render Karaoke/FlashList gây giật trên Android; `recorder` ghi đè state ở lần thu thứ hai. | Debug thực tế trên Android Emulator `Medium_Phone`, đọc log/trace `LearnerPronunciationJobHandler` & kiểm thử tích hợp. | Lọc sạch `providerRaw` qua `LearnerPronunciationAttempts.sanitizeResult()` (chứng minh bởi `LearnerShadowingIT`), chặn tiến độ khi gặp quảng cáo YouTube, cô lập subscriber `useKaraokeCursor` & memo hóa 3 chế độ học. |
-| **Static & Arch Guardrails** | Nguy cơ AI import chéo repository nội bộ giữa các module hoặc làm gãy link/ID tài liệu. | Chạy tự động trong CI (`ArchitectureTest.java`, `tooling/validate_docs.py`, `tooling/validate_repo.py`). | `ArchitectureTest` verify Spring Modulith boundaries & ArchUnit; `validate_docs.py` kiểm tra `159` file Markdown không có link gãy hay trùng ID. |
+| **1. Unit, Modulith & Testcontainers IT** | Ranh giới module, SQL constraints, lease/fencing, idempotency, lọc `providerRaw` | `ArchitectureTest`, `AuthoringIT`, `LearnerShadowingIT` (`682` ca Java) | Toàn vẹn nghiệp vụ, quyền sở hữu dữ liệu và hành vi khi retry/lỗi |
+| **2. Live Full-Stack E2E Smoke** | HTTP thật xuyên Core ↔ PostgreSQL ↔ Keycloak ↔ FastAPI | [fullstack-e2e-smoke.json](evidence/fullstack-e2e-smoke.json) (`6/6` bước đạt) + [Video Mobile](../assets/demos/demo-mobile-learning-journey.mp4) | Giao thức xác thực, streaming Byte-Range `206`, idempotency và UX thật hoạt động liên thông |
+| **3. Thực nghiệm AI định lượng cục bộ** | Tuân thủ schema JSON/ID, tốc độ NLP, độ nhạy WER theo nhiễu/giọng | [400 lượt OPUS-100](evidence/translation-opus100-400.jsonl), [192 lượt ASR](evidence/asr-noise-robustness.jsonl), [8.640 req NLP](evidence/nlp-load-trials.json) | Tác động cô lập của cấu trúc prompt, ngưỡng gãy WER khi SNR thấp, độ nhạy socket |
+| **4. Kiểm toán lỗi bề mặt** | Sai nghĩa dù hợp lệ JSON | [Kiểm toán bề mặt](evidence/translation-auto-audit.json) | Phát hiện lỗi chữ Hán lẫn và nội dung bịa dù qua mọi bộ lọc cấu trúc |
 
----
+## 5. Kết quả và cách kiểm tra lại
 
-## 4. Sản phẩm hoàn thiện, Kiểm thử, Triển khai & Phối hợp nhóm — CLO4 (35%)
+### Minh họa trực quan trên cả hai nền tảng (Admin Web & Mobile App)
 
-### 4.1 Minh họa sản phẩm đang vận hành thực tế
-
-| AI Lesson Authoring, Learner Preview & Pronunciation Pilot | Platform Overview, Language Library & Learners |
+| Admin · Xem trước câu và kết quả chấm mẫu | Mobile · Chọn bài, nghe karaoke, chép, nói nhại (kèm retry) và tra từ |
 |---|---|
-| ![AI Lesson Authoring & Pronunciation Pilot](../assets/demos/demo-ai-authoring-pronunciation.gif) | ![Platform Walkthrough](../assets/demos/demo-platform-walkthrough.gif) |
+| [![Admin Pronunciation Scored](../assets/screenshots/04b-pronunciation-scored.png)](../assets/demos/demo-ai-authoring-pronunciation.mp4) | [![Mobile Learning Journey Demo](../assets/demos/demo-mobile-learning-journey.gif)](../assets/demos/demo-mobile-learning-journey.mp4) |
+| [Xem video Admin MP4 (1,2 MB)](../assets/demos/demo-ai-authoring-pronunciation.mp4) · [Xem trước Learner](../assets/screenshots/04a-learner-preview.png) | [Xem video Mobile MP4 (483 KB)](../assets/demos/demo-mobile-learning-journey.mp4) · Ảnh từng bước: [Thư viện](../assets/screenshots/mobile-01-lessons.png) · [Xem & nghe](../assets/screenshots/mobile-02-watch-listen.png) · [Dictation](../assets/screenshots/mobile-03-dictation.png) · [Shadowing Retry](../assets/screenshots/mobile-04-shadowing.png) · [Lexicon](../assets/screenshots/mobile-05-lexicon.png) |
 
-| Learner Preview (Karaoke, IPA & Annotations) | Live Azure Pronunciation Scoring (`Overall 98`) |
-|---|---|
-| ![Learner Preview](../assets/screenshots/04a-learner-preview.png) | ![Pronunciation Scored](../assets/screenshots/04b-pronunciation-scored.png) |
+Trên Mobile chạy thật với stack Core + PostgreSQL + Keycloak + AI Service (`emulator-5554`), luồng đã quay ghi nhận đầy đủ: chuyển thẳng vào câu `0:15` với chú thích *a slice of toast*; gợi ý từng bước `3/6 từ` khi nhập thiếu từ trong Dictation; cơ chế thu âm Shadowing báo *"Không nhận ra giọng nói · Lượt chấm chưa bị trừ"* kèm nút **Thu lại** khi bản thu không có giọng; và tra cứu/lưu nghĩa cụ thể của từ *meeting* trong Lexicon.
 
-*(Đầy đủ 13 ảnh màn hình và MP4 walkthrough được trình bày tại [`README.md`](../../README.md).)*
+### Phạm vi kiểm tra và Đe dọa tính hợp lệ (Threats to Validity)
 
-### 4.2 Kết quả kiểm thử thực tế & CI/CD (Chương 8)
+| Thành phần | Bằng chứng đã xác minh | Phạm vi hiệu lực (chưa tự động suy rộng) |
+|---|---|---|
+| **Backend & Full-Stack** | `682` test Java (gồm Testcontainers thật) + `6/6` bước [Live E2E Smoke](evidence/fullstack-e2e-smoke.json) | Smoke test chạy với AI Service ở `runtime_mode=live` (Azure Speech chấm bản thu giọng tổng hợp) và chưa đo tải cao đầu-cuối qua Core/PostgreSQL |
+| **Admin & Mobile UI** | `328` Vitest + `229` Jest + `225` `tsx` + video thao tác trên Android Emulator & Admin Browser | Chưa chạy farm E2E tự động (Playwright/Detox) trên nhiều thiết bị vật lý/iOS |
+| **Mô hình AI & Học thuật** | `400` lượt OPUS-100 + `192` lượt ASR đa nhiễu + số liệu từng lượt cho `8.640` yêu cầu NLP | Qwen 0.5B và eSpeak NG cô lập hành vi prompt/ASR cục bộ, không đại diện độ chính xác tiếng nói tự nhiên hay Azure/Gemini production |
 
-Toàn bộ lệnh kiểm thử dưới đây được chạy trực tiếp ngày `2026-12-12` trên cơ sở `origin/main` (`d575b82`) cùng nhánh `MOB-09`, tổng cộng **1.769 tests pass** (gồm `1.613` unit/logic tests và `156` Spring Boot Testcontainers integration tests) với **0 failures**:
+Ngày 13/12, nhóm chạy lại 7 ca Admin và 74 ca Mobile liên quan đến nhật ký phát triển. Cả 81 ca đều đạt. Các số này là lượt kiểm tra lại, không cộng vào bảng CI.
 
-| Lớp kiểm thử | Lệnh thực thi | Kết quả quan sát thực tế | Phạm vi kiểm chứng |
-|---|---|---|---|
-| **Repo & Docs Guardrails** | `make validate` | **PASS** (`Markdown=159`, `Java=607`, `Python=119`, `TS/TSX=660`, `SQL=30`) | Toàn vẹn link/ID docs, compile Python, bash syntax, cấu trúc env & frontend theme rules |
-| **Tooling Scripts** | `make test-tooling` | **60 passed** (`3.78s`) | Validator docs, DB reset safety guards, storage consistency |
-| **Core Service (Java)** | `make verify-java` | **682 passed** (`526` unit + `156` integration, `0` fail, `0` skip across `27` Maven modules) | `ArchitectureTest`, `FlywayMigrationIT` (`V001`–`V024`), `LearnerShadowingIT`, `GrammarToeicPracticeIT`, HTTP/OpenAPI contracts, domain policies |
-| **AI Service (Python)** | `make test-ai` | **92 passed**, `2` skipped (`1.66s`) | FastAPI contracts, WhisperX/Kokoro/IPA runtimes, model residency (`2` test live Azure skip khi chạy offline) |
-| **Data Importers** | `make test-data-import` | **154 passed** (`2.86s`) | Import & validate Lexicon (`1.4M+`), Vocabulary (`7,917`), Grammar (`752`), TOEIC (`75` tests + full audio/directions) |
-| **Typecheck & Build** | `make typecheck`, `make build-web` | **PASS** (`vite build` in `1.11s`) | TypeScript strict check (Admin + Mobile) & Vite production bundle |
-| **Admin Web Tests** | `make test-frontend` (Admin) | **328 passed** (`64` test files) | Vitest + RTL: Lesson Builder, Timing Editor, Pronunciation Pilot, Jobs SSE, Library |
-| **Mobile App Tests** | `make test-frontend` (Mobile) | **453 passed** (`33` Jest suites / `228` tests + `225` `tsx --test` logic tests) | Jest + tsx: PKCE session, Media/YouTube engine, Watch/Dictation/Shadowing, Lexicon, Vocab SRS & 6 modes, Grammar, TOEIC 1–7 |
+### Kết quả theo phiên bản
 
-Pipeline CI tự động tại [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) chạy song song 4 jobs (`repository-policy`, `java`, `python`, `frontend`) trên mọi PR/push. Chi tiết đối chiếu yêu cầu xem tại [`traceability-snapshot.md`](traceability-snapshot.md) và [`docs/TESTING.md`](../TESTING.md).
+[GitHub Actions 48912244820](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) trên `95da63e` ghi nhận bốn job thành công. Tổng cộng **1.764 ca đạt, 8 ca bỏ qua** theo các dòng tổng kết. Không cộng số bộ kiểm thử, tác vụ build hay kiểm tra kiểu vào số ca.
 
-### 4.3 Triển khai, Đóng gói & Tài liệu kỹ thuật (Chương 9)
+| Job | Lệnh trong [workflow](../../.github/workflows/ci.yml) | Đạt | Bỏ qua |
+|---|---|---:|---:|
+| repository-policy | `make validate`, `make test-tooling` | 60 | 0 |
+| java | `make verify-java` | 682 | 0 |
+| python | `make test-ai` | 88 | 6 |
+| python | `make test-data-import` | 152 | 2 |
+| frontend | `make test-frontend` · Admin | 328 | 0 |
+| frontend | Mobile Jest | 229 | 0 |
+| frontend | Mobile logic | 225 | 0 |
 
-- **Infrastructure as Code:** Docker Compose tách biệt cho phát triển và vận hành (`compose.dev.yml`, `compose.prod.yml`, `compose.gpu.yml`), Keycloak realm export tại `infra/keycloak`, và `Makefile` chuẩn hóa mọi thao tác từ `make init-env`, `make setup` đến `make check`.
-- **Quản trị tri thức (Knowledge Transfer):** Mọi thành phần đều có README riêng (`apps/*/README.md`, `tools/data-import/README.md`, `infra/*/README.md`) và tài liệu OpenAPI sinh tự động tại [`docs/API_DOCS.md`](../API_DOCS.md).
+Với Java, cộng các dòng tổng kết theo module và giai đoạn, bỏ các dòng theo lớp có `-- in` để tránh đếm hai lần. Frontend còn chạy `make typecheck` và `make build-web`. Có thể đọc lại log bằng `gh run view 48912244820 --log` khi GitHub còn lưu bản ghi.
 
-### 4.4 Phối hợp nhóm & Lộ trình tiếp theo
+[Nhật ký local](ai-usage-log.md) cùng ngày ghi 1.769 ca đạt, gồm 92 AI, 154 importer và 228 Mobile Jest. So với local, CI có ít hơn 4 ca AI, 2 ca importer đạt và nhiều hơn 1 ca Jest đạt. Không suy diễn nguyên nhân bỏ qua từ màu xanh của pipeline.
 
-- **Quy trình làm việc nhóm:** Branch theo feature (`feature/...`, `feat/...`, `codex/...`) → Pull Request → Review chéo & AI-assisted code review → CI gates xanh 100% → Merge vào `main`. Lịch sử git ghi nhận đóng góp xuyên suốt từ `09/2026` đến `12/2026` với `223+` commits trên `main` và hơn `62` Pull Requests.
-- **Hạn chế & Hướng phát triển:** Các quyết định mở về ngưỡng KPI sản phẩm và vận hành production được theo dõi minh bạch tại [`docs/requirements/open-questions.md`](../requirements/open-questions.md). Các màn hình mở rộng còn lại của Mobile App (Curriculum/Home/Gamification trong PR `#65`, `#66`, cùng Analytics dashboard cá nhân và AI Tutor ngữ cảnh) đang được hợp nhất và hoàn tất cho đợt bảo vệ kế tiếp.
+### Kiểm tra tập trung vào các nhận định trong báo cáo
+
+Ngày 13/12, bốn lớp kiểm thử chạy lại trên máy phát triển có **32 ca đạt, không lỗi, không bỏ qua**. Lệnh dưới đây dùng Maven Wrapper từ thư mục gốc. Số ca này trùng phạm vi bộ Java, không cộng vào tổng CI.
+
+```bash
+./mvnw -B -pl modules/lesson -am \
+  -Dtest=AuthoringContentGeneratorTest,LessonPromptFactoryTest,LessonBuildPlannerTest,DictationProgressiveMatcherTest \
+  -Dsurefire.failIfNoSpecifiedTests=false test
+```
+
+| Lớp kiểm thử | Số ca | Điều có thể kiểm tra |
+|---|---:|---|
+| [AuthoringContentGeneratorTest](../../modules/lesson/src/test/java/com/lyreo/lesson/AuthoringContentGeneratorTest.java) | 22 | Phản hồi mơ hồ, lô bị cắt, ID khi chạy lại, lựa chọn thủ công |
+| [LessonPromptFactoryTest](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonPromptFactoryTest.java) | 2 | Chỉ dẫn từ vựng và giới hạn sinh câu hỏi |
+| [LessonBuildPlannerTest](../../modules/lesson/src/test/java/com/lyreo/lesson/LessonBuildPlannerTest.java) | 3 | Điều kiện chạy từng bước xử lý |
+| [DictationProgressiveMatcherTest](../../modules/lesson/src/test/java/com/lyreo/lesson/DictationProgressiveMatcherTest.java) | 5 | Tiền tố, từ thừa, chuẩn hóa và thời điểm hiện câu |
+
+Cờ cuối cho phép các module phụ thuộc không có lớp được chọn. Khi kiểm tra kết quả cần tìm đủ bốn tên lớp và số ca từng lớp trong log, tránh chỉ đọc dòng Maven thành công.
+
+### Đo tải một tác vụ thực của AI Service
+
+[Phép đo cục bộ](evaluation.md#2-đo-thời-gian-phản-hồi-của-ai-service) gửi 8.640 yêu cầu được tính vào thống kê cho tác vụ tách từ, ngoài phần làm nóng. Tất cả đều trả thành công, đúng runtime và số token. Khi bật `TCP_NODELAY` và tăng từ 4 lên 16 tác vụ đồng thời, trung vị p95 tăng từ 6,05 lên 36,04 ms trong khi thông lượng giảm nhẹ từ 700,2 xuống 694,5 yêu cầu/giây. Trong phép đo này, tăng mức đồng thời không giúp xử lý thêm yêu cầu mỗi giây. Cần đo lại với tải và môi trường triển khai thực tế trước khi quyết định cấu hình.
+
+### Tái lập và vận hành
+
+Theo [hướng dẫn phát triển](../DEVELOPMENT.md), chuẩn bị môi trường cục bộ, dùng `make init-env` và `make setup` theo điều kiện của máy. Đối chiếu [hướng dẫn kiểm thử](../TESTING.md) trước khi chạy `make check`. Mở [Admin](../../apps/admin-web/README.md) với tài khoản đúng quyền. Chọn bài đã chuẩn bị, kiểm tra trạng thái job và câu trước khi thu thử. Nếu nhà cung cấp không sẵn sàng, trình bày bản ghi đã lưu và nêu rõ bước chưa chạy trực tiếp. [Cấu hình Docker](../../infra/docker/README.md) mô tả cách đóng gói. Nhóm chưa dùng kết quả CI để kết luận về tải production.
+
+## 6. Phân công và phối hợp
+
+| Thành viên | Sản phẩm bàn giao có thể kiểm tra | Điểm phối hợp và nội dung bảo vệ |
+|---|---|---|
+| Nguyễn Văn Rin · 23IT231 | Luồng luyện tập, backend và tích hợp Shadowing tại [5124276](https://github.com/nrin31266/lyreo-platform/commit/5124276), [e6c0ee9](https://github.com/nrin31266/lyreo-platform/commit/e6c0ee9), [5a812ad](https://github.com/nrin31266/lyreo-platform/commit/5a812ad) | Giải thích ranh giới Core và AI, cách kiểm tra quyền, dữ liệu trả về và lưu trữ |
+| Hồ Văn Sơn · 23IT235 | Tra từ [b1c6b17](https://github.com/nrin31266/lyreo-platform/commit/b1c6b17), phát âm và phản hồi review [4e7324f](https://github.com/nrin31266/lyreo-platform/commit/4e7324f), flashcard [d5a713a](https://github.com/nrin31266/lyreo-platform/commit/d5a713a), [9c04497](https://github.com/nrin31266/lyreo-platform/commit/9c04497), Guess Word [6eef3f2](https://github.com/nrin31266/lyreo-platform/commit/6eef3f2) | Từ câu sang tra từ, lưu nghĩa và ôn. Giải thích xử lý khi phát âm hoặc thao tác thử lại gặp lỗi |
+| Huỳnh Tuấn Tú · 23IT293 | Điều hướng [06437e1](https://github.com/nrin31266/lyreo-platform/commit/06437e1), thư viện bài học, karaoke và chép chính tả [794dbed](https://github.com/nrin31266/lyreo-platform/commit/794dbed) trong [PR #55](https://github.com/nrin31266/lyreo-platform/pull/55) | Dẫn luồng chọn bài và chép câu. Giải thích liên hệ giữa tiến độ nghe và kết quả server |
+
+### Dấu vết phối hợp trên cùng sản phẩm
+
+- **Chép chính tả.** Tú thêm [kiểm thử giao diện Dictation](../../apps/mobile/src/test/lesson-dictation.test.tsx) trong `794dbed`. Rin tiếp tục sửa cùng tệp khi thống nhất phát lại và tiến độ ở `5124276`, rồi tích hợp trải nghiệm ba chế độ ở `e6c0ee9`.
+- **Ôn từ.** Sơn cập nhật [kiểm thử flashcard](../../apps/mobile/src/features/vocabulary/__tests__/flashcard-screens.test.tsx) trong `9c04497` và `6eef3f2`. Rin tiếp tục sửa cùng tệp khi mở rộng vùng chạm lật thẻ ở [fb1a71d](https://github.com/nrin31266/lyreo-platform/commit/fb1a71d).
+
+Có thể dùng `git log --no-merges --format="%h %an %s" 95da63e -- <đường-dẫn-tệp>` để kiểm tra tác giả và thứ tự thay đổi. Lịch sử này cho thấy cùng một luồng được nhiều thành viên tiếp tục phát triển. Nó không đo thời lượng làm việc hoặc chứng minh ai đã duyệt từng PR. [Kịch bản bảo vệ](defense-guide.md) là phần luyện tập bổ sung.
+
+## 7. Trách nhiệm, giới hạn và kết luận
+
+Không đưa khóa dịch vụ, bản thu cá nhân hoặc payload riêng vào prompt, ảnh và log công khai. Chỉ dùng dữ liệu minh họa được phép sử dụng. Khi AI gợi ý một cách hiểu, người soạn cần kiểm tra ngữ cảnh trước khi phát hành. Khi AI hỗ trợ viết code, người phụ trách cần xác định trường hợp nào làm giải pháp sai và kiểm tra nó.
+
+Kết quả có thể trình diễn là một chuỗi từ chọn nguồn, duyệt câu đến nhận phản hồi phát âm. Kết quả có thể kiểm tra bằng phần mềm gồm điều kiện lập kế hoạch, cách xử lý đầu vào bất thường và ranh giới dữ liệu. Câu hỏi còn mở là người học có nhận ra và dùng lại *call off* trong một câu mới hay không. [Kế hoạch đánh giá](chapter-03.md) đề xuất cách đo, cùng các [quyết định còn mở](../requirements/open-questions.md).
+
+## Tài liệu đối chiếu
+
+- VKU, *AI Product Development: End to End*, CS2028, đề cương tiếng Anh, bảng 6.1 và mục 10, bảng tiêu chí đồ án.
+- [PRD](../product/prd.md), [hồ sơ khám phá](../product/discovery.md), [thiết kế Lesson Build](../features/lesson-build.md) và [yêu cầu phi chức năng](../requirements/non-functional.md).
+- [Spring Modulith · Verifying Application Module Structure](https://docs.spring.io/spring-modulith/reference/verification.html) và [kiểm thử kiến trúc của Lyreo](../../apps/core-service/src/test/java/com/lyreo/ArchitectureTest.java).

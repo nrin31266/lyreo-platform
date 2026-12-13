@@ -104,6 +104,6 @@ export const ToeicReviewCard = memo(function ToeicReviewCard({ question, group, 
         <SaveWordButton item={{ term: note.trim(), sourceContextType: 'TOEIC', sourceContextId: question.itemId }} />
       </View>}
     </View>}
-    {launchTutor && <AskAiTrigger className="self-start" context={buildToeicAskAiContext(question, group, title)} onPress={launchTutor} />}
+    {launchTutor && <AskAiTrigger className="self-start" context={() => buildToeicAskAiContext(question, group, title)} onPress={launchTutor} />}
   </View>;
 });

@@ -55,6 +55,8 @@ function AppGateStack() {
       <Stack.Screen name="lessons/index" />
       <Stack.Screen name="lessons/[lessonId]/index" />
       <Stack.Screen name="lessons/[lessonId]/activities/[activityId]" />
+      <Stack.Screen name="curriculum/index" />
+      <Stack.Screen name="curriculum/[pathId]" />
       <Stack.Screen name="lexicon" />
       <Stack.Screen name="lexicon-entry" />
       <Stack.Screen name="vocabulary-pack" />
@@ -74,6 +76,9 @@ function AppGateStack() {
       <Stack.Screen name="toeic-session" />
       <Stack.Screen name="toeic-history" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="profile-edit" />
+      <Stack.Screen name="profile-avatar" />
+      <Stack.Screen name="plan" />
       <Stack.Screen name="progress" />
       <Stack.Screen name="settings" />
       <Stack.Screen name="sources" />

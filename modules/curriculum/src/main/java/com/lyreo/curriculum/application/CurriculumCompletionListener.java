@@ -1,6 +1,7 @@
 package com.lyreo.curriculum.application;
 
 import com.lyreo.contracts.grammar.GrammarSessionCompletedEvent;
+import com.lyreo.contracts.lesson.CurriculumWatchReplayedEvent;
 import com.lyreo.contracts.lesson.LessonActivityCompletedEvent;
 import com.lyreo.contracts.lesson.LessonCompletedEvent;
 import com.lyreo.contracts.lesson.LessonSentenceProgressEvent;
@@ -14,6 +15,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.event.EventListener;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
 
@@ -28,6 +30,13 @@ public class CurriculumCompletionListener {
 
     public CurriculumCompletionListener(CurriculumProgressRepository repository) {
         this(new CurriculumService(repository));
+    }
+
+    // Handle a scoped replay in the submission transaction so a later unlock cannot consume it.
+    @EventListener
+    public void onCurriculumWatchReplayed(CurriculumWatchReplayedEvent event) {
+        curriculumService.onWatchReplayed(event.learnerId(), event.lessonId(), event.curriculumItemId(),
+            Set.copyOf(event.sentenceIds()));
     }
 
     @ApplicationModuleListener
