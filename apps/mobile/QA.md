@@ -68,3 +68,20 @@ Ghi ngày, người chạy, SHA ứng dụng/Core, cấu hình dịch vụ, thi�
 | Chuyển mạng, chạy nền, trở lại, dọn cache và đăng xuất khi còn tải; kiểm tra âm thanh và nội dung không rò sang phiên sau | — | — | — |
 
 Đo giật khung hình trên bản dựng tương đương phát hành, không dùng thời gian chạy Jest. Chỉ đóng MOB-27 khi các gate và bằng chứng bắt buộc đã đầy đủ. Không ghi PASS cho ô chưa chạy hoặc chỉ có dữ liệu giả lập.
+
+## 4. Nhật ký bàn giao ngày 14/12/2026
+
+Codex kiểm thử trên nhánh QA tích hợp main `163e02a5` (Core local). Mã Mobile và test ở `a84d70d2`.
+Lượt chạy Dev Client dùng Metro trong lúc chỉnh sửa. Các màn đã sửa được mở lại để đối chiếu.
+Phần cập nhật kiểm tra hết hạn khi trở lại ứng dụng được kiểm bằng mã và test tự động, chưa thử chạy nền trên máy.
+
+| Phạm vi | Kết quả quan sát |
+|---|---|
+| Android 16 Emulator, 1080 × 2400, 420 dpi, Core local | Đăng nhập bằng tài khoản thử Free, tải lại ứng dụng, mở đủ năm tab, xem lộ trình, nhiệm vụ, tiến độ, gói, cài đặt và danh sách ảnh đại diện. |
+| Bài học và kho từ | Mở thư viện, chọn Xem và nghe, thấy transcript và thời lượng audio. Mở danh sách bộ từ và bài trong bộ. |
+| VI tối, EN sáng, hệ số chữ 1 và 1,35 | Kiểm tra tên tab, nút ôn từ, thẻ Part 5, nhãn độ khó và nội dung thông báo. Nền thanh tab che nội dung cuộn bên dưới. Đã trả thiết bị về VI tối và cỡ chữ ban đầu. |
+| Từ điển và Tutor ở thanh công cụ | Tra “quarterly”, mở nghĩa rồi quay lại vẫn thấy truy vấn và bốn kết quả. Chọn câu hỏi gợi ý, mở lịch sử rồi quay lại vẫn thấy bản nháp. Chưa gửi yêu cầu tới nhà cung cấp AI. |
+| Kiểm thử tự động | TypeScript đạt. 399 ca Jest trong 50 bộ và 295 ca logic đạt. Bao gồm năm loại bước lộ trình với dữ liệu giả lập, kiểm tra xung đột, hủy khi rời phiên và phát lại đúng số giây sau lỗi mạng. |
+| Expo export và kiểm tra Hermes v98 | Android 10.374.827 byte, 83 tài nguyên. iOS 10.142.122 byte, 79 tài nguyên. Cả hai qua kiểm tra checksum. |
+
+**Còn thiếu để nghiệm thu thực địa** — Chưa có Android thật hoặc iPhone kết nối. Cần chạy trọn các hàng mục 3, gồm nộp bài qua cả năm loại nội dung, đổi tài khoản và thiết bị, mất mạng, lỗi HTTP có kiểm soát, quyền mic/camera, xử lý giọng nói, Tutor trực tuyến và đo khung hình trên bản gần phát hành. Các quan sát riêng lẻ ở trên chưa đủ để đánh dấu đạt cả hàng.

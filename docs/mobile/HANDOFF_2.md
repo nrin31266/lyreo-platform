@@ -2,7 +2,7 @@
 
 **Mốc đối chiếu:** [main · 4b58ad7](https://github.com/nrin31266/lyreo-platform/commit/4b58ad7373e539160bf816d28d4e8aa1705ae42a), 13/12/2026. Giữ nguyên [27 gói việc ban đầu](HANDOFF_AND_BACKLOG.md). Sáu gói dưới đây là **đề xuất tiếp theo**, không phải danh sách tính năng đã phát hành. Có mã trên nhánh chính không đồng nghĩa đã nghiệm thu trên thiết bị.
 
-Tại thời điểm bàn giao, nhóm đang xử lý luồng vào ứng dụng, đăng nhập/đăng ký, onboarding, quản lý từ đã lưu và các bản sửa Core, AI, Admin. Việc kiểm thử trên thiết bị vẫn thuộc **MOB-27**. Khi tiếp nhận, đối chiếu bản đã ghép trước khi sửa lại cùng một luồng.
+Đợt đầu đã bàn giao mã và kiểm thử hồi quy. Xem [phiếu MOB-27](../../apps/mobile/QA.md) để biết các ca đã thử và phần còn thiếu trên thiết bị thật.
 
 | Mã | Ưu tiên | Kết quả người học nhận được | Phụ trách chính | Phụ thuộc |
 |---|---|---|---|---|
@@ -61,10 +61,9 @@ Tại thời điểm bàn giao, nhóm đang xử lý luồng vào ứng dụng, 
 
 ## MOB-32 · Thời gian học có thể kiểm chứng
 
-**Khoảng trống:** [Admin](../../apps/admin-web/src/pages/learners/LearnerProgressPage.tsx) hiển thị phút từ `studySeconds`. [Bộ tổng hợp Analytics](../../modules/analytics/src/main/java/com/lyreo/analytics/infrastructure/persistence/JdbcAnalyticsProjectionRepository.java) cộng số hoạt động nhưng các đường ghi đã rà chưa cộng thời lượng vào `learner_daily_activity.study_seconds`. Không diễn giải giá trị mặc định bằng 0 thành “không học”.
+**Đã có** — [Mobile](../../apps/mobile/src/features/study-time/practice-store.ts) gửi từng đợt 1–300 giây qua [API Analytics](../architecture/http-api-contract.md). Khi thử lại, ứng dụng giữ nguyên số giây và khóa của đợt cũ. [Core](../../modules/analytics/src/main/java/com/lyreo/analytics/application/AnalyticsService.java) ghi theo ngày UTC và chống ghi trùng theo khóa.
 
-- **Trước khi đo:** Admin và Mobile ẩn số phút chưa có căn cứ hoặc ghi “Chưa có dữ liệu”. Không suy thời gian từ số bài, XP hay giờ mở app.
-- **Sau khi thống nhất cách đo:** Mobile chỉ gửi mã phiên và khoảng thời gian hoạt động cần thiết, tạm dừng khi ứng dụng chạy nền hoặc người dùng ngừng tương tác. Core xác minh phiên, giới hạn khoảng hợp lệ, hợp nhất khoảng chồng lấn và chống ghi trùng. [Analytics](../../modules/analytics/src/main/java/com/lyreo/analytics/application/LearningAnalyticsListener.java) chỉ tổng hợp theo UTC. Không ghi nội dung câu trả lời, phím bấm hoặc bản thu. Không thay đổi luật streak hay phần thưởng.
+**Còn cần xác minh** — Phân biệt ngày chưa đo với ngày đo được 0, xử lý đợt chưa gửi khi tiến trình bị đóng và khoảng học chồng nhau giữa các thiết bị. Home dùng ngày cục bộ cho số phút trên máy, còn Core dùng UTC. Các đề xuất thay đổi hợp đồng cần được thống nhất trước khi triển khai.
 
 **Nghiệm thu:** đối chiếu trên cùng bộ dữ liệu có ngày chưa đo, ngày đo được 0, phiên qua nửa đêm UTC, hai thiết bị đồng thời và gửi lại sau mất mạng. Số liệu ngày/tuần trên Admin và Mobile khớp khi dùng chung quy tắc làm tròn; lịch sử thiếu dữ liệu vẫn hiển thị đúng tình trạng.
 

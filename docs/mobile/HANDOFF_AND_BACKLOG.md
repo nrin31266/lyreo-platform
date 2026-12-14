@@ -5,6 +5,13 @@
 
 Tài liệu liên quan: [Bản đồ tài liệu (docs/README.md)](../README.md) · [Hợp đồng HTTP API](../architecture/http-api-contract.md) · [Kiến trúc AI Execution](../architecture/ai-execution.md) · [Tài khoản & Dev Auth](../ACCOUNT.md) · [README ứng dụng Mobile](../../apps/mobile/README.md) · [Rule kiểm tra Frontend](../../tooling/repo_checks/frontend.py) · [Câu hỏi mở](../requirements/open-questions.md)
 
+### Bàn giao MOB-01 đến MOB-27 · 14/12/2026
+
+Đã bàn giao mã ứng dụng và bộ kiểm thử hồi quy trong [PR #78](https://github.com/nrin31266/lyreo-platform/pull/78).
+[Phiếu QA](../../apps/mobile/QA.md) ghi phạm vi đã kiểm trên Android Emulator và các ca cần thiết bị thật.
+Dùng bảng bên dưới để tra tiêu chí của từng gói. Việc nghiệm thu thực địa MOB-27 còn mở.
+Các đề xuất tiếp theo nằm trong [bàn giao đợt 2](HANDOFF_2.md).
+
 ---
 
 ## 1. Bảng Danh Mục Công Việc (27 Gói Việc — Thứ Tự DAG Sạch)
