@@ -31,9 +31,6 @@ ON CONFLICT DO NOTHING;
 DELETE FROM ai_capability_route WHERE provider_id IN (
     SELECT id FROM ai_provider WHERE code IN ('QWEN', 'LOCAL_QWEN', 'QWEN3', 'QWEN3_ASR', 'QWEN3_FORCED_ALIGNER')
 );
-DELETE FROM ai_capability_route WHERE capability='STT' AND provider_id IN (
-    SELECT id FROM ai_provider WHERE code='GROQ'
-);
 DELETE FROM ai_provider WHERE code IN ('QWEN', 'LOCAL_QWEN', 'QWEN3', 'QWEN3_ASR', 'QWEN3_FORCED_ALIGNER');
 
 -- External providers are prepared for Admin setup with no credentials and no execution.
@@ -61,4 +58,9 @@ JOIN (VALUES
     ('AZURE_SPEECH', 'PRONUNCIATION_ASSESSMENT', 'pronunciation-assessment', 0, false)
 ) route (provider_code, capability, model, priority, enabled) ON route.provider_code=provider.code
 ON CONFLICT (capability, provider_id, model) DO NOTHING;
+-- Recreate a missing learner route without overriding operator choices.
+INSERT INTO ai_capability_route (id,provider_id,capability,model,priority,enabled,config_json)
+SELECT gen_random_uuid(),id,'STT','whisper-large-v3-turbo',1000,true,'{"personalOnly":true}'::jsonb
+FROM ai_provider WHERE code='GROQ'
+ON CONFLICT (capability,provider_id,model) DO NOTHING;
 COMMIT;

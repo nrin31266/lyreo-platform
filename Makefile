@@ -120,7 +120,7 @@ deps-java:
 	./mvnw -B -pl apps/core-service -am -DskipTests -DskipITs install
 
 setup-media:
-	uv tool install --upgrade --with-executables-from 'deno==2.9.8' 'yt-dlp[default]==2026.10.26'
+	uv tool install --upgrade --with-executables-from 'deno==2.9.8' 'yt-dlp[default]==2026.12.12'
 	@command -v yt-dlp >/dev/null || { echo 'Add the uv tool bin directory to PATH before starting Core.'; exit 1; }
 	@command -v deno >/dev/null || { echo 'Add the uv tool bin directory to PATH so yt-dlp can find Deno.'; exit 1; }
 	@command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || { echo 'Install FFmpeg (including ffprobe) on the Core host.'; exit 1; }

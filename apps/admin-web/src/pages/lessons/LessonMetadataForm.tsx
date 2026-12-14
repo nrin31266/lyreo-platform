@@ -128,11 +128,11 @@ export function LessonMetadataForm({
                 </Field>
               )}
             />
-            <AccessTierOption
+            {lesson.sourceType !== "YOUTUBE" && <AccessTierOption
               value={plusOnly ? "FEATURE" : "PUBLIC"}
               onChange={(next) => setPlusOnly(next === "FEATURE")}
               disabled={mutation.isPending}
-            />
+            />}
             <Controller
               name="categoryIds"
               control={form.control}

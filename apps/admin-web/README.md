@@ -90,11 +90,11 @@ Ctrl/Meta-wheel keep their native behavior;
 millisecond timecodes and keyboard controls remain available. The timeline has no vertical scroll;
 horizontal scrolling remains available when zoomed in. The most zoomed-out view fits the exact source duration without horizontal scrolling. The compact track
 uses gray outside the selection, a colored selected segment, and an explicit source-end marker.
-YouTube videos up to ten minutes are selected in full by default; longer videos require an explicit range.
+YouTube videos up to twelve minutes are selected in full by default; longer videos require an explicit range.
 `VITE_YOUTUBE_AUTO_SELECT_MAX_MINUTES` can lower this threshold
-or disable it with `0` (default/cap: `10`; invalid values fall back to `10`). Vite reads it at startup/build time.
+or disable it with `0` (default/cap: `12`; invalid values fall back to `12`). Vite reads it at startup/build time.
 URL offsets position playback independently. An obsolete range after a duration refresh resets to this default.
-The full-video selection button is hidden above ten minutes. Marks and timecodes remain available for manual adjustment.
+The full-video selection button is hidden above twelve minutes. Marks and timecodes remain available for manual adjustment.
 Desktop source selection groups the 16:9 video, playback and range selection in the left column,
 with lesson metadata in the right column and one submission row. Playback, speed, looping, zoom,
 range marks, full-video selection and help share one compact toolbar above the timeline.

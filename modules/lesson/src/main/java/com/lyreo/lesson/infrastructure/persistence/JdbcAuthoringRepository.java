@@ -15,7 +15,7 @@ import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import tools.jackson.databind.ObjectMapper;
 
-public final class JdbcAuthoringRepository implements AuthoringRepository {
+public class JdbcAuthoringRepository implements AuthoringRepository {
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final BackgroundJobService jobs;
@@ -23,6 +23,36 @@ public final class JdbcAuthoringRepository implements AuthoringRepository {
         this.jdbc = jdbc;
         this.mapper = mapper;this.jobs=jobs;
     }
+    @Override public boolean personal(UUID id) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT FROM lesson_community WHERE lesson_id=:id)",Map.of("id",id),Boolean.class));
+    }
+
+    @Override @org.springframework.transaction.annotation.Transactional public Processing reserve(UUID id,long durationMs,boolean captions) {
+        var policy=mapper.readValue(jdbc.queryForObject("SELECT settings FROM lesson_processing_limits FOR UPDATE",Map.of(),String.class),
+            com.lyreo.lesson.application.port.CommunityLessons.Limits.class);
+        var args=Map.of("id",id,"duration",durationMs,"hours",policy.maxWaitHours());
+        if(Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT created_at < now()-make_interval(hours=>:hours) FROM lesson_community WHERE lesson_id=:id
+            """,args,Boolean.class))) throw new com.lyreo.platform.jobs.application.PermanentJobException("QUEUE_EXPIRED","Please try again later");
+        if(captions && policy.captions()) return new Processing(false,policy.local(),true);
+        if(policy.groq()) {
+            jdbc.update("DELETE FROM lesson_inference_usage WHERE started_at<now()-interval '24 hours'",Map.of());
+            var usage=jdbc.queryForMap("""
+                SELECT coalesce(sum(duration_ms) FILTER(WHERE started_at>now()-interval '1 hour'),0) hourly,
+                       coalesce(sum(duration_ms),0) daily,count(*) requests FROM lesson_inference_usage
+                """,args);
+            long multiplier=600L*(100-policy.reservePercent());
+            if(((Number)usage.get("hourly")).longValue()+durationMs<=policy.hourlyMinutes()*multiplier
+               && ((Number)usage.get("daily")).longValue()+durationMs<=policy.dailyMinutes()*multiplier
+               && ((Number)usage.get("requests")).longValue()<100) {
+                jdbc.update("INSERT INTO lesson_inference_usage(duration_ms) VALUES(:duration)",args);
+                return new Processing(true,policy.local(),false);
+            }
+        }
+        if(policy.local()) return new Processing(false,true,false);
+        throw new com.lyreo.platform.jobs.application.DeferredJobException("Waiting for speech capacity",java.time.Instant.now().plusSeconds(300));
+    }
+
     @Override public Optional<AuthoringLesson> find(UUID id, boolean lock) {
         var found = jdbc.query("""
             SELECT a.*, m.title,m.title_automatic,l.source_type,l.source_reference,l.canonical_audio_object_key,l.status
@@ -67,7 +97,8 @@ public final class JdbcAuthoringRepository implements AuthoringRepository {
     @Override public List<UsedRange> usedRanges(String videoId) {
         return jdbc.query("""
             SELECT l.id,m.title,a.source_start_ms,a.source_end_ms,l.status FROM lesson_authoring a
-              JOIN lesson l ON l.id=a.lesson_id JOIN lesson_metadata m ON m.lesson_id=l.id WHERE a.video_id=:video AND m.deleted_at IS NULL ORDER BY a.source_start_ms
+              JOIN lesson l ON l.id=a.lesson_id JOIN lesson_metadata m ON m.lesson_id=l.id WHERE a.video_id=:video AND m.deleted_at IS NULL
+              AND NOT EXISTS(SELECT FROM lesson_community WHERE lesson_id=l.id) ORDER BY a.source_start_ms
             """,Map.of("video",videoId),(rs,n)->new UsedRange(rs.getObject("id",UUID.class),rs.getString("title"),
                 rs.getLong("source_start_ms"),rs.getLong("source_end_ms"),rs.getString("status")));
     }

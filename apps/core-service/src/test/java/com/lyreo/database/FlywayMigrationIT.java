@@ -111,7 +111,7 @@ class FlywayMigrationIT {
     void verifiesConsolidatedBaselineMigrationsSucceeded() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).hasSize(26).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
+        assertThat(applied).hasSize(29).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("001");
         assertThat(applied[0].getDescription()).isEqualTo("baseline schema");
@@ -149,7 +149,11 @@ class FlywayMigrationIT {
         assertThat(applied[24].getDescription()).isEqualTo("analytics weakness rollup and study time index");
         assertThat(applied[25].getVersion().getVersion()).isEqualTo("026");
         assertThat(applied[25].getDescription()).isEqualTo("tutor llm provider seeds");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("026");
+        assertThat(applied[26].getVersion().getVersion()).isEqualTo("027");
+        assertThat(applied[27].getDescription()).isEqualTo("personal processing limits and reports");
+        assertThat(applied[28].getVersion().getVersion()).isEqualTo("029");
+        assertThat(applied[28].getDescription()).isEqualTo("notification action route");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("029");
 
         Integer tutorProvidersCount = jdbcTemplate.queryForObject("""
             SELECT COUNT(*) FROM ai_provider

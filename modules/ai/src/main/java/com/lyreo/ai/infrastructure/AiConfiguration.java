@@ -36,11 +36,13 @@ public class AiConfiguration {
     FastApiAiExecutionGateway aiExecutionGateway(
         WebClient.Builder builder,
         @Value("${lyreo.ai-service.base-url}") String baseUrl,
+        @Value("${lyreo.ai-service.local-speech-url:}") String localSpeechUrl,
         @Value("${lyreo.ai-service.internal-token}") String internalToken,
         @Value("${lyreo.ai-service.timeout-seconds:300}") long timeoutSeconds
     ) {
         return new FastApiAiExecutionGateway(
             builder.baseUrl(baseUrl).codecs(codecs -> codecs.defaultCodecs().maxInMemorySize(64 * 1024 * 1024)).build(),
+            localSpeechUrl.isBlank() ? null : builder.baseUrl(localSpeechUrl).build(),
             Duration.ofSeconds(timeoutSeconds),
             internalToken
         );

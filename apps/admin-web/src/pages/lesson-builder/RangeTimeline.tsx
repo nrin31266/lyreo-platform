@@ -27,14 +27,14 @@ function TimelineSeek({ clock, view, durationMs, pixelsPerMs, onSeek }: {
 }
 
 /** The library edits ranges; YouTube remains the only playback clock. */
-export function RangeTimeline({ clock, durationMs, startMs: start, endMs: end, onSeek, onRangeChange, playbackControls, selectionControls }: {
+export function RangeTimeline({ maxMs, clock, durationMs, startMs: start, endMs: end, onSeek, onRangeChange, playbackControls, selectionControls }: {
   clock: PlaybackClock; durationMs: number; startMs: number | null; endMs: number | null;
   onSeek: (atMs: number) => void; onRangeChange: (start: number, end: number) => void;
-  playbackControls?: ReactNode; selectionControls?: ReactNode;
+  maxMs?: number; playbackControls?: ReactNode; selectionControls?: ReactNode;
 }) {
   const { t } = useTranslation('admin');
   const startMs = start ?? 0, endMs = end ?? 0;
-  const selected = start !== null && end !== null && validSelection(start, end, durationMs);
+  const selected = start !== null && end !== null && validSelection(start, end, durationMs, maxMs);
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<TimelineState>(null);
   const hover = useRef<HTMLSpanElement>(null);
@@ -117,7 +117,7 @@ export function RangeTimeline({ clock, durationMs, startMs: start, endMs: end, o
     });
   }
   function valid(start: number, end: number) {
-    return validSelection(Math.round(start * 1000), Math.round(end * 1000), durationMs);
+    return validSelection(Math.round(start * 1000), Math.round(end * 1000), durationMs, maxMs);
   }
   function moveRange(key: string, shift: boolean) {
     const delta = (key === 'ArrowRight' ? 1 : -1) * (shift ? 10000 : 1000);

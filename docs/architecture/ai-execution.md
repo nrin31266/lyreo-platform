@@ -58,3 +58,13 @@ artifact, including failed attempts followed by successful fallback. Public erro
 classification stay generic. Historical jobs cannot recover details that were not recorded.
 
 Raw result is audit/debug; PostgreSQL normalized state is query/workflow truth. Mock execution does not certify live model quality, latency, cost, or provider compatibility.
+
+### Personal lesson routing
+
+Personal STT requests automatic language detection. Groq omits its language hint. Local speech uses the
+multilingual faster-whisper tiny model for language evidence before the existing English recognizer or
+publisher-caption alignment. Provision that model in the worker cache when running offline.
+Core can send LOCAL_WHISPERX to a separate private FastAPI endpoint via AI_LOCAL_SPEECH_URL.
+An empty value keeps the existing endpoint. Both endpoints require the internal token and access to
+the prepared audio. Groq requires a configured server credential, enabled route and confirmed free provider.
+See [personal preparation](../features/lesson-build.md#personal-youtube-preparation).

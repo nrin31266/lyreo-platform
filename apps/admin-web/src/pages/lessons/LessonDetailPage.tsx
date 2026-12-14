@@ -107,7 +107,7 @@ function PublishedLesson({ id }: { id: string }) {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button
+          {lesson.sourceType !== "YOUTUBE" && <Button
             type="button"
             variant="outline"
             disabled={accessMutation.isPending}
@@ -116,7 +116,7 @@ function PublishedLesson({ id }: { id: string }) {
             {lesson.accessMode === "FEATURE"
               ? t("plansConsole.tiers.FREE")
               : t("plansConsole.tiers.PLUS")}
-          </Button>
+          </Button>}
           <Button variant="outline" onClick={() => setEditing(true)}>
             {t("catalog.editMetadata")}
           </Button>

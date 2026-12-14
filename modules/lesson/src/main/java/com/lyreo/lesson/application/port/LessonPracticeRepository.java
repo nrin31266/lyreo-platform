@@ -7,6 +7,8 @@ import java.util.UUID;
 /** Persistence port for learner attempts/progress owned by the Lesson module. */
 public interface LessonPracticeRepository {
 
+    default void requireOwnerIfPrivate(UUID learnerId, UUID lessonId) {}
+
     default Optional<LessonAccess> findLessonAccess(UUID lessonId) {
         return Optional.empty();
     }

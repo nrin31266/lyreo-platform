@@ -44,10 +44,39 @@ public class LessonAuthoringService {
     @Transactional public Accepted create(String title,String reference,long start,long end,AuthoringOptions options,
                                            boolean preferEnglishCaptions,UploadedCaptions.File captionFile) {
         require(title==null || title.length()<=500,"Title supports a maximum of 500 characters");
-        var info=source.inspect(reference);
+        return startVideo(title,source.inspect(reference),start,end,options,preferEnglishCaptions,captionFile,false);
+    }
+    @Transactional public Accepted createPersonal(AuthoringSourcePort.SourceInfo info,long start,long end,boolean captions) {
+        return startVideo(null,info,start,end,AuthoringOptions.defaults(),captions,null,true);
+    }
+    public UUID tryPersonalClip(UUID parentId,long start,long end) {
+        var parent=repository.find(parentId,false).orElse(null);
+        if(parent==null) return null;
+        var clip=new AuthoringLesson();
+        clip.sentences=com.lyreo.lesson.domain.authoring.PersonalClip.extract(parent,start,end);
+        if(clip.sentences.isEmpty()) return null;
+        clip.startMs=start;clip.endMs=end;
+        try {LessonAuthoringJobHandler.validatePersonal(clip);}
+        catch(RequestValidationException insufficient) {return null;}
+        clip.id=UUID.randomUUID();
+        clip.videoId=parent.videoId;
+        clip.sourceReference=parent.sourceReference;
+        clip.title=parent.title;
+        clip.options=parent.options;
+        clip.status="TRANSCRIPT_REVIEW";
+        clip.timingEvidence=Map.of("sliceParent",parent.id.toString());
+        clip.profile=com.lyreo.lesson.domain.authoring.AuthoringProfile.aggregate(clip);
+        for(int i=0;i<clip.sentences.size();i++) for(var feature:AuthoringContent.features(clip.options))
+            clip.sentences.get(i).contentKeys.put(feature,AuthoringContent.key(clip,i,feature));
+        repository.create(clip);
+        return enqueue(clip,"PREPARE",20).lessonId();
+    }
+
+    private Accepted startVideo(String title,AuthoringSourcePort.SourceInfo info,long start,long end,
+            AuthoringOptions options,boolean preferEnglishCaptions,UploadedCaptions.File captionFile,boolean personal) {
         require(info.embedAllowed(),"This source cannot be embedded");
         require(start>=0 && end>start && end<=info.durationMs(),"Select a range within the source duration");
-        require(end-start<=10*60_000,"A lesson supports a maximum selected range of 10 minutes");
+        require(end-start<=12*60_000,"A lesson supports a maximum selected range of 12 minutes");
         var lesson=new AuthoringLesson();
         lesson.id=UUID.randomUUID(); lesson.automaticTitle=title==null || title.isBlank();
         lesson.title=lesson.automaticTitle ? automaticTitle(info.title()) : title.strip(); lesson.videoId=info.videoId();
@@ -60,7 +89,7 @@ public class LessonAuthoringService {
             lesson.timingEvidence=info.englishCaptions()==null ? Map.of("useWhisperX",true) : info.englishCaptions().evidence();
         }
         repository.create(lesson);
-        return enqueue(lesson,"PREPARE");
+        return enqueue(lesson,"PREPARE",personal?20:50);
     }
     @Transactional public AuthoringLesson createText(String title,String text,String voice) {return createText(title,text,voice,null);}
     @Transactional public AuthoringLesson createText(String title,String text,String voice,AuthoringOptions options) {
@@ -421,7 +450,7 @@ public class LessonAuthoringService {
         return enqueue(lesson,operation);
     }
     void continueContent(AuthoringLesson lesson) {
-        if(lesson.autoContinue && AuthoringContent.needed(lesson)) enqueue(lesson,"CONTENT");
+        if(lesson.autoContinue && AuthoringContent.needed(lesson)) enqueue(lesson,"CONTENT",repository.personal(lesson.id)?20:50);
     }
     public List<String> readiness(AuthoringLesson lesson) {
         var errors=new ArrayList<String>();
@@ -443,6 +472,16 @@ public class LessonAuthoringService {
         return errors;
     }
     public List<Map<String,Object>> diagnostics(UUID id,UUID job) {return repository.diagnostics(id,job);}
+    void finishPersonal(AuthoringLesson lesson,UUID currentJob) {
+        lesson.jobs=lesson.jobs.stream().filter(job->!currentJob.equals(job.jobId())).toList();
+        var issues=readiness(lesson);
+        require(issues.isEmpty(),String.join("; ",issues));
+        com.lyreo.lesson.domain.authoring.AuthoringCloze.generateAll(lesson.sentences);
+        lesson.autoContinue=false;
+        lesson.status="PUBLISHED";
+        lesson.publishedAt=Instant.now();
+        repository.publish(lesson);
+    }
     @Transactional public AuthoringLesson publish(UUID id,long revision,UUID actor) {
         var lesson=find(id,true);
         if(lesson.publishedAt!=null) {
@@ -458,6 +497,7 @@ public class LessonAuthoringService {
     }
     @Transactional public AuthoringLesson duplicate(UUID id,long revision) {
         var lesson=find(id,true);if(lesson.revision!=revision) throw new StateConflictException("Lesson changed before duplication");requireNoActiveJob(lesson);
+        if(lesson.timingEvidence.containsKey("sliceParent")) lesson.timingEvidence=Map.of();
         UUID original=lesson.id;lesson.id=UUID.randomUUID();lesson.title=automaticTitle(lesson.title+" (copy)");lesson.automaticTitle=false;
         lesson.revision=0;lesson.publishedAt=null;lesson.publishedBy=null;lesson.activeJobId=null;lesson.autoContinue=false;lesson.jobs=List.of();
         lesson.approvedRevision=null;lesson.karaokeReviewedRevision=null;lesson.semanticRevision=null;lesson.status="CONTENT_REVIEW";
@@ -518,12 +558,15 @@ public class LessonAuthoringService {
         return lines.stream().map(line -> Map.<String,Object>of("text",line.text(),"start_ms",line.startMs(),"end_ms",line.endMs())).toList();
     }
     private Accepted enqueue(AuthoringLesson lesson,String operation) {
+        return enqueue(lesson,operation,50);
+    }
+    private Accepted enqueue(AuthoringLesson lesson,String operation,int priority) {
         if(lesson.activeJobId!=null) {
             var current=jobs.findById(lesson.activeJobId);
             if(current.isPresent() && Set.of("QUEUED","RUNNING","RETRY_WAIT","CANCEL_REQUESTED").contains(current.get().status().name()))
                 throw new StateConflictException("An authoring job is already active");
         }
-        UUID jobId=jobs.enqueue(JOB_TYPE,"lesson",lesson.id,50,3,"{\"operation\":\""+operation+"\"}");
+        UUID jobId=jobs.enqueue(JOB_TYPE,"lesson",lesson.id,priority,3,"{\"operation\":\""+operation+"\"}");
         repository.addJob(lesson.id,jobId,operation,lesson.transcriptRevision);
         lesson.activeJobId=jobId;repository.save(lesson);
         return new Accepted(lesson.id,jobId);

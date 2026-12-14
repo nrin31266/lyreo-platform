@@ -4,7 +4,7 @@ Implements [Lesson requirements](../requirements/lesson.md) and
 [D-024](../DECISIONS.md#d-024--integrated-youtube-lesson-authoring-and-free-only-research-2026-10-25).
 Core owns lifecycle/prompts/validation, generic jobs own leases/recovery, AI owns route audit, and
 FastAPI executes capabilities. PostgreSQL holds authoritative drafts/checkpoints; object storage
-holds prepared audio and raw evidence. Mobile playback is a later phase.
+holds prepared audio and raw evidence. Mobile personal creation uses the same fenced job protocol.
 
 ## Text and uploaded Audio
 
@@ -25,9 +25,9 @@ Typing/pasting does not inspect; Search also refreshes or retries. Refreshing th
 edited metadata and a valid selection. Source selection uses React Timeline Editor for range
 movement/resizing, zoom and horizontal scrolling, with full-video and padded-selection fit controls.
 Viewing the full source only changes zoom. A separate full-video selection action is available only
-up to ten minutes. These videos are selected in full by default; longer videos have empty endpoints
+up to twelve minutes. These videos are selected in full by default; longer videos have empty endpoints
 and a selection hint until Admin chooses a valid segment. The Admin build configuration may lower
-or disable the automatic threshold; it cannot exceed ten minutes. The timeline never scrolls vertically.
+or disable the automatic threshold; it cannot exceed twelve minutes. The timeline never scrolls vertically.
 The YouTube clock drives its playhead; the timeline does not run a separate playback clock.
 Local acquisition is operator-enabled for public videos supported by the configured downloader; no channel allowlist or licence-document upload is required. The
 current acquisition path downloads the explicitly confirmed source range, then normalizes it as
@@ -72,9 +72,11 @@ The accepted behavior, enums, budgets, IPA conventions and cloze rules are owned
 [FR-LSN-008](../requirements/lesson.md#fr-lsn-008--contextual-generation-and-candidate-review).
 Core batches enabled LLM work as numbered transcript text exactly once, no UUID/timing/token tables.
 Output uses tr:[[n,translation]], v/g:[[n,phrase,explanation,occurrence?]],
-d/s:[[n,reason_code]] and m:[CEFR,type]. Activity arrays contain only clear exceptions to including
-spoken lines with valid timing. The server checkpoints explicit sound-cue exclusions locally in
-existing drafts. Invalid or missing exclusion arrays leave only the affected activity pending.
+d/s:[[n,reason_code]] and m:[CEFR,type]. Core includes approximate per-sentence practice hints
+(`ID=words/durationMs`) for timed lines; activity arrays contain only exceptions to selecting spoken lines
+in context. The server checkpoints explicit sound-cue exclusions locally in existing drafts and caps exact
+repeated lines (`REPEATED`, max 2 per activity across persisted batches). Invalid or missing exclusion arrays
+leave only the affected activity pending.
 A lossless single-object outer-array normalization is accepted; ambiguous roots are rejected.
 Lesson content requests low thinking effort on providers that support it. No JSON repair/ranking
 request is made. Truncated output recursively splits only the failed range. Explicit provider
@@ -455,3 +457,23 @@ observed word groups. The 53-sentence Groq snapshot, with only the confirmed rep
 diagnostic copy, aligned in 1.08 s plus a single 0.08 s anchored recovery for `Bye.`; all 52 visible
 sentences then passed validation, also with 8 grouped sentences. Sequential runs include different model load/warm states, so these times are diagnostic, not a
 speed comparison. Neither result constitutes human karaoke approval or a cross-corpus accuracy comparison. Provider selection is explicit in [AI routing configuration](../CONFIGURATION.md#development-ai-defaults); this one clip is not a cross-corpus accuracy claim.
+
+## Personal YouTube preparation
+
+See [FR-LSN-012](../requirements/lesson.md#fr-lsn-012--personal-youtube-lessons).
+Core resolves the video ID before querying the shelf. Inspection and media acquisition run outside admission
+transactions. Admission serializes range reuse and quota reservations in PostgreSQL. Mobile polls the shelf
+while processing. The private snapshot stays out of public catalog queries and is checked for ownership
+on read and practice. Admin review uses the existing duplicate and publish operations.
+
+Personal PREPARE keeps one timing source. Publisher English cues use local forced alignment after language
+detection. Otherwise Groq returns text, word and segment timing together with detected language. Invalid
+Groq evidence cannot enter local alignment. A full local retry discards all previous text and anchors and
+starts from the original selected PCM. Accepted personal timing must pass coverage, monotonicity, duration
+and speech checks before CONTENT. This does not change Admin draft timing reuse or manual alignment.
+The 12-minute PCM payload fits one STT request. The playback offset is applied once by the player.
+
+When an available private snapshot contains a shorter selection, reuse is limited to complete sentences
+with current translations, profile data, timing and both practice modes. Core slices the parent PCM and
+subtracts the selected offset once. A cut through speech starts an independent build. Reports identify
+sentence positions to reviewers without exposing the learner or any of their recordings.

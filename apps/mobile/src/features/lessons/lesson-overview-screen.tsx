@@ -1,7 +1,8 @@
-import { useQuery } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CircleCheck, Headphones, Lock, Mic2, PlayCircle } from 'lucide-react-native';
-import { useState } from 'react';
+import { Check, CircleCheck, Flag, Headphones, Lock, Mic2, PlayCircle } from 'lucide-react-native';
+import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
@@ -11,6 +12,7 @@ import { BackButton } from '@/components/navigation/back-button';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
 import { CefrBadge } from '@/components/study/study-badges';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
@@ -72,15 +74,23 @@ function ActivityCard({
 
 export function LessonOverviewScreen() {
   const { t } = useTranslation('mobile');
-  const params = useLocalSearchParams<{ lessonId: string; curriculumContext?: string | string[] }>();
+  const params = useLocalSearchParams<{ lessonId: string; curriculumContext?: string | string[]; autoMode?: string | string[] }>();
   const lessonId = Array.isArray(params.lessonId) ? params.lessonId[0] : params.lessonId;
+  const rawAutoMode = Array.isArray(params.autoMode) ? params.autoMode[0] : params.autoMode;
   const parsedContext = parseCurriculumContext(params.curriculumContext);
   const curriculumContext = parsedContext?.contentType === 'LESSON' ? parsedContext : undefined;
   const fallback = curriculumContext ? buildCurriculumPathRoute(curriculumContext.pathId) : APP_ROUTES.tabs.learn;
   const backLabel = t(curriculumContext ? 'settings.back' : 'lessons.backToLibrary');
   const client = useApiClient();
+  const [reported, setReported] = useState<string[]>([]);
+  const report = useMutation({
+    mutationFn: ({ lesson, sentence }: { lesson: string; sentence: string }) =>
+      client.request('/api/v1/lessons/' + lesson + '/sentences/' + sentence + '/report', { method: 'POST' }),
+    onSuccess: (_, { sentence }) => setReported(current => [...current, sentence]),
+  });
   const router = useRouter();
   const [upgradeOpen, setUpgradeOpen] = useState(true);
+  const autoRedirectedRef = useRef(false);
   const lesson = useQuery({
     queryKey: queryKeys.lessons.detail(lessonId),
     queryFn: ({ signal }) => getLessonDetail(client, lessonId, signal),
@@ -88,7 +98,22 @@ export function LessonOverviewScreen() {
   });
   const error = lesson.error instanceof ApiError ? lesson.error : null;
 
-  if (lesson.isLoading) {
+  const autoTarget = rawAutoMode === 'WATCH' && lesson.data
+    ? (lesson.data.activities.find((activity) => activity.activityType === 'WATCH' && activity.enabled)
+      ?? lesson.data.activities.find((activity) => activity.enabled))
+    : undefined;
+
+  useEffect(() => {
+    if (!lesson.data || !autoTarget || autoRedirectedRef.current) return;
+    autoRedirectedRef.current = true;
+    router.replace(buildLessonActivityRoute({
+      lessonId: lesson.data.id,
+      activityId: autoTarget.id,
+      curriculumContext,
+    }));
+  }, [autoTarget, curriculumContext, lesson.data, router]);
+
+  if (lesson.isLoading || (rawAutoMode === 'WATCH' && lesson.data && autoTarget)) {
     return <Screen scroll={false} className="justify-center"><LoadingState label={t('lessons.loadingLesson')} /></Screen>;
   }
   if (lesson.isError || !lesson.data) {
@@ -186,12 +211,40 @@ export function LessonOverviewScreen() {
       {data.sentences.length > 0 ? (
         <View className="gap-2">
           <Text variant="h2">{t('lessons.sentenceList')}</Text>
-          {data.sentences.map((sentence) => (
-            <Card variant="subtle" key={sentence.id} className="flex-row items-center justify-between gap-3">
-              <Text>{t('lessons.sentenceNumber', { number: sentence.position + 1 })}</Text>
-              <Text variant="caption" numeric>{sentence.audioStartMs == null ? '' : formatTimeMs(sentence.audioStartMs)}</Text>
-            </Card>
-          ))}
+          {report.isError && <AlertBanner tone="error" message={t('personal.reportFailed')} />}
+          {data.sentences.map((sentence) => {
+            const isReported = reported.includes(sentence.id);
+            const isReporting = report.isPending && report.variables?.sentence === sentence.id;
+            return (
+              <Card variant="subtle" key={sentence.id} className="flex-row items-center justify-between gap-3">
+                <View className="min-w-0 flex-1 flex-row items-center gap-2">
+                  <Text>{t('lessons.sentenceNumber', { number: sentence.position + 1 })}</Text>
+                  {sentence.audioStartMs != null ? (
+                    <Text variant="caption" numeric>{formatTimeMs(sentence.audioStartMs)}</Text>
+                  ) : null}
+                </View>
+                {data.sourceType === 'YOUTUBE' && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    loading={isReporting}
+                    disabled={report.isPending || isReported}
+                    leftIcon={
+                      <Icon
+                        icon={isReported ? Check : Flag}
+                        size={13}
+                        tone={isReported ? 'success' : 'muted'}
+                        accessible={false}
+                      />
+                    }
+                    onPress={() => report.mutate({ lesson: data.id, sentence: sentence.id })}
+                  >
+                    {t(isReported ? 'personal.reported' : 'personal.report')}
+                  </Button>
+                )}
+              </Card>
+            );
+          })}
         </View>
       ) : null}
     </Screen>

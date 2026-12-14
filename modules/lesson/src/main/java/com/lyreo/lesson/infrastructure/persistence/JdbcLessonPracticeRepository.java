@@ -16,6 +16,12 @@ public final class JdbcLessonPracticeRepository implements LessonPracticeReposit
         this.jdbc = jdbc;
     }
 
+    @Override public void requireOwnerIfPrivate(UUID learnerId, UUID lessonId) {
+        if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT lesson_owned_or_public(:id,:owner)",
+            Map.of("id",lessonId,"owner",learnerId),Boolean.class)))
+            throw new com.lyreo.contracts.errors.ResourceNotFoundException("Lesson not found");
+    }
+
     @Override
     public Optional<LessonAccess> findLessonAccess(UUID lessonId) {
         return jdbc.query("""

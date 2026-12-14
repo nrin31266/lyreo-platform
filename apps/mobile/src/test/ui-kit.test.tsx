@@ -50,6 +50,7 @@ jest.mock('@react-native-community/netinfo', () => ({
 }));
 jest.mock('@/media/audio-cache', () => ({
   purgeAudioCache: jest.fn().mockResolvedValue(undefined),
+  getAudioCacheStats: jest.fn().mockResolvedValue({ entryCount: 2, totalBytes: 2048 }),
 }));
 
 jest.mock('lucide-react-native', () => {
@@ -395,6 +396,8 @@ it('auto-saves both audio defaults and resets only the lesson display preference
   await fireEvent.press(await view.findByRole('button', { name: mobileI18n.t('settings.resetDisplayConfirm') }));
   expect(await view.findByText(mobileI18n.t('settings.resetDisplaySuccess'))).toBeTruthy();
   expect(saved).toEqual({ ...defaultLearnerPreferences, preferredAccent: 'UK', defaultPlaybackSpeed: 1.5 });
+  const AsyncStorage = require('@react-native-async-storage/async-storage');
+  expect(AsyncStorage.removeItem).toHaveBeenCalledWith('lyreo:lesson-mode-settings:v1');
 });
 
 it('clears both caches only after confirmation and reports an incomplete purge', async () => {

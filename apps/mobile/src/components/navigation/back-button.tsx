@@ -10,17 +10,23 @@ type BackButtonProps = {
   label: string;
   className?: string;
   fallbackHref?: Href;
+  onPress?: () => void;
 };
 
-export function BackButton({ label, className, fallbackHref = APP_ROUTES.tabs.home }: BackButtonProps) {
+export function BackButton({ label, className, fallbackHref = APP_ROUTES.tabs.home, onPress }: BackButtonProps) {
   const router = useRouter();
   const displayLabel = label.replace(/^←\s*/, '');
 
   return (
     <Pressable
       accessibilityRole="button"
-      className={cn('min-h-12 flex-row items-center gap-1.5 self-start', className)}
+      hitSlop={8}
+      className={cn('min-h-12 flex-row items-center gap-1.5 self-start active:opacity-60', className)}
       onPress={() => {
+        if (onPress) {
+          onPress();
+          return;
+        }
         if (router.canGoBack()) router.back();
         else router.replace(fallbackHref);
       }}

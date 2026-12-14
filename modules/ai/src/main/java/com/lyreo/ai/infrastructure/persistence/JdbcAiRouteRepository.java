@@ -20,6 +20,14 @@ public final class JdbcAiRouteRepository implements AiRouteRepository {
 
     @Override
     public List<AiRoute> findEnabledRoutes(AiCapability capability) {
+        return routes(capability,false);
+    }
+
+    @Override public List<AiRoute> personalSpeechRoutes() {
+        return routes(AiCapability.STT,true);
+    }
+
+    private List<AiRoute> routes(AiCapability capability,boolean personal) {
         return jdbc.query("""
             SELECT p.id provider_id, p.code provider_code, r.model,
                    r.capability, r.priority, r.is_fallback
@@ -28,8 +36,9 @@ public final class JdbcAiRouteRepository implements AiRouteRepository {
              WHERE r.capability = :capability
                AND r.enabled = TRUE
                AND p.enabled = TRUE
+               AND (:personal OR NOT (r.config_json @> '{"personalOnly":true}'::jsonb))
              ORDER BY r.priority, p.code, r.model, r.id
-            """, Map.of("capability", capability.name()), (rs, rowNum) -> new AiRoute(
+            """, Map.of("capability", capability.name(),"personal",personal), (rs, rowNum) -> new AiRoute(
                 rs.getObject("provider_id", UUID.class),
                 rs.getString("provider_code"),
                 rs.getString("model"),

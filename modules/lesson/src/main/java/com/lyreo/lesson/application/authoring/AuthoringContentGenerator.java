@@ -252,7 +252,9 @@ public final class AuthoringContentGenerator {
     private static String noteKey(String kind,String surface,String explanation) {
         return AuthoringText.lexicalSequence(surface)+("LEXICAL".equals(kind) ? "" : "|"+explanation.strip().toLowerCase(Locale.ROOT));
     }
-    private static final Set<String> EXCLUSION_REASONS=Set.of("PROMOTION","NON_SPEECH","BROKEN_FRAGMENT","CODE");
+    private static final Set<String> EXCLUSION_REASONS=Set.of(
+        "PROMOTION","NON_SPEECH","BROKEN_FRAGMENT","CODE","NAME_ONLY","LOW_LEARNING_VALUE",
+        "FILLER","MEANINGLESS","UNSUITABLE_FOR_PRACTICE");
     private Map<Integer,String> excluded(BackgroundJob job,Map<?,?> structured,String activity,String key,
         List<Integer> indexes,Set<String> validFeatures) {
         if(!validFeatures.contains(activity)) return Map.of();
@@ -281,7 +283,21 @@ public final class AuthoringContentGenerator {
     }
     private static List<?> list(Object value) {require(value instanceof List<?>,"AI output is missing an enabled content array");return (List<?>)value;}
     private static List<?> tuple(Object value,int min,int max) {var row=list(value);require(row.size()>=min && row.size()<=max,"Invalid content tuple");return row;}
-    private static int integer(Object value) {require(value instanceof Number && ((Number)value).doubleValue()==((Number)value).intValue(),"Invalid sentence number or occurrence");return ((Number)value).intValue();}
+    private static int integer(Object value) {
+        if(value instanceof Number number) {
+            require(number.doubleValue()==number.intValue(),"Invalid sentence number or occurrence");
+            return number.intValue();
+        }
+        if(value instanceof String text) {
+            String trimmed=text.trim();
+            if(trimmed.matches("-?\\d+")) {
+                try { return Integer.parseInt(trimmed); }
+                catch(NumberFormatException ignored) {}
+            }
+        }
+        require(false,"Invalid sentence number or occurrence");
+        return 0;
+    }
     private static int index(Object value,List<Integer> indexes) {int i=integer(value)-1;require(indexes.contains(i),"AI sentence is outside this batch");return i;}
     private static String string(Object value,int max) {require(value instanceof String && !((String)value).isBlank() && ((String)value).length()<=max,"Invalid or oversized content text");return (String)value;}
     private static int quota(AuthoringLesson lesson,List<Integer> indexes,boolean vocabulary,boolean carry) {
@@ -338,10 +354,29 @@ public final class AuthoringContentGenerator {
         if(features.contains("LEXICAL") || features.contains("GRAMMAR")) prompt.append("Notes: most useful first, no filler or repeated teaching point, explanations <=200 characters. Copy a contiguous phrase exactly, including case and punctuation. occurrence is 1 unless targeting a later match in that sentence. Empty arrays are valid.\n");
         if(features.contains("DICTATION")) prompt.append("d:[[number,reason]] dictation exclusions.\n");
         if(features.contains("SHADOWING")) prompt.append("s:[[number,reason]] shadowing exclusions.\n");
-        if(features.contains("DICTATION") || features.contains("SHADOWING")) prompt.append("""
-            Keep most sentences. List only clear exceptions; use [] when none. Each reason MUST be exactly one code: PROMOTION (standalone ad), NON_SPEECH (sound or title cue without spoken words), BROKEN_FRAGMENT (unusable cutoff), CODE (literal code or symbols). Never translate or explain codes. Example exclusion: [2,"NON_SPEECH"].
-            Judge activities separately: Dictation needs words a learner can transcribe; Shadowing needs a usable spoken phrase to repeat. A clear brief reply, lyric line, repetition or everyday dialogue can suit both. Keep uncertain cases and never guess audio quality from text.
-            """);
+        if(features.contains("DICTATION") || features.contains("SHADOWING")) {
+            prompt.append("""
+                Judge each requested activity independently in context. List only exclusions, [] if none. No quota.
+                Dictation: useful, reasonably writable from listening. Shadowing: worthwhile to imitate for speech, rhythm or expression.
+                Keep useful short replies (Fair enough!, Seriously?), simple English and meaningful lyrics. Length, difficulty, names or repetition alone never disqualify. Core handles repeats. Do not infer sound quality.
+                Use one exact code per excluded ID per activity, e.g. [2,"NON_SPEECH"]. No explanations.
+                NAME_ONLY: isolated names/brands/places without teaching value. Keep meaningful uses like "John, wait!".
+                LOW_LEARNING_VALUE: incidental labels, credits, contact details, bare objects or lists. Keep vocabulary, names and counting when taught or answering a question.
+                FILLER: only hesitation, vocalizing or beat counting. Keep expressive reactions.
+                MEANINGLESS: incoherent transcription. BROKEN_FRAGMENT: unusable cutoff.
+                UNSUITABLE_FOR_PRACTICE: impractical for that activity, e.g. spelling obscure names or repeating an exceptionally long, fast passage.
+                PROMOTION: standalone ad or call to action. NON_SPEECH: sound/title cue. CODE: literal code or symbols.
+                """);
+            prompt.append("Practice hints (ID=words/durationMs, approximate, no cutoffs):");
+            for(int i:indexes) {
+                var row=lesson.sentences.get(i);
+                if(row.words.isEmpty()) continue;
+                long duration=row.words.getLast().endMs()-row.words.getFirst().startMs();
+                if(duration>0) prompt.append(' ').append(i+1).append('=')
+                    .append(AuthoringText.tokens(row.text).size()).append('/').append(duration);
+            }
+            prompt.append('\n');
+        }
         if(features.contains("PROFILE")) prompt.append("m:[CEFR,type] for the excerpt. CEFR=A1|A2|B1|B2|C1|C2|UNKNOWN from vocabulary and syntax. type=CONVERSATION|MONOLOGUE|LECTURE|STORY|NEWS|MIXED|OTHER|UNKNOWN. Conversation needs evidence of turn-taking.\n");
         prompt.append("Sentences:\n");
         for(int i:indexes) prompt.append(i+1).append('|').append(lesson.sentences.get(i).text).append('\n');

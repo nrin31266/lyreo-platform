@@ -63,6 +63,7 @@ public class JdbcLessonCatalog implements LessonCatalogPort {
          LEFT JOIN lesson_youtube_channel ch ON ch.channel_id=s.channel_id
          WHERE m.title ILIKE :query
         """;
+    if (lessonId == null) from += " AND NOT EXISTS (SELECT FROM lesson_community WHERE lesson_id=l.id)";
     if (lessonId != null) {
       from += " AND l.id=:lessonId";
       args.addValue("lessonId", lessonId);
@@ -420,6 +421,9 @@ public class JdbcLessonCatalog implements LessonCatalogPort {
     }
     String featureKey = null;
     if ("FEATURE".equals(mode)) {
+      if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT source_type='YOUTUBE' FROM lesson WHERE id=:id", java.util.Map.of("id",lesson), Boolean.class))) {
+        throw new RequestValidationException("YouTube lessons are always free");
+      }
       featureKey = (requiredFeatureKey == null || requiredFeatureKey.isBlank())
           ? "lesson.plus-lessons"
           : com.lyreo.entitlement.api.FeatureKey.of(requiredFeatureKey.trim()).value();

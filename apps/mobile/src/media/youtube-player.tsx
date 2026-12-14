@@ -59,7 +59,7 @@ export type YouTubePlayerProps = {
   className?: string;
 };
 
-const POLL_INTERVAL_MS = 60;
+const POLL_INTERVAL_MS = 80;
 const COMMAND_GRACE_MS = 600;
 const PENDING_SEEK_MS = 2000;
 // react-native-youtube-iframe sends JSON `{ eventName, meta }` via WebView.postMessage

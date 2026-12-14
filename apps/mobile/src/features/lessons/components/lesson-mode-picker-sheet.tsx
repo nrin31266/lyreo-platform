@@ -1,4 +1,6 @@
 import {
+  Bookmark,
+  BookmarkCheck,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -10,10 +12,12 @@ import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Icon } from '@/components/ui/icon';
+import { IconButton } from '@/components/ui/icon-button';
 import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 import { formatTimeMs } from '@/media/types';
+import { SpinningLoader } from './live-status-indicators';
 import type {
   LessonActivityType,
   LessonProgress,
@@ -60,6 +64,10 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
   currentActivityId,
   assignmentHint,
   title,
+  saved,
+  saving,
+  canToggleSave,
+  onToggleSave,
   onSelectMode,
 }: {
   open: boolean;
@@ -69,6 +77,10 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
   currentActivityId?: string;
   assignmentHint?: string;
   title?: string;
+  saved?: boolean;
+  saving?: boolean;
+  canToggleSave?: boolean;
+  onToggleSave?: () => void;
   onSelectMode: (activityId: string, activityType: LessonActivityType) => void;
 }) {
   const { t } = useTranslation(['mobile', 'common']);
@@ -105,6 +117,23 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
       scrollable={Boolean(assignmentHint)}
       title={resolvedTitle}
       closeLabel={t('common:actions.close')}
+      headerAction={
+        canToggleSave && onToggleSave ? (
+          <IconButton
+            accessibilityLabel={t(saved ? 'personal.bookmarkRemove' : 'personal.bookmarkSave')}
+            accessibilityState={{ selected: Boolean(saved), busy: Boolean(saving) }}
+            variant={saved ? 'outline' : 'surface'}
+            className={saved ? 'border-primary bg-primary-subtle' : undefined}
+            disabled={Boolean(saving)}
+            icon={
+              saving
+                ? <SpinningLoader size={18} tone={saved ? 'primary' : 'muted'} />
+                : <Icon icon={saved ? BookmarkCheck : Bookmark} tone={saved ? 'primary' : 'muted'} />
+            }
+            onPress={onToggleSave}
+          />
+        ) : undefined
+      }
     >
       <View className="gap-3 pb-2">
         {lesson ? (

@@ -6,5 +6,6 @@ import java.util.List;
 
 public interface AiRouteRepository {
     List<AiRoute> findEnabledRoutes(AiCapability capability);
+    default List<AiRoute> personalSpeechRoutes() {return findEnabledRoutes(AiCapability.STT);}
     String decryptedCredentialFor(AiRoute route);
 }

@@ -826,3 +826,54 @@ it('shows the microphone switcher only when 2 or more inputs exist and selects t
   await multi.view.unmount();
   multi.client.clear();
 });
+
+it('pauses active playback and waits for audio output drain before starting the mic', async () => {
+  const events: string[] = [];
+  mockPause.mockImplementation(async () => {
+    events.push('pause');
+  });
+  mockStartRecording.mockImplementation(async () => {
+    events.push('startRecording');
+    return true;
+  });
+
+  jest.mocked(useAudioRecorder).mockReturnValue({
+    isRecording: false,
+    durationMs: 0,
+    maxDurationSeconds: 12,
+    meteringLevels: [],
+    recordingUri: null,
+    fileSizeBytes: null,
+    permissionStatus: 'granted',
+    canAskAgain: true,
+    error: null,
+    isPreviewPlaying: true,
+    previewPositionMs: 0,
+    previewDurationMs: 1000,
+    startRecording: mockStartRecording,
+    stopRecording: mockStopRecording,
+    clearRecording: mockClearRecording,
+    togglePreview: mockTogglePreview,
+    stopPreview: () => {
+      events.push('stopPreview');
+    },
+    openSettings: jest.fn(async () => undefined),
+    createFormDataFactory: () => null,
+  });
+
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/preferences')) return defaultLearnerPreferences;
+    if (path === '/api/v1/lessons/lesson-1') return baseLessonDetail;
+    if (path.endsWith('/activities/act-shad')) return baseActivityPayload;
+    if (path.includes('/constraints?')) return { quotaAllowed: true, revision: 7 };
+    throw new Error('Unexpected request: ' + path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+  const { client, view } = await renderShadowing();
+  await fireEvent.press(await view.findByLabelText('media.tapToRecord'));
+  await waitFor(() => expect(mockStartRecording).toHaveBeenCalledTimes(1));
+  expect(events.indexOf('stopPreview')).toBeLessThan(events.indexOf('startRecording'));
+  await view.unmount();
+  client.clear();
+});

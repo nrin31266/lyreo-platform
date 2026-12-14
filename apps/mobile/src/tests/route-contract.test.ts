@@ -10,6 +10,8 @@ import {
   APP_ROUTES,
   buildLessonActivityRoute,
   buildLessonRoute,
+  buildPersonalCreateRoute,
+  buildPersonalProgressRoute,
   buildLexiconEntryRoute,
   buildLexiconSearchRoute,
   encodeCurriculumContext,
@@ -124,7 +126,17 @@ test('APP_ROUTES and CurriculumContext helpers preserve route contracts', () => 
   assert.equal(APP_ROUTES.tabs.practice, '/(app)/(tabs)/practice');
   assert.equal(APP_ROUTES.tabs.notifications, '/(app)/(tabs)/notifications');
   assert.equal(APP_ROUTES.lessons, '/(app)/lessons');
+  assert.equal(APP_ROUTES.lessonsCreate, '/(app)/lessons/create');
+  assert.equal(APP_ROUTES.lessonsPersonalProgress, '/(app)/lessons/personal/[lessonId]');
   assert.equal(APP_ROUTES.profile, '/(app)/profile');
+
+  const personalCreate = buildPersonalCreateRoute('https://youtu.be/abcdefghijk');
+  assert.equal(personalCreate.pathname, '/(app)/lessons/create');
+  assert.equal(personalCreate.params.link, 'https://youtu.be/abcdefghijk');
+
+  const personalProgress = buildPersonalProgressRoute('lesson-9');
+  assert.equal(personalProgress.pathname, '/(app)/lessons/personal/[lessonId]');
+  assert.equal(personalProgress.params.lessonId, 'lesson-9');
 
   const context: CurriculumContext = {
     pathId: 'path-1',

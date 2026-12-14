@@ -393,3 +393,31 @@ it('defaults missions to Daily, switches to Weekly, and invokes onNavigate befor
   expect(onNavigate).toHaveBeenCalledTimes(1);
   expect(mockNavigate).toHaveBeenCalledWith({ pathname: APP_ROUTES.tabs.practice, params: { domain: 'toeic' } });
 });
+
+it('opens ready lesson notifications directly in Watch mode instead of Settings', async () => {
+  const lessonId = '11111111-2222-4333-8444-555555555555';
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/read')) return undefined;
+    return path.endsWith('?size=1')
+      ? { unreadCount: 1 }
+      : {
+          page: 0,
+          unreadCount: 1,
+          hasMore: false,
+          items: [{
+            id: 'n-ready',
+            title: 'Bài học đã sẵn sàng',
+            body: 'Chạm để mở bài học ở chế độ Xem & nghe.',
+            category: 'SYSTEM',
+            read: false,
+            actionRoute: `/lessons/${lessonId}?mode=WATCH`,
+          }],
+        };
+  });
+  const view = await mount(<NotificationsScreen />, request);
+  await fireEvent.press(await view.findByRole('button', { name: 'notifications.open.SYSTEM' }));
+  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({
+    pathname: '/(app)/lessons/[lessonId]',
+    params: { lessonId, autoMode: 'WATCH' },
+  }));
+});

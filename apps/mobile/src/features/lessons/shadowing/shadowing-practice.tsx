@@ -466,10 +466,24 @@ export const ShadowingPractice = memo(function ShadowingPractice({
 
   const resetSubmitMutationRef = useRef(submitMutation.reset);
   resetSubmitMutationRef.current = submitMutation.reset;
+  const controllerRef = useRef(controller);
+  controllerRef.current = controller;
+  const attemptIsPlayingRef = useRef(attemptPlayer.isPlaying);
+  attemptIsPlayingRef.current = attemptPlayer.isPlaying;
+  const pendingDrainStopRef = useRef(false);
+  const drainingAudioRef = useRef(false);
 
   const guardedRecorder = useMemo<AudioRecorderController>(() => ({
     ...recorder,
     startRecording: async () => {
+      const activeCtrl = controllerRef.current;
+      const wasPlaying = Boolean(
+        activeCtrl?.isPlaying || attemptIsPlayingRef.current || recorder.isPreviewPlaying,
+      );
+      const drainMs = activeCtrl?.sourceKind === 'youtube' ? 220 : 120;
+      pendingDrainStopRef.current = false;
+      drainingAudioRef.current = wasPlaying;
+
       transportRef.current?.pause();
       pauseAttemptPlayerRef.current();
       stopPreviewRef.current();
@@ -479,7 +493,23 @@ export const ShadowingPractice = memo(function ShadowingPractice({
       handledTerminalIdRef.current = null;
       pendingSubmissionRef.current = null;
       resetSubmitMutationRef.current();
+
+      if (wasPlaying) {
+        await new Promise<void>((resolve) => setTimeout(resolve, drainMs));
+      }
+      drainingAudioRef.current = false;
+      if (pendingDrainStopRef.current) {
+        pendingDrainStopRef.current = false;
+        return false;
+      }
       return recorder.startRecording();
+    },
+    stopRecording: async () => {
+      if (drainingAudioRef.current) {
+        pendingDrainStopRef.current = true;
+        return null;
+      }
+      return recorder.stopRecording();
     },
     togglePreview: async () => {
       transportRef.current?.pause();
@@ -487,6 +517,7 @@ export const ShadowingPractice = memo(function ShadowingPractice({
       return recorder.togglePreview();
     },
     clearRecording: () => {
+      pendingDrainStopRef.current = true;
       pendingSubmissionRef.current = null;
       resetSubmitMutationRef.current();
       setSubmitErrorMessage(null);

@@ -58,6 +58,7 @@ export default function TabsLayout() {
       {...props}
       blurTarget={Platform.OS === 'ios' ? (targets[props.state.routes[props.state.index].key] ?? null) : null}
       hasUnread={unreadCount > 0}
+      unreadCount={unreadCount}
     />
   ), [targets, unreadCount]);
 

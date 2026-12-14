@@ -50,9 +50,11 @@ public class ShadowingReference {
     }
 
     public void requireLearnerAccess(UUID learnerId, UUID lessonId) {
-        if (practice == null || entitlements == null || learnerId == null || lessonId == null) {
+        if (practice == null || learnerId == null || lessonId == null) {
             return;
         }
+        practice.requireOwnerIfPrivate(learnerId, lessonId);
+        if (entitlements == null) return;
         practice.findLessonAccess(lessonId).ifPresent(access -> {
             if ("FEATURE".equals(access.accessMode())
                 && access.requiredFeatureKey() != null

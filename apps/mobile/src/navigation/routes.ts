@@ -39,6 +39,8 @@ export const APP_ROUTES = {
     notifications: '/(app)/(tabs)/notifications',
   },
   lessons: '/(app)/lessons',
+  lessonsCreate: '/(app)/lessons/create',
+  lessonsPersonalProgress: '/(app)/lessons/personal/[lessonId]',
   curriculum: '/(app)/curriculum',
   lexicon: {
     search: '/(app)/lexicon',
@@ -186,6 +188,27 @@ export function buildLessonRoute(params: {
         ? { curriculumContext: encodeCurriculumContext(params.curriculumContext) }
         : {}),
     },
+  } as const;
+}
+
+export function buildLearnTabRoute(tab?: 'explore' | 'mine') {
+  return {
+    pathname: APP_ROUTES.tabs.learn,
+    params: tab ? { tab } : {},
+  } as const;
+}
+
+export function buildPersonalCreateRoute(link?: string) {
+  return {
+    pathname: '/(app)/lessons/create',
+    params: link ? { link } : {},
+  } as const;
+}
+
+export function buildPersonalProgressRoute(lessonId: string) {
+  return {
+    pathname: '/(app)/lessons/personal/[lessonId]',
+    params: { lessonId },
   } as const;
 }
 

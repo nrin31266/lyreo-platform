@@ -140,6 +140,77 @@ class AuthoringContentGeneratorTest {
         generator.generate(job,input,lesson,context);
         verify(ai).execute(any(),argThat(prompt->prompt.contains("m:[") && !prompt.contains("tr:[[")),anyMap(),anyMap());
     }
+    @Test void filtersByContextAndModeWithoutBlanketLengthOrNameRules() {
+        lesson.options=new AuthoringOptions(Set.of("DICTATION","SHADOWING"),Set.of(),"vi-VN","AUTO",20,8,"DISABLED","US");
+        lesson.sentences=List.of(timed("John Smith."),timed("John, wait for me!"),timed("Fair enough."),
+            timed("Um... uh..."),timed("Apple, banana, orange."),timed("the of to in"),timed("Oh!"));
+        var exclusions=List.of(List.of(1,"NAME_ONLY"),List.of(4,"FILLER"),List.of(6,"MEANINGLESS"));
+        var d=new ArrayList<>(exclusions);
+        d.add(List.of(7,"UNSUITABLE_FOR_PRACTICE"));
+        var s=new ArrayList<>(exclusions);
+        s.add(List.of(5,"LOW_LEARNING_VALUE"));
+        when(ai.execute(any(),anyString(),anyMap(),anyMap())).thenReturn(result(Map.of("structured",Map.of("d",d,"s",s))));
+        generator.generate(job,input,lesson,context);
+        assertThat(lesson.sentences).extracting(row->row.dictationSelected).containsExactly(false,true,true,false,true,false,false);
+        assertThat(lesson.sentences).extracting(row->row.shadowingSelected).containsExactly(false,true,true,false,false,false,true);
+        assertThat(lesson.sentences.getFirst().dictationEligible).isTrue();
+        verify(ai).execute(eq(AiCapability.GENERAL_LLM),argThat(prompt->prompt.contains("NAME_ONLY")
+            && prompt.contains("Fair enough.") && prompt.contains("3=2/100") && prompt.contains("lyrics")
+            && !prompt.contains("Keep most sentences") && !prompt.contains("Keep uncertain cases")),anyMap(),anyMap());
+    }
+    @Test void limitRepetitionsCapsAtTwoPerActivityPreservesPunctuationAndRespectsManualOverrides() {
+        var s1=timed("Fair enough.");
+        var s2=timed("  fair   enough. ");
+        var s3=timed("FAIR ENOUGH.");
+        var s4=timed("Really?");
+        var s5=timed("Really!");
+        var s6=timed("Really?");
+        var s7=timed("Fair enough.");
+        s7.exclusions.put("DICTATION","LOW_LEARNING_VALUE");
+        s7.dictationSelected=false;
+        s7.shadowingSelected=true;
+        var untimed=new AuthoringSentence(UUID.randomUUID(),"Fair enough.","LEARN");
+        untimed.dictationSelected=true;
+        untimed.shadowingSelected=true;
+        for(var row:List.of(s1,s2,s3,s4,s5,s6)) {
+            row.dictationSelected=true;
+            row.shadowingSelected=true;
+        }
+        s3.manualFields.add("SHADOWING");
+        var rows=List.of(s1,s2,s3,s4,s5,s6,s7,untimed);
+
+        AuthoringContent.limitRepetitions(rows,"DICTATION");
+        AuthoringContent.limitRepetitions(rows,"SHADOWING");
+
+        // Case/whitespace normalized -> s1, s2 kept; s3 excluded as REPEATED for DICTATION; manual SHADOWING preserved on s3
+        assertThat(s1.dictationSelected).isTrue();
+        assertThat(s2.dictationSelected).isTrue();
+        assertThat(s3.dictationSelected).isFalse();
+        assertThat(s3.exclusions).containsEntry("DICTATION","REPEATED");
+        assertThat(s3.shadowingSelected).isTrue();
+        assertThat(s3.exclusions).doesNotContainKey("SHADOWING");
+
+        // Punctuation kept distinct ("Really?" vs "Really!")
+        assertThat(s4.dictationSelected).isTrue();
+        assertThat(s5.dictationSelected).isTrue();
+        assertThat(s6.dictationSelected).isTrue();
+
+        // AI-excluded DICTATION (LOW_LEARNING_VALUE) stays untouched, while SHADOWING counts s7 as 3rd non-manual occurrence (after s1, s2, and manual s3)
+        assertThat(s7.dictationSelected).isFalse();
+        assertThat(s7.exclusions).containsEntry("DICTATION","LOW_LEARNING_VALUE");
+        assertThat(s7.shadowingSelected).isFalse();
+        assertThat(s7.exclusions).containsEntry("SHADOWING","REPEATED");
+
+        // Untimed sentence is skipped
+        assertThat(untimed.exclusions).isEmpty();
+
+        // If s1 is manually deselected for DICTATION and limitRepetitions recomputes, s3 clears REPEATED and becomes selected
+        s1.dictationSelected=false;
+        s1.manualFields.add("DICTATION");
+        AuthoringContent.limitRepetitions(rows,"DICTATION");
+        assertThat(s3.dictationSelected).isTrue();
+        assertThat(s3.exclusions).doesNotContainKey("DICTATION");
+    }
     @Test void defaultSelectionKeepsSimpleSentencesAndOnlyExcludesGroundedReasons() {
         lesson.options=new AuthoringOptions(Set.of("DICTATION","SHADOWING"),Set.of(),"vi-VN","AUTO",20,8,"DISABLED","US");
         var texts=List.of("I don't agree.","It's too cold.","Lightning can be scary.","My wife likes the rain, but only when she.","Subscribe now!");
@@ -225,5 +296,28 @@ class AuthoringContentGeneratorTest {
         });
         assertThatThrownBy(()->generator.generate(job,input,lesson,context)).isInstanceOf(java.util.concurrent.CancellationException.class);
         verifyNoInteractions(committer);
+    }
+    @Test void lexicalAndGrammarAcceptStringOccurrencesAndSentenceIds() {
+        lesson.options=new AuthoringOptions(Set.of(),Set.of("TRANSLATION","LEXICAL","GRAMMAR"),"vi-VN","CUSTOM",2,1,"DISABLED","US","LOCAL");
+        when(ai.execute(any(),anyString(),anyMap(),anyMap())).thenReturn(result(Map.of("structured",Map.of(
+            "tr",List.of(List.of(1,"Cô ấy đã bỏ thuốc."),List.of(2,"Cô ấy thấy khỏe hơn rồi.")),
+            "v",List.of(List.of(1,"gave up","stopped doing","1"),List.of("2","feels better","improves","1")),
+            "g",List.of(List.of("1","gave up","phrasal verb","1"))))));
+        generator.generate(job,input,lesson,context);
+        assertThat(lesson.sentences.getFirst().vocabulary).hasSize(1);
+        assertThat(lesson.sentences.getLast().vocabulary).hasSize(1);
+        assertThat(lesson.sentences.getFirst().grammar).hasSize(1);
+        assertThat(lesson.sentences).allSatisfy(s->assertThat(s.contentWarnings).isEmpty());
+    }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings={"1.5", "abc"})
+    void lexicalRejectsNonIntegerStringOccurrences(String badOccurrence) {
+        when(ai.execute(any(),anyString(),anyMap(),anyMap())).thenReturn(result(Map.of("structured",Map.of(
+            "tr",List.of(List.of(1,"Một"),List.of(2,"Hai")),
+            "v",List.of(List.of(1,"gave up","stopped",badOccurrence)),
+            "g",List.of()))));
+        generator.generate(job,input,lesson,context);
+        assertThat(lesson.sentences.getFirst().vocabulary).isEmpty();
+        assertThat(lesson.sentences.getFirst().contentWarnings).anyMatch(w->w.contains("LEXICAL: Invalid sentence number or occurrence"));
     }
 }

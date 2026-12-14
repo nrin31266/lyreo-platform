@@ -185,6 +185,24 @@ class LearnerPlatformIntegrationIT {
     }
 
     @Test
+    void personalLessonApiSeparatesLearnerQuotasAndAdminModeration() throws Exception {
+        var path="/api/v1/lessons/mine";
+        var limits="/api/v1/admin/community-lessons/limits";
+        mvc.perform(get(path).with(NEW_LEARNER).param("link","https://youtu.be/Abc_123-xYz?t=20"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+            .andExpect(jsonPath("$.dailyLimit").value(2));
+        mvc.perform(get(path).with(PLUS_LEARNER))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.dailyLimit").value(6));
+        mvc.perform(get(path).with(NEW_LEARNER).param("link","missing-scheme"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(limits).with(NEW_LEARNER)).andExpect(status().isForbidden());
+        mvc.perform(get(limits).with(ADMIN)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.free").value(2)).andExpect(jsonPath("$.plus").value(6));
+        mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN))
+            .andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
     void guessSubmissionUsesRealCurriculumProjectionWithoutRetroactiveOrDuplicateCompletionOrSrsChanges() throws Exception {
         String subject = "mob12-curriculum-" + UUID.randomUUID();
         var learner = auth(subject, "mob12@example.test", "LEARNER");

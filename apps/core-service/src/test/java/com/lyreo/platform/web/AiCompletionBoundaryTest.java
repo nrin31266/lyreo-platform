@@ -76,10 +76,10 @@ class AiCompletionBoundaryTest {
         server.start();
         try {
             var factory = AiConfiguration.class.getDeclaredMethod("aiExecutionGateway", WebClient.Builder.class,
-                String.class, String.class, long.class);
+                String.class, String.class, String.class, long.class);
             factory.setAccessible(true);
             var gateway = (FastApiAiExecutionGateway) factory.invoke(new AiConfiguration(), WebClient.builder(),
-                "http://127.0.0.1:" + server.getAddress().getPort(), "test-internal", 5L);
+                "http://127.0.0.1:" + server.getAddress().getPort(), "", "test-internal", 5L);
             var command = new AiExecutionCommand(UUID.randomUUID(), AiCapability.STT, "GROQ", "test-model",
                 "test-only", "", Map.of(), Map.of());
             assertThat(gateway.execute(command).output().get("text")).isEqualTo(transcript);

@@ -19,7 +19,7 @@ export function selectionView(startMs: number, endMs: number, durationMs: number
   return boundedView((startMs + endMs - span) / 2, span, durationMs);
 }
 
-export function validSelection(startMs: number, endMs: number, durationMs: number) {
+export function validSelection(startMs: number, endMs: number, durationMs: number, maxMs = 600000) {
   return Number.isFinite(startMs) && Number.isFinite(endMs) && startMs >= 0 &&
-    endMs > startMs && endMs <= durationMs && endMs - startMs <= 600000;
+    endMs > startMs && endMs <= durationMs && endMs - startMs <= maxMs;
 }

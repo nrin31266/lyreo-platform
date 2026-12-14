@@ -87,6 +87,130 @@ class LessonAuthoringIT {
             "segments",List.of(Map.of("text","We learn. Practice helps.","start_ms",0,"end_ms",1200)))));
 
     }
+    @Test void personalQuotaAllowsJoiningAndCancellingSharedWorkWithoutCancellingOtherLearners() {
+        var plans=mock(com.lyreo.entitlement.api.EntitlementService.class);
+        var store=new com.lyreo.lesson.infrastructure.persistence.JdbcCommunityLessons(new NamedParameterJdbcTemplate(jdbc),
+            service,plans,new tools.jackson.databind.ObjectMapper(),jobs);
+        var tx=new TransactionTemplate(transactions);
+        UUID free=UUID.randomUUID(),plus=UUID.randomUUID();
+        when(plans.isPlus(plus)).thenReturn(true);
+        for(UUID user:List.of(free,plus)) jdbc.update("INSERT INTO app_user(id,keycloak_subject) VALUES (?,?)",user,user.toString());
+        var video=new AuthoringSourcePort.SourceInfo("quotaTestAB","Quota",900000,true);
+        jdbc.update("INSERT INTO lesson_youtube_source(video_id,title,duration_ms,embed_allowed) VALUES(?,?,?,true)",video.videoId(),video.title(),video.durationMs());
+        var id=tx.execute(status->store.submit(free,video,0,720000));
+        var initialStatus=store.status(free,id);
+        assertThat(initialStatus.state()).isEqualTo("QUEUED");
+        assertThat(initialStatus.operation()).isEqualTo("PREPARE");
+        assertThat(initialStatus.jobId()).isNotNull();
+        assertThat(initialStatus.startedAt()).isNotNull();
+        assertThat(store.library(free,"").remaining()).isEqualTo(1);
+        assertThatThrownBy(()->tx.execute(status->store.submit(free,video,60000,90000)))
+            .isInstanceOfSatisfying(com.lyreo.entitlement.api.QuotaExceededException.class,e->assertThat(e.limitType()).isEqualTo("ACTIVE"));
+        assertThat(tx.<UUID>execute(status->store.submit(plus,video,0,720000))).isEqualTo(id);
+        assertThat(store.library(plus,"").remaining()).isEqualTo(6);
+        tx.executeWithoutResult(status->store.cancel(free,id));
+        assertThat(store.library(free,"").remaining()).isEqualTo(2);
+        assertThat(store.library(plus,"").items().getFirst().state()).isEqualTo("QUEUED");
+        tx.executeWithoutResult(status->store.cancel(plus,id));
+        assertThat(store.library(plus,"").items()).isEmpty();
+        var previous=store.limits();
+        try {
+            store.configure(new com.lyreo.lesson.application.port.CommunityLessons.Limits(0,6,50,30,120,15,24,true,true,true));
+            assertThatThrownBy(()->tx.execute(status->store.submit(free,video,30000,120000)))
+                .isInstanceOfSatisfying(com.lyreo.entitlement.api.QuotaExceededException.class,e->{
+                    assertThat(e.limitType()).isEqualTo("DAILY");
+                    assertThat(e.resetAt()).isNotNull();
+                });
+        } finally {store.configure(previous);}
+    }
+
+    @Test void personalYoutubeIsSharedOnlyOnRequestAndReviewUsesAnIndependentDraft() throws Exception {
+        var store=new com.lyreo.lesson.infrastructure.persistence.JdbcCommunityLessons(new NamedParameterJdbcTemplate(jdbc),service,
+            mock(com.lyreo.entitlement.api.EntitlementService.class),new tools.jackson.databind.ObjectMapper(),jobs);
+        var tx=new TransactionTemplate(transactions);
+        UUID user=UUID.randomUUID(),other=UUID.randomUUID();
+        for(UUID id:List.of(user,other)) jdbc.update("INSERT INTO app_user(id,keycloak_subject) VALUES (?,?)",id,id.toString());
+        var video=new AuthoringSourcePort.SourceInfo("personalABC","Private lesson",900000,true);
+        jdbc.update("INSERT INTO lesson_youtube_source(video_id,title,duration_ms,embed_allowed) VALUES(?,?,?,true)",video.videoId(),video.title(),video.durationMs());
+        assertThatThrownBy(()->store.submit(user,video,0,720001)).isInstanceOf(com.lyreo.contracts.errors.RequestValidationException.class);
+        UUID id=tx.execute(status->store.submit(user,video,120000,165000));
+        UUID repeated=tx.execute(status->store.submit(user,video,120000,165000));
+        assertThat(repeated).isEqualTo(id);
+        assertThat(store.library(user,"").remaining()).isEqualTo(1);
+        assertThat(store.library(other,"https://youtu.be/personalABC").items()).isEmpty();
+        assertThatThrownBy(()->catalog.updateAccess(id,"FEATURE",null)).isInstanceOf(com.lyreo.contracts.errors.RequestValidationException.class);
+        String text="We really like learning new English words together. This makes the lessons more fun for everyone. They are easy to remember when we practice. Now we can speak with friends every day.";
+        var words=new ArrayList<Map<String,Object>>();
+        for(String token:text.split(" ")) {
+            int offset=5000+words.size()*750;
+            words.add(Map.of("word",token,"start_ms",offset,"end_ms",offset+600));
+        }
+        when(ai.executeForProvider(eq(AiCapability.STT),eq("GROQ"),anyString(),anyMap(),anyMap()))
+            .thenReturn(result(Map.of("text",text,"language","English","timestamps",words)));
+        when(ai.requestTokenBudget(any())).thenReturn(7500);
+        when(ai.execute(eq(AiCapability.GENERAL_LLM),anyString(),anyMap(),anyMap())).thenReturn(result(Map.of("structured",Map.of(
+            "tr",List.of(List.of(1,"Chúng ta học."),List.of(2,"Luyện tập."),List.of(3,"Dễ nhớ."),List.of(4,"Bạn bè.")),
+            "v",List.of(List.of(1,"together","cùng nhau")),"g",List.of(),
+            "d",List.of(),"s",List.of(),"m",List.of("A2","MONOLOGUE")))));
+        when(ai.executeForProvider(eq(AiCapability.NLP),eq("LOCAL_NLP"),anyString(),anyMap(),anyMap()))
+            .thenReturn(result(Map.of("version","1","items",List.of(Map.of("ipa","/test/","needs_review",false)))));
+        service.setReuseDraftTiming(false);
+        run(new LessonAuthoringService.Accepted(id,service.get(id).activeJobId));
+        verify(ai,never()).execute(eq(AiCapability.ALIGNMENT),anyString(),anyMap(),anyMap());
+        run(new LessonAuthoringService.Accepted(id,service.get(id).activeJobId));
+        var completedPersonal=service.get(id);
+        assertThat(completedPersonal.publishedAt).isNotNull();
+        assertThat(completedPersonal.options.annotations()).contains("TRANSLATION","LEXICAL","GRAMMAR","PROFILE");
+        assertThat(completedPersonal.sentences.getFirst().ipa).isEqualTo("/test/");
+        assertThat(completedPersonal.sentences.getFirst().vocabulary).isNotEmpty();
+        var readyEntry=store.status(user,id);
+        assertThat(readyEntry.state()).isEqualTo("READY");
+        assertThat(readyEntry.cefr()).isEqualTo("A2");
+        assertThatThrownBy(()->store.status(other,id)).isInstanceOf(com.lyreo.contracts.errors.ResourceNotFoundException.class);
+        assertThat(store.library(user,"").items().getFirst().state()).isEqualTo("READY");
+        var practice=new JdbcLessonPracticeRepository(new NamedParameterJdbcTemplate(jdbc));
+        assertThatThrownBy(()->practice.requireOwnerIfPrivate(other,id)).isInstanceOf(com.lyreo.contracts.errors.ResourceNotFoundException.class);
+        assertThat(repository.usedRanges(video.videoId())).isEmpty();
+        verify(ai,never()).executeForProvider(eq(AiCapability.ALIGNMENT),anyString(),anyString(),anyMap(),anyMap());
+        var foreign=tx.execute(status->store.submit(other,video,120000,165000));
+        assertThat(foreign).isEqualTo(id);
+        practice.requireOwnerIfPrivate(other,id);
+        assertThat(store.library(other,"").remaining()).isEqualTo(2);
+        var copy=tx.execute(status->store.review(id,false));
+        assertThat(copy).isNotEqualTo(id);
+        assertThat(service.get(copy).publishedAt).isNull();
+        assertThat(service.get(id).sentences.getFirst().words.getFirst().startMs()).isEqualTo(5000);
+        var firstSentence=service.get(id).sentences.getFirst().id;
+        store.report(user,id,firstSentence);
+        store.report(user,id,firstSentence);
+        assertThatThrownBy(()->store.report(UUID.randomUUID(),id,firstSentence)).isInstanceOf(com.lyreo.contracts.errors.ResourceNotFoundException.class);
+        assertThat(store.reviews(0,video.videoId())).anyMatch(row->row.owners()==2 && row.reviewId().equals(copy) && "1".equals(row.reports()));
+        assertThatThrownBy(()->store.save(user,id)).isInstanceOf(com.lyreo.contracts.errors.ResourceNotFoundException.class);
+        var query=new com.lyreo.lesson.infrastructure.persistence.JdbcLearnerLessonQuery(new NamedParameterJdbcTemplate(jdbc),new tools.jackson.databind.ObjectMapper());
+        assertThat(query.findPublishedDetail(user,id)).isPresent();
+        assertThat(query.findPublishedDetail(UUID.randomUUID(),id)).isEmpty();
+        assertThat(query.listPublishedCatalog(user,null,"","","","Private lesson",0,20).items()).isEmpty();
+        when(source.slice("sources/test/segment.wav",5000,35000)).thenReturn("sources/test/slice.wav");
+        var slice=tx.execute(status->store.submit(user,video,125000,160000));
+        run(new LessonAuthoringService.Accepted(slice,service.get(slice).activeJobId));
+        assertThat(service.get(slice).publishedAt).isNotNull();
+        assertThat(service.get(slice).sentences.getFirst().words.getFirst().startMs()).isZero();
+        var createdEntry=store.status(user,id);
+        assertThat(createdEntry.origin()).isEqualTo("CREATED");
+        assertThat(createdEntry.sourceType()).isEqualTo("YOUTUBE");
+        assertThat(createdEntry.sentenceCount()).isGreaterThan(0);
+        assertThat(createdEntry.activityItems()).isNotEmpty();
+        var publicLesson=legacyPublished(prepared());
+        store.save(other,publicLesson.id);
+        assertThat(store.library(other,"").items()).anyMatch(row->row.id().equals(publicLesson.id) && "SAVED".equals(row.origin()));
+        store.unsave(other,publicLesson.id);
+        assertThat(store.library(other,"").items()).noneMatch(row->row.id().equals(publicLesson.id));
+        store.unsave(user,id);
+        assertThat(store.library(user,"").items()).anyMatch(row->row.id().equals(id) && "CREATED".equals(row.origin()));
+        assertThat(store.library(user,"").remaining()).isEqualTo(1);
+        verify(ai,atLeastOnce()).executeForProvider(eq(AiCapability.STT),anyString(),anyString(),anyMap(),anyMap());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans={false,true})
     void confirmedEnglishCaptionsSkipTranscriptionAndOnlyAutomaticCaptionsPauseForReview(boolean automatic) throws Exception {
@@ -917,6 +1041,39 @@ class LessonAuthoringIT {
         catalog.deleteDraft(ready.id);assertThat(catalog.list("","DELETED",null,"",0,100).items()).anyMatch(row->row.id().equals(ready.id));
         catalog.restore(ready.id);assertThat(catalog.get(ready.id).visible()).isFalse();assertThat(service.get(copy.id).audioObjectKey).isEqualTo(published.audioObjectKey);
     }
+    @Test void repeatedSuggestionsRespectSeparateBatchesActivitiesAndAdminOverrides() throws Exception {
+        var draft=prepared();
+        draft.options=new com.lyreo.lesson.domain.authoring.AuthoringOptions(java.util.Set.of("DICTATION","SHADOWING"),java.util.Set.of(),"vi-VN","AUTO",20,8,"DISABLED","US");
+        var lines=List.of("Fair enough.","Fair enough.","Fair   enough.","FAIR ENOUGH.","Fair enough?","Fair enough!");
+        draft.sentences=new ArrayList<>();
+        for(String line:lines) {
+            var row=new AuthoringSentence(UUID.randomUUID(),line,"LEARN");
+            int at=draft.sentences.size()*800;
+            row.words=List.of(new AuthoringSentence.Word(line,at,at+700,0,line.length(),0,2));
+            draft.sentences.add(row);
+        }
+        repository.save(draft);
+        when(ai.requestTokenBudget(any())).thenReturn(7500);
+        when(ai.execute(eq(AiCapability.GENERAL_LLM),anyString(),anyMap(),anyMap()))
+            .thenReturn(result(Map.of("finish_reason","length")))
+            .thenReturn(result(Map.of("structured",Map.of("d",List.of(List.of(1,"LOW_LEARNING_VALUE")),"s",List.of()))))
+            .thenReturn(result(Map.of("structured",Map.of("d",List.of(),"s",List.of()))));
+        run(service.run(draft.id,draft.revision));
+        var saved=service.get(draft.id);
+        assertThat(saved.sentences).extracting(row->row.dictationSelected).containsExactly(false,true,true,false,true,true);
+        assertThat(saved.sentences).extracting(row->row.shadowingSelected).containsExactly(true,true,false,false,true,true);
+        var fourth=saved.sentences.get(3);
+        assertThat(fourth.exclusions).containsEntry("DICTATION","REPEATED").containsEntry("SHADOWING","REPEATED");
+        assertThat(fourth.words.getFirst().startMs()).isEqualTo(2400);
+        assertThat(fourth.dictationEligible).isTrue();
+        var changed=service.saveContent(saved.id,saved.revision,fourth.id,
+            new LessonAuthoringService.ContentInput(null,null,false,List.of(),List.of(),true,false));
+        assertThat(changed.sentences.get(3).dictationSelected).isTrue();
+        assertThat(changed.sentences.get(3).shadowingSelected).isFalse();
+        assertThat(service.readiness(changed)).isEmpty();
+        verify(ai,times(3)).execute(eq(AiCapability.GENERAL_LLM),anyString(),anyMap(),anyMap());
+    }
+
     @Test void activityUpdatePersistsLocalSoundCueExclusionAndProtectsItFromManualSelection() throws Exception {
         var draft=prepared();
         draft.options=new com.lyreo.lesson.domain.authoring.AuthoringOptions(java.util.Set.of("DICTATION","SHADOWING"),java.util.Set.of(),"vi-VN","AUTO",20,8,"DISABLED","US");

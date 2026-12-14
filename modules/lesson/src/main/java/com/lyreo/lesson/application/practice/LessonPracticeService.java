@@ -220,9 +220,11 @@ public class LessonPracticeService {
     }
 
     private void enforceLessonAccess(UUID learnerId, UUID lessonId) {
-        if (entitlements == null || learnerId == null || lessonId == null) {
+        if (learnerId == null || lessonId == null) {
             return;
         }
+        repository.requireOwnerIfPrivate(learnerId, lessonId);
+        if (entitlements == null) return;
         repository.findLessonAccess(lessonId).ifPresent(access -> {
             if ("FEATURE".equals(access.accessMode())
                 && access.requiredFeatureKey() != null

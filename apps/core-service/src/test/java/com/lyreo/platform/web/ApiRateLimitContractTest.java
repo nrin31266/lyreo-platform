@@ -31,7 +31,8 @@ class ApiRateLimitContractTest {
             return ResponseEntity.ok("success");
         }
 
-        @PostMapping({"/api/v1/auth/login", "/api/v1/auth/register"})
+        @PostMapping({"/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/lessons/mine",
+            "/api/v1/lessons/mine/inspect", "/api/v1/lessons/mine/id/cancel"})
         public ResponseEntity<Void> auth() {
             return ResponseEntity.ok().build();
         }
@@ -68,6 +69,15 @@ class ApiRateLimitContractTest {
             .andExpect(status().isOk());
 
         mockMvc.perform(get("/api/v1/test/limited")).andExpect(status().isOk());
+    }
+
+    @Test
+    void inspectionsAndCreationShareAnIpBudgetWithoutBlockingCancellationOrLogin() throws Exception {
+        mockMvc.perform(post("/api/v1/lessons/mine/inspect")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/lessons/mine").header("X-Forwarded-For", "203.0.113.42"))
+            .andExpect(status().isTooManyRequests()).andExpect(header().exists("Retry-After"));
+        mockMvc.perform(post("/api/v1/lessons/mine/id/cancel")).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/auth/login")).andExpect(status().isOk());
     }
 
     @Test

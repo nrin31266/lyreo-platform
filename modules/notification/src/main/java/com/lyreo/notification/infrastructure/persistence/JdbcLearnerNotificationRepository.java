@@ -183,9 +183,9 @@ public class JdbcLearnerNotificationRepository implements LearnerNotificationRep
     public LearnerNotification insert(LearnerNotification item) {
         jdbc.update("""
             INSERT INTO learner_notification (id, title, body, category, target_audience, status,
-                published_at, expires_at, created_by)
+                published_at, expires_at, created_by, action_route)
             VALUES (:id, :title, :body, :category, :targetAudience, :status,
-                :publishedAt, :expiresAt, :createdBy)
+                :publishedAt, :expiresAt, :createdBy, :actionRoute)
             """, params(item));
         replaceRecipients(item);
         return findByIdForUpdate(item.id()).orElseThrow();
@@ -196,7 +196,8 @@ public class JdbcLearnerNotificationRepository implements LearnerNotificationRep
         int updated = jdbc.update("""
             UPDATE learner_notification
             SET title = :title, body = :body, category = :category, target_audience = :targetAudience,
-                status = :status, published_at = :publishedAt, expires_at = :expiresAt, updated_at = now()
+                status = :status, published_at = :publishedAt, expires_at = :expiresAt,
+                action_route = :actionRoute, updated_at = now()
             WHERE id = :id
             """, params(item));
         if (updated == 0) return Optional.empty();
@@ -231,7 +232,8 @@ public class JdbcLearnerNotificationRepository implements LearnerNotificationRep
             .addValue("status", item.status())
             .addValue("publishedAt", item.publishedAt() == null ? null : item.publishedAt().atOffset(ZoneOffset.UTC), Types.TIMESTAMP_WITH_TIMEZONE)
             .addValue("expiresAt", item.expiresAt() == null ? null : item.expiresAt().atOffset(ZoneOffset.UTC), Types.TIMESTAMP_WITH_TIMEZONE)
-            .addValue("createdBy", item.createdBy());
+            .addValue("createdBy", item.createdBy())
+            .addValue("actionRoute", item.actionRoute());
     }
 
     private static LearnerNotification mapRow(ResultSet rs, boolean includeRecipients) throws SQLException {
@@ -243,7 +245,8 @@ public class JdbcLearnerNotificationRepository implements LearnerNotificationRep
             includeRecipients ? List.of((UUID[]) rs.getArray("recipients").getArray()) : List.of(),
             includeRecipients ? List.of((String[]) rs.getArray("recipient_labels").getArray()) : List.of(),
             !includeRecipients && rs.getBoolean("is_read"),
-            includeRecipients ? null : toInstant(rs.getTimestamp("learner_read_at"))
+            includeRecipients ? null : toInstant(rs.getTimestamp("learner_read_at")),
+            rs.getString("action_route")
         );
     }
 
