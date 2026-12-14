@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { levelProgress } from '@/features/progress/level-progress';
+import { buildLevelRoadmap, levelProgress } from '@/features/progress/level-progress';
 
 // Same first two steps as Core LevelProgressionTest's custom reward policy.
 const second = {
@@ -38,4 +38,36 @@ test('does not invent a progress bar for incomplete, invalid, or conflicting fie
     { xpToNextLevel: 1.5 }, { xpIntoCurrentLevel: Number.MAX_SAFE_INTEGER },
     { xpPerLevel: 100 }, { xp: 10, xpIntoCurrentLevel: 45, xpToNextLevel: 84 },
   ]) assert.equal(levelProgress({ ...second, ...patch }), null);
+});
+
+test('builds level roadmap matching LevelProgression XP curve and milestone diamond bonuses', () => {
+  const roadmap = buildLevelRoadmap({
+    level: 3,
+    maxLevel: 10,
+    baseXp: 100,
+    xpGrowthPerLevel: 15,
+    xpLevelMultiplier: 1.02,
+    milestoneInterval: 5,
+    milestoneDiamondBase: 15,
+    milestoneDiamondGrowth: 10,
+  });
+  assert.equal(roadmap.length, 10);
+  assert.deepEqual(roadmap[0], {
+    level: 1,
+    totalXp: 0,
+    stepXp: 100,
+    milestoneDiamonds: 0,
+    status: 'reached',
+  });
+  assert.deepEqual(roadmap[1], {
+    level: 2,
+    totalXp: 100,
+    stepXp: 117,
+    milestoneDiamonds: 0,
+    status: 'reached',
+  });
+  assert.equal(roadmap[2].status, 'current');
+  assert.equal(roadmap[4].milestoneDiamonds, 15);
+  assert.equal(roadmap[9].milestoneDiamonds, 25);
+  assert.equal(roadmap[9].stepXp, 0);
 });

@@ -2,8 +2,7 @@ import { useRouter } from 'expo-router';
 import { Square, SquareCheck } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pressable, View } from 'react-native';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { Icon } from '@/components/ui/icon';
@@ -54,7 +53,6 @@ export function ToeicModeSheet({
 }) {
   const { t } = useTranslation(['mobile', 'common']);
   const router = useRouter();
-  const insets = useSafeAreaInsets();
   const detail = useToeicCatalogDetail(item?.id ?? '', { enabled: Boolean(item?.id) });
   const resolved = detail.data ?? item;
 
@@ -120,12 +118,7 @@ export function ToeicModeSheet({
       title={item?.title ?? t('toeic.modeSheetTitle')}
       closeLabel={t('common:actions.close')}
     >
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerClassName="gap-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 20) }}
-        keyboardShouldPersistTaps="handled"
-      >
+      <View className="gap-4 pb-2">
         <View className="gap-2">
           <Text variant="subtitle">{t('toeic.chooseParts')}</Text>
           <View className="flex-row flex-wrap gap-1.5">
@@ -225,7 +218,7 @@ export function ToeicModeSheet({
             </Button>
           ) : null}
         </View>
-      </ScrollView>
+      </View>
     </Sheet>
   );
 }

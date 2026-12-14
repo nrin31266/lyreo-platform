@@ -13,7 +13,7 @@ import type { AuthoringJob } from './lesson-builder.types';
 
 type Call = AuthoringJob['usage'][number];
 function task(call: Call, operation: string) {
-  if (['GENERAL_LLM', 'REASONING_LLM'].includes(call.capability ?? '')) return 'LLM';
+  if (['GENERAL_LLM', 'REASONING_LLM', 'TUTOR_LLM'].includes(call.capability ?? '')) return 'LLM';
   if (call.capability === 'NLP' || ['LOCAL_NLP'].includes(call.provider)) return 'IPA';
   if (call.capability) return call.capability;
   return operation === 'CONTENT' && !/^(LOCAL|QWEN|KOKORO)/.test(call.provider) ? 'LLM' : operation;

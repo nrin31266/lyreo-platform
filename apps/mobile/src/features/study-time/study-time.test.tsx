@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
+import type { ApiClient } from '@/api/client';
 import { runRegisteredPurgeHandlers } from '@/api/purge-registry';
 import type { PlaybackController } from '@/media/types';
-import { practiceWriter, readPracticeMinutes } from './practice-store';
+import { flushPendingStudyTime, practiceWriter, readPracticeMinutes } from './practice-store';
 import { localMidnight } from './study-window';
 import { usePracticeActivity } from './use-practice-activity';
 import { useTodayStudyMinutes } from './use-today-study-minutes';
@@ -144,4 +145,29 @@ it('purge defeats late writes; broken or unavailable storage never reports a mad
   expect(await readPracticeMinutes('a', day)).toBeNull();
   jest.mocked(AsyncStorage.getItem).mockRejectedValueOnce(new Error('unavailable'));
   expect(await readPracticeMinutes('a', day)).toBeNull();
+});
+
+it('flushes accumulated study seconds to analytics with stable idempotency across retries', async () => {
+  const calls: { path: string; body: unknown; key?: string }[] = [];
+  let failOnce = true;
+  const client = {
+    request: jest.fn(async (path: string, init?: { body?: string; idempotencyKey?: string }) => {
+      calls.push({ path, body: JSON.parse(String(init?.body)), key: init?.idempotencyKey });
+      if (failOnce) {
+        failOnce = false;
+        throw new Error('offline');
+      }
+      return { activityDate: '2026-12-14', todayStudySeconds: 20 };
+    }),
+  } as unknown as ApiClient;
+  const write = practiceWriter('sync-user', client);
+  write({ day, ms: 20_000 });
+  await flushPendingStudyTime(client, 'sync-user', true);
+  await flushPendingStudyTime(client, 'sync-user', true);
+  expect(calls).toHaveLength(2);
+  expect(calls[0].path).toBe('/api/v1/analytics/study-time');
+  expect(calls[0].body).toEqual({ deltaSeconds: 20 });
+  expect(calls[1].key).toBe(calls[0].key);
+  await flushPendingStudyTime(client, 'sync-user', true);
+  expect(calls).toHaveLength(2);
 });

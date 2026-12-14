@@ -50,6 +50,7 @@ export type TutorQuestion = {
 };
 
 export const TUTOR_QUESTION_LIMIT = 2000;
+export const tutorLastConversationKey = (owner: string) => `lyreo:tutor:last-conversation:${owner}`;
 const CHAT = '/api/v1/chat';
 const conversations = `${CHAT}/conversations`;
 const detail = (id: string) => `${conversations}/${encodeURIComponent(id)}`;

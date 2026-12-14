@@ -1,17 +1,31 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
+import * as apiProvider from '@/api/api-provider';
+import type { ApiClient } from '@/api/client';
 import { useModalOverlayActive } from '@/components/ui/modal-overlay';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import type { PlaybackController } from '@/media/types';
-import { practiceWriter } from './practice-store';
+import { flushPendingStudyTime, practiceWriter } from './practice-store';
 import { createStudyWindow } from './study-window';
+
+function useSafeApiClient(): ApiClient | null {
+  if (typeof apiProvider.useOptionalApiClient === 'function') {
+    return apiProvider.useOptionalApiClient();
+  }
+  try {
+    return apiProvider.useApiClient();
+  } catch {
+    return null;
+  }
+}
 
 // Scope controls lifetime only. No content, keypresses, session or route identifiers
 // leave the screen. Call the returned function only for deliberate practice actions.
 export function usePracticeActivity(
   scope: string | undefined, player?: PlaybackController | null, recordingMs?: number,
 ) {
+  const client = useSafeApiClient();
   const gate = useOptionalLearnerGate();
   const owner = gate?.status === 'ready' && gate.onboarded ? gate.me.id : undefined;
   const blocked = useModalOverlayActive();
@@ -46,13 +60,14 @@ export function usePracticeActivity(
 
   useFocusEffect(useCallback(() => {
     if (!owner || !scope || blocked) return;
-    const window = createStudyWindow(practiceWriter(owner));
+    const window = createStudyWindow(practiceWriter(owner, client));
     meter.current = window;
     return () => {
       meter.current = null;
       window.pause();
+      void flushPendingStudyTime(client, owner, true);
     };
-  }, [owner, scope, blocked]));
+  }, [owner, scope, blocked, client]));
 
   const observe = useCallback<ReturnType<typeof createStudyWindow>['observe']>((kind, value) => {
     if (foreground.current) meter.current?.observe(kind, value);

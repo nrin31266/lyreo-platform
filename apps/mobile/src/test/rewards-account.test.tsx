@@ -1,3 +1,4 @@
+import { PortalHost } from '@rn-primitives/portal';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
@@ -13,10 +14,13 @@ import type { ApiClient } from '@/api/client';
 import { withAvatarJpeg } from '@/features/account/avatar-photo';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { NotificationsScreen } from '@/features/notifications/notifications-screen';
+import { MissionList } from '@/features/progress/mission-list';
 import { APP_ROUTES } from '@/navigation/routes';
 
+const mockSetLocale = jest.fn();
+const mockSetPreference = jest.fn();
 jest.mock('@/auth/use-session', () => ({ useSession: () => ({ signOut: jest.fn() }) }));
-jest.mock('@/providers/LocaleProvider', () => ({ useAppLocale: () => ({ locale: 'vi', setLocale: jest.fn() }) }));
+jest.mock('@/providers/LocaleProvider', () => ({ useAppLocale: () => ({ locale: 'vi', setLocale: mockSetLocale }) }));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: jest.fn() }));
 jest.mock('@/features/progress/learner-progress', () => ({ LearnerProgress: () => null }));
@@ -25,7 +29,10 @@ jest.mock('expo-image', () => ({ Image: 'ExpoImageFixture' }));
 jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: jest.fn(), launchCameraAsync: jest.fn(), launchImageLibraryAsync: jest.fn(),
 }));
-jest.mock('@/providers/AppThemeProvider', () => ({ useAppTheme: () => ({ colors: {} }) }));
+jest.mock('@/providers/AppThemeProvider', () => ({
+  useAppTheme: () => ({ colors: {}, preference: 'system', setPreference: mockSetPreference }),
+  useOptionalAppTheme: () => ({ colors: {}, preference: 'system', setPreference: mockSetPreference }),
+}));
 const mockNavigate = jest.fn();
 const mockPush = jest.fn();
 const mockDismiss = jest.fn();
@@ -74,7 +81,10 @@ function mount(element: ReactElement, request: jest.Mock, staleTime = 0) {
       <SafeAreaProvider initialMetrics={{
         frame: { x: 0, y: 0, width: 360, height: 720 },
         insets: { top: 24, left: 0, right: 0, bottom: 20 },
-      }}>{children}</SafeAreaProvider>
+      }}>
+        {children}
+        <PortalHost />
+      </SafeAreaProvider>
     </QueryClientProvider>
   ) });
 }
@@ -95,8 +105,7 @@ it('keeps the learning overview separate from mission queries and links to rewar
   expect(request.mock.calls.some(([path]) => path.startsWith('/api/v1/gamification/'))).toBe(false);
 });
 
-it('does not allow a duplicate claim after switching panels and keeps confirmation when refresh fails', async () => {
-  mockPanel = 'rewards';
+it('does not allow a duplicate claim after switching tabs and keeps confirmation when refresh fails', async () => {
   let resolveClaim!: () => void;
   const pending = new Promise<void>(resolve => { resolveClaim = resolve; });
   const mission = {
@@ -105,9 +114,6 @@ it('does not allow a duplicate claim after switching panels and keeps confirmati
   };
   let confirmed = false;
   const request = jest.fn(async (path: string) => {
-    if (path.endsWith('/summary')) return {
-      currentStreak: 2, level: 2, diamondBalance: 3, xpIntoCurrentLevel: 4, xpToNextLevel: 6, xp: 14, longestStreak: 3,
-    };
     if (path.endsWith('/claim')) {
       await pending;
       confirmed = true;
@@ -119,11 +125,11 @@ it('does not allow a duplicate claim after switching panels and keeps confirmati
     }
     return [];
   });
-  const view = await mount(<ProgressScreen />, request);
+  const view = await mount(<MissionList online />, request);
   const label = 'rewards.claimMission: Study a lesson';
   await fireEvent.press(await view.findByRole('button', { name: label }));
-  await fireEvent.press(view.getByRole('button', { name: 'rewards.achievements' }));
-  await fireEvent.press(view.getByRole('button', { name: 'rewards.missions' }));
+  await fireEvent.press(view.getByRole('tab', { name: 'rewards.periods.WEEKLY' }));
+  await fireEvent.press(view.getByRole('tab', { name: /rewards\.periods\.ONE_TIME/ }));
   const retry = await view.findByRole('button', { name: label });
   expect(retry.props.accessibilityState.disabled).toBe(true);
   await fireEvent.press(retry);
@@ -149,9 +155,11 @@ it('keeps loaded inbox pages on a single read and opens rewards without waiting 
   await fireEvent.press(await view.findByRole('button', { name: 'notifications.loadMore' }));
   await view.findByText('Older item');
   await fireEvent.press(view.getAllByRole('button', { name: 'notifications.open.REWARD' })[0]);
-  await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } }));
+  await waitFor(() => {
+    expect(mockNavigate).toHaveBeenCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } });
+    expect(view.queryByRole('button', { name: 'notifications.markRead' })).toBeNull();
+  });
   expect(view.getByText('Older item')).toBeTruthy();
-  expect(view.queryByRole('button', { name: 'notifications.markRead' })).toBeNull();
 });
 
 it('does not navigate if the learner changes filters while the read is pending', async () => {
@@ -181,13 +189,43 @@ it('links the learner profile to editing, photo, plan, progress and general sett
   const request = jest.fn(async () => ({ tier: 'FREE', entitlements: [] }));
   const view = await mount(<ProfileScreen />, request);
   expect(await view.findByText('tabs.planFree')).toBeTruthy();
+  expect(view.queryByText('profile.changeAvatar')).toBeNull();
+  await fireEvent.press(view.getByRole('button', { name: 'profile.changeAvatar' }));
+  expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.profileAvatar);
   for (const [label, href] of [
-    ['profile.changeAvatar', APP_ROUTES.profileAvatar], ['profile.edit', APP_ROUTES.profileEdit],
+    ['profile.edit', APP_ROUTES.profileEdit],
     ['plan.title', APP_ROUTES.plan], ['tabs.progressLink', APP_ROUTES.progress], ['settings.title', APP_ROUTES.settings],
   ]) {
     await fireEvent.press(view.getByText(label));
     expect(mockPush).toHaveBeenLastCalledWith(href);
   }
+  await fireEvent.press(view.getByText('settings.theme'));
+  await fireEvent.press(await view.findByRole('radio', { name: 'common:theme.dark' }));
+  expect(mockSetPreference).toHaveBeenCalledWith('dark');
+  await fireEvent.press(view.getByText('settings.language'));
+  await fireEvent.press(await view.findByRole('radio', { name: 'profile.languageEn' }));
+  expect(mockSetLocale).toHaveBeenCalledWith('en');
+});
+
+it('shows fallback gate.me.displayName when profile.displayName is null without emitting displayName in unrelated patches', async () => {
+  jest.mocked(useOptionalLearnerGate).mockReturnValue({
+    status: 'ready',
+    onboarded: true,
+    me: { id: 'learner', subject: 'id', email: 'learner@example.test', displayName: 'Dat2' },
+    profile: { userId: 'learner', onboarded: true, profile: { ...profile, displayName: null } },
+    reload: jest.fn(),
+    markOnboarded: saved,
+  });
+  const request = jest.fn(async () => ({ ...profile, displayName: null, toeicTargetScore: 900 }));
+  const view = await mount(<ProfileEditScreen />, request);
+  expect(view.getByDisplayValue('Dat2')).toBeTruthy();
+  expect(view.getByRole('button', { name: 'common:actions.save' }).props.accessibilityState.disabled).toBe(true);
+  await fireEvent.press(view.getByText('900'));
+  await fireEvent.press(view.getByRole('button', { name: 'common:actions.save' }));
+  await waitFor(() => expect(request).toHaveBeenCalledWith('/api/v1/learner/profile', {
+    method: 'PATCH',
+    body: '{"toeicTargetScore":900}',
+  }));
 });
 
 it('rejects an invalid target and clears just the TOEIC score without overwriting other settings or navigating after blur', async () => {

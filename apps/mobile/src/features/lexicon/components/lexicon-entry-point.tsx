@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { ArrowUpRight, BookOpen, Search } from 'lucide-react-native';
+import { ArrowUpRight, Book, Search } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
@@ -30,7 +30,7 @@ export function LexiconEntryPoint({ compact = false }: { compact?: boolean }) {
     <Card padding="lg" className="gap-4 border-primary/20 bg-primary-subtle" onPress={() => router.push(buildLexiconSearchRoute())} accessibilityLabel={t('lexicon.open')}>
       <View className="flex-row items-center justify-between">
         <View className="h-12 w-12 items-center justify-center rounded-lg bg-surface">
-          <Icon icon={BookOpen} tone="primary" size="navigation" />
+          <Icon icon={Book} tone="primary" size="navigation" />
         </View>
         <Icon icon={ArrowUpRight} tone="primary" />
       </View>

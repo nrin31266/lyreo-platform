@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { BarChart3, BookOpen, FileText, History, Play, Trash2 } from 'lucide-react-native';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { BarChart3, BookOpenText, FileText, History, Play, Trash2 } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -92,6 +92,10 @@ export function PracticeHubScreen({ selection }: {
 
   const [localTab, setLocalTab] = useState<PracticeDomainTab>('grammar');
   const domainTab = selection?.domain ?? localTab;
+  const [toeicMounted, setToeicMounted] = useState(domainTab === 'toeic');
+  useEffect(() => {
+    if (domainTab === 'toeic') setToeicMounted(true);
+  }, [domainTab]);
   const [browseMode, setBrowseMode] = useState<GrammarBrowseMode>('topic');
   const [lockedItem, setLockedItem] = useState<GrammarCatalogItem | null>(null);
   const [manualRefreshing, setManualRefreshing] = useState(false);
@@ -103,7 +107,7 @@ export function PracticeHubScreen({ selection }: {
     { domain: 'grammar', status: 'OPEN', size: 5 },
     { enabled: domainTab === 'grammar' },
   );
-  const { refetch: refetchOpenSessions } = openSessionsQuery;
+  const { refetch: refetchOpenSessions, dataUpdatedAt: openSessionsUpdatedAt } = openSessionsQuery;
   const didMountRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -111,10 +115,10 @@ export function PracticeHubScreen({ selection }: {
         didMountRef.current = true;
         return;
       }
-      if (domainTab === 'grammar') {
+      if (domainTab === 'grammar' && Date.now() - openSessionsUpdatedAt > 15_000) {
         void refetchOpenSessions();
       }
-    }, [domainTab, refetchOpenSessions]),
+    }, [domainTab, openSessionsUpdatedAt, refetchOpenSessions]),
   );
 
   const confirmDiscard = useCallback(async () => {
@@ -183,7 +187,7 @@ export function PracticeHubScreen({ selection }: {
 
   const grammarModeOptions = useMemo(
     () => [
-      { value: 'topic' as const, label: t('grammar.modes.topic'), icon: BookOpen },
+      { value: 'topic' as const, label: t('grammar.modes.topic'), icon: BookOpenText },
       { value: 'difficulty' as const, label: t('grammar.modes.difficulty'), icon: BarChart3 },
       { value: 'bank' as const, label: t('grammar.modes.bank'), icon: FileText },
     ],
@@ -246,6 +250,18 @@ export function PracticeHubScreen({ selection }: {
     }
     setBrowseMode('difficulty');
   }, [difficultyItems, handleQuickStartDifficulty]);
+
+  const quickPart5 = useMemo(() => difficultyItems.map((item, index) => (
+    <GrammarDifficultyCard
+      key={item.level}
+      item={item}
+      grouped
+      isFirst={index === 0}
+      isLast={index === difficultyItems.length - 1}
+      onPress={handleOpenDifficulty}
+      onQuickStart={handleQuickStartDifficulty}
+    />
+  )), [difficultyItems, handleOpenDifficulty, handleQuickStartDifficulty]);
 
   const handleLoadMore = useCallback(() => {
     if (catalogQuery.hasNextPage && !catalogQuery.isFetchingNextPage) {
@@ -427,103 +443,105 @@ export function PracticeHubScreen({ selection }: {
         />
       </View>
 
-      {domainTab === 'toeic' ? (
-        <ToeicHubTab quickPart5={difficultyItems.map((item, index) => (
-          <GrammarDifficultyCard key={item.level} item={item} grouped
-            isFirst={index === 0} isLast={index === difficultyItems.length - 1}
-            onPress={handleOpenDifficulty} onQuickStart={handleQuickStartDifficulty} />
-        ))} />
-      ) : isDifficultyMode ? (
-        <FlatList
-          data={difficultyItems}
-          keyExtractor={(item) => `difficulty-${item.level}`}
-          showsVerticalScrollIndicator={false}
-          refreshing={manualRefreshing}
-          onRefresh={() => void handleRefresh()}
-          contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
-          ListHeaderComponent={grammarHeader}
-          renderItem={({ item, index }) => (
-            <GrammarDifficultyCard
-              item={item}
-              grouped
-              isFirst={index === 0}
-              isLast={index === difficultyItems.length - 1}
-              onPress={handleOpenDifficulty}
-              onQuickStart={handleQuickStartDifficulty}
-            />
-          )}
-          ListEmptyComponent={
-            isLoading ? (
-              <GrammarListSkeleton rows={4} />
-            ) : isError ? (
-              <ErrorState
-                message={t(grammarErrorKey(error))}
-                onRetry={() => void difficultyQuery.refetch()}
-              />
-            ) : (
-              <EmptyState
-                title={t('grammar.emptyTitle')}
-                message={t('grammar.emptyMessage')}
-                icon={<Mascot mood="empty-chest" size="sm" />}
-              />
-            )
-          }
-        />
-      ) : (
-        <FlatList
-          data={listEntries}
-          keyExtractor={(entry) => entry.key}
-          showsVerticalScrollIndicator={false}
-          refreshing={manualRefreshing}
-          onRefresh={() => void handleRefresh()}
-          onEndReached={handleLoadMore}
-          onEndReachedThreshold={0.4}
-          contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
-          ListHeaderComponent={grammarHeader}
-          renderItem={({ item: entry }) => {
-            if (entry.kind === 'section') {
-              return (
-                <View className="pb-1.5 pt-2.5">
-                  <SectionHeader title={entry.title} />
-                </View>
-              );
-            }
-            return (
-              <GrammarCatalogRow
-                item={entry.item}
+      {toeicMounted ? (
+        <View style={{ display: domainTab === 'toeic' ? 'flex' : 'none', flex: 1 }}>
+          <ToeicHubTab quickPart5={quickPart5} />
+        </View>
+      ) : null}
+
+      <View style={{ display: domainTab === 'grammar' ? 'flex' : 'none', flex: 1 }}>
+        {isDifficultyMode ? (
+          <FlatList
+            data={difficultyItems}
+            keyExtractor={(item) => `difficulty-${item.level}`}
+            showsVerticalScrollIndicator={false}
+            refreshing={manualRefreshing}
+            onRefresh={() => void handleRefresh()}
+            contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
+            ListHeaderComponent={grammarHeader}
+            renderItem={({ item, index }) => (
+              <GrammarDifficultyCard
+                item={item}
                 grouped
-                isFirst={entry.isFirst}
-                isLast={entry.isLast}
-                locked={isGrammarCatalogLocked(entry.item, entitlements)}
-                onPress={handleOpenCatalog}
+                isFirst={index === 0}
+                isLast={index === difficultyItems.length - 1}
+                onPress={handleOpenDifficulty}
+                onQuickStart={handleQuickStartDifficulty}
               />
-            );
-          }}
-          ListFooterComponent={
-            catalogQuery.isFetchingNextPage ? (
-              <View className="py-4">
-                <LoadingState label={t('grammar.loadingMore')} />
-              </View>
-            ) : null
-          }
-          ListEmptyComponent={
-            isLoading ? (
-              <GrammarListSkeleton rows={4} />
-            ) : isError ? (
-              <ErrorState
-                message={t(grammarErrorKey(error))}
-                onRetry={() => void catalogQuery.refetch()}
-              />
-            ) : (
-              <EmptyState
-                title={t('grammar.emptyTitle')}
-                message={t('grammar.emptyMessage')}
-                icon={<Mascot mood="empty-chest" size="sm" />}
-              />
-            )
-          }
-        />
-      )}
+            )}
+            ListEmptyComponent={
+              isLoading ? (
+                <GrammarListSkeleton rows={4} />
+              ) : isError ? (
+                <ErrorState
+                  message={t(grammarErrorKey(error))}
+                  onRetry={() => void difficultyQuery.refetch()}
+                />
+              ) : (
+                <EmptyState
+                  title={t('grammar.emptyTitle')}
+                  message={t('grammar.emptyMessage')}
+                  icon={<Mascot mood="empty-chest" size="sm" />}
+                />
+              )
+            }
+          />
+        ) : (
+          <FlatList
+            data={listEntries}
+            keyExtractor={(entry) => entry.key}
+            showsVerticalScrollIndicator={false}
+            refreshing={manualRefreshing}
+            onRefresh={() => void handleRefresh()}
+            onEndReached={handleLoadMore}
+            onEndReachedThreshold={0.4}
+            contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
+            ListHeaderComponent={grammarHeader}
+            renderItem={({ item: entry }) => {
+              if (entry.kind === 'section') {
+                return (
+                  <View className="pb-1.5 pt-2.5">
+                    <SectionHeader title={entry.title} />
+                  </View>
+                );
+              }
+              return (
+                <GrammarCatalogRow
+                  item={entry.item}
+                  grouped
+                  isFirst={entry.isFirst}
+                  isLast={entry.isLast}
+                  locked={isGrammarCatalogLocked(entry.item, entitlements)}
+                  onPress={handleOpenCatalog}
+                />
+              );
+            }}
+            ListFooterComponent={
+              catalogQuery.isFetchingNextPage ? (
+                <View className="py-4">
+                  <LoadingState label={t('grammar.loadingMore')} />
+                </View>
+              ) : null
+            }
+            ListEmptyComponent={
+              isLoading ? (
+                <GrammarListSkeleton rows={4} />
+              ) : isError ? (
+                <ErrorState
+                  message={t(grammarErrorKey(error))}
+                  onRetry={() => void catalogQuery.refetch()}
+                />
+              ) : (
+                <EmptyState
+                  title={t('grammar.emptyTitle')}
+                  message={t('grammar.emptyMessage')}
+                  icon={<Mascot mood="empty-chest" size="sm" />}
+                />
+              )
+            }
+          />
+        )}
+      </View>
 
       <UpgradePromptSheet
         open={lockedItem !== null}

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowRight, BookOpen, Lock, MessageCircleQuestion } from 'lucide-react-native';
+import { ArrowRight, Book, Lock, MessageCircleQuestion } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SectionList, View } from 'react-native';
@@ -91,7 +91,7 @@ export function CurriculumListScreen() {
         {tools ? (
           <View className="ml-auto flex-row">
             <IconButton accessibilityLabel={t('studyTools.lookup')} onPress={tools.onLookup}
-              icon={<Icon icon={BookOpen} tone="primary" />} />
+              icon={<Icon icon={Book} tone="primary" />} />
             <IconButton accessibilityLabel={t('chat.askAi')} onPress={tools.onAsk}
               icon={<Icon icon={MessageCircleQuestion} tone="primary" />} />
           </View>

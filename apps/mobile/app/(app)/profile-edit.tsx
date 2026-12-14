@@ -36,14 +36,25 @@ export default function ProfileEditScreen() {
   const { t } = useTranslation('mobile');
   const gate = useOptionalLearnerGate();
   const profile = gate?.status === 'ready' ? gate.profile.profile : null;
+  const fallbackName = gate?.status === 'ready' ? gate.me.displayName : null;
   return <Screen contentWidth="form" keyboardAware>
     <BackButton label={t('tabs.profileTitle')} fallbackHref={APP_ROUTES.profile} />
     <ScreenHeader title={t('profile.edit')} />
-    {profile && gate ? <ProfileForm key={profile.learnerId} profile={profile} onSaved={gate.markOnboarded} /> : <ErrorState />}
+    {profile && gate ? (
+      <ProfileForm key={profile.learnerId} profile={profile} fallbackName={fallbackName} onSaved={gate.markOnboarded} />
+    ) : <ErrorState />}
   </Screen>;
 }
 
-function ProfileForm({ profile: source, onSaved }: { profile: LearnerProfileDto; onSaved: (profile: LearnerProfileDto) => void }) {
+function ProfileForm({
+  profile: source,
+  fallbackName,
+  onSaved,
+}: {
+  profile: LearnerProfileDto;
+  fallbackName?: string | null;
+  onSaved: (profile: LearnerProfileDto) => void;
+}) {
   const { t } = useTranslation(['mobile', 'common']);
   const client = useApiClient();
   const online = useQueryOnline();
@@ -51,7 +62,8 @@ function ProfileForm({ profile: source, onSaved }: { profile: LearnerProfileDto;
   const navigation = useNavigation();
   // Compare edits with the originally displayed values, not a background profile refresh.
   const [profile] = useState(source);
-  const [name, setName] = useState(profile.displayName ?? '');
+  const initialDisplayName = profile.displayName?.trim() || fallbackName?.trim() || '';
+  const [name, setName] = useState(initialDisplayName);
   const [minutes, setMinutes] = useState(String(profile.dailyMinutes));
   const [target, setTarget] = useState(profile.toeicTargetScore?.toString() ?? '');
   const [choices, setChoices] = useState({ goal: profile.goal, currentLevel: profile.currentLevel, focusArea: profile.focusArea ?? 'NONE' });
@@ -81,7 +93,7 @@ function ProfileForm({ profile: source, onSaved }: { profile: LearnerProfileDto;
   const displayName = name.trim() || null;
   const focusArea = choices.focusArea === 'NONE' ? null : choices.focusArea;
   const patch: LearnerProfileEdit = {};
-  if (displayName !== profile.displayName) patch.displayName = displayName;
+  if (name.trim() !== initialDisplayName) patch.displayName = displayName;
   if (choices.goal !== profile.goal) patch.goal = choices.goal;
   if (choices.currentLevel !== profile.currentLevel) patch.currentLevel = choices.currentLevel;
   if (focusArea !== profile.focusArea) patch.focusArea = focusArea;
@@ -141,7 +153,12 @@ function ProfileForm({ profile: source, onSaved }: { profile: LearnerProfileDto;
     {!online ? <Text variant="caption" accessibilityLiveRegion="polite">{t('profile.offline')}</Text>
       : save.isError ? <Text variant="caption" className="text-destructive" accessibilityLiveRegion="polite">{t('profile.saveFailed')}</Text> : null}
     <Button disabled={!online || !changed} loading={save.isPending} onPress={() => void submit()}>{t('common:actions.save')}</Button>
-    <Sheet open={Boolean(selector)} title={selector ? t(`profile.${selector}`) : ''} onClose={() => setSelector(null)}>
+    <Sheet
+      open={Boolean(selector)}
+      title={selector ? t(`profile.${selector}`) : ''}
+      closeLabel={t('common:actions.close')}
+      onClose={() => setSelector(null)}
+    >
       {selector ? <RadioGroup value={choices[selector]} accessibilityLabel={t(`profile.${selector}`)}
         options={selectors[selector].map(value => ({ value, label: label(selector, value) }))}
         onValueChange={value => {

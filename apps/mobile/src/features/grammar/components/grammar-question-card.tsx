@@ -1,5 +1,5 @@
 import {
-  BookOpen,
+  Book,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -246,7 +246,7 @@ export function GrammarQuestionCard({
                       <Button
                         size="sm"
                         variant="outline"
-                        leftIcon={<Icon icon={BookOpen} size="inline" tone="primary" />}
+                        leftIcon={<Icon icon={Book} size="inline" tone="primary" />}
                         onPress={onOpenLexicon}
                       >
                         {t('grammar.review.openLexicon')}

@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createStudyWindow, localMidnight, measuredMinutes, type PracticeDay } from './study-window';
+import {
+  createStudyWindow, formatCompactStudyMinutes, formatCompactStudySeconds, localMidnight, measuredMinutes,
+  type PracticeDay,
+} from './study-window';
 
 const noon = new Date(2026, 4, 15, 12).getTime();
 const day = localMidnight(noon);
@@ -62,4 +65,13 @@ test('only wall time between progressing media readings counts, cap unattended p
   observe('record', 1800, noon + 122_800, 122_800);
   pause();
   assert.deepEqual(saved.at(-1), { day, ms: 1800 });
+});
+
+test('compact study duration formats minutes and hours cleanly', () => {
+  assert.equal(formatCompactStudyMinutes(null), '0m');
+  assert.equal(formatCompactStudyMinutes(0), '0m');
+  assert.equal(formatCompactStudyMinutes(45), '45m');
+  assert.equal(formatCompactStudyMinutes(60), '1h');
+  assert.equal(formatCompactStudyMinutes(63), '1h3m');
+  assert.equal(formatCompactStudySeconds(3780), '1h3m');
 });

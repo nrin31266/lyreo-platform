@@ -276,22 +276,18 @@ it('shows starter TOEIC shortcuts on empty search, hides exact headword match li
   await view.unmount();
 });
 
-it('offers forms and the current reading source without obscuring the definition', async () => {
+it('auto-expands all sense groups and offers forms without obscuring the definition with footer attribution', async () => {
   jest.mocked(useApiClient).mockReturnValue({ request: jest.fn().mockResolvedValue(entry()) });
   const { Wrapper } = harness();
   const view = await render(<Wrapper><LexiconEntryScreen target={{ entryId }} /></Wrapper>);
   expect(await view.findByText('di chuyển')).toBeTruthy();
   expect(view.queryByText('went')).toBeNull();
+  expect(view.queryByRole('button', { name: 'lexicon.attribution' })).toBeNull();
   expect(view.queryByText('Test source license')).toBeNull();
   await fireEvent.press(view.getByRole('button', { name: 'lexicon.forms' }));
   expect(view.getByText('went')).toBeTruthy();
   expect(view.getByText('past')).toBeTruthy();
-  await fireEvent.press(view.getByRole('button', { name: 'lexicon.attribution' }));
-  expect(view.getByText('Test source license')).toBeTruthy();
-  expect(view.getByText('lexicon.sourceVi')).toBeTruthy();
-  expect(view.queryByText('lexicon.sourceEn')).toBeNull();
   await fireEvent.press(view.getByRole('tab', { name: 'lexicon.modeEn' }));
-  expect(view.queryByText('lexicon.sourceVi')).toBeNull();
-  expect(view.getByText('lexicon.sourceEn')).toBeTruthy();
+  expect(await view.findByText('To move.')).toBeTruthy();
   await view.unmount();
 });

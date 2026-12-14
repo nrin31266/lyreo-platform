@@ -16,9 +16,22 @@ import { mobileI18n } from '../i18n';
 import { AppThemeProvider } from './AppThemeProvider';
 import { LocaleProvider } from './LocaleProvider';
 
-export function AppProviders({ children }: PropsWithChildren) {
+function ModalBackgroundContainer({ children }: PropsWithChildren) {
   const modalActive = useModalOverlayActive();
 
+  return (
+    <View
+      collapsable={false}
+      style={{ flex: 1 }}
+      accessibilityElementsHidden={modalActive}
+      importantForAccessibility={modalActive ? 'no-hide-descendants' : 'auto'}
+    >
+      {children}
+    </View>
+  );
+}
+
+export function AppProviders({ children }: PropsWithChildren) {
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <KeyboardProvider>
@@ -29,13 +42,7 @@ export function AppProviders({ children }: PropsWithChildren) {
                 <ToastProvider>
                   <SessionProvider>
                     <ApiProvider>
-                      <View
-                        className="flex-1"
-                        accessibilityElementsHidden={modalActive}
-                        importantForAccessibility={modalActive ? 'no-hide-descendants' : 'auto'}
-                      >
-                        {children}
-                      </View>
+                      <ModalBackgroundContainer>{children}</ModalBackgroundContainer>
                       <PortalHost />
                     </ApiProvider>
                   </SessionProvider>

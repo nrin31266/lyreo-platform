@@ -1,3 +1,4 @@
+import { PortalHost } from '@rn-primitives/portal';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement, ReactNode } from 'react';
@@ -55,7 +56,10 @@ function renderScreen(screen: ReactElement) {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
   return render(<QueryClientProvider client={client}>
-    <SafeAreaProvider initialMetrics={metrics}>{screen}</SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={metrics}>
+      {screen}
+      <PortalHost />
+    </SafeAreaProvider>
   </QueryClientProvider>);
 }
 
@@ -174,28 +178,23 @@ it.each([
   } as unknown as ReturnType<typeof useApiClient>);
 
   const view = await renderScreen(<HomeScreen />);
-  expect(view.getByText('Lyreo')).toBeTruthy();
   expect(view.getByText(`home.greeting: ${expectedName}`)).toBeTruthy();
-  expect(view.getByText('home.dailyGoal')).toBeTruthy();
+  expect(view.getByText('0m')).toBeTruthy();
   expect(await view.findByText('7')).toBeTruthy();
   expect(view.getByText('home.levelLabel')).toBeTruthy();
   const progress = view.getByRole('button', {
-    name: 'home.metricLevel, home.levelEarned, home.levelRemaining, home.metricStreak, home.metricDiamonds',
+    name: 'home.metricLevel, home.levelEarned, home.levelRemaining',
   });
   await fireEvent.press(progress);
   expect(mockPush).toHaveBeenLastCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } });
-  expect(view.queryByText('tabs.learnProgressCta')).toBeNull();
-  await fireEvent.press(view.getByRole('button', { name: 'home.weekTitle' }));
+  expect(view.getByText('3')).toBeTruthy();
+  expect(view.getByText('5')).toBeTruthy();
   await fireEvent.press(view.getByRole('button', { name: 'tabs.learnProgressCta' }));
   expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.progress);
-  expect(view.queryByRole('button', { name: 'notifications.unreadLabel' })).toBeNull();
-  await fireEvent.press(view.getByRole('button', { name: 'home.notifications, home.noUnread' }));
-  expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.tabs.notifications);
-  await fireEvent.press(view.getByText('vocabularyHub.notebookTab'));
-  expect(mockNavigate).toHaveBeenLastCalledWith({ pathname: APP_ROUTES.tabs.vocabulary, params: { view: 'notebook' } });
-  const avatarButton = view.getByRole('button', {
-    name: isPlus ? 'tabs.profileTitle, entitlement.badges.plus' : 'tabs.profileTitle',
-  });
+  await fireEvent.press(view.getByRole('button', { name: /rewards\.missions/ }));
+  await fireEvent.press(await view.findByRole('button', { name: 'home.seeRewards' }));
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } });
+  const avatarButton = view.getByRole('button', { name: `home.greeting: ${expectedName}` });
   if (avatarPreset) {
     const [portrait] = avatarButton.queryAll(node => node.type === 'ExpoImageFixture');
     expect(portrait.props.source).toEqual(learnerAvatarPresets.get(avatarPreset));
@@ -204,17 +203,14 @@ it.each([
   }
   await fireEvent.press(avatarButton);
   expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.profile);
-  expect(view.getAllByText(/^home\.streak:/)).toHaveLength(1);
-  expect(view.getByText('home.streak: 3')).toBeTruthy();
+  expect(view.queryByText(/^home\.streak:/)).toBeNull();
   expect(view.queryByText('home.xp')).toBeNull();
   expect(view.queryByText('learner@example.test')).toBeNull();
   expect(view.queryByText('home.devTools')).toBeNull();
-  await fireEvent.press(view.getByRole('button', { name: 'home.shortcutLessons' }));
-  expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.tabs.learn);
+  await fireEvent.press(view.getByRole('button', { name: 'curriculum.title' }));
+  expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.curriculum);
   if (hasNext) {
     expect(view.getByText('Travel listening')).toBeTruthy();
-    await fireEvent.press(view.getByRole('button', { name: 'home.allPaths' }));
-    expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.curriculum);
     await fireEvent.press(view.getByRole('button', { name: 'home.viewPath' }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: '/(app)/curriculum/[pathId]', params: { pathId: 'path-1' },
@@ -226,8 +222,7 @@ it.each([
     })));
   } else {
     expect(view.getByRole('link', { name: 'home.explorePaths' })).toBeTruthy();
-    expect(view.getByText(hasHistory || goal === 'UNDECIDED' ? 'curriculum.title' : 'home.starterTitle')).toBeTruthy();
+    expect(view.getAllByText(hasHistory || goal === 'UNDECIDED' ? 'curriculum.title' : 'home.starterTitle').length).toBeGreaterThanOrEqual(1);
     expect(view.queryByText('home.continueTitle')).toBeNull();
-    expect(view.queryByText('home.allPaths')).toBeNull();
   }
 });

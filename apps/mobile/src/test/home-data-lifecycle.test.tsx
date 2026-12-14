@@ -1,10 +1,11 @@
+import { PortalHost } from '@rn-primitives/portal';
 import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
-import { DailyWord, useHomeDay } from '@/features/home/home-highlights';
+import { DailyWord, HomeInbox, useHomeDay } from '@/features/home/home-highlights';
 import { nextMission, dailyUnit, DAY_MS } from '@/features/home/home-model';
 import { HomeScreen } from '@/features/home/home-screen';
 import { HomeLevel, TodayMinutes } from '@/features/home/home-today';
@@ -75,6 +76,7 @@ async function renderContinuation(continuation: () => Promise<unknown>, pathDeta
       frame: { x: 0, y: 0, width: 320, height: 640 }, insets: { top: 24, left: 0, right: 0, bottom: 18 },
     }}>
       <HomeScreen />
+      <PortalHost />
     </SafeAreaProvider>
   </QueryClientProvider>);
   return { cache, view };
@@ -111,7 +113,7 @@ it('keeps paths reachable on failure, marks a stale continuation and recovers wi
     .mockResolvedValueOnce({ ...next, itemId: 'item-2', contentTitle: 'Boarding' });
   const { cache, view } = await renderContinuation(continuation);
   try {
-    await fireEvent.press(view.getByRole('button', { name: 'home.allPaths' }));
+    await fireEvent.press(view.getByRole('button', { name: 'curriculum.title' }));
     expect(mockPush).toHaveBeenCalledWith(APP_ROUTES.curriculum);
     await act(async () => { rejectFirstLoad(new Error('First load failed')); });
     expect(await view.findByText('home.continueUnavailable')).toBeTruthy();
@@ -129,7 +131,7 @@ it('keeps paths reachable on failure, marks a stale continuation and recovers wi
     await act(async () => { onlineManager.setOnline(true); });
     expect(await view.findByText('home.continueStale')).toBeTruthy();
     expect(view.getByText('Checking in')).toBeTruthy();
-    expect(view.getByRole('button', { name: 'home.allPaths' })).toBeTruthy();
+    expect(view.getByRole('button', { name: 'curriculum.title' })).toBeTruthy();
     await fireEvent.press(view.getByRole('button', { name: 'common:actions.retry' }));
     expect(await view.findByText('Boarding')).toBeTruthy();
     expect(view.queryByText('home.continueStale')).toBeNull();
@@ -176,7 +178,7 @@ it('coalesces hidden Home invalidations and shows the new level and due count on
     expect(await view.findByText('7')).toBeTruthy();
     expect(await view.findByText('home.reviewCount: 3')).toBeTruthy();
     expect(await view.findByText('apple')).toBeTruthy();
-    expect(calls).not.toContain('/api/v1/analytics/overview');
+    expect(await view.findByText('home.weekEmpty')).toBeTruthy();
     calls.length = 0;
     mockFocused = false;
     await view.rerender(screen());
@@ -202,13 +204,10 @@ it('coalesces hidden Home invalidations and shows the new level and due count on
     expect(await view.findByText('9')).toBeTruthy();
     expect(await view.findByText('home.reviewCount: 1')).toBeTruthy();
     expect(calls.sort()).toEqual([
-      '/api/v1/curriculum/continue', '/api/v1/entitlements', '/api/v1/gamification/missions', '/api/v1/gamification/summary',
-      '/api/v1/vocabulary/due', '/api/v1/vocabulary/packs', `/api/v1/vocabulary/packs/${packId}`, `/api/v1/vocabulary/units/${unit.id}`,
+      '/api/v1/analytics/overview', '/api/v1/curriculum/continue', '/api/v1/entitlements',
+      '/api/v1/gamification/missions', '/api/v1/gamification/summary', '/api/v1/vocabulary/due',
+      '/api/v1/vocabulary/packs', `/api/v1/vocabulary/packs/${packId}`, `/api/v1/vocabulary/units/${unit.id}`,
     ]);
-    calls.length = 0;
-    await fireEvent.press(view.getByText('home.weekTitle'));
-    expect(await view.findByText('home.weekEmpty')).toBeTruthy();
-    expect(calls).toEqual(['/api/v1/analytics/overview']);
   } finally {
     mockFocused = true;
     await view.unmount();
@@ -220,10 +219,11 @@ it('surfaces a due review and links a real claimable mission without auto-claimi
   const { cache, view } = await renderContinuation(async () => ({ hasNext: false }));
   try {
     expect(await view.findByText('home.reviewCount: 1')).toBeTruthy();
-    expect(await view.findByText('home.readyReward')).toBeTruthy();
+    expect(await view.findByText('rewards.ready')).toBeTruthy();
     expect(view.getByText('Claim me')).toBeTruthy();
     expect(mockPush).not.toHaveBeenCalled();
     await fireEvent.press(view.getByText('Claim me'));
+    await fireEvent.press(await view.findByRole('button', { name: 'home.seeRewards' }));
     expect(mockPush).toHaveBeenLastCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } });
     await fireEvent.press(view.getByText('vocabularyHub.dueReminderCta'));
     expect(mockPush).toHaveBeenLastCalledWith(expect.objectContaining({ pathname: APP_ROUTES.vocabulary.due }));
@@ -411,10 +411,20 @@ it('shows remaining XP from the current level, announces both figures and never 
 });
 
 it('caps only the visual unread badge and clears it after reading the inbox', async () => {
-  const { cache, view } = await renderContinuation(async () => next);
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 30_000, gcTime: Infinity } } });
+  jest.mocked(useApiClient).mockReturnValue({
+    request: jest.fn(async () => ({ unreadCount: 137 })),
+  } as unknown as ReturnType<typeof useApiClient>);
+  const view = await render(
+    <QueryClientProvider client={cache}>
+      <SafeAreaProvider initialMetrics={{
+        frame: { x: 0, y: 0, width: 320, height: 640 }, insets: { top: 24, left: 0, right: 0, bottom: 18 },
+      }}>
+        <HomeInbox />
+      </SafeAreaProvider>
+    </QueryClientProvider>,
+  );
   try {
-    await view.findByText('Checking in');
-    await act(async () => { cache.setQueryData(queryKeys.notifications.unreadCount(), { unreadCount: 137 }); });
     expect(await view.findByRole('button', { name: 'home.notifications, home.unread: 137' })).toBeTruthy();
     expect(view.getByText('99+', { includeHiddenElements: true })).toBeTruthy();
     await act(async () => { cache.setQueryData(queryKeys.notifications.unreadCount(), { unreadCount: 0 }); });
@@ -427,18 +437,17 @@ it('never converts weekly activity or a server streak into today’s measured mi
   const { cache, view } = await renderContinuation(async () => next);
   try {
     await view.findByText('Checking in');
+    await view.findByText('home.weekEmpty');
     await act(async () => {
       cache.setQueryData(queryKeys.analytics.overview(), { hasHistory: true, week: {
         activeDays: 5, lessonCount: 4, vocabularyReviewCount: 11, grammarAnswerCount: 21, toeicQuestionCount: 37,
       } });
       cache.setQueryData(queryKeys.gamification.summary(), { currentStreak: 2, studiedToday: true, level: 7, diamondBalance: 3 });
     });
-    expect(view.getByText('home.notRecorded')).toBeTruthy();
+    expect(view.getByRole('button', { name: 'home.notRecorded' })).toBeTruthy();
+    expect(view.getByText('0m')).toBeTruthy();
     expect(view.queryByText(/home.timeSpent/)).toBeNull();
-    expect(view.queryByText('37')).toBeNull();
-    await fireEvent.press(view.getByRole('button', { name: 'home.weekTitle' }));
-    expect(view.getByText('37')).toBeTruthy();
-    expect(view.getByText('home.notRecorded')).toBeTruthy();
+    expect(await view.findByText('37')).toBeTruthy();
     expect(view.getByText('home.levelUnknown')).toBeTruthy();
   } finally { await view.unmount(); cache.clear(); }
 });

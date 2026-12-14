@@ -74,7 +74,7 @@ export function PracticeResumeBanner({
     refetchOnMount: true,
   });
 
-  const { refetch } = query;
+  const { refetch, dataUpdatedAt } = query;
   const didMountRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -82,8 +82,10 @@ export function PracticeResumeBanner({
         didMountRef.current = true;
         return;
       }
-      void refetch();
-    }, [refetch]),
+      if (Date.now() - dataUpdatedAt > 15_000) {
+        void refetch();
+      }
+    }, [dataUpdatedAt, refetch]),
   );
 
   const items = Array.isArray(query.data?.items) ? query.data.items : [];

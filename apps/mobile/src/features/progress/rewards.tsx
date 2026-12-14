@@ -1,9 +1,9 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
-import { ArrowDownLeft, ArrowUpRight, Award, Flame, Gem, LockKeyhole } from 'lucide-react-native';
+import { ArrowDownLeft, ArrowUpRight, Award, CheckCircle2, Flame, Gem, LockKeyhole, Trophy } from 'lucide-react-native';
 import { useCallback, useMemo, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
@@ -11,6 +11,7 @@ import { useQueryOnline } from '@/api/use-query-online';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
@@ -18,14 +19,15 @@ import { ProgressBar } from '@/components/ui/progress-bar';
 import { ListSection } from '@/components/ui/list-section';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
+import { UnderlineTabs } from '@/components/ui/underline-tabs';
 import { cn } from '@/lib/utils';
-import { levelProgress } from './level-progress';
-import { MissionList } from './mission-list';
+import { buildLevelRoadmap, levelProgress } from './level-progress';
+import { RewardPills } from './mission-list';
 import {
   getAchievementBadge, getAchievements, getLedger, getRewardSummary, REWARD_FRESH_MS, type Achievement, type RewardSummary,
 } from './gamification-api';
 
-const panels = ['missions', 'achievements', 'ledger'] as const;
+const panels = ['levels', 'achievements', 'ledger'] as const;
 const utcDay = (time: number) => Math.floor(time / 86_400_000);
 
 function RewardOverview({ data, currentDay, onOpenLedger }: {
@@ -36,7 +38,7 @@ function RewardOverview({ data, currentDay, onOpenLedger }: {
   const { t, i18n } = useTranslation('mobile');
   const number = useMemo(() => new Intl.NumberFormat(i18n.resolvedLanguage), [i18n.resolvedLanguage]);
   const progress = levelProgress(data);
-  return <Card className="gap-2 rounded-md">
+  return <Card className="gap-2.5 rounded-2xl border-border/70 bg-surface">
     <View className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
       <View className="gap-0.5">
         <Text variant="h2" numeric>{t('rewards.level', { level: number.format(data.level) })}</Text>
@@ -62,16 +64,21 @@ function RewardOverview({ data, currentDay, onOpenLedger }: {
         })}</Text> : null}
       </View>
     </> : null}
-    <View className="flex-row flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border pt-2">
+    <View className="flex-row flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-2.5">
       <View className="flex-row items-center gap-1.5">
         <Icon icon={Flame} tone={data.currentStreak ? 'warning' : 'muted'} size="inline" />
         <Text className="text-sm font-semibold" numeric>{t('rewards.streak', { days: number.format(data.currentStreak) })}</Text>
       </View>
-      <Text variant="caption" numeric>{t('rewards.longestStreak', { days: number.format(data.longestStreak) })}</Text>
+      <View className="flex-row items-center gap-2">
+        <Text variant="caption" numeric>{t('rewards.longestStreak', { days: number.format(data.longestStreak) })}</Text>
+        {currentDay ? (
+          <Badge
+            tone={data.studiedToday ? 'success' : 'neutral'}
+            label={t(data.studiedToday ? 'rewards.studiedToday' : 'rewards.awaitingStudy')}
+          />
+        ) : null}
+      </View>
     </View>
-    {currentDay ? <Text variant="caption" className={cn(data.studiedToday && 'text-success')}>
-      {t(data.studiedToday ? 'rewards.studiedToday' : 'rewards.awaitingStudy')}
-    </Text> : null}
   </Card>;
 }
 
@@ -80,7 +87,7 @@ export function Rewards() {
   const { t } = useTranslation(['mobile', 'common']);
   const online = useQueryOnline();
   const [today, setToday] = useState(() => utcDay(Date.now()));
-  const [panel, setPanel] = useState<typeof panels[number]>('missions');
+  const [panel, setPanel] = useState<typeof panels[number]>('levels');
   const cache = useQueryClient();
   const { data, dataUpdatedAt, isError, refetch } = useQuery({
     queryKey: queryKeys.gamification.summary(),
@@ -121,18 +128,129 @@ export function Rewards() {
       : isError ? <AlertBanner tone="warning" message={t('rewards.refreshFailed')}
           actionLabel={t('common:actions.retry')} onAction={() => void refetch({ cancelRefetch: false })} /> : null}
     {data ? <RewardOverview data={data} currentDay={currentDay} onOpenLedger={() => setPanel('ledger')} />
-      : online && !isError ? <Skeleton className="h-32 w-full" /> : null}
-    <View className="flex-row items-stretch gap-1 rounded-md bg-muted p-1">
-      {panels.map(value => <Button key={value} size="sm" variant="ghost"
-        className={cn('min-h-11 flex-1 px-1', panel === value && 'bg-surface')}
-        labelClassName={panel === value ? 'text-primary' : 'text-muted-foreground'}
-        accessibilityState={{ selected: panel === value }} onPress={() => setPanel(value)}>
-        {t(`rewards.${value}`)}
-      </Button>)}
-    </View>
-    {panel === 'missions' ? <MissionList online={online} />
+      : online && !isError ? <Skeleton className="h-32 w-full rounded-2xl" /> : null}
+    <UnderlineTabs
+      value={panel}
+      onValueChange={setPanel}
+      accessibilityLabel={t('rewards.title')}
+      options={panels.map((value) => ({ value, label: t(`rewards.${value}`) }))}
+    />
+    {panel === 'levels' ? <LevelRoadmap summary={data} />
       : panel === 'achievements' ? <Achievements online={online} /> : <Ledger online={online} />}
   </>;
+}
+
+function LevelRoadmap({ summary }: { summary?: RewardSummary }) {
+  const { t, i18n } = useTranslation('mobile');
+  const [scope, setScope] = useState<'milestones' | 'all'>('milestones');
+  const number = useMemo(() => new Intl.NumberFormat(i18n.resolvedLanguage), [i18n.resolvedLanguage]);
+  const allRows = useMemo(() => (summary ? buildLevelRoadmap(summary) : []), [summary]);
+  if (!summary) return null;
+
+  const maxLevel = allRows.at(-1)?.level ?? summary.maxLevel;
+  const rows = scope === 'milestones'
+    ? allRows.filter((row) => row.milestoneDiamonds > 0 || row.status === 'current' || row.level === 1 || row.level === maxLevel)
+    : allRows;
+
+  return (
+    <View className="gap-3">
+      <View className="flex-row items-center gap-2">
+        {(['milestones', 'all'] as const).map((option) => {
+          const selected = scope === option;
+          return (
+            <Pressable
+              key={option}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              onPress={() => setScope(option)}
+              className={cn(
+                'min-h-9 items-center justify-center rounded-full border px-3.5 py-1.5 active:opacity-80',
+                selected ? 'border-primary bg-primary-subtle' : 'border-border/70 bg-surface',
+              )}
+            >
+              <Text
+                variant="caption"
+                className={cn('font-semibold', selected ? 'text-primary-subtle-foreground' : 'text-muted-foreground')}
+              >
+                {t(option === 'milestones' ? 'rewards.milestonesOnly' : 'rewards.allLevels')}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <ListSection>
+        {rows.map((row, index) => {
+          const isCurrent = row.status === 'current';
+          const isReached = row.status === 'reached';
+          const isMilestone = row.milestoneDiamonds > 0;
+          return (
+            <View
+              key={row.level}
+              className={cn(
+                'flex-row items-center gap-3 px-3.5 py-3',
+                index > 0 && 'border-t border-border/60',
+                isCurrent && 'bg-primary-subtle/35',
+              )}
+            >
+              <View
+                className={cn(
+                  'h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+                  isCurrent ? 'bg-primary' : isMilestone ? 'bg-accent-subtle' : isReached ? 'bg-primary-subtle' : 'bg-muted',
+                )}
+              >
+                {isMilestone && !isCurrent ? (
+                  <Icon icon={Trophy} size={16} tone="accent" accessible={false} />
+                ) : (
+                  <Text
+                    variant="caption"
+                    numeric
+                    className={cn(
+                      'font-bold',
+                      isCurrent ? 'text-primary-foreground' : isReached ? 'text-primary-subtle-foreground' : 'text-muted-foreground',
+                    )}
+                  >
+                    {number.format(row.level)}
+                  </Text>
+                )}
+              </View>
+              <View className="min-w-0 flex-1 gap-0.5">
+                <View className="flex-row flex-wrap items-center gap-1.5">
+                  <Text className={cn('font-semibold', isCurrent && 'text-primary')} numeric>
+                    {t('rewards.level', { level: number.format(row.level) })}
+                  </Text>
+                  <Text
+                    variant="caption"
+                    className={cn(
+                      'font-medium',
+                      isCurrent ? 'text-primary' : isReached ? 'text-success' : 'text-muted-foreground',
+                    )}
+                  >
+                    {t(isCurrent ? 'rewards.levelCurrent' : isReached ? 'rewards.levelReached' : 'rewards.levelLocked')}
+                  </Text>
+                </View>
+                <Text variant="caption" numeric>
+                  {t('rewards.totalXp', { xp: number.format(row.totalXp) })}
+                </Text>
+              </View>
+              {isMilestone ? (
+                <View
+                  accessibilityLabel={t('rewards.milestoneReward', { diamonds: number.format(row.milestoneDiamonds) })}
+                  className="flex-row items-center gap-1 rounded-full bg-primary-subtle px-2.5 py-1"
+                >
+                  <Icon icon={Gem} size={12} tone="primary" accessible={false} />
+                  <Text variant="caption" className="font-semibold text-primary-subtle-foreground" numeric>
+                    +{number.format(row.milestoneDiamonds)}
+                  </Text>
+                </View>
+              ) : isReached ? (
+                <Icon icon={CheckCircle2} size="inline" tone="success" accessible={false} />
+              ) : null}
+            </View>
+          );
+        })}
+      </ListSection>
+    </View>
+  );
 }
 
 function TargetProgress({ progress, target }: { progress: number; target: number }) {
@@ -194,9 +312,7 @@ function Achievements({ online }: { online: boolean }) {
           {achievement.description ? <Text variant="caption">{achievement.description}</Text> : null}
           <Text variant="caption">{t(`rewards.metrics.${achievement.metric}`, { defaultValue: t('rewards.achievementProgress') })}</Text>
           {!achievement.unlocked ? <TargetProgress progress={achievement.progress} target={achievement.target} /> : null}
-          <Text variant="caption" className="font-semibold text-accent" numeric>
-            {t('rewards.rewardAmounts', { xp: achievement.xpReward, diamonds: achievement.diamondReward })}
-          </Text>
+          <RewardPills xp={achievement.xpReward} diamonds={achievement.diamondReward} />
         </View>
       ))}
     </ListSection> : null}

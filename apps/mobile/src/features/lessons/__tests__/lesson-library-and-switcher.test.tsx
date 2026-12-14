@@ -32,6 +32,7 @@ jest.mock('@/providers/AppThemeProvider', () => ({
 }));
 jest.mock('expo-router', () => ({
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
+  useIsFocused: () => true,
   useRouter: () => ({ push: mockPush, replace: mockReplace, back: mockBack }),
   useLocalSearchParams: () => mockRouteParams,
 }));
@@ -156,17 +157,14 @@ beforeEach(async () => {
   await clearLessonModeSettings();
 });
 
-it('opens paths directly from Learn even when there are no standalone lessons, without preloading paths', async () => {
+it('keeps Learn focused on lessons without preloading curriculum paths', async () => {
   const request = jest.fn(async (path: string) => path === '/api/v1/lessons/categories' || path === '/api/v1/lessons/channels'
     ? [] : { items: [], total: 0, page: 0, size: 12, hasMore: false });
   jest.mocked(useApiClient).mockReturnValue({ request: request as never });
   const { client, view } = await renderWithClient(<LessonLibraryScreen />);
   expect(await view.findByText('lessons.emptyTitle')).toBeTruthy();
-  expect(view.getByText('lessons.browsePathsHint')).toBeTruthy();
+  expect(view.queryByText('lessons.browsePathsHint')).toBeNull();
   expect(request.mock.calls.some(([path]) => path.includes('/curriculum/'))).toBe(false);
-  await fireEvent.press(view.getByRole('button', { name: 'curriculum.title' }));
-  expect(mockPush).toHaveBeenCalledTimes(1);
-  expect(mockPush).toHaveBeenCalledWith(APP_ROUTES.curriculum);
   await view.unmount();
   client.clear();
 });

@@ -6,6 +6,7 @@ import com.lyreo.platform.jobs.application.BackgroundJobService;
 import com.lyreo.analytics.application.port.AnalyticsProjectionRepository;
 import com.lyreo.analytics.infrastructure.persistence.JdbcAnalyticsProjectionRepository;
 import com.lyreo.platform.config.application.ConsumerReceiptStore;
+import com.lyreo.platform.config.application.OperationIdempotencyService;
 import java.time.Clock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
@@ -29,6 +30,7 @@ public class AnalyticsConfiguration {
         ObjectProvider<ConsumerReceiptStore> receiptStoreProvider,
         ObjectProvider<Clock> clockProvider,
         ObjectProvider<BackgroundJobService> jobsProvider,
+        ObjectProvider<OperationIdempotencyService> idempotencyProvider,
         NamedParameterJdbcTemplate jdbc
     ) {
         ConsumerReceiptStore receiptStore = receiptStoreProvider.getIfAvailable(() ->
@@ -50,7 +52,8 @@ public class AnalyticsConfiguration {
             jobsProvider.getIfAvailable() == null ? null : since -> {
                 var counts = jobsProvider.getObject().healthCounts(since);
                 return new JobHealthSource.Counts(counts.active(), counts.failedSince(), counts.succeededSince());
-            }
+            },
+            idempotencyProvider.getIfAvailable()
         );
     }
 }

@@ -35,7 +35,7 @@ function JacketCover({ next, onPath }: { next: Suggestion; onPath: () => void })
           <CurriculumCover pathId={pathId} coverUrl={coverUrl} coverAssetId={coverAssetId} />
         </View> : null}
         <View className={stacked || !cover ? 'gap-1' : 'min-w-0 flex-[2] gap-1'}>
-          <Text variant="eyebrow" className="uppercase tracking-wider" style={{ color: jacket.primarySubtleForeground }}>{t('home.pathLabel')}</Text>
+          <Text variant="eyebrow" style={{ color: jacket.primarySubtleForeground }}>{t('home.pathLabel')}</Text>
           {percent !== null ? (
             <View className="gap-1">
               <Text variant="display" numeric style={{ color: jacket.foreground }}>{percent}%</Text>
@@ -65,7 +65,7 @@ export function LessonJacket({ next, failed, loading, paused, onContinue, onPath
 }) {
   const { t } = useTranslation('mobile');
   return (
-    <View className="overflow-hidden rounded-md" style={{ backgroundColor: jacket.surface }}>
+    <View className="overflow-hidden rounded-2xl" style={{ backgroundColor: jacket.surface }}>
       <JacketCover next={next} onPath={onPath} />
       <View className="mx-4 gap-3 border-t pb-4 pt-3" style={{ borderTopColor: jacket.border }}>
         <View className="gap-1">
@@ -88,7 +88,7 @@ function JacketAction({ children, loading, disabled, link, onPress }: {
 }) {
   return (
     <Button accessibilityRole={link ? 'link' : 'button'} accessibilityLabel={children}
-      className="justify-between rounded-sm" labelClassName="text-base"
+      className="justify-between rounded-xl" labelClassName="text-base"
       loading={loading} disabled={disabled} onPress={onPress}
       rightIcon={<Icon icon={ArrowRight} tone="primaryForeground" />}>{children}</Button>
   );
@@ -104,7 +104,7 @@ export function StarterJacket({ title, review, onExplore, onReview }: {
   const { fontScale, width } = useWindowDimensions();
   const stack = fontScale >= layout.largeTextScale || width < layout.compactWidth;
   return (
-    <View className="gap-3 rounded-md bg-primary-subtle p-4">
+    <View className="gap-3 rounded-2xl bg-primary-subtle p-4">
       <View className={stack ? 'gap-3' : 'flex-row items-center gap-3'}>
         <Mascot mood={review ? 'coffee-study' : 'explorer'} size="lg" />
         <View className={stack ? 'gap-1' : 'min-w-0 flex-1 gap-1'}>

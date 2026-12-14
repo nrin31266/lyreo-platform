@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
-import { ArrowUpLeft, BookOpen, Clock, Search } from 'lucide-react-native';
+import { ArrowUpLeft, Book, Clock, Search } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FlatList, Keyboard, Pressable, View } from 'react-native';
@@ -30,17 +30,17 @@ const STARTER_SUGGESTIONS = ['quarterly', 'itinerary', 'reimburse', 'schedule'] 
 
 function SearchShortcuts({ words, onSelect }: { words: readonly string[]; onSelect: (word: string) => void }) {
   return (
-    <View className="flex-row flex-wrap gap-x-3">
+    <View className="flex-row flex-wrap gap-2">
       {words.map(word => (
         <Pressable
           key={word}
           accessibilityRole="button"
           accessibilityLabel={word}
           onPress={() => onSelect(word)}
-          className="min-h-12 max-w-full flex-row items-center gap-1.5 pr-2 active:opacity-60"
+          className="min-h-10 max-w-full flex-row items-center gap-1.5 rounded-full border border-border/70 bg-muted/45 px-3 py-1.5 active:opacity-70"
         >
-          <Icon icon={ArrowUpLeft} size="inline" tone="muted" />
-          <Text className="shrink text-sm font-medium text-primary">{word}</Text>
+          <Icon icon={ArrowUpLeft} size={13} tone="primary" />
+          <Text className="shrink text-sm font-medium text-foreground">{word}</Text>
         </Pressable>
       ))}
     </View>
@@ -149,31 +149,31 @@ export function LexiconSearchContent({ initialQuery = '', learnerId, compact = f
         contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
         ListHeaderComponent={hits.length ? <Text variant="caption" className="pb-1 font-medium" accessibilityLiveRegion="polite">{t('lexicon.resultsFor', { query })}</Text> : null}
         ListEmptyComponent={!query ? (
-          <View className="gap-4">
-            {!compact ? <View className="flex-row items-center gap-3 py-1">
-              <View className="min-w-0 flex-1 gap-1.5">
+          <View className="gap-3">
+            {!compact ? <View className="flex-row items-center gap-3 rounded-xl border border-border/70 bg-surface p-3.5">
+              <View className="min-w-0 flex-1 gap-1">
                 <Text variant="h3" accessibilityRole="header">{t('lexicon.startTitle')}</Text>
                 <Text className="text-sm text-muted-foreground">{t('lexicon.startDescription')}</Text>
               </View>
               <Mascot mood="searching" size="sm" />
             </View> : null}
             {recentSearches.length > 0 ? (
-              <View className="border-t border-border pt-2">
+              <View className="gap-2.5 rounded-xl border border-border/70 bg-surface p-3.5">
                 <View className="flex-row flex-wrap items-center justify-between gap-x-2">
                   <View className="flex-row items-center gap-1.5">
                     <Icon icon={Clock} size="inline" tone="muted" />
                     <Text accessibilityRole="header" className="shrink font-semibold">{t('lexicon.recentSearches')}</Text>
                   </View>
-                  <Button variant="ghost" size="sm" className="min-h-11 px-1" onPress={clearRecent}>
+                  <Button variant="ghost" size="sm" className="min-h-9 px-2" onPress={clearRecent}>
                     {t('lexicon.clearRecent')}
                   </Button>
                 </View>
                 <SearchShortcuts words={recentSearches} onSelect={setInput} />
               </View>
             ) : null}
-            <View className="border-t border-border pt-3">
+            <View className="gap-2.5 rounded-xl border border-border/70 bg-surface p-3.5">
               <View className="flex-row items-center gap-1.5">
-                <Icon icon={BookOpen} size="inline" tone="muted" />
+                <Icon icon={Book} size="inline" tone="primary" />
                 <Text accessibilityRole="header" className="shrink font-semibold">{t('lexicon.trySuggestions')}</Text>
               </View>
               <SearchShortcuts words={STARTER_SUGGESTIONS} onSelect={setInput} />

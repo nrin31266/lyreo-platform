@@ -1,5 +1,5 @@
 import {
-  BookOpen, Check, ChevronDown, ChevronRight, CirclePlay, ClipboardCheck,
+  BookOpenText, Check, ChevronDown, ChevronRight, CirclePlay, ClipboardCheck,
   CornerDownRight, Layers, ListChecks, Lock, SpellCheck,
 } from 'lucide-react-native';
 import { memo } from 'react';
@@ -13,7 +13,7 @@ import type { CurriculumItem, PathDetail } from './curriculum-api';
 import { canLaunchCurriculumItem } from './curriculum-launcher';
 
 const typeIcons = {
-  LESSON: BookOpen,
+  LESSON: BookOpenText,
   VOCABULARY_REVIEW: Layers,
   GRAMMAR_PRACTICE: SpellCheck,
   TOEIC_DRILL: ListChecks,

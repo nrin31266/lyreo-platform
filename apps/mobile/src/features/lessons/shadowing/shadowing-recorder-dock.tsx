@@ -6,9 +6,10 @@ import {
   Pause,
   Play,
   RotateCcw,
+  SlidersHorizontal,
   Square,
 } from 'lucide-react-native';
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,8 @@ import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { ProgressBar } from '@/components/ui/progress-bar';
+import { RadioGroup } from '@/components/ui/radio-group';
+import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
 import { cn } from '@/lib/utils';
@@ -48,6 +51,7 @@ export const ShadowingRecorderDock = memo(function ShadowingRecorderDock({
 }: ShadowingRecorderDockProps) {
   const { t } = useTranslation(['mobile', 'common']);
   const colors = useSafeThemeColors();
+  const [micPickerOpen, setMicPickerOpen] = useState(false);
 
   const {
     isRecording,
@@ -60,11 +64,17 @@ export const ShadowingRecorderDock = memo(function ShadowingRecorderDock({
     isPreviewPlaying,
     previewPositionMs,
     previewDurationMs,
+    availableInputs = [],
+    selectedInputUid,
+    selectInput,
+    refreshInputs,
     startRecording,
     stopRecording,
     togglePreview,
     openSettings,
   } = recorder;
+  const hasMultipleMics = availableInputs.length >= 2;
+  const activeMicUid = selectedInputUid ?? availableInputs[0]?.uid ?? '';
 
   const displayBars = Array.from({ length: METERING_WAVEFORM_BARS }, (_, index) => {
     const offset = meteringLevels.length - METERING_WAVEFORM_BARS + index;
@@ -242,8 +252,44 @@ export const ShadowingRecorderDock = memo(function ShadowingRecorderDock({
               </Text>
             </View>
           </View>
+          {hasMultipleMics ? (
+            <View className="justify-center">
+              <IconButton
+                accessibilityLabel={t('lessons.shadowing.micSourceTitle')}
+                variant="outline"
+                size="sm"
+                disabled={isRecording}
+                icon={<Icon icon={SlidersHorizontal} size={16} tone="primary" accessible={false} />}
+                onPress={() => {
+                  refreshInputs?.();
+                  setMicPickerOpen(true);
+                }}
+              />
+            </View>
+          ) : null}
         </View>
       )}
+      {hasMultipleMics ? (
+        <Sheet
+          open={micPickerOpen}
+          onClose={() => setMicPickerOpen(false)}
+          title={t('lessons.shadowing.micSourceTitle')}
+          closeLabel={t('common:actions.close')}
+        >
+          <RadioGroup
+            value={activeMicUid}
+            accessibilityLabel={t('lessons.shadowing.micSourceTitle')}
+            options={availableInputs.map((input) => ({
+              value: input.uid,
+              label: input.name || input.type,
+            }))}
+            onValueChange={(uid) => {
+              selectInput?.(uid);
+              setMicPickerOpen(false);
+            }}
+          />
+        </Sheet>
+      ) : null}
     </Card>
   );
 });

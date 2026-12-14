@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ArrowDown, ArrowLeftRight, ArrowUp, BookOpen, ChevronLeft, ChevronRight, MessageCircleQuestion, X } from 'lucide-react-native';
+import { Book, ChevronLeft, ChevronRight, Gift, MessageCircleQuestion, Target } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -10,18 +10,36 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 import { getTabBarSizing } from '@/components/navigation/modern-tab-bar';
 import { Icon } from '@/components/ui/icon';
-import { IconButton } from '@/components/ui/icon-button';
 import { useModalOverlayActive } from '@/components/ui/modal-overlay';
-import { Text } from '@/components/ui/text';
 import {
-  defaultPosition, dockBounds, dockPreferenceKey, edgeFill, handleSize, menuFrame, readPosition, shiftPosition,
+  dockBounds, dockPreferenceKey, edgeFill, handleSize, menuFrame, readPosition, shiftPosition,
   snapPosition, tabHeight, tabWidth,
   type DockBounds, type DockPosition,
 } from './study-tools';
 
-type Actions = { onAsk: () => void; onLookup: () => void };
+type Actions = { onAsk: () => void; onLookup: () => void; onMissions?: () => void; claimableCount?: number };
 
-export function StudyToolsDock({ routeKey, inTabs, onAsk, onLookup }: Actions & { routeKey: string; inTabs: boolean }) {
+export function StudyToolsDock({
+  inTabs,
+  position,
+  expanded,
+  onExpandedChange,
+  onPositionChange,
+  onHydrate,
+  shouldHydrate,
+  onAsk,
+  onLookup,
+  onMissions,
+  claimableCount = 0,
+}: Actions & {
+  inTabs: boolean;
+  position: DockPosition;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
+  onPositionChange: (position: DockPosition) => void;
+  onHydrate: (position: DockPosition) => void;
+  shouldHydrate: boolean;
+}) {
   const keyboard = useKeyboardState(state => state.isVisible);
   const modal = useModalOverlayActive();
   const { width, height, fontScale } = useWindowDimensions();
@@ -29,38 +47,42 @@ export function StudyToolsDock({ routeKey, inTabs, onAsk, onLookup }: Actions & 
   const bounds = useMemo(() => dockBounds(width, height, insets, inTabs
     ? getTabBarSizing(width - insets.left - insets.right, fontScale, insets.bottom).height : 0),
   [fontScale, height, insets, inTabs, width]);
-  const [position, setPosition] = useState(defaultPosition);
-  const edited = useRef(false);
+
   useEffect(() => {
+    if (!shouldHydrate) return;
     let current = true;
     void AsyncStorage.getItem(dockPreferenceKey).then(value => {
-      if (current && !edited.current) setPosition(readPosition(value));
+      if (current) onHydrate(readPosition(value));
     }).catch(() => undefined);
     return () => { current = false; };
-  }, []);
-
-  const move = useCallback((value: DockPosition) => {
-    edited.current = true;
-    setPosition(value);
-    // Device preference only. No learner identity, path, search, prompt or session is persisted.
-    void AsyncStorage.setItem(dockPreferenceKey, JSON.stringify({ side: value.side, fraction: value.fraction }))
-      .catch(() => undefined);
-  }, []);
+  }, [onHydrate, shouldHydrate]);
 
   if (keyboard || modal || !bounds) return null;
-  // A changed route, keyboard or blocking overlay discards the open menu, not its preferred position.
-  return <DockHandle key={routeKey} bounds={bounds} position={position} move={move} onAsk={onAsk} onLookup={onLookup} />;
+  return (
+    <DockHandle
+      bounds={bounds}
+      position={position}
+      expanded={expanded}
+      setExpanded={onExpandedChange}
+      move={onPositionChange}
+      onAsk={onAsk}
+      onLookup={onLookup}
+      onMissions={onMissions}
+      claimableCount={claimableCount}
+    />
+  );
 }
 
-function DockHandle({ bounds, position, move, onAsk, onLookup }: Actions & {
+function DockHandle({ bounds, position, expanded, setExpanded, move, onAsk, onLookup, onMissions, claimableCount = 0 }: Actions & {
   bounds: DockBounds;
   position: DockPosition;
+  expanded: boolean;
+  setExpanded: (expanded: boolean) => void;
   move: (position: DockPosition) => void;
 }) {
   const { t } = useTranslation('mobile');
   const reduced = useReducedMotion();
-  const [expanded, setExpanded] = useState(false);
-  const [menuHeight, setMenuHeight] = useState(156);
+  const [menuHeight, setMenuHeight] = useState(148);
   const startX = bounds[position.side];
   const startY = bounds.top + (bounds.bottom - bounds.top) * position.fraction;
   const x = useSharedValue(startX);
@@ -89,7 +111,7 @@ function DockHandle({ bounds, position, move, onAsk, onLookup }: Actions & {
       return true;
     });
     return () => listener.remove();
-  }, [expanded]);
+  }, [expanded, setExpanded]);
 
   const pan = useMemo(() => Gesture.Pan().withTestId('study-tools-handle').enabled(!expanded).minDistance(8)
     .onStart(() => {
@@ -126,7 +148,7 @@ function DockHandle({ bounds, position, move, onAsk, onLookup }: Actions & {
   }));
   const left = position.side === 'left';
   const edge = edgeFill(bounds, position.side);
-  const hideOffset = left ? -edge.width : edge.width;
+  const hideOffset = edge ? (left ? -edge.width : edge.width) : 0;
   // Move the lip fully offscreen while detached. Opacity alone would leave an
   // invisible tap target behind when a drag or a side change is in progress.
   const edgeStyle = useAnimatedStyle(() => ({
@@ -140,58 +162,70 @@ function DockHandle({ bounds, position, move, onAsk, onLookup }: Actions & {
   };
   const toggleLabel = t(expanded ? 'studyTools.close' : 'studyTools.open');
   const controls = [
-    { name: 'up', label: t('studyTools.up'), icon: ArrowUp, disabled: position.fraction <= 0 },
-    { name: 'flip', label: t(left ? 'studyTools.toRight' : 'studyTools.toLeft'), icon: ArrowLeftRight, disabled: false },
-    { name: 'down', label: t('studyTools.down'), icon: ArrowDown, disabled: position.fraction >= 1 },
+    { name: 'up', label: t('studyTools.up') },
+    { name: 'flip', label: t(left ? 'studyTools.toRight' : 'studyTools.toLeft') },
+    { name: 'down', label: t('studyTools.down') },
   ];
 
-  return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}
-    accessibilityViewIsModal={expanded} onAccessibilityEscape={() => setExpanded(false)}>
-    {expanded ? <Pressable accessible={false} importantForAccessibility="no" style={StyleSheet.absoluteFill}
-      onPress={() => setExpanded(false)} /> : null}
-    {!expanded ? <Animated.View testID="study-tools-edge" pointerEvents="box-none" accessible={false}
-      importantForAccessibility="no" className="absolute bg-primary"
+  return <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { zIndex: 2 }]}>
+    {!expanded && edge ? <Animated.View testID="study-tools-edge" pointerEvents="box-none" accessible={false}
+      importantForAccessibility="no" className="absolute bg-primary/85"
       style={[{ top: (handleSize - tabHeight) / 2, height: tabHeight, ...edge }, edgeStyle]}>
       {/* A tap on the visible lip must not open an unrelated card underneath.
           No pan handler, gesture exclusion rect, or second accessibility target. */}
       <Pressable testID="study-tools-edge-tap" accessible={false} importantForAccessibility="no"
         focusable={false} pressRetentionOffset={0} style={StyleSheet.absoluteFill} onPress={() => setExpanded(true)} />
     </Animated.View> : null}
-    <GestureDetector gesture={pan}>
+    {!expanded ? <GestureDetector gesture={pan}>
       <Animated.View style={[{ position: 'absolute', top: 0, left: 0, width: handleSize, height: handleSize }, style]}>
         <Pressable accessibilityRole="button" accessibilityLabel={toggleLabel} accessibilityHint={t('studyTools.hint')}
-          accessibilityState={{ expanded }} accessibilityActions={controls.map(({ name, label }) => ({ name, label }))}
+          accessibilityState={{ expanded: false }} accessibilityActions={controls}
           onAccessibilityAction={event => action(event.nativeEvent.actionName)}
-          onPress={() => setExpanded(value => !value)}
+          onPress={() => setExpanded(true)}
           className={left ? 'flex-1 items-start justify-center' : 'flex-1 items-end justify-center'}>
-          <View pointerEvents="none" className="items-center justify-center rounded-md bg-primary"
-            style={{ width: expanded ? 28 : tabWidth, height: tabHeight }}>
-            <View style={{ transform: [{ translateX: expanded ? 0 : left ? -5 : 5 }] }}>
-              <Icon icon={expanded ? X : left ? ChevronRight : ChevronLeft} tone="primaryForeground" accessible={false} />
-            </View>
+          <View testID="study-tools-tab" pointerEvents="none"
+            className={left ? 'items-center justify-center rounded-r-full bg-primary/85' : 'items-center justify-center rounded-l-full bg-primary/85'}
+            style={{ width: tabWidth, height: tabHeight }}>
+            <Icon icon={left ? ChevronRight : ChevronLeft} size={14} tone="primaryForeground" accessible={false} />
           </View>
         </Pressable>
       </Animated.View>
-    </GestureDetector>
+    </GestureDetector> : null}
     {expanded ? <Animated.View testID="study-tools-menu" entering={!reduced && FadeIn?.duration ? FadeIn.duration(130) : undefined}
       onLayout={event => setMenuHeight(event.nativeEvent.layout.height)}
-      className="absolute overflow-hidden rounded-xl border border-border bg-surface-elevated"
-      style={{ ...menuFrame(bounds, position, menuHeight), elevation: 6 }}>
-      <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
-        {[
-          { label: t('chat.askAi'), icon: MessageCircleQuestion, open: onAsk },
-          { label: t('studyTools.lookup'), icon: BookOpen, open: onLookup },
-        ].map(({ label, icon, open }) => (
-          <Pressable key={label} accessibilityRole="button" onPress={() => { setExpanded(false); open(); }}
-            className="min-h-12 flex-row items-center gap-3 border-b border-border/60 px-3 py-2 active:bg-muted">
-            <Icon icon={icon} tone="primary" accessible={false} />
-            <Text className="min-w-0 flex-1 font-semibold">{label}</Text>
+      className="absolute overflow-hidden rounded-full border border-border/70 bg-surface-elevated/90 p-1"
+      style={{ ...menuFrame(bounds, position, menuHeight), elevation: 4 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" bounces={false} showsVerticalScrollIndicator={false}>
+        <View className="items-center gap-0.5">
+          <Pressable accessibilityRole="button" accessibilityLabel={t('chat.askAi')}
+            hitSlop={4} onPress={onAsk}
+            className="h-8 w-8 items-center justify-center rounded-full active:bg-muted">
+            <Icon icon={MessageCircleQuestion} size={17} tone="primary" accessible={false} />
           </Pressable>
-        ))}
-        <View className="flex-row items-center justify-evenly">
-          {controls.map(({ name, label, icon, disabled }) => <IconButton key={name} accessibilityLabel={label}
-            accessibilityState={{ disabled }} disabled={disabled} onPress={() => action(name)}
-            icon={<Icon icon={icon} size="inline" tone="muted" accessible={false} />} />)}
+          <View className="h-px w-5 bg-border/60" />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('studyTools.lookup')}
+            hitSlop={4} onPress={onLookup}
+            className="h-8 w-8 items-center justify-center rounded-full active:bg-muted">
+            <Icon icon={Book} size={17} tone="primary" accessible={false} />
+          </Pressable>
+          {onMissions ? (
+            <>
+              <View className="h-px w-5 bg-border/60" />
+              <Pressable accessibilityRole="button" accessibilityLabel={t('rewards.missions')}
+                hitSlop={4} onPress={onMissions}
+                className={claimableCount > 0
+                  ? 'h-8 w-8 items-center justify-center rounded-full bg-primary-subtle active:opacity-80'
+                  : 'h-8 w-8 items-center justify-center rounded-full active:bg-muted'}>
+                <Icon icon={claimableCount > 0 ? Gift : Target} size={17} tone="primary" accessible={false} />
+              </Pressable>
+            </>
+          ) : null}
+          <View className="h-px w-5 bg-border/60" />
+          <Pressable accessibilityRole="button" accessibilityLabel={t('studyTools.close')}
+            hitSlop={4} onPress={() => setExpanded(false)}
+            className="h-8 w-8 items-center justify-center rounded-full active:bg-muted">
+            <Icon icon={left ? ChevronLeft : ChevronRight} size={16} tone="muted" accessible={false} />
+          </Pressable>
         </View>
       </ScrollView>
     </Animated.View> : null}

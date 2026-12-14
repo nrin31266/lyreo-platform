@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.runtime.audio import resolve_audio
+from app.schemas import ExecuteResponse
 
 client = TestClient(app)
 AUTH = {"X-Lyreo-Internal-Token": "test-token"}
@@ -280,3 +281,32 @@ def test_dictionary_mock_matches_candidates_by_scope_and_keeps_example_operation
     row = result.json()['output']['structured']['suggestions'][0]
     assert row['field'] == 'example'
     assert row['candidateId'] is None
+
+
+def test_llm_runs_live_when_credential_is_supplied_for_tutor_provider(monkeypatch):
+    async def fake_complete(self, req, credential):
+        return ExecuteResponse(
+            invocation_id=req.invocation_id,
+            provider=req.provider,
+            model=req.model,
+            output={"content": f"live:{req.provider}:{credential[:4]}"},
+            usage={"input_tokens": 5, "output_tokens": 7},
+            metadata={"finish_reason": "stop"},
+        )
+
+    monkeypatch.setattr("app.main.OpenAICompatibleProvider.complete", fake_complete)
+    response = client.post(
+        "/v1/llm/generate",
+        headers={**AUTH, "X-Lyreo-Provider-Credential": "sk-live-secret"},
+        json=request(provider="TUTOR_DEEPSEEK", model="deepseek-chat", prompt="Help me"),
+    )
+    assert response.status_code == 200
+    assert response.json()["output"]["content"] == "live:TUTOR_DEEPSEEK:sk-l"
+
+    dev_mock = client.post(
+        "/v1/llm/generate",
+        headers={**AUTH, "X-Lyreo-Provider-Credential": "ignored"},
+        json=request(provider="DEV_MOCK", model="mock", prompt="Help me"),
+    )
+    assert dev_mock.status_code == 200
+    assert dev_mock.json()["metadata"]["runtime"] == "mock"

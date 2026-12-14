@@ -33,15 +33,15 @@ export function LexiconSenseCard({ entry, sense, mode, number, highlighted, save
   return (
     <View
       className={cn(
-        'gap-1.5 pb-2',
-        number > 1 && 'border-t border-border/60 pt-1',
-        highlighted && 'border-l-2 border-primary bg-primary-subtle/60 pl-2',
+        'gap-2 pb-2',
+        number > 1 && 'border-t border-border/50 pt-1',
+        highlighted && 'rounded-lg bg-primary-subtle/50 px-2.5',
       )}
     >
       <View className="flex-row items-start gap-2">
         <Text numeric className="pt-3 text-sm font-semibold text-primary">{number}.</Text>
         <View className="min-w-0 flex-1 gap-1 pt-2.5">
-          <Text selectable className="font-semibold">{senseDefinition(sense, mode)}</Text>
+          <Text selectable className="font-semibold leading-6">{senseDefinition(sense, mode)}</Text>
           {sense.matchedQualifier ? <Text variant="caption">{sense.matchedQualifier}</Text> : null}
           {sense.tags.length ? <Text variant="caption">{sense.tags.join(' · ')}</Text> : null}
         </View>
@@ -59,7 +59,7 @@ export function LexiconSenseCard({ entry, sense, mode, number, highlighted, save
         />
       </View>
       {examples.slice(0, expanded ? undefined : 2).map((example, index) => (
-        <View key={index} className="ml-5 gap-0.5 border-l-2 border-primary/40 pl-3">
+        <View key={index} className="ml-5 gap-0.5 rounded-lg bg-muted/45 px-3 py-2">
           <Text selectable className="text-sm">{example.text}</Text>
           {mode === 'en-vi' && example.translation ? (
             <Text selectable variant="caption">{example.translation}</Text>

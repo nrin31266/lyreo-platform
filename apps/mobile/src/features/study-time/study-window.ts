@@ -10,10 +10,29 @@ export function localMidnight(at = Date.now(), offset = 0) {
 }
 
 export function measuredMinutes(value: unknown, day: number): number | null {
+  const seconds = measuredSeconds(value, day);
+  return seconds === null ? null : Math.floor(seconds / 60);
+}
+
+export function measuredSeconds(value: unknown, day: number): number | null {
   const row = value as Partial<PracticeDay> | null;
   if (row?.day !== day || !Number.isSafeInteger(row.ms) || !row.ms || row.ms < 0 ||
       row.ms > localMidnight(day, 1) - day) return null;
-  return Math.floor(row.ms / 60_000);
+  return Math.floor(row.ms / 1000);
+}
+
+export function formatCompactStudyMinutes(minutes: number | null | undefined): string {
+  if (minutes == null || !Number.isFinite(minutes) || minutes <= 0) return '0m';
+  const total = Math.floor(minutes);
+  if (total < 60) return `${total}m`;
+  const hours = Math.floor(total / 60);
+  const rem = total % 60;
+  return rem > 0 ? `${hours}h${rem}m` : `${hours}h`;
+}
+
+export function formatCompactStudySeconds(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return '0m';
+  return formatCompactStudyMinutes(Math.floor(seconds / 60));
 }
 
 export function createStudyWindow(save: (batch: PracticeDay) => void) {

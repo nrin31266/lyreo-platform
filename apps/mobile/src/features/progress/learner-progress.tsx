@@ -2,7 +2,7 @@ import { weaknessMessageKey } from '@lyreo/i18n';
 import { ChevronRight } from 'lucide-react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useCoreResource } from '@/api/use-core-resource';
 import { useApiClient } from '@/api/api-provider';
@@ -10,18 +10,21 @@ import { ApiError } from '@/api/errors';
 import { EmptyState } from '@/components/states/empty-state';
 import { ErrorState } from '@/components/states/error-state';
 import { LoadingState } from '@/components/states/loading-state';
-import { Badge } from '@/components/ui/badge';
+import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Text } from '@/components/ui/text';
+import { useSafeThemeColors } from '@/components/ui/use-safe-theme';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
+import { formatCompactStudySeconds } from '@/features/study-time/study-window';
 import { resolveWeaknessAction, supportsWeaknessAction, type LearnerWeakness } from './weakness-action-router';
 
 type ActivityWindow = {
   activeDays: number;
+  studySeconds?: number;
   lessonCount: number;
   vocabularyReviewCount: number;
   grammarAnswerCount: number;
@@ -61,6 +64,7 @@ const activityMetrics = [
 
 export function LearnerProgress({ summary = false }: { summary?: boolean }) {
   const { t, i18n } = useTranslation(['mobile', 'common']);
+  const colors = useSafeThemeColors();
   const client = useApiClient();
   const router = useRouter();
   const { resource, reload } = useCoreResource<Overview>('/api/v1/analytics/overview');
@@ -123,11 +127,8 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
         summary || data.hasHistory ? <EmptyState title={t('common:weakness.title')} message={t('common:weakness.empty')} /> : null
       ) : (
         <>
-          <View className="gap-1">
-            <SectionHeader title={t('common:weakness.title')} count={summary ? undefined : data.weaknesses.length} />
-            {!summary ? <Text variant="caption">{t('progress.weaknessHint')}</Text> : null}
-          </View>
-          <Card padding="sm" className="py-0">
+          <SectionHeader title={t('common:weakness.title')} count={summary ? undefined : data.weaknesses.length} />
+          <Card padding="sm" className="rounded-2xl border-border/70 bg-surface py-0">
             {weaknesses.map((item, index) => {
               const key = `${item.weaknessType}:${item.weaknessKey}`;
               const label = (language?.startsWith('vi') ? item.label : item.labelEn || item.label)?.trim();
@@ -137,28 +138,63 @@ export function LearnerProgress({ summary = false }: { summary?: boolean }) {
               );
               const validSeverity = isScore(item.severity);
               const tone = item.severity >= 50 ? 'destructive' : 'warning';
-              return (
-                <View key={key} className={index ? 'gap-1 border-t border-border pt-3' : 'gap-1 pt-3'}>
-                  <View className="flex-row flex-wrap items-start justify-between gap-x-2 gap-y-1">
-                    <Text className="min-w-[120px] flex-1 font-semibold">{title}</Text>
-                    {validSeverity ? <Badge tone={tone}
-                      label={t('progress.weaknessSeverity', { severity: percent.format(item.severity / 100) })} /> : null}
+              const actionable = supportsWeaknessAction(item.weaknessType);
+              const rowBody = (
+                <>
+                  <View className="min-w-0 flex-1 gap-1.5">
+                    <View className="flex-row items-center justify-between gap-2">
+                      <Text className="min-w-0 flex-1 font-semibold" numberOfLines={1}>{title}</Text>
+                      {validSeverity ? (
+                        <Text
+                          variant="caption"
+                          numeric
+                          className={tone === 'destructive' ? 'font-semibold text-destructive' : 'font-semibold text-warning'}
+                        >
+                          {percent.format(item.severity / 100)}
+                        </Text>
+                      ) : null}
+                    </View>
+                    {validSeverity ? <ProgressBar className="h-1" value={item.severity} tone={tone} accessibilityLabel={title} /> : null}
+                    <Text variant="caption" numeric>
+                      {isCount(item.sampleCount)
+                        ? t('common:weakness.samples', { count: item.sampleCount })
+                        : t('progress.noData')}
+                    </Text>
+                    {failure?.key === key && !forbidden ? (
+                      <Text variant="caption" accessibilityLiveRegion="polite" className="text-destructive">
+                        {t(failure.error === null ? 'progress.practiceUnavailable' : 'progress.practiceFailed')}
+                      </Text>
+                    ) : null}
                   </View>
-                  {validSeverity ? <ProgressBar className="h-1" value={item.severity} tone={tone} accessibilityLabel={title} /> : null}
-                  <View className="min-h-12 flex-row flex-wrap items-center justify-between gap-x-2">
-                    <Text variant="caption" numeric>{isCount(item.sampleCount)
-                      ? t('common:weakness.samples', { count: item.sampleCount }) : t('progress.noData')}</Text>
-                    {supportsWeaknessAction(item.weaknessType) ? <Button size="sm" variant="ghost"
-                      className="min-h-12 max-w-full px-1" labelClassName="text-primary"
-                      rightIcon={<Icon icon={ChevronRight} size="inline" tone="primary" />}
-                      accessibilityLabel={t('progress.practiceNamedSkill', { skill: title })}
-                      disabled={Boolean(launching)} loading={launching === key} onPress={() => void openWeakness(item, key)}>
-                      {t('progress.practiceWeakness')}
-                    </Button> : null}
-                  </View>
-                  {failure?.key === key && !forbidden ? <Text variant="caption" accessibilityLiveRegion="polite"
-                    className="pb-3 text-destructive">{t(failure.error === null
-                      ? 'progress.practiceUnavailable' : 'progress.practiceFailed')}</Text> : null}
+                  {launching === key ? (
+                    <ActivityIndicator size="small" color={colors.primary} />
+                  ) : actionable ? (
+                    <Icon icon={ChevronRight} size="inline" tone="muted" accessible={false} />
+                  ) : null}
+                </>
+              );
+
+              return actionable ? (
+                <AnimatedPressable
+                  key={key}
+                  disabled={Boolean(launching)}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('progress.practiceNamedSkill', { skill: title })}
+                  onPress={() => void openWeakness(item, key)}
+                  className={index
+                    ? 'flex-row items-center gap-3 border-t border-border py-3 active:opacity-80'
+                    : 'flex-row items-center gap-3 py-3 active:opacity-80'}
+                >
+                  {rowBody}
+                </AnimatedPressable>
+              ) : (
+                <View
+                  key={key}
+                  className={index
+                    ? 'flex-row items-center gap-3 border-t border-border py-3'
+                    : 'flex-row items-center gap-3 py-3'}
+                >
+                  {rowBody}
                 </View>
               );
             })}
@@ -188,11 +224,8 @@ function SkillScores({ skills, percent, number }: {
   const { t } = useTranslation('mobile');
   const metrics = new Map(skills?.map(skill => [skill.skillCode, skill]));
   return <>
-    <View className="gap-1">
-      <SectionHeader title={t('progress.skills')} />
-      <Text variant="caption">{t('progress.skillsHint')}</Text>
-    </View>
-    <Card padding="sm" className="py-0">
+    <SectionHeader title={t('progress.skills')} />
+    <Card padding="sm" className="rounded-2xl border-border/70 bg-surface py-0">
       {Object.entries(skillLabels).map(([code, key], index) => {
         const skill = metrics.get(code);
         const samples = skill && isCount(skill.sampleCount) ? skill.sampleCount : null;
@@ -223,18 +256,37 @@ function ActivitySection({ today, week }: { today?: ActivityWindow; week: Activi
   const periods = today ? [{ label: t('progress.today'), data: today }, { label: t('progress.week'), data: week }]
     : [{ label: t('progress.week'), data: week }];
   const rows = [...activityMetrics, ['activeDays', 'progress.activeDaysLabel'] as const];
+  const hasStudyTime = periods.some(({ data }) => typeof data.studySeconds === 'number' && Number.isFinite(data.studySeconds));
+
   return <>
     <SectionHeader title={t('progress.activity')} />
-    <Card padding="sm" className="overflow-hidden py-0">
+    <Card padding="sm" className="overflow-hidden rounded-2xl border-border/70 bg-surface py-0">
       <View className="flex-row items-center gap-2 py-3" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Text variant="caption" className="min-w-0 flex-[2]">UTC</Text>
+        <View className="min-w-0 flex-[2]" />
         {periods.map(({ label }) => <Text key={label} variant="caption" className="flex-1 text-right font-semibold text-foreground">{label}</Text>)}
       </View>
+      {hasStudyTime ? (
+        <View
+          accessible
+          accessibilityLabel={[
+            t('progress.studyTimeLabel'),
+            ...periods.map(({ label: period, data }) => `${period}: ${formatCompactStudySeconds(data.studySeconds)}`),
+          ].join(', ')}
+          className="flex-row items-center gap-2 border-t border-border/70 py-2.5"
+        >
+          <Text variant="caption" className="min-w-0 flex-[2] text-foreground">{t('progress.studyTimeLabel')}</Text>
+          {periods.map(({ label, data }) => (
+            <Text key={label} numeric className="flex-1 text-right font-semibold text-primary">
+              {data.studySeconds != null ? formatCompactStudySeconds(data.studySeconds) : '–'}
+            </Text>
+          ))}
+        </View>
+      ) : null}
       {rows.filter(([field]) => periods.some(({ data }) => isCount(data[field]))).map(([field, key]) => {
         const label = t(key);
         const values = periods.map(({ label: period, data }) => ({ period, value: isCount(data[field]) ? number.format(data[field]) : null }));
         return <View key={field} accessible accessibilityLabel={[label, ...values.map(({ period, value }) => `${period}: ${value ?? t('progress.noData')}`)].join(', ')}
-          className="flex-row items-center gap-2 border-t border-border py-2">
+          className="flex-row items-center gap-2 border-t border-border/70 py-2.5">
           <Text variant="caption" className="min-w-0 flex-[2] text-foreground">{label}</Text>
           {values.map(({ period, value }) => <Text key={period} numeric className="flex-1 text-right font-semibold">{value ?? '–'}</Text>)}
         </View>;

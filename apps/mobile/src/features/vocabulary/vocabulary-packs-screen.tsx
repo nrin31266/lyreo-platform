@@ -14,7 +14,6 @@ import { UnderlineTabs } from '@/components/ui/underline-tabs';
 import { EmptyState } from '@/components/states/empty-state';
 import { AuthImage } from '@/media/auth-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { LexiconEntryPoint } from '@/features/lexicon/components/lexicon-entry-point';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { PlanBadge, planLabelKey } from '@/features/entitlement/plan-badge';
 import { useEntitlements } from '@/features/entitlement/use-entitlements';
@@ -120,7 +119,7 @@ export function VocabularyPacksScreen() {
     return entries;
   }, [catalog, columns, progressing, rawPacks, t]);
 
-  const renderPackContent = (item: StudyPack, horizontal: boolean, inProgress = false) => {
+  const renderPackContent = useCallback((item: StudyPack, horizontal: boolean, inProgress = false) => {
     const title = packTitle(item, i18n.language);
     const plan = item.accessMode === 'FEATURE' ? 'PLUS' : 'FREE';
     const locked = isPackLocked(item);
@@ -153,9 +152,9 @@ export function VocabularyPacksScreen() {
         {horizontal ? <Icon icon={ChevronRight} tone={inProgress ? 'primary' : 'muted'} size="inline" /> : null}
       </>
     );
-  };
+  }, [i18n.language, isPackLocked, t]);
 
-  const packA11yProps = (item: StudyPack) => {
+  const packA11yProps = useCallback((item: StudyPack) => {
     const title = packTitle(item, i18n.language);
     const plan = item.accessMode === 'FEATURE' ? 'PLUS' : 'FREE';
     const locked = isPackLocked(item);
@@ -167,7 +166,100 @@ export function VocabularyPacksScreen() {
       }),
       accessibilityHint: t(locked ? 'vocabularyStudy.a11y.upgradeHint' : 'vocabularyStudy.a11y.packHint'),
     };
-  };
+  }, [i18n.language, isPackLocked, t]);
+
+  const { isPending: packsPending, isError: packsError, error: packsFailure, refetch: refetchPacks } = query;
+  const listHeader = useMemo(() => (
+    <View className="gap-2.5 pb-1.5">
+      {!packsPending ? (
+        <>
+          <PracticeResumeBanner />
+          {totalDue > 0 ? (
+            <AnimatedPressable
+              accessibilityRole="button"
+              className="flex-row items-center gap-2.5 rounded-lg border border-border/70 bg-primary-subtle px-3 py-2.5"
+              onPress={() => router.push(buildVocabularyDueRoute())}
+            >
+              <View className="h-9 w-9 items-center justify-center rounded-md bg-surface">
+                <Icon icon={Layers} size="inline" tone="primary" />
+              </View>
+              <View className="min-w-0 flex-1 gap-0.5">
+                <Text className="font-semibold text-foreground" numberOfLines={1}>
+                  {t('vocabularyHub.dueReminderTitle', { count: totalDue })}
+                </Text>
+                <Text variant="caption" className="text-muted-foreground" numberOfLines={1}>
+                  {t('vocabularyHub.dueReminderSubtitle')}
+                </Text>
+              </View>
+              <Button
+                size="sm"
+                onPress={() => router.push(buildVocabularyDueRoute())}
+              >
+                {t('vocabularyHub.dueReminderCta')}
+              </Button>
+            </AnimatedPressable>
+          ) : null}
+        </>
+      ) : null}
+      {packsError ? <StudyFailure error={packsFailure} onRetry={() => void refetchPacks()} /> : null}
+    </View>
+  ), [packsError, packsFailure, packsPending, refetchPacks, router, t, totalDue]);
+
+  const tabOptions = useMemo(() => [
+    { value: 'catalog' as const, label: t('vocabularyHub.catalogTab') },
+    {
+      value: 'notebook' as const,
+      label: t('vocabularyHub.notebookTab'),
+      badge: totalDue > 0 ? totalDue : null,
+    },
+  ], [t, totalDue]);
+  const keyExtractor = useCallback((entry: PackListEntry) => entry.key, []);
+  const catalogContentStyle = useMemo(
+    () => ({ paddingBottom: spacing.lg, gap: columns > 1 ? spacing.control : 0, flexGrow: 1 }),
+    [columns],
+  );
+  const renderEntry = useCallback(({ item: entry }: { item: PackListEntry }) => {
+    if (entry.kind === 'section') {
+      return (
+        <View className="pb-1.5 pt-2.5">
+          <SectionHeader title={entry.title} />
+        </View>
+      );
+    }
+    const pack = entry.item;
+    const isGridInProgress = pack.completedEntries > 0 && pack.completedEntries < pack.entryCount;
+    if (columns > 1) {
+      return (
+        <Card
+          padding="sm"
+          className={cn(
+            'gap-2 rounded-lg border',
+            isGridInProgress ? 'border-border bg-primary-subtle' : 'border-border/70 bg-surface',
+          )}
+          style={{ width: tileWidth }}
+          onPress={() => openPack(pack)}
+          {...packA11yProps(pack)}
+        >
+          {renderPackContent(pack, false, isGridInProgress)}
+        </Card>
+      );
+    }
+    return (
+      <AnimatedPressable
+        accessibilityRole="button"
+        onPress={() => openPack(pack)}
+        className={cn(
+          'min-h-[68px] flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
+          entry.isFirst && 'rounded-t-lg border-t',
+          entry.isLast && 'mb-2 rounded-b-lg border-b',
+          !entry.isLast && 'border-b border-border/40',
+        )}
+        {...packA11yProps(pack)}
+      >
+        {renderPackContent(pack, true, entry.inProgress)}
+      </AnimatedPressable>
+    );
+  }, [columns, openPack, packA11yProps, renderPackContent, tileWidth]);
 
   return (
     <Screen scroll={false} edges={['top']} contentWidth="catalog">
@@ -177,14 +269,7 @@ export function VocabularyPacksScreen() {
           value={tab}
           onValueChange={handleTabChange}
           accessibilityLabel={t('tabs.vocabularyTitle')}
-          options={[
-            { value: 'catalog', label: t('vocabularyHub.catalogTab') },
-            {
-              value: 'notebook',
-              label: t('vocabularyHub.notebookTab'),
-              badge: totalDue > 0 ? totalDue : null,
-            },
-          ]}
+          options={tabOptions}
         />
       </View>
 
@@ -204,47 +289,12 @@ export function VocabularyPacksScreen() {
         showsVerticalScrollIndicator={false}
         numColumns={columns}
         data={sectionedEntries}
-        keyExtractor={entry => entry.key}
+        keyExtractor={keyExtractor}
         refreshing={manualRefreshing}
         onRefresh={() => void handleManualRefresh()}
         columnWrapperStyle={columns > 1 ? { gap: spacing.control } : undefined}
-        contentContainerStyle={{ paddingBottom: spacing.lg, gap: columns > 1 ? spacing.control : 0, flexGrow: 1 }}
-        ListHeaderComponent={
-          <View className="gap-2.5 pb-1.5">
-            <LexiconEntryPoint compact />
-            {!query.isPending ? (
-              <>
-                <PracticeResumeBanner />
-                {totalDue > 0 ? (
-                  <AnimatedPressable
-                    accessibilityRole="button"
-                    className="flex-row items-center gap-2.5 rounded-lg border border-border/70 bg-primary-subtle px-3 py-2.5"
-                    onPress={() => router.push(buildVocabularyDueRoute())}
-                  >
-                    <View className="h-9 w-9 items-center justify-center rounded-md bg-surface">
-                      <Icon icon={Layers} size="inline" tone="primary" />
-                    </View>
-                    <View className="min-w-0 flex-1 gap-0.5">
-                      <Text className="font-semibold text-foreground" numberOfLines={1}>
-                        {t('vocabularyHub.dueReminderTitle', { count: totalDue })}
-                      </Text>
-                      <Text variant="caption" className="text-muted-foreground" numberOfLines={1}>
-                        {t('vocabularyHub.dueReminderSubtitle')}
-                      </Text>
-                    </View>
-                    <Button
-                      size="sm"
-                      onPress={() => router.push(buildVocabularyDueRoute())}
-                    >
-                      {t('vocabularyHub.dueReminderCta')}
-                    </Button>
-                  </AnimatedPressable>
-                ) : null}
-              </>
-            ) : null}
-            {query.isError ? <StudyFailure error={query.error} onRetry={() => void query.refetch()} /> : null}
-          </View>
-        }
+        contentContainerStyle={catalogContentStyle}
+        ListHeaderComponent={listHeader}
         ListEmptyComponent={
           query.isPending
             ? <StudyLoading variant="list" />
@@ -252,48 +302,7 @@ export function VocabularyPacksScreen() {
               ? null
               : <EmptyState title={t('vocabularyStudy.emptyPacks')} message={t('vocabularyStudy.emptyPacksMessage')} />
         }
-        renderItem={({ item: entry }) => {
-          if (entry.kind === 'section') {
-            return (
-              <View className="pb-1.5 pt-2.5">
-                <SectionHeader title={entry.title} />
-              </View>
-            );
-          }
-          const pack = entry.item;
-          const isGridInProgress = pack.completedEntries > 0 && pack.completedEntries < pack.entryCount;
-          if (columns > 1) {
-            return (
-              <Card
-                padding="sm"
-                className={cn(
-                  'gap-2 rounded-lg border',
-                  isGridInProgress ? 'border-border bg-primary-subtle' : 'border-border/70 bg-surface',
-                )}
-                style={{ width: tileWidth }}
-                onPress={() => openPack(pack)}
-                {...packA11yProps(pack)}
-              >
-                {renderPackContent(pack, false, isGridInProgress)}
-              </Card>
-            );
-          }
-          return (
-            <AnimatedPressable
-              accessibilityRole="button"
-              onPress={() => openPack(pack)}
-              className={cn(
-                'min-h-[68px] flex-row items-center gap-3 border-x border-border/70 bg-surface px-3.5 py-2.5',
-                entry.isFirst && 'rounded-t-lg border-t',
-                entry.isLast && 'mb-2 rounded-b-lg border-b',
-                !entry.isLast && 'border-b border-border/40',
-              )}
-              {...packA11yProps(pack)}
-            >
-              {renderPackContent(pack, true, entry.inProgress)}
-            </AnimatedPressable>
-          );
-        }}
+        renderItem={renderEntry}
       />
 
       <UpgradePromptSheet

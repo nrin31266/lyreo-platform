@@ -2,6 +2,7 @@ import {
   AudioModule,
   AudioQuality,
   IOSOutputFormat,
+  type RecordingInput,
   type RecordingOptions,
   useAudioPlayer as useExpoAudioPlayer,
   useAudioPlayerStatus,
@@ -9,7 +10,7 @@ import {
   useAudioRecorderState,
 } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Linking } from 'react-native';
+import { AppState, Linking, Platform } from 'react-native';
 import { ensurePlaybackAudioMode, ensureRecordingAudioMode } from './audio-session';
 import {
   appendMeteringSample,
@@ -74,6 +75,10 @@ export type AudioRecorderController = {
   isPreviewPlaying: boolean;
   previewPositionMs: number;
   previewDurationMs: number;
+  availableInputs?: RecordingInput[];
+  selectedInputUid?: string | null;
+  selectInput?: (uid: string) => void;
+  refreshInputs?: () => void;
   startRecording: () => Promise<boolean>;
   stopRecording: () => Promise<string | null>;
   clearRecording: () => void;
@@ -103,6 +108,9 @@ export function useAudioRecorder(
   const [meteringLevels, setMeteringLevels] = useState<number[]>([]);
   const [error, setError] = useState<MediaErrorInfo | null>(null);
   const [localRecordingFlag, setLocalRecordingFlag] = useState(false);
+  const [availableInputs, setAvailableInputs] = useState<RecordingInput[]>([]);
+  const [selectedInputUid, setSelectedInputUid] = useState<string | null>(null);
+  const selectedInputUidRef = useRef<string | null>(null);
 
   // Clearing a take (e.g. changing sentences) retires it even if native stop
   // or file validation resolves after the next sentence is already visible.
@@ -131,14 +139,56 @@ export function useAudioRecorder(
     return ensurePlaybackAudioMode(true).catch(() => undefined);
   }, []);
 
+  const refreshInputs = useCallback(() => {
+    try {
+      const raw = typeof (recorder as { getAvailableInputs?: () => RecordingInput[] }).getAvailableInputs === 'function'
+        ? (recorder as { getAvailableInputs: () => RecordingInput[] }).getAvailableInputs()
+        : [];
+      const unique = Array.isArray(raw)
+        ? raw.filter((item, idx, arr) => Boolean(item?.uid) && arr.findIndex((other) => other.uid === item.uid) === idx)
+        : [];
+      if (unique.length > 0 || Platform.OS !== 'web') {
+        if (mountedRef.current) setAvailableInputs(unique);
+        return;
+      }
+    } catch {
+      // Native inputs may not be available before audio mode / permission initialization.
+    }
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.mediaDevices?.enumerateDevices) {
+      void navigator.mediaDevices.enumerateDevices().then((devices) => {
+        if (!mountedRef.current) return;
+        const inputs: RecordingInput[] = devices
+          .filter((device) => device.kind === 'audioinput' && device.deviceId)
+          .map((device) => ({
+            uid: device.deviceId,
+            name: device.label || 'Microphone',
+            type: device.deviceId === 'default' ? 'Default' : 'External',
+          }));
+        setAvailableInputs(inputs);
+      }).catch(() => undefined);
+    }
+  }, [recorder]);
+
+  const selectInput = useCallback((uid: string) => {
+    selectedInputUidRef.current = uid;
+    setSelectedInputUid(uid);
+    try {
+      (recorder as { setInput?: (id: string) => void }).setInput?.(uid);
+    } catch {
+      // Native setInput may apply once prepared.
+    }
+  }, [recorder]);
+
   useEffect(() => {
+    refreshInputs();
     void AudioModule.getRecordingPermissionsAsync()
       .then((perm) => {
         setPermissionStatus(perm.granted ? 'granted' : perm.status === 'denied' ? 'denied' : 'undetermined');
         setCanAskAgain(perm.canAskAgain);
+        if (perm.granted) refreshInputs();
       })
       .catch(() => undefined);
-  }, []);
+  }, [refreshInputs]);
 
   useEffect(() => {
     if (!isRecording) return;
@@ -233,7 +283,9 @@ export function useAudioRecorder(
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'active') {
+      if (nextState === 'active') {
+        refreshInputs();
+      } else {
         if (isRecordingRef.current) {
           void stopRecording();
         }
@@ -247,7 +299,7 @@ export function useAudioRecorder(
     return () => {
       subscription?.remove();
     };
-  }, [previewPlayer, stopRecording]);
+  }, [previewPlayer, refreshInputs, stopRecording]);
 
   useEffect(() => {
     return () => {
@@ -315,6 +367,15 @@ export function useAudioRecorder(
       if (!mountedRef.current || stopRequestedDuringStartRef.current) {
         await restorePlaybackAudioMode();
         return false;
+      }
+
+      refreshInputs();
+      if (selectedInputUidRef.current) {
+        try {
+          (recorder as { setInput?: (id: string) => void }).setInput?.(selectedInputUidRef.current);
+        } catch {
+          // Fall back to system default input if selected device was unplugged.
+        }
       }
 
       recorder.record({ forDuration: maxDurationSeconds });
@@ -418,6 +479,10 @@ export function useAudioRecorder(
     isPreviewPlaying: Boolean(previewStatus.playing),
     previewPositionMs,
     previewDurationMs,
+    availableInputs,
+    selectedInputUid,
+    selectInput,
+    refreshInputs,
     startRecording,
     stopRecording,
     clearRecording,

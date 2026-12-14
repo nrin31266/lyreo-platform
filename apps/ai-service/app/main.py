@@ -218,16 +218,17 @@ async def llm(
     req: ExecuteRequest,
     x_lyreo_provider_credential: str | None = Header(default=None),
 ):
-    if is_mock():
+    provider = req.provider.upper()
+    has_live_credential = bool(x_lyreo_provider_credential and x_lyreo_provider_credential.strip())
+    if is_mock() and (provider == 'DEV_MOCK' or not has_live_credential):
         return await mock.llm(req, x_lyreo_provider_credential)
 
-    provider = req.provider.upper()
     credential = _require_provider_credential(x_lyreo_provider_credential)
-    if provider == 'GROQ':
+    if provider in {'GROQ', 'TUTOR_GROQ'}:
         return await OpenAICompatibleProvider(cfg.groq_base_url).complete(req, credential)
-    if provider == 'DEEPSEEK':
+    if provider in {'DEEPSEEK', 'TUTOR_DEEPSEEK'}:
         return await OpenAICompatibleProvider(cfg.deepseek_base_url).complete(req, credential)
-    if provider == 'GEMINI':
+    if provider in {'GEMINI', 'TUTOR_GEMINI'}:
         return await gemini.complete(req, credential)
     raise HTTPException(
         501,

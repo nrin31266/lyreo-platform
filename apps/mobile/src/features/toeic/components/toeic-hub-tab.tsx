@@ -331,9 +331,10 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
       [selectedYear],
     ),
   );
-  const { refetch: refetchCatalog } = catalogQuery;
+  const { refetch: refetchCatalog, dataUpdatedAt: catalogUpdatedAt } = catalogQuery;
   const openSessions = useOpenToeicSessions();
-  const { refetch: refetchOpenSessions } = openSessions;
+  const { refetch: refetchOpenSessions, dataUpdatedAt: openSessionsUpdatedAt } = openSessions;
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const didMountRef = useRef(false);
   useFocusEffect(
     useCallback(() => {
@@ -341,9 +342,13 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
         didMountRef.current = true;
         return;
       }
-      void refetchOpenSessions();
-      void refetchCatalog();
-    }, [refetchCatalog, refetchOpenSessions]),
+      if (Date.now() - openSessionsUpdatedAt > 15_000) {
+        void refetchOpenSessions();
+      }
+      if (Date.now() - catalogUpdatedAt > 30_000) {
+        void refetchCatalog();
+      }
+    }, [catalogUpdatedAt, openSessionsUpdatedAt, refetchCatalog, refetchOpenSessions]),
   );
 
   const confirmDiscard = useCallback(async () => {
@@ -445,11 +450,14 @@ export function ToeicHubTab({ quickPart5 }: { quickPart5: ReactNode }) {
         numColumns={isWide ? 2 : 1}
         renderItem={renderItem}
         showsVerticalScrollIndicator={false}
-        refreshing={catalogQuery.isRefetching}
+        refreshing={manualRefreshing}
         onRefresh={() => {
-          void filterMetadata.refetch();
-          void catalogQuery.refetch();
-          void openSessions.refetch();
+          setManualRefreshing(true);
+          void Promise.all([
+            filterMetadata.refetch(),
+            catalogQuery.refetch(),
+            openSessions.refetch(),
+          ]).finally(() => setManualRefreshing(false));
         }}
         onEndReached={() => {
           if (catalogQuery.hasNextPage && !catalogQuery.isFetchingNextPage) {

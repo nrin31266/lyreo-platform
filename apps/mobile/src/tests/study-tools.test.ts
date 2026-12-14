@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   defaultPosition, dockBounds, edgeFill, handleSize, isStudyToolsRoute, menuFrame,
-  readPosition, shiftPosition, snapPosition, studyToolsPlacement, tabWidth,
+  railWidth, readPosition, shiftPosition, snapPosition, studyToolsPlacement,
 } from '@/features/chat/study-tools';
 import { visibleTutorContext } from '@/features/chat/tutor-api';
 
@@ -32,11 +32,12 @@ test('only the curriculum catalog uses the fixed tool row, never study or unknow
   }
 });
 
-test('drag targets keep room for cutouts, back swipe, top actions and bottom tabs', () => {
+test('drag targets keep room for cutouts, top actions and bottom tabs while sitting flush to safe edges', () => {
   for (const [width, height] of [[320, 640], [844, 390], [1024, 768]]) {
     const bounds = dockBounds(width, height, { left: 15, right: 22, top: 47, bottom: 34 }, 112);
     assert.ok(bounds);
-    assert.ok(bounds.left >= 15 + 24 && bounds.right + handleSize <= width - 22 - 24);
+    assert.equal(bounds.left, 15);
+    assert.equal(bounds.right + handleSize, width - 22);
     assert.ok(bounds.top >= 47 + 64 && bounds.bottom + handleSize <= height - 112 - 16);
     assert.deepEqual(snapPosition(-300, -400, bounds), { side: 'left', fraction: 0 });
     assert.deepEqual(snapPosition(width, 3 * height, bounds), { side: 'right', fraction: 1 });
@@ -47,23 +48,27 @@ test('drag targets keep room for cutouts, back swipe, top actions and bottom tab
   assert.equal(dockBounds(420, 160, { left: 0, right: 0, top: 0, bottom: 0 }, 60), null);
 });
 
-test('closed tabs meet both physical edges while gestures and expanded controls stay inside on resize', () => {
+test('closed tabs bridge cutout insets while expanded rail stays rounded near the docked edge on resize', () => {
   for (const [width, height, left, right] of [[320, 640, 0, 0], [390, 844, 0, 0], [844, 390, 47, 0], [844, 390, 0, 47]]) {
     const bounds = dockBounds(width, height, { top: 30, bottom: 24, left, right }, 96);
     assert.ok(bounds);
-    assert.equal(handleSize, 48);
-    assert.deepEqual(edgeFill(bounds, 'left'), { left: 0, width: bounds.left + tabWidth / 2 });
-    assert.deepEqual(edgeFill(bounds, 'right'), { right: 0, width: width - (bounds.right + handleSize - tabWidth / 2) });
+    assert.equal(handleSize, 44);
+    assert.deepEqual(edgeFill(bounds, 'left'), left > 0 ? { left: 0, width: left + 2 } : null);
+    assert.deepEqual(edgeFill(bounds, 'right'), right > 0 ? { right: 0, width: right + 2 } : null);
     for (const side of ['left', 'right'] as const) {
-      const target = bounds[side];
-      assert.ok(target >= left + 24 && target + handleSize <= width - right - 24);
+      const target: number = bounds[side];
+      assert.ok(target >= left && target + handleSize <= width - right);
+      const inset = side === 'left' ? left : right;
+      const expectedLeft = side === 'left'
+        ? left + (inset > 0 ? 0 : 6)
+        : width - right - railWidth - (inset > 0 ? 0 : 6);
       for (const fraction of [0, 0.66, 1]) {
-        for (const height of [156, 480]) {
+        for (const height of [112, 480]) {
           const menu = menuFrame(bounds, { side, fraction }, height);
+          assert.equal(menu.left, expectedLeft);
+          assert.equal(menu.width, railWidth);
           assert.ok(menu.top >= bounds.top);
           assert.ok(menu.top + Math.min(menu.maxHeight, height) <= bounds.bottom + handleSize);
-          assert.ok(menu.left >= bounds.left && menu.left + menu.width <= bounds.right + handleSize);
-          assert.ok(side === 'left' ? menu.left >= target + handleSize + 8 : menu.left + menu.width <= target - 8);
         }
       }
     }
