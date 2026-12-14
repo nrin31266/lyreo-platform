@@ -762,3 +762,67 @@ it('releases an open Shadowing recording at Core expiry and blocks even an old p
     jest.useRealTimers();
   }
 });
+
+it('shows the microphone switcher only when 2 or more inputs exist and selects the chosen input', async () => {
+  const selectInput = jest.fn();
+  const base = {
+    isRecording: false,
+    durationMs: 0,
+    maxDurationSeconds: 12,
+    meteringLevels: [],
+    recordingUri: null,
+    fileSizeBytes: null,
+    permissionStatus: 'granted' as const,
+    canAskAgain: true,
+    error: null,
+    isPreviewPlaying: false,
+    previewPositionMs: 0,
+    previewDurationMs: 0,
+    startRecording: mockStartRecording,
+    stopRecording: mockStopRecording,
+    clearRecording: mockClearRecording,
+    togglePreview: mockTogglePreview,
+    stopPreview: mockStopPreview,
+    openSettings: jest.fn(async () => undefined),
+    createFormDataFactory: () => null,
+    selectInput,
+    refreshInputs: jest.fn(),
+  };
+
+  jest.mocked(useAudioRecorder).mockImplementation(() => ({
+    ...base,
+    availableInputs: [{ uid: 'built-in', name: 'Built-in Mic', type: 'BuiltIn' }],
+    selectedInputUid: 'built-in',
+  }));
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/preferences')) return defaultLearnerPreferences;
+    if (path === '/api/v1/lessons/lesson-1') return baseLessonDetail;
+    if (path.endsWith('/activities/act-shad')) return baseActivityPayload;
+    if (path.includes('/constraints?')) return { quotaAllowed: true, revision: 7 };
+    throw new Error('Unexpected request: ' + path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+  const single = await renderShadowing();
+  await single.view.findByLabelText('media.tapToRecord');
+  expect(single.view.queryByLabelText('lessons.shadowing.micSourceTitle')).toBeNull();
+  await single.view.unmount();
+  single.client.clear();
+
+  jest.mocked(useAudioRecorder).mockImplementation(() => ({
+    ...base,
+    availableInputs: [
+      { uid: 'built-in', name: 'Built-in Mic', type: 'BuiltIn' },
+      { uid: 'usb-mic', name: 'USB Headset Mic', type: 'USB' },
+    ],
+    selectedInputUid: 'built-in',
+  }));
+
+  const multi = await renderShadowing();
+  const switcher = await multi.view.findByLabelText('lessons.shadowing.micSourceTitle');
+  await fireEvent.press(switcher);
+  await fireEvent.press(await multi.view.findByText('USB Headset Mic'));
+  expect(selectInput).toHaveBeenCalledWith('usb-mic');
+  await multi.view.unmount();
+  multi.client.clear();
+});

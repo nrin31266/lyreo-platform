@@ -10,11 +10,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
 import { Sheet } from '@/components/ui/sheet';
-import { hit } from '@/features/lexicon/__tests__/fixtures';
+import { entry, hit } from '@/features/lexicon/__tests__/fixtures';
 import { APP_ROUTES, buildTutorConversationRoute } from '@/navigation/routes';
 import CatalogRoute from '../../../../app/(app)/curriculum';
 import { AskAiTrigger } from '../ask-ai-trigger';
 import { dockPreferenceKey } from '../study-tools';
+import { tutorLastConversationKey } from '../tutor-api';
 import { TutorConversationScreen } from '../tutor-conversation-screen';
 import { TutorHistoryScreen } from '../tutor-history-screen';
 import { TutorProvider } from '../tutor-provider';
@@ -23,7 +24,7 @@ let mockPath = '/learn';
 let mockSegments = ['(app)', '(tabs)', 'learn'];
 let mockOwner: string | undefined = 'learner';
 const mockConversationId = '30000000-0000-4000-8000-000000000001';
-const mockRouter = { dismissTo: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: () => false };
+const mockRouter = { dismissTo: jest.fn(), navigate: jest.fn(), push: jest.fn(), replace: jest.fn(), canGoBack: () => false };
 const cacheList: QueryClient[] = [];
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
@@ -39,6 +40,16 @@ jest.mock('@/components/navigation/modern-tab-bar', () => ({ getTabBarSizing: ()
 jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptSheet: () => null }));
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('expo-image', () => ({ Image: 'ImageFixture' }));
+jest.mock('@/features/lexicon/use-pronunciation-playback', () => ({
+  usePronunciationPlayback: () => ({
+    currentId: null,
+    isLoading: false,
+    isPlaying: false,
+    error: null,
+    selected: null,
+    toggle: jest.fn(),
+  }),
+}));
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ conversationId: mockConversationId }),
   usePathname: () => mockPath, useSegments: () => mockSegments, useRouter: () => mockRouter,
@@ -89,8 +100,9 @@ it('snaps a fast drag to the nearest safe edge without also opening the menu', a
   await waitFor(() => expect(AsyncStorage.setItem).toHaveBeenCalledWith(dockPreferenceKey, JSON.stringify({
     side: 'left', fraction: 0,
   })));
-  expect(screen.queryByText('studyTools.lookup')).toBeNull();
-  expect(screen.getByTestId('study-tools-edge')).toHaveStyle({ left: 0, width: 36 });
+  expect(screen.queryByTestId('study-tools-menu')).toBeNull();
+  expect(screen.queryByTestId('study-tools-edge')).toBeNull();
+  expect(screen.getByTestId('study-tools-tab')).toHaveStyle({ width: 18, height: 38 });
   expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
   await screen.unmount();
 });
@@ -104,44 +116,70 @@ it('lets the OS cancel a swipe without saving the provisional position or openin
       { state: State.CANCELLED, translationX: -2000, translationY: 120 },
     ]);
   });
-  expect(screen.getByTestId('study-tools-edge')).toHaveStyle({ right: 0 });
+  expect(screen.getByLabelText('studyTools.open')).toBeTruthy();
   expect(AsyncStorage.setItem).not.toHaveBeenCalled();
   expect(screen.queryByTestId('study-tools-menu')).toBeNull();
   await screen.unmount();
 });
 
-it('opens from a tap on either outer lip without a duplicate accessibility action or drag', async () => {
+it('opens as a compact translucent icon rail, keeps open across tool usage and route hops, and bridges cutout insets', async () => {
   const screen = await render(<TutorProvider />, { wrapper: wrapper() });
-  const right = screen.getByTestId('study-tools-edge');
-  expect(right).toHaveStyle({ right: 0, height: 40, width: 36 });
-  const lip = screen.getByTestId('study-tools-edge-tap');
-  expect(lip.props.accessible).toBe(false);
-  expect(screen.getAllByRole('button', { name: 'studyTools.open' })).toHaveLength(1);
-  await fireEvent.press(lip);
   expect(screen.queryByTestId('study-tools-edge')).toBeNull();
-  expect(screen.getByTestId('study-tools-menu')).toBeTruthy();
-  await fireEvent.press(screen.getByLabelText('studyTools.toLeft'));
-  expect(screen.getByTestId('study-tools-menu')).toHaveStyle({ left: 80 });
-  await fireEvent.press(screen.getByLabelText('studyTools.close'));
+  expect(screen.getByTestId('study-tools-tab')).toHaveStyle({ width: 18, height: 38 });
+  expect(screen.getAllByRole('button', { name: 'studyTools.open' })).toHaveLength(1);
+  await fireEvent(screen.getByLabelText('studyTools.open'), 'accessibilityAction', { nativeEvent: { actionName: 'flip' } });
+  await fireEvent.press(screen.getByLabelText('studyTools.open'));
+  expect(screen.getByTestId('study-tools-menu')).toHaveStyle({ left: 6, width: 40 });
+  expect(screen.queryByText('chat.askAi')).toBeNull();
+  expect(screen.queryByText('studyTools.lookup')).toBeNull();
+  expect(screen.getByRole('button', { name: 'chat.askAi' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'studyTools.lookup' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'rewards.missions' })).toBeTruthy();
+  // Navigating to a dock-less route and returning keeps both side and expanded state intact.
+  mockSegments = ['(app)', 'settings'];
+  mockPath = '/settings';
+  await screen.rerender(<TutorProvider />);
   expect(screen.queryByTestId('study-tools-menu')).toBeNull();
-  expect(screen.getByTestId('study-tools-edge')).toHaveStyle({ left: 0, height: 40, width: 36 });
-  await fireEvent.press(screen.getByTestId('study-tools-edge-tap'));
-  expect(screen.getByTestId('study-tools-menu')).toBeTruthy();
-  expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
+  mockSegments = ['(app)', '(tabs)', 'learn'];
+  mockPath = '/learn';
+  await screen.rerender(<TutorProvider />);
+  expect(screen.getByTestId('study-tools-menu')).toHaveStyle({ left: 6, width: 40 });
+  await fireEvent.press(screen.getByRole('button', { name: 'studyTools.close' }));
+  expect(screen.queryByTestId('study-tools-menu')).toBeNull();
+  expect(screen.getByLabelText('studyTools.open')).toBeTruthy();
   await screen.unmount();
+
+  jest.mocked(AsyncStorage.getItem).mockResolvedValueOnce(JSON.stringify({ side: 'left', fraction: 0.5 }));
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } },
+  });
+  cacheList.push(client);
+  const cutoutScreen = await render(
+    <SafeAreaProvider initialMetrics={{
+      frame: { x: 0, y: 0, width: 844, height: 390 }, insets: { top: 0, bottom: 21, left: 47, right: 0 },
+    }}>
+      <QueryClientProvider client={client}><TutorProvider /><PortalHost /></QueryClientProvider>
+    </SafeAreaProvider>,
+  );
+  await waitFor(() => expect(cutoutScreen.getByTestId('study-tools-edge')).toHaveStyle({ left: 0, height: 38, width: 49 }));
+  const lip = cutoutScreen.getByTestId('study-tools-edge-tap');
+  expect(lip.props.accessible).toBe(false);
+  expect(cutoutScreen.getAllByRole('button', { name: 'studyTools.open' })).toHaveLength(1);
+  await fireEvent.press(lip);
+  expect(cutoutScreen.queryByTestId('study-tools-edge')).toBeNull();
+  expect(cutoutScreen.getByTestId('study-tools-menu')).toHaveStyle({ left: 47, width: 40 });
+  await cutoutScreen.unmount();
 });
 
-it('opens by tap, moves without dragging, and hides while typing, inside a modal, or on a restricted route', async () => {
+it('moves via accessibility actions without dragging, and hides while typing, inside a modal, or on a restricted route', async () => {
   const screen = await render(<TutorProvider />, { wrapper: wrapper() });
-  await fireEvent.press(screen.getByLabelText('studyTools.open'));
-  await fireEvent.press(screen.getByLabelText('studyTools.toLeft'));
+  await fireEvent(screen.getByLabelText('studyTools.open'), 'accessibilityAction', { nativeEvent: { actionName: 'flip' } });
   expect(AsyncStorage.setItem).toHaveBeenCalledWith(dockPreferenceKey, JSON.stringify({ side: 'left', fraction: 0.66 }));
-  await fireEvent.press(screen.getByLabelText('studyTools.up'));
+  await fireEvent(screen.getByLabelText('studyTools.open'), 'accessibilityAction', { nativeEvent: { actionName: 'up' } });
   expect(AsyncStorage.setItem).toHaveBeenCalledTimes(2);
-  expect(screen.getByLabelText('studyTools.toRight')).toBeTruthy();
   jest.mocked(useKeyboardState).mockReturnValue(true as never);
   await screen.rerender(<TutorProvider />);
-  expect(screen.queryByText('studyTools.lookup')).toBeNull();
+  expect(screen.queryByTestId('study-tools-menu')).toBeNull();
   expect(screen.queryByLabelText('studyTools.open')).toBeNull();
   jest.mocked(useKeyboardState).mockReturnValue(false as never);
   await screen.rerender(<TutorProvider><Sheet open title="Blocked" onClose={jest.fn()}>{null}</Sheet></TutorProvider>);
@@ -197,12 +235,23 @@ it('keeps path rows clear and opens both tools from the catalog header, then res
   }
 });
 
-it('uses the compact dictionary with per-learner recents and opens the selected server hit', async () => {
-  const request = jest.fn(async () => ({ results: [hit({ entryId: 'selected', headword: 'go' })], hasMore: false }));
+it('uses the compact dictionary with per-learner recents and opens selected entry inline inside the sheet', async () => {
+  const request = jest.fn(async (url: string) => {
+    if (url.includes('/lexicon/search')) {
+      return { results: [hit({ entryId: 'selected', headword: 'go' })], hasMore: false };
+    }
+    if (url.includes('/lexicon/selected')) {
+      return entry({ id: 'selected' });
+    }
+    if (url.includes('/vocabulary/saved-items/status')) {
+      return { savedKeys: [], cardIdByKey: {} };
+    }
+    return {};
+  });
   jest.mocked(useApiClient).mockReturnValue({ request: request as never });
   const screen = await render(<TutorProvider />, { wrapper: wrapper() });
   await fireEvent.press(screen.getByLabelText('studyTools.open'));
-  await fireEvent.press(screen.getByText('studyTools.lookup'));
+  await fireEvent.press(screen.getByRole('button', { name: 'studyTools.lookup' }));
   const input = await screen.findByLabelText('lexicon.searchLabel');
   expect(screen.queryByText('lexicon.startDescription')).toBeNull();
   expect(AsyncStorage.getItem).toHaveBeenCalledWith('lyreo:lexicon:recent-searches:learner');
@@ -210,12 +259,15 @@ it('uses the compact dictionary with per-learner recents and opens the selected 
   await fireEvent.changeText(input, 'went');
   await fireEvent(input, 'submitEditing');
   await fireEvent.press(await screen.findByText('go'));
-  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/(app)/lexicon-entry', params: { entryId: 'selected', surface: 'went' } });
+  expect(mockRouter.push).not.toHaveBeenCalled();
+  expect(await screen.findByText('di chuyển')).toBeTruthy();
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('lyreo:lexicon:recent-searches:learner', '["went"]');
+  await fireEvent.press(screen.getByRole('button', { name: 'lexicon.back' }));
+  expect(await screen.findByLabelText('lexicon.searchLabel')).toBeTruthy();
   await screen.unmount();
 });
 
-it('does not capture the current screen in a global question or send a prompt suggestion automatically', async () => {
+it('remembers the previous conversation when reopening Ask AI, switches history inline, and clears on New Conversation', async () => {
   const sent: unknown[] = [];
   const request = jest.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('entitlements')) return { entitlements: [] };
@@ -223,19 +275,95 @@ it('does not capture the current screen in a global question or send a prompt su
       sent.push(JSON.parse(String(init?.body)));
       return { conversationId: 'topic', messageId: 'reply', answer: 'Example', remainingQuota: 3 };
     }
+    if (url.includes('/chat/conversations?')) {
+      return {
+        items: [{
+          id: 'history-1',
+          title: 'Grammar review',
+          updatedAt: new Date().toISOString(),
+          lastMessagePreview: 'Past simple vs present perfect',
+          messageCount: 2,
+        }],
+        page: 0,
+        hasMore: false,
+      };
+    }
+    if (url.endsWith('/conversations/history-1')) {
+      return {
+        conversation: { id: 'history-1', title: 'Grammar review' },
+        messages: [
+          { id: 'h-u1', role: 'USER', content: 'Explain tenses' },
+          { id: 'h-a1', role: 'ASSISTANT', content: 'Loaded from inline history' },
+        ],
+      };
+    }
+    if (url.endsWith('/conversations/topic')) {
+      return {
+        conversation: { id: 'topic', title: 'Words' },
+        messages: [
+          { id: 'u1', role: 'USER', content: 'chat.suggestions.words' },
+          { id: 'reply', role: 'ASSISTANT', content: 'Example' },
+        ],
+      };
+    }
     return { messages: [] };
   });
   jest.mocked(useApiClient).mockReturnValue({ request: request as never });
   const screen = await render(<TutorProvider />, { wrapper: wrapper() });
   await fireEvent.press(screen.getByLabelText('studyTools.open'));
-  await fireEvent.press(screen.getByText('chat.askAi'));
+  await fireEvent.press(screen.getByRole('button', { name: 'chat.askAi' }));
   await fireEvent.press(await screen.findByText('chat.suggestions.words'));
   expect(sent).toHaveLength(0);
   await fireEvent.press(screen.getByLabelText('chat.send'));
   await screen.findByText('Example');
   expect(sent).toEqual([{ question: 'chat.suggestions.words' }]);
+  expect(AsyncStorage.setItem).toHaveBeenCalledWith(tutorLastConversationKey('learner'), 'topic');
+  await fireEvent.press(screen.getByLabelText('common:actions.close'));
+  // Closing the tool sheet must restore the dock still expanded until explicitly closed.
+  expect(await screen.findByTestId('study-tools-menu')).toBeTruthy();
+  await fireEvent.press(screen.getByRole('button', { name: 'chat.askAi' }));
+  // Reopening Ask AI restores the previous conversation instead of resetting to a blank chat.
+  expect(await screen.findByText('Example')).toBeTruthy();
   await fireEvent.press(screen.getByText('chat.openHistory'));
-  expect(mockRouter.push).toHaveBeenCalledWith(APP_ROUTES.tutor);
+  expect(await screen.findByText('Grammar review')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Grammar review'));
+  expect(await screen.findByText('Loaded from inline history')).toBeTruthy();
+  expect(AsyncStorage.setItem).toHaveBeenCalledWith(tutorLastConversationKey('learner'), 'history-1');
+  await fireEvent.press(await screen.findByText('chat.newConversation'));
+  expect(AsyncStorage.removeItem).toHaveBeenCalledWith(tutorLastConversationKey('learner'));
+  await screen.findByText('chat.welcome');
+  await screen.unmount();
+});
+
+it('opens quick missions from the dock and auto-closes the missions sheet on action navigation', async () => {
+  const request = jest.fn(async (url: string) => {
+    if (url.endsWith('/gamification/missions')) {
+      return [{
+        missionId: 'm-daily',
+        periodKey: '2026-12-14',
+        recurrence: 'DAILY',
+        title: 'Daily lesson',
+        metric: 'LESSON_COMPLETED',
+        progress: 0,
+        target: 1,
+        completed: false,
+        claimed: false,
+        xpReward: 20,
+        diamondReward: 5,
+        periodEndsAt: '2099-01-01T00:00:00Z',
+      }];
+    }
+    if (url.endsWith('entitlements')) return { entitlements: [] };
+    return {};
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const screen = await render(<TutorProvider />, { wrapper: wrapper() });
+  await fireEvent.press(screen.getByLabelText('studyTools.open'));
+  await fireEvent.press(screen.getByRole('button', { name: 'rewards.missions' }));
+  await screen.findByText('Daily lesson');
+  await fireEvent.press(screen.getByRole('button', { name: 'rewards.goLessons' }));
+  expect(mockRouter.navigate).toHaveBeenCalledWith(APP_ROUTES.tabs.learn);
+  await waitFor(() => expect(screen.queryByText('Daily lesson')).toBeNull());
   await screen.unmount();
 });
 

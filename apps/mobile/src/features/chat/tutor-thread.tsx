@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowUp, ArrowUpLeft, History, Paperclip, RefreshCw, X } from 'lucide-react-native';
+import { ArrowUp, ArrowUpLeft, History, Paperclip, RefreshCw, SquarePen, X } from 'lucide-react-native';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, View, type TextInput } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,7 @@ import { Mascot } from '@/components/ui/mascot';
 import { Icon } from '@/components/ui/icon';
 import { IconButton } from '@/components/ui/icon-button';
 import { Input } from '@/components/ui/input';
+import { MarkdownText } from '@/components/ui/markdown-text';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
@@ -47,7 +48,11 @@ const Message = memo(function Message({ role, content }: Pick<TutorMessage, 'rol
         {t(learner ? 'chat.you' : 'chat.tutor')}
       </Text>
     </View>
-    <Text selectable className={cn('leading-6', learner && 'text-primary-subtle-foreground')}>{content}</Text>
+    {learner ? (
+      <Text selectable className="leading-6 text-primary-subtle-foreground">{content}</Text>
+    ) : (
+      <MarkdownText value={content} />
+    )}
   </View>;
 });
 
@@ -55,11 +60,20 @@ const renderMessage = ({ item }: { item: TutorMessage }) => <Message role={item.
 const messageKey = (message: TutorMessage) => message.id;
 const secondsLeft = (deadline: number) => Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
 
-export function TutorThread({ initialId, studyContext, onConversationStart, onOpenHistory }: {
+export function TutorThread({
+  initialId,
+  studyContext,
+  onConversationStart,
+  onOpenHistory,
+  onNewConversation,
+  onMissingInitial,
+}: {
   initialId?: string;
   studyContext?: AskAiContext;
   onConversationStart?: (id: string) => void;
   onOpenHistory?: () => void;
+  onNewConversation?: () => void;
+  onMissingInitial?: () => void;
 }) {
   const { t, i18n } = useTranslation('mobile');
   const client = useApiClient();
@@ -69,6 +83,7 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
   const { getFeature, isFetching, isError: quotaUnavailable } = useEntitlements();
   const learnerLevel = gate?.status === 'ready' ? gate.profile.profile?.currentLevel : undefined;
   const [conversationId, setConversationId] = useState(initialId);
+  const manuallyReset = useRef(false);
   const [draft, setDraft] = useState('');
   const [attached, setAttached] = useState(() => visibleTutorContext(studyContext));
   const [expanded, setExpanded] = useState(false);
@@ -97,6 +112,24 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
     queryFn: ({ signal }) => getTutorConversation(client, conversationId!, signal),
     enabled: Boolean(conversationId),
   });
+  useEffect(() => {
+    if (!conversationId && initialId && !manuallyReset.current) {
+      setConversationId(initialId);
+    }
+  }, [conversationId, initialId]);
+  useEffect(() => {
+    if (
+      initialId
+      && conversationId === initialId
+      && detail.error instanceof ApiError
+      && detail.error.kind === 'notFound'
+    ) {
+      setConversationId(undefined);
+      setTurns([]);
+      attempt.current = null;
+      onMissingInitial?.();
+    }
+  }, [conversationId, detail.error, initialId, onMissingInitial]);
   const feature = getFeature(chatFeature);
   const latestReply = turns.at(-1)?.reply;
   const preferReply = (isFetching || quotaUnavailable) && latestReply != null;
@@ -165,8 +198,8 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
     ])];
   }, [detail.data?.messages, turns]);
   const sendError = send.error instanceof ApiError ? send.error : null;
-  const unavailable = Boolean(initialId && detail.isError && !detail.data);
-  const waiting = Boolean(initialId && detail.isPending);
+  const unavailable = Boolean(conversationId && detail.isError && !detail.data);
+  const waiting = Boolean(conversationId && detail.isPending);
   const prompts = suggestions[attached?.sourceType ?? 'general'];
   const source = attached ? t(`chat.sources.${attached.sourceType}`) : null;
   const longExcerpt = attached?.excerpt && (attached.excerpt.length > 96 || attached.excerpt.includes('\n'));
@@ -174,6 +207,16 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
   const edit = (value: string) => {
     if (send.isError) send.reset();
     setDraft(value);
+  };
+  const startNewConversation = () => {
+    if (send.isPending) return;
+    manuallyReset.current = true;
+    setConversationId(undefined);
+    setTurns([]);
+    setDraft('');
+    attempt.current = null;
+    if (send.isError) send.reset();
+    onNewConversation?.();
   };
   const pendingQuestion = send.isPending ? send.variables?.request.question : undefined;
   const sendDisabled = !draft.trim() || !editable || cooldown > 0;
@@ -185,6 +228,7 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
       data={messages}
       keyExtractor={messageKey}
       renderItem={renderMessage}
+      showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
       contentContainerClassName="gap-3 pb-3"
@@ -234,7 +278,7 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
         <Text accessibilityLiveRegion="polite" variant="caption">{t('chat.replying')}</Text>
       </View> : null}
     />
-    <View className="gap-1 border-t border-border pt-2">
+    <View className="gap-1 border-t border-border pb-1 pt-2">
       {cooldown > 0 ? <Text variant="caption" numeric>{t('chat.retryIn', { seconds: cooldown })}</Text>
         : canRetry ? <View className="flex-row items-center gap-2">
           <Text variant="caption" accessibilityLiveRegion="polite" className="min-w-0 flex-1 text-destructive">
@@ -262,7 +306,7 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
           accessibilityState={{ disabled: sendDisabled, busy: send.isPending }} disabled={sendDisabled}
           icon={<Icon icon={ArrowUp} tone="primaryForeground" accessible={false} />}
           onPress={() => void sendQuestion()} />} />
-      {quota != null || onOpenHistory || draft.length >= TUTOR_QUESTION_LIMIT - 200
+      {quota != null || onOpenHistory || (conversationId && onNewConversation) || draft.length >= TUTOR_QUESTION_LIMIT - 200
         ? <View className="flex-row flex-wrap items-center gap-x-2">
           {quota != null ? <Text variant="caption" numeric className="min-w-0 shrink">
             {t('chat.remaining', { quota })}{quota === 0 && resetAt ? ` · ${t('chat.resets', { date: resetAt })}` : ''}
@@ -270,9 +314,34 @@ export function TutorThread({ initialId, studyContext, onConversationStart, onOp
           {draft.length >= TUTOR_QUESTION_LIMIT - 200 ? <Text variant="caption" numeric>
             {t('chat.limit', { count: draft.length, limit: TUTOR_QUESTION_LIMIT })}
           </Text> : null}
-          {onOpenHistory && !keyboard ? <Button variant="ghost" size="sm" className="ml-auto min-h-12 px-1"
-            leftIcon={<Icon icon={History} size="inline" tone="primary" accessible={false} />}
-            disabled={send.isPending} onPress={onOpenHistory}>{t('chat.openHistory')}</Button> : null}
+          {!keyboard && (onOpenHistory || (conversationId && onNewConversation)) ? (
+            <View className="ml-auto flex-row items-center gap-1">
+              {conversationId && onNewConversation ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-11 px-1.5"
+                  leftIcon={<Icon icon={SquarePen} size="inline" tone="primary" accessible={false} />}
+                  disabled={send.isPending}
+                  onPress={startNewConversation}
+                >
+                  {t('chat.newConversation')}
+                </Button>
+              ) : null}
+              {onOpenHistory ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-11 px-1.5"
+                  leftIcon={<Icon icon={History} size="inline" tone="primary" accessible={false} />}
+                  disabled={send.isPending}
+                  onPress={onOpenHistory}
+                >
+                  {t('chat.openHistory')}
+                </Button>
+              ) : null}
+            </View>
+          ) : null}
         </View> : null}
     </View>
     <UpgradePromptSheet open={upgradeOpen} onClose={() => setUpgradeOpen(false)} featureLabel={t('chat.tutor')}

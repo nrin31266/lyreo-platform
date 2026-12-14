@@ -54,12 +54,12 @@ function harness() {
 }
 beforeEach(() => { jest.clearAllMocks(); mockFocused = true; mockView = undefined; mockGranted = true; mockLocale.language = 'vi'; });
 afterEach(() => clients.splice(0).forEach(client => client.clear()));
-it('keeps Dictionary and locked cover placeholders while opening only accessible pack routes', async () => {
+it('hides the redundant dictionary banner and opens only accessible pack routes', async () => {
  const locked = { ...pack, id: 'plus', titleVi: 'Plus pack', locked: true, accessMode: 'FEATURE', requiredFeatureKey: 'vocabulary.plus-packs' };
  const request = jest.fn().mockResolvedValue([pack, locked]); jest.mocked(useApiClient).mockReturnValue({ request });
  const { Wrapper } = harness(); const view = await render(<Wrapper><VocabularyPacksScreen /></Wrapper>);
  await waitFor(() => expect(view.getByText('locked-cover')).toBeTruthy());
- expect(view.getByText('lexicon.title')).toBeTruthy();
+ expect(view.queryByText('lexicon.title')).toBeNull();
  await fireEvent.press(view.getByRole('button', { name: /Đời sống/ }));
  expect(mockPush).toHaveBeenCalledWith({ pathname: '/(app)/vocabulary-pack', params: { packId } });
  mockPush.mockClear(); await fireEvent.press(view.getByRole('button', { name: /Plus pack/ })); expect(mockPush).not.toHaveBeenCalled();

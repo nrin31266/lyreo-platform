@@ -194,12 +194,15 @@ class AnalyticsAndChatIT {
         analyticsListener.onGrammarAnswered(grammarWrong);
         analyticsListener.onGrammarAnswered(grammarWrong);
 
-        // Vocabulary AGAIN review -> projects weakness VOCABULARY
+        // Vocabulary AGAIN reviews across different headwords aggregate into one VOCABULARY weakness
         var vocabAgain = new VocabularyReviewCompletedEvent(
             UUID.randomUUID(), learnerId, UUID.randomUUID(), headwordId, "AGAIN", false, now
         );
         analyticsListener.onVocabularyReviewed(vocabAgain);
         analyticsListener.onVocabularyReviewed(vocabAgain);
+        analyticsListener.onVocabularyReviewed(new VocabularyReviewCompletedEvent(
+            UUID.randomUUID(), learnerId, UUID.randomUUID(), UUID.randomUUID(), "AGAIN", false, now
+        ));
 
         // Only the missed part creates a weakness when part breakdown is available.
         var toeic = new ToeicAttemptCompletedEvent(
@@ -278,10 +281,12 @@ class AnalyticsAndChatIT {
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.hasHistory").value(true))
             .andExpect(jsonPath("$.today.grammarAnswerCount").value(2))
-            .andExpect(jsonPath("$.today.vocabularyReviewCount").value(1))
+            .andExpect(jsonPath("$.today.vocabularyReviewCount").value(2))
             .andExpect(jsonPath("$.today.toeicQuestionCount").value(210))
             .andExpect(jsonPath("$.skills.length()").value(5))
             .andExpect(jsonPath("$.weaknesses.length()").value(9))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='VOCABULARY' && @.weaknessKey=='VOCABULARY' && @.sampleCount==2)].label").value("Ôn tập từ vựng (SRS)"))
+            .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='VOCABULARY' && @.weaknessKey=='VOCABULARY')].labelEn").value("Vocabulary review (SRS)"))
             .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_PART' && @.weaknessKey=='2' && @.sampleCount==1)].label").value("TOEIC Part 2"))
             .andExpect(jsonPath("$.weaknesses[?(@.weaknessType=='TOEIC_PART' && @.weaknessKey=='2')].labelEn").value("TOEIC Part 2"))
             .andExpect(jsonPath("$.weaknesses[?(@.weaknessKey=='WORD_MISMATCH' && @.severity==40 && @.sampleCount==1)].label").value("Shadowing · Lỗi từ"))
@@ -328,6 +333,35 @@ class AnalyticsAndChatIT {
 
         mvc.perform(get("/api/v1/admin/analytics/dashboard").param("days", "99").with(admin))
             .andExpect(status().isBadRequest());
+
+        // Study-time sync: increments today's studySeconds idempotently and rejects out-of-range deltas
+        mvc.perform(post("/api/v1/analytics/study-time")
+                .with(learner)
+                .header("Idempotency-Key", "study-time-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deltaSeconds\":90}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.todayStudySeconds").value(90));
+        mvc.perform(post("/api/v1/analytics/study-time")
+                .with(learner)
+                .header("Idempotency-Key", "study-time-1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deltaSeconds\":90}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.todayStudySeconds").value(90));
+        mvc.perform(get("/api/v1/analytics/overview").with(learner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.today.studySeconds").value(90));
+        mvc.perform(post("/api/v1/analytics/study-time")
+                .with(learner)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deltaSeconds\":0}"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(post("/api/v1/analytics/study-time")
+                .with(learner)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"deltaSeconds\":301}"))
+            .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -344,13 +378,13 @@ class AnalyticsAndChatIT {
             .andExpect(jsonPath("$.total").value(0))
             .andExpect(jsonPath("$.hasMore").value(false));
 
-        when(aiInvocationService.execute(eq(AiCapability.GENERAL_LLM), anyString(), anyMap(), anyMap()))
+        when(aiInvocationService.execute(eq(AiCapability.TUTOR_LLM), anyString(), anyMap(), anyMap()))
             .thenAnswer(invocation -> {
                 UUID invId = UUID.randomUUID();
                 jdbc.update(
                     """
                     INSERT INTO ai_invocation(id, capability, provider_code, model, status, request_hash, started_at)
-                    VALUES (?, 'GENERAL_LLM', 'DEV_MOCK', 'mock', 'SUCCEEDED', 'chat-test', now())
+                    VALUES (?, 'TUTOR_LLM', 'DEV_MOCK', 'mock', 'SUCCEEDED', 'chat-test', now())
                     """,
                     invId
                 );
@@ -415,7 +449,7 @@ class AnalyticsAndChatIT {
 
         UUID conversationId = UUID.fromString(mapper.readTree(askBody).get("conversationId").asString());
         verify(aiInvocationService, times(1)).execute(
-            eq(AiCapability.GENERAL_LLM),
+            eq(AiCapability.TUTOR_LLM),
             anyString(),
             argThat(input -> studyContext.equals(input.get("studyContext"))
                 && "When do I use since vs for?".equals(input.get("question"))),
@@ -474,7 +508,7 @@ class AnalyticsAndChatIT {
                 .content(questionWithContext))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.remainingQuota").value(8));
-        verify(aiInvocationService, times(2)).execute(eq(AiCapability.GENERAL_LLM), anyString(), anyMap(), anyMap());
+        verify(aiInvocationService, times(2)).execute(eq(AiCapability.TUTOR_LLM), anyString(), anyMap(), anyMap());
 
         // Exhaust remaining 8 FREE daily chat.tutor turns for learner A
         for (int i = 0; i < 8; i++) {
@@ -497,7 +531,7 @@ class AnalyticsAndChatIT {
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("QUOTA_EXCEEDED"));
 
-        verify(aiInvocationService, times(10)).execute(eq(AiCapability.GENERAL_LLM), any(), anyMap(), anyMap());
+        verify(aiInvocationService, times(10)).execute(eq(AiCapability.TUTOR_LLM), any(), anyMap(), anyMap());
         assertThat(jdbc.queryForObject(
             "SELECT count(*) FROM chat_message WHERE conversation_id = ?",
             Integer.class,
@@ -515,7 +549,7 @@ class AnalyticsAndChatIT {
         // LLM execution failure releases the reserved quota unit cleanly
         String quotaFailSubject = "chat-fail-" + UUID.randomUUID();
         var failLearner = auth(quotaFailSubject);
-        when(aiInvocationService.execute(eq(AiCapability.GENERAL_LLM), anyString(), argThat(m -> "Trigger AI failure".equals(m.get("question"))), anyMap()))
+        when(aiInvocationService.execute(eq(AiCapability.TUTOR_LLM), anyString(), argThat(m -> "Trigger AI failure".equals(m.get("question"))), anyMap()))
             .thenThrow(new IllegalStateException("Upstream timeout"));
         org.junit.jupiter.api.Assertions.assertThrows(Exception.class, () ->
             mvc.perform(post("/api/v1/chat/ask")

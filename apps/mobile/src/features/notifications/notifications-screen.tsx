@@ -1,7 +1,7 @@
 import { onlineManager, type InfiniteData, useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
-import { Bell, BookOpen, CheckCheck, ChevronRight, Gift, MailOpen, Tag, type LucideIcon } from 'lucide-react-native';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Bell, BookOpenText, CheckCheck, Gift, MailOpen, Tag, type LucideIcon } from 'lucide-react-native';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { FlatList, View, useWindowDimensions } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useApiClient } from '@/api/api-provider';
@@ -28,10 +28,97 @@ import { INBOX_FRESH_MS, useUnreadNotifications } from './use-unread-notificatio
 
 const categoryIcons: Record<NotificationCategory, LucideIcon> = {
   SYSTEM: Bell,
-  STUDY_REMINDER: BookOpen,
+  STUDY_REMINDER: BookOpenText,
   REWARD: Gift,
   PROMO: Tag,
 };
+
+type NotificationRowProps = {
+  item: Announcement;
+  category: string;
+  action: string;
+  status: string;
+  time: string | null;
+  disabledOpen: boolean;
+  disabledRead: boolean;
+  markingThis: boolean;
+  markReadLabel: string;
+  onOpen: (item: Announcement) => void;
+  onMarkRead: (id: string) => void;
+};
+
+const NotificationRow = memo(function NotificationRow({
+  item,
+  category,
+  action,
+  status,
+  time,
+  disabledOpen,
+  disabledRead,
+  markingThis,
+  markReadLabel,
+  onOpen,
+  onMarkRead,
+}: NotificationRowProps) {
+  const icon = categoryIcons[item.category] ?? Bell;
+  const badgeBg = item.category === 'REWARD'
+    ? 'bg-accent-subtle'
+    : item.read
+      ? 'bg-muted'
+      : 'bg-primary-subtle';
+  const iconTone = item.category === 'REWARD' ? 'accent' : item.read ? 'muted' : 'primary';
+
+  return (
+    <View
+      className={cn(
+        'flex-row items-center gap-3 rounded-2xl border px-3.5 py-3',
+        item.read ? 'border-border/70 bg-surface' : 'border-primary/25 bg-primary-subtle/25',
+      )}
+    >
+      <AnimatedPressable
+        accessibilityRole="button"
+        accessibilityLabel={action}
+        accessibilityValue={{ text: [item.title, item.body, category, time, status].filter(Boolean).join('. ') }}
+        disabled={disabledOpen}
+        className="min-w-0 flex-1 flex-row items-start gap-3 active:opacity-80"
+        onPress={() => onOpen(item)}
+      >
+        <View className={cn('mt-0.5 h-9 w-9 shrink-0 items-center justify-center rounded-xl', badgeBg)}>
+          <Icon icon={icon} size={iconSize.inline} tone={iconTone} />
+        </View>
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className={item.read ? 'font-medium text-foreground' : 'font-semibold text-foreground'} numberOfLines={2}>
+            {item.title}
+          </Text>
+          {item.body ? (
+            <Text className="text-sm leading-5 text-muted-foreground" numberOfLines={2}>
+              {item.body}
+            </Text>
+          ) : null}
+          <Text variant="caption" className="text-muted-foreground" numberOfLines={1}>
+            {[category, time].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+      </AnimatedPressable>
+
+      {!item.read ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-10 w-10 shrink-0 rounded-full px-0"
+          disabled={disabledRead}
+          accessibilityLabel={markReadLabel}
+          accessibilityHint={item.title}
+          loading={markingThis}
+          leftIcon={<Icon icon={MailOpen} tone="primary" size="inline" />}
+          onPress={() => onMarkRead(item.id)}
+        >
+          {null}
+        </Button>
+      ) : null}
+    </View>
+  );
+});
 
 export function NotificationsScreen() {
   const { t, i18n } = useTranslation(['mobile', 'common']);
@@ -130,10 +217,14 @@ export function NotificationsScreen() {
     }
   }
 
-  function openItem(item: Announcement) {
+  const openItem = useCallback((item: Announcement) => {
     if (item.read) router.navigate(notificationDestinations[item.category] ?? notificationDestinations.SYSTEM);
     else void markRead(item.id, item);
-  }
+  }, [markRead, router]);
+
+  const handleMarkRead = useCallback((id: string) => {
+    void markRead(id);
+  }, [markRead]);
 
   function loadMore() {
     if (online && feed.hasNextPage && !feed.isFetching && !mutationLock.current) {
@@ -147,6 +238,38 @@ export function NotificationsScreen() {
   const count = unread.data?.unreadCount;
   const canReadAll = (count ?? 0) > 0 || items.some(item => !item.read);
   const retryFeed = () => void refetchFeed({ cancelRefetch: false });
+  const tabOptions = useMemo(() => [
+    { value: 'all' as const, label: t('notifications.all') },
+    { value: 'unread' as const, label: t('notifications.unread') },
+  ], [t]);
+  const listContentStyle = useMemo(
+    () => ({ paddingTop: spacing.sm, paddingBottom: spacing.lg, gap: spacing.sm, flexGrow: 1 }),
+    [],
+  );
+  const markPending = mark.isPending;
+  const markVariable = mark.variables;
+  const renderNotification = useCallback(({ item }: { item: Announcement }) => {
+    const category = t(`notifications.categories.${item.category}`, { defaultValue: t('notifications.categories.SYSTEM') });
+    const action = t(`notifications.open.${item.category}`, { defaultValue: t('notifications.open.SYSTEM') });
+    const status = t(item.read ? 'notifications.read' : 'notifications.unread');
+    const time = item.publishedAt && Number.isFinite(Date.parse(item.publishedAt))
+      ? date.format(new Date(item.publishedAt)) : null;
+    return (
+      <NotificationRow
+        item={item}
+        category={category}
+        action={action}
+        status={status}
+        time={time}
+        disabledOpen={markPending || (!item.read && !online)}
+        disabledRead={markPending || !online}
+        markingThis={markPending && markVariable === item.id}
+        markReadLabel={t('notifications.markRead')}
+        onOpen={openItem}
+        onMarkRead={handleMarkRead}
+      />
+    );
+  }, [date, handleMarkRead, markPending, markVariable, online, openItem, t]);
   return <Screen scroll={false} edges={['top']} contentWidth="reading">
     <View className="gap-2">
       <ScreenHeader title={t('notifications.title')}
@@ -167,16 +290,15 @@ export function NotificationsScreen() {
         setUnreadOnly(value === 'unread');
       }}
         accessibilityLabel={t('notifications.filter')}
-        options={[{ value: 'all', label: t('notifications.all') }, { value: 'unread', label: t('notifications.unread') }]} />
+        options={tabOptions} />
       {!online ? <AlertBanner tone="warning" message={t('notifications.offline')} />
         : mark.isError ? <AlertBanner tone="error" message={t('notifications.markFailed')} />
           : feed.isRefetchError && items.length ? <AlertBanner tone="warning" message={t('notifications.refreshFailed')}
               actionLabel={t('common:actions.retry')} onAction={retryFeed} /> : null}
     </View>
     <FlatList
-      key={String(unreadOnly)}
       showsVerticalScrollIndicator={false}
-      contentContainerStyle={{ paddingBottom: spacing.lg, flexGrow: 1 }}
+      contentContainerStyle={listContentStyle}
       data={items}
       keyExtractor={item => item.id}
       refreshing={refreshing}
@@ -188,7 +310,7 @@ export function NotificationsScreen() {
       onEndReached={() => { if (!feed.isFetchNextPageError) loadMore(); }}
       onEndReachedThreshold={0.4}
       ListEmptyComponent={!online ? null : feed.isPending ? (
-        <View className="gap-3 rounded-lg border border-border bg-surface p-4">
+        <View className="gap-3 rounded-2xl border border-border/70 bg-surface p-4">
           <Skeleton className="h-3 w-1/3" />
           <Skeleton className="h-4 w-3/4" />
           <Skeleton className="h-3 w-full" />
@@ -196,50 +318,12 @@ export function NotificationsScreen() {
       ) : feed.isError ? <ErrorState onRetry={retryFeed} />
         : <EmptyState title={t(unreadOnly ? 'notifications.noUnread' : 'notifications.empty')}
           message={t(unreadOnly ? 'notifications.noUnreadHelp' : 'notifications.emptyHelp')} />}
-      ListFooterComponent={online && items.length ? <View className="gap-2 pt-3">
+      ListFooterComponent={online && items.length ? <View className="gap-2 pt-2">
         {feed.isFetchNextPageError ? <Text className="text-center text-xs text-destructive">{t('notifications.loadMoreFailed')}</Text> : null}
         {feed.hasNextPage ? <Button variant="outline" disabled={feed.isFetching || mark.isPending}
           loading={feed.isFetchingNextPage} onPress={loadMore}>{t('notifications.loadMore')}</Button> : null}
       </View> : null}
-      renderItem={({ item }) => {
-        const category = t(`notifications.categories.${item.category}`, { defaultValue: t('notifications.categories.SYSTEM') });
-        const action = t(`notifications.open.${item.category}`, { defaultValue: t('notifications.open.SYSTEM') });
-        const status = t(item.read ? 'notifications.read' : 'notifications.unread');
-        const time = item.publishedAt && Number.isFinite(Date.parse(item.publishedAt))
-          ? date.format(new Date(item.publishedAt)) : null;
-        return <View className="flex-row items-start gap-1 border-b border-border">
-          <AnimatedPressable accessibilityRole="button" accessibilityLabel={action}
-            accessibilityValue={{ text: [item.title, item.body, category, time, status].filter(Boolean).join('. ') }}
-            disabled={mark.isPending || (!item.read && !online)}
-            className="min-w-0 flex-1 gap-1.5 py-3" onPress={() => openItem(item)}>
-            <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-              <Icon icon={categoryIcons[item.category] ?? Bell} size={iconSize.inline}
-                tone={item.category === 'REWARD' ? 'accent' : item.read ? 'muted' : 'primary'} />
-              <Text variant="caption" className={cn('font-medium', !item.read && 'text-primary')}>{category}</Text>
-              {time ? <Text variant="caption" numeric>{time}</Text> : null}
-            </View>
-            <View className="flex-row items-center gap-2">
-              {!item.read ? <View className="h-2 w-2 rounded-full bg-primary" /> : null}
-              <Text className={cn('min-w-0 flex-1', item.read ? 'font-medium' : 'font-bold')}>{item.title}</Text>
-            </View>
-            <Text className="text-sm leading-5 text-muted-foreground">{item.body}</Text>
-            <View className="flex-row items-center gap-1">
-              <Text variant="caption" className="shrink font-semibold text-primary">{action}</Text>
-              <Icon icon={ChevronRight} tone="primary" size="inline" />
-            </View>
-          </AnimatedPressable>
-          <View className="items-center gap-0.5 pt-2">
-            {item.read ? <View className="h-11 min-w-11 items-center justify-center">
-              <Icon icon={CheckCheck} size="inline" tone="muted" />
-            </View> : <Button size="sm" variant="ghost" className="min-h-11 min-w-11 px-2"
-              disabled={mark.isPending || !online} accessibilityLabel={t('notifications.markRead')}
-              accessibilityHint={item.title} loading={mark.isPending && mark.variables === item.id}
-              leftIcon={<Icon icon={MailOpen} tone="primary" />}
-              onPress={() => void markRead(item.id)}>{null}</Button>}
-            <Text variant="caption" className={cn(!item.read && 'font-semibold text-primary')}>{status}</Text>
-          </View>
-        </View>;
-      }}
+      renderItem={renderNotification}
     />
   </Screen>;
 }

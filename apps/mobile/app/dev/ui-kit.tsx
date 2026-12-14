@@ -2,7 +2,7 @@ import { Redirect } from 'expo-router';
 import {
   AlertTriangle,
   ArrowRight,
-  BookOpen,
+  BookOpenText,
   Check,
   CheckCircle2,
   Flame,
@@ -396,7 +396,7 @@ export default function UiKitGallery() {
                 accessibilityLabel={t('ui.buttonGhost')}
                 variant="ghost"
                 size="sm"
-                icon={<Icon icon={BookOpen} tone="muted" />}
+                icon={<Icon icon={BookOpenText} tone="muted" />}
               />
               <Icon icon={Flame} tone="accent" />
               <Icon icon={CheckCircle2} tone="success" />

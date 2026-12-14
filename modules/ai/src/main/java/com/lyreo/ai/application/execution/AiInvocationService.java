@@ -71,8 +71,22 @@ public final class AiInvocationService {
     /** Conservative envelope shared with callers that batch work across configured fallbacks. */
     public int requestTokenBudget(AiCapability capability) {
         return router.candidates(capability).stream().filter(this::permittedFreeRoute)
-            .mapToInt(route -> route.providerCode().equalsIgnoreCase("GROQ") ? 7_500 : 16_000)
+            .mapToInt(route -> isGroqProvider(route.providerCode()) ? 7_500 : 16_000)
             .min().orElse(7_500);
+    }
+
+    private static boolean isDeepSeekProvider(String providerCode) {
+        return "DEEPSEEK".equalsIgnoreCase(providerCode) || "TUTOR_DEEPSEEK".equalsIgnoreCase(providerCode);
+    }
+
+    private static boolean isGroqProvider(String providerCode) {
+        return "GROQ".equalsIgnoreCase(providerCode) || "TUTOR_GROQ".equalsIgnoreCase(providerCode);
+    }
+
+    private static boolean isLlmCapability(AiCapability capability) {
+        return capability == AiCapability.GENERAL_LLM
+            || capability == AiCapability.REASONING_LLM
+            || capability == AiCapability.TUTOR_LLM;
     }
 
     public AiExecutionResult executeForProvider(AiCapability capability,String provider,String businessPrompt,
@@ -102,8 +116,8 @@ public final class AiInvocationService {
                     "AI_FREE_ONLY_ROUTE_BLOCKED");
                 continue;
             }
-            if (route.providerCode().equalsIgnoreCase("GROQ")
-                && (capability == AiCapability.GENERAL_LLM || capability == AiCapability.REASONING_LLM)
+            if (isGroqProvider(route.providerCode())
+                && isLlmCapability(capability)
                 && groqTokenUpperBound(businessPrompt, input, options) > 7_500) {
                 if (last == null) last = new AiExecutionException("Input and output budget exceed the free Groq request budget",
                     false, "AI_FREE_TOKEN_BUDGET_EXCEEDED");
@@ -123,7 +137,7 @@ public final class AiInvocationService {
 
             try {
                 Map<String, Object> routeOptions = options == null ? Map.of() : new LinkedHashMap<>(options);
-                if (!"DEEPSEEK".equalsIgnoreCase(route.providerCode())) {
+                if (!isDeepSeekProvider(route.providerCode())) {
                     routeOptions.remove("thinking");
                 }
                 AiExecutionResult result = gateway.execute(new AiExecutionCommand(
@@ -213,9 +227,10 @@ public final class AiInvocationService {
     private boolean permittedFreeRoute(AiRoute route) {
         String provider = route.providerCode().toUpperCase(java.util.Locale.ROOT);
         String model = route.model();
-        // DeepSeek is an explicitly configured paid route. Its credential, priority and spend
-        // decision are owned by Admin, so it is allowed through the same normal route path.
-        if (provider.equals("DEEPSEEK")) return model != null && model.startsWith("deepseek-");
+        // DeepSeek and dedicated Chat AI (TUTOR_*) providers are explicitly configured by Admin.
+        if (isDeepSeekProvider(provider)) return model != null && model.startsWith("deepseek-");
+        if (provider.equals("TUTOR_GROQ")) return model != null && !model.isBlank();
+        if (provider.equals("TUTOR_GEMINI")) return model != null && model.startsWith("gemini-");
         if (provider.equals("DEV_MOCK") && model.equals("mock")) return true;
         if (Set.of("LOCAL_KOKORO", "KOKORO").contains(provider)) {
             return route.capability() == AiCapability.TTS

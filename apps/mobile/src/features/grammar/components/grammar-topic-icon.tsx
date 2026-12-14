@@ -1,8 +1,8 @@
 import {
   Award,
   BarChart3,
-  BookOpen,
   BookOpenCheck,
+  BookOpenText,
   Clock,
   FileText,
   GitBranch,
@@ -39,7 +39,7 @@ const TONE_CLASSES: Readonly<Record<'primary' | 'info' | 'success' | 'accent' | 
 const TOPIC_SPEC_MAP: Readonly<
   Record<string, { icon: LucideIcon; tone: keyof typeof TONE_CLASSES }>
 > = {
-  BookOpen: { icon: BookOpen, tone: 'primary' },
+  BookOpen: { icon: BookOpenText, tone: 'primary' },
   FileText: { icon: FileText, tone: 'info' },
   Clock: { icon: Clock, tone: 'info' },
   RefreshCw: { icon: RefreshCw, tone: 'success' },

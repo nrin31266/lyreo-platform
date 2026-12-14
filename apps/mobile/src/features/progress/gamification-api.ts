@@ -14,6 +14,12 @@ export type RewardSummary = GamificationSummary & {
   nextMilestoneDiamonds: number;
   longestStreak: number;
   studiedToday: boolean;
+  baseXp?: number;
+  xpGrowthPerLevel?: number;
+  xpLevelMultiplier?: number;
+  milestoneInterval?: number;
+  milestoneDiamondBase?: number;
+  milestoneDiamondGrowth?: number;
 };
 
 export const missionPeriods = ['DAILY', 'WEEKLY', 'ONE_TIME'] as const;

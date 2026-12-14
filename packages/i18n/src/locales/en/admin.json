@@ -186,6 +186,7 @@
       "ALIGNMENT": "Word timing alignment",
       "GENERAL_LLM": "Learning content generation",
       "REASONING_LLM": "Reasoning",
+      "TUTOR_LLM": "AI Tutor chat",
       "TTS": "Text to speech",
       "PRONUNCIATION_ASSESSMENT": "Azure pronunciation assessment",
       "PRONUNCIATION_JUDGE": "Pronunciation assessment",

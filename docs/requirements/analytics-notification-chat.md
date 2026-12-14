@@ -14,7 +14,7 @@ models; producer module vẫn sở hữu attempts/progress. Không query reposit
 
 ### FR-ANL-002 — Deterministic initial weakness
 
-Initial projection dùng facts như Grammar wrong topic, Vocabulary Again, TOEIC
+Initial projection dùng facts như Grammar wrong topic, Vocabulary Again (gộp thành một hạng mục ôn tập SRS chung thay vì từng từ đơn lẻ), TOEIC
 wrong part và Shadowing mismatch/timing. AI recommendation chờ đủ learner history.
 TOEIC dùng số câu đúng và tổng số câu theo Part từ kết quả đã nộp. Sự kiện cũ chỉ có
 tổng Nghe/Đọc vẫn đọc được. Shadowing lấy tỷ lệ lỗi từ và điểm fluency từ lần chấm

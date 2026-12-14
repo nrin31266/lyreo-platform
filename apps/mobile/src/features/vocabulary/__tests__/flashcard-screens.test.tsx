@@ -500,7 +500,7 @@ it('does not fetch on every limit keystroke, keeps counts while empty and starts
  const countDeckRequests = () => request.mock.calls.filter(([path]) => path.includes('/flashcards?')).length;
  const initial = countDeckRequests();
  await fireEvent.changeText(input, '');
- expect(view.getByText('vocabularyFlashcards.counts')).toBeTruthy();
+ expect(view.getByText('vocabularyHub.statDue')).toBeTruthy();
  expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeDisabled();
  await fireEvent.changeText(input, '1'); await fireEvent.changeText(input, '12'); await fireEvent.changeText(input, '123');
  expect(countDeckRequests()).toBe(initial);

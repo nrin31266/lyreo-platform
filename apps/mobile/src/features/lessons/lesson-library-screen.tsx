@@ -1,13 +1,12 @@
 import { FlashList } from '@shopify/flash-list';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   CheckCircle2,
   ChevronRight,
   Headphones,
   Play,
-  Route,
   SlidersHorizontal,
   X,
 } from 'lucide-react-native';
@@ -34,7 +33,7 @@ import { Text } from '@/components/ui/text';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { cn } from '@/lib/utils';
 import { formatTimeMs } from '@/media/types';
-import { APP_ROUTES, buildLessonActivityRoute, buildLessonRoute } from '@/navigation/routes';
+import { buildLessonActivityRoute, buildLessonRoute } from '@/navigation/routes';
 import {
   getLessonCatalog,
   getLessonCategories,
@@ -282,6 +281,7 @@ export function LessonLibraryScreen() {
   const { t, i18n } = useTranslation('mobile');
   const client = useApiClient();
   const router = useRouter();
+  const focused = useIsFocused();
   const { activity } = useLocalSearchParams<{ activity?: string }>();
   const routeActivity = activity === 'WATCH' || activity === 'DICTATION' || activity === 'SHADOWING'
     ? activity : undefined;
@@ -301,14 +301,17 @@ export function LessonLibraryScreen() {
   const activeFilterCount = [filters.activity, filters.sourceType, filters.cefr, filters.categoryId, filters.channelId].filter(Boolean).length;
 
   const categories = useQuery({
+    subscribed: focused,
     queryKey: [...queryKeys.lessons.all(), 'categories'],
     queryFn: ({ signal }) => getLessonCategories(client, signal),
   });
   const channels = useQuery({
+    subscribed: focused,
     queryKey: [...queryKeys.lessons.all(), 'channels'],
     queryFn: ({ signal }) => getLessonChannels(client, signal),
   });
   const lessons = useInfiniteQuery({
+    subscribed: focused,
     queryKey: queryKeys.lessons.list(normalizedFilters),
     initialPageParam: 0,
     queryFn: ({ pageParam, signal }) => getLessonCatalog(client, normalizedFilters, pageParam, PAGE_SIZE, signal),
@@ -388,20 +391,6 @@ export function LessonLibraryScreen() {
   const header = useMemo(() => (
     <View className="gap-3 pb-3">
       <ScreenHeader title={t('lessons.libraryTitle')} />
-      <AnimatedPressable
-        accessibilityRole="button"
-        accessibilityLabel={t('curriculum.title')}
-        accessibilityHint={t('lessons.browsePathsHint')}
-        onPress={() => router.push(APP_ROUTES.curriculum)}
-        className="min-h-14 flex-row items-center gap-3 rounded-md bg-primary-subtle px-3 py-2"
-      >
-        <Icon icon={Route} tone="primary" />
-        <View className="min-w-0 flex-1">
-          <Text variant="subtitle" className="text-primary-subtle-foreground">{t('curriculum.title')}</Text>
-          <Text variant="caption" className="text-primary-subtle-foreground">{t('lessons.browsePathsHint')}</Text>
-        </View>
-        <Icon icon={ChevronRight} tone="primary" />
-      </AnimatedPressable>
       <View className="flex-row items-center gap-2">
         <View className="min-w-0 flex-1">
           <SearchInput
@@ -483,8 +472,18 @@ export function LessonLibraryScreen() {
           </Pressable>
         </View>
       ) : null}
+      {filters.activity ? (
+        <View className="self-start">
+          <Chip
+            selected
+            label={t(`lessons.activities.${filters.activity}`, { defaultValue: filters.activity })}
+            icon={<Icon icon={X} size={13} tone="primaryForeground" accessible={false} />}
+            onPress={() => setFilters((prev) => ({ ...prev, activity: undefined }))}
+          />
+        </View>
+      ) : null}
     </View>
-  ), [activeFilterCount, categoryLabel, channelLabel, filters.categoryId, filters.cefr, filters.channelId, filters.sourceType, openFilterSheet, q, router, search, t]);
+  ), [activeFilterCount, categoryLabel, channelLabel, filters.activity, filters.categoryId, filters.cefr, filters.channelId, filters.sourceType, openFilterSheet, q, search, t]);
 
   return (
     <Screen edges={['top']} scroll={false} padded={false}>
@@ -495,14 +494,7 @@ export function LessonLibraryScreen() {
         drawDistance={400}
         renderItem={renderLesson}
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={<>
-          {header}
-          {filters.activity ? <View className="mb-3 self-start">
-            <Chip selected label={t(`lessons.activities.${filters.activity}`, { defaultValue: filters.activity })}
-              icon={<Icon icon={X} size={13} tone="primaryForeground" accessible={false} />}
-              onPress={() => setFilters((prev) => ({ ...prev, activity: undefined }))} />
-          </View> : null}
-        </>}
+        ListHeaderComponent={header}
         ListEmptyComponent={lessons.isLoading ? <LoadingState label={t('lessons.loading')} />
           : lessons.isError ? <ErrorState message={t('lessons.loadFailed')} onRetry={() => void lessons.refetch()} />
             : <EmptyState title={t('lessons.emptyTitle')} message={t('lessons.emptyMessage')} />}

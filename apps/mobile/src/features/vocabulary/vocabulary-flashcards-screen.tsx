@@ -472,7 +472,6 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
           <Input label={t('vocabularyFlashcards.limitLabel')} value={limitText} onChangeText={setLimitText} onBlur={confirmLimit} onSubmitEditing={confirmLimit} keyboardType="number-pad" returnKeyType="done" maxLength={3} error={!validLimit ? t('vocabularyFlashcards.limitError') : undefined} helperText={t('vocabularyFlashcards.limitHelp')} />
           {deck.isPending ? <StudyLoading /> : deck.error ? <StudyFailure error={deck.error} onRetry={() => void deck.refetch()} /> : deck.data ? <View className="gap-3">
             <Text>{t('vocabularyFlashcards.available', { count: totalDeckCards })}</Text>
-            <Text variant="caption" className="text-muted-foreground">{t('vocabularyFlashcards.counts', { due: deck.data.counts.dueCount, fresh: deck.data.counts.newCount, learning: deck.data.counts.learningCount, mastered: deck.data.counts.masteredCount })}</Text>
             <View className="flex-row rounded-lg border border-border bg-surface p-2">
               <View className="flex-1 items-center gap-0.5 py-1">
                 <Text variant="micro" className="text-muted-foreground">{t('vocabularyHub.statDue')}</Text>

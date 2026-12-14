@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import { BookOpen, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react-native';
+import { Book, Pause, RotateCcw, Volume2, VolumeX } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
@@ -572,7 +572,7 @@ export function VocabularyDueScreen({
                           size="sm"
                           variant="ghost"
                           className="self-end"
-                          leftIcon={<Icon icon={BookOpen} size="inline" tone="muted" />}
+                          leftIcon={<Icon icon={Book} size="inline" tone="muted" />}
                           onPress={() => {
                             audio.stop();
                             router.push(buildLexiconSearchRoute(current.term));
@@ -742,7 +742,7 @@ export function VocabularyDueScreen({
                         size="sm"
                         variant="ghost"
                         className="self-end"
-                        leftIcon={<Icon icon={BookOpen} size="inline" tone="muted" />}
+                        leftIcon={<Icon icon={Book} size="inline" tone="muted" />}
                         onPress={() => {
                           audio.stop();
                           router.push(buildLexiconSearchRoute(current.term));

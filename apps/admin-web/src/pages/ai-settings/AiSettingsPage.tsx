@@ -76,6 +76,18 @@ const presets = {
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
   },
   DEEPSEEK: { displayName: "DeepSeek", baseUrl: "https://api.deepseek.com" },
+  TUTOR_DEEPSEEK: {
+    displayName: "DeepSeek · Chat AI",
+    baseUrl: "https://api.deepseek.com",
+  },
+  TUTOR_GROQ: {
+    displayName: "Groq · Chat AI",
+    baseUrl: "https://api.groq.com/openai/v1",
+  },
+  TUTOR_GEMINI: {
+    displayName: "Gemini · Chat AI",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta",
+  },
   AZURE_SPEECH: { displayName: "Azure Speech", baseUrl: "" },
   LOCAL_WHISPERX: { displayName: "WhisperX · Local", baseUrl: "" },
   LOCAL_KOKORO: { displayName: "Kokoro · Local", baseUrl: "" },
@@ -93,6 +105,7 @@ const capabilities = [
   "ALIGNMENT",
   "GENERAL_LLM",
   "REASONING_LLM",
+  "TUTOR_LLM",
   "TTS",
   "PRONUNCIATION_ASSESSMENT",
   "PRONUNCIATION_JUDGE",

@@ -9,6 +9,7 @@ import com.lyreo.contracts.errors.RequestValidationException;
 import com.lyreo.contracts.lesson.ShadowingAssessedEvent;
 import com.lyreo.contracts.toeic.ToeicAttemptCompletedEvent.PartResult;
 import com.lyreo.platform.config.application.ConsumerReceiptStore;
+import com.lyreo.platform.config.application.OperationIdempotencyService;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -26,6 +27,7 @@ public class AnalyticsService {
     private final ConsumerReceiptStore receipts;
     private final Clock clock;
     private final JobHealthSource jobHealth;
+    private final OperationIdempotencyService idempotency;
 
     public AnalyticsService(AnalyticsProjectionRepository projections) {
         this(projections, null, Clock.systemUTC());
@@ -36,7 +38,7 @@ public class AnalyticsService {
         ConsumerReceiptStore receipts,
         Clock clock
     ) {
-        this(projections, receipts, clock, null);
+        this(projections, receipts, clock, null, null);
     }
 
     public AnalyticsService(
@@ -45,7 +47,18 @@ public class AnalyticsService {
         Clock clock,
         JobHealthSource jobHealth
     ) {
+        this(projections, receipts, clock, jobHealth, null);
+    }
+
+    public AnalyticsService(
+        AnalyticsProjectionRepository projections,
+        ConsumerReceiptStore receipts,
+        Clock clock,
+        JobHealthSource jobHealth,
+        OperationIdempotencyService idempotency
+    ) {
         this.jobHealth = jobHealth;
+        this.idempotency = idempotency;
         this.projections = Objects.requireNonNull(projections, "projections");
         this.receipts = receipts;
         this.clock = clock != null ? clock : Clock.systemUTC();
@@ -102,13 +115,10 @@ public class AnalyticsService {
         boolean isAgain = !correct || "AGAIN".equalsIgnoreCase(rating);
         projections.recordVocabularyReview(learnerId, !isAgain, timestamp);
 
-        String key = headwordId != null
-            ? headwordId.toString()
-            : (cardId != null ? cardId.toString() : "VOCABULARY");
         projections.recordWeaknessSample(
             learnerId,
             "VOCABULARY",
-            key,
+            "VOCABULARY",
             isAgain ? 100 : 0,
             isAgain
         );
@@ -294,6 +304,34 @@ public class AnalyticsService {
         LocalDate todayUtc = LocalDate.ofInstant(clock.instant(), ZoneOffset.UTC);
         return projections.loadAdminStudyProfile(learnerId, todayUtc);
     }
+
+    @Transactional
+    public StudyTimeResult recordStudyTime(UUID learnerId, int deltaSeconds, String idempotencyKey) {
+        Objects.requireNonNull(learnerId, "learnerId");
+        if (deltaSeconds < 1 || deltaSeconds > 300) {
+            throw new RequestValidationException("deltaSeconds must be between 1 and 300");
+        }
+        if (idempotency != null && idempotencyKey != null && !idempotencyKey.isBlank()) {
+            return idempotency.execute(
+                learnerId,
+                "ANALYTICS_STUDY_TIME",
+                idempotencyKey.trim(),
+                "study-time:" + deltaSeconds,
+                StudyTimeResult.class,
+                () -> executeRecordStudyTime(learnerId, deltaSeconds)
+            );
+        }
+        return executeRecordStudyTime(learnerId, deltaSeconds);
+    }
+
+    private StudyTimeResult executeRecordStudyTime(UUID learnerId, int deltaSeconds) {
+        Instant now = clock.instant();
+        LocalDate todayUtc = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        long total = projections.recordStudyTime(learnerId, deltaSeconds, now);
+        return new StudyTimeResult(todayUtc, total);
+    }
+
+    public record StudyTimeResult(LocalDate activityDate, long todayStudySeconds) {}
 
     private boolean recordReceipt(UUID factId) {
         return receipts == null || factId == null || receipts.tryRecord(CONSUMER_NAME, factId);

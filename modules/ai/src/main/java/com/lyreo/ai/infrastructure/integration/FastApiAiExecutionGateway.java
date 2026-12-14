@@ -38,7 +38,7 @@ public final class FastApiAiExecutionGateway implements AiExecutionGateway {
             case NLP -> "/v1/nlp/analyze";
             case PRONUNCIATION_ASSESSMENT -> "/v1/speech/pronunciation-assessment";
             case PRONUNCIATION_JUDGE -> "/v1/multimodal/judge";
-            case GENERAL_LLM, REASONING_LLM -> "/v1/llm/generate";
+            case GENERAL_LLM, REASONING_LLM, TUTOR_LLM -> "/v1/llm/generate";
         };
 
         Object body = command.capability() == AiCapability.PRONUNCIATION_ASSESSMENT
@@ -86,8 +86,11 @@ public final class FastApiAiExecutionGateway implements AiExecutionGateway {
             Object finish = metadata.get("finish_reason");
             Object status = metadata.get("status");
             boolean llm = command.capability() == AiCapability.GENERAL_LLM
-                || command.capability() == AiCapability.REASONING_LLM;
-            boolean completed = command.provider().equalsIgnoreCase("GEMINI")
+                || command.capability() == AiCapability.REASONING_LLM
+                || command.capability() == AiCapability.TUTOR_LLM;
+            boolean geminiProvider = "GEMINI".equalsIgnoreCase(command.provider())
+                || "TUTOR_GEMINI".equalsIgnoreCase(command.provider());
+            boolean completed = geminiProvider
                 ? "completed".equals(status) : "stop".equals(finish);
             if ((llm && !completed) || (finish != null && !"stop".equals(finish))
                 || (status != null && !"completed".equals(status))) {

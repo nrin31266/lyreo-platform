@@ -1,6 +1,7 @@
 import { BlurTargetView } from 'expo-blur';
 import { Tabs } from 'expo-router/tabs';
-import { type PropsWithChildren, useCallback, useRef, useState } from 'react';
+import type { BottomTabBarProps } from 'expo-router/tabs';
+import { type PropsWithChildren, memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,7 +14,7 @@ type TabSceneProps = PropsWithChildren<{
   onTargetLayout: (key: string, target: View) => void;
 }>;
 
-function TabScene({ children, routeKey, onTargetLayout }: TabSceneProps) {
+const TabScene = memo(function TabScene({ children, routeKey, onTargetLayout }: TabSceneProps) {
   const targetRef = useRef<View>(null);
   if (Platform.OS !== 'ios') {
     return <View style={{ flex: 1 }}>{children}</View>;
@@ -29,7 +30,7 @@ function TabScene({ children, routeKey, onTargetLayout }: TabSceneProps) {
       {children}
     </BlurTargetView>
   );
-}
+});
 
 export default function TabsLayout() {
   const { colors } = useAppTheme();
@@ -42,25 +43,29 @@ export default function TabsLayout() {
     setTargets(current => current[key] === target ? current : { ...current, [key]: target });
   }, []);
   const { height } = getTabBarSizing(width - insets.left - insets.right, fontScale, insets.bottom);
+  const screenOptions = useMemo(() => ({
+    headerShown: false,
+    lazy: true,
+    freezeOnBlur: true,
+    sceneStyle: { backgroundColor: colors.background },
+    tabBarStyle: { position: 'absolute' as const, height },
+  }), [colors.background, height]);
+  const renderScene = useCallback(({ children, route }: { children: React.ReactNode; route: { key: string } }) => (
+    <TabScene routeKey={route.key} onTargetLayout={setTarget}>{children}</TabScene>
+  ), [setTarget]);
+  const renderTabBar = useCallback((props: BottomTabBarProps) => (
+    <ModernTabBar
+      {...props}
+      blurTarget={Platform.OS === 'ios' ? (targets[props.state.routes[props.state.index].key] ?? null) : null}
+      hasUnread={unreadCount > 0}
+    />
+  ), [targets, unreadCount]);
 
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        lazy: true,
-        sceneStyle: { backgroundColor: colors.background },
-        tabBarStyle: { position: 'absolute', height },
-      }}
-      screenLayout={({ children, route }) => (
-        <TabScene routeKey={route.key} onTargetLayout={setTarget}>{children}</TabScene>
-      )}
-      tabBar={props => (
-        <ModernTabBar
-          {...props}
-          blurTarget={targets[props.state.routes[props.state.index].key] ?? null}
-          hasUnread={unreadCount > 0}
-        />
-      )}
+      screenOptions={screenOptions}
+      screenLayout={renderScene}
+      tabBar={renderTabBar}
     >
       {tabItems.map(({ name, label }) => (
         <Tabs.Screen key={name} name={name} options={{

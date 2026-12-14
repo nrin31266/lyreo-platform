@@ -6,8 +6,10 @@ import PracticeTabScreen from '../../app/(app)/(tabs)/practice';
 import { useApiClient } from '@/api/api-provider';
 import type { ApiClient } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
+import { useQueryOnline } from '@/api/use-query-online';
 import { NotificationsScreen } from '@/features/notifications/notifications-screen';
 import { useUnreadNotifications } from '@/features/notifications/use-unread-notifications';
+import { MissionList } from '@/features/progress/mission-list';
 import { Rewards } from '@/features/progress/rewards';
 import { APP_ROUTES } from '@/navigation/routes';
 
@@ -76,6 +78,16 @@ async function mount(screen: ReactElement, request: jest.Mock, requestRaw?: ApiC
   </QueryClientProvider> });
 }
 
+function RewardsAndMissions() {
+  const online = useQueryOnline();
+  return (
+    <>
+      <Rewards />
+      <MissionList online={online} />
+    </>
+  );
+}
+
 it('offers only real actions, reflects the level cap and opens the ledger from the diamond balance', async () => {
   const request = jest.fn(async (path: string) => {
     if (path.endsWith('/summary')) return summary;
@@ -88,7 +100,7 @@ it('offers only real actions, reflects the level cap and opens the ledger from t
       items: [{ id: 'tx1', type: 'MISSION_REWARD', amount: 5, createdAt: '2026-01-01T00:00:00Z' }] };
     throw new Error('Unexpected request: ' + path);
   });
-  const view = await mount(<Rewards />, request);
+  const view = await mount(<RewardsAndMissions />, request);
   expect(await view.findByText('rewards.ready: 1')).toBeTruthy();
   expect(view.queryByText('Last week')).toBeNull();
   expect(view.getByText('rewards.periodChanged')).toBeTruthy();
@@ -100,6 +112,41 @@ it('offers only real actions, reflects the level cap and opens the ledger from t
   await fireEvent.press(view.getByRole('button', { name: 'rewards.balance' }));
   expect(await view.findByText('rewards.transactions.MISSION_REWARD')).toBeTruthy();
   expect(view.queryByText('rewards.noTransactions')).toBeNull();
+});
+
+it('shows Levels roadmap by default without duplicating Missions, toggling Milestones vs All levels', async () => {
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/summary')) {
+      return {
+        ...summary,
+        level: 4,
+        maxLevel: 10,
+        maxLevelReached: false,
+        xpIntoCurrentLevel: 50,
+        xpToNextLevel: 100,
+        baseXp: 100,
+        xpGrowthPerLevel: 15,
+        xpLevelMultiplier: 1.02,
+        milestoneInterval: 5,
+        milestoneDiamondBase: 15,
+        milestoneDiamondGrowth: 10,
+        nextMilestoneLevel: 5,
+        nextMilestoneDiamonds: 15,
+      };
+    }
+    return [];
+  });
+  const view = await mount(<Rewards />, request);
+  expect(await view.findByRole('tab', { name: 'rewards.levels', selected: true })).toBeTruthy();
+  expect(view.queryByRole('tab', { name: 'rewards.missions' })).toBeNull();
+  expect(await view.findByRole('button', { name: 'rewards.milestonesOnly', selected: true })).toBeTruthy();
+  expect(view.getByText('+15')).toBeTruthy();
+  expect(view.getByText('+25')).toBeTruthy();
+  expect(view.queryByText('rewards.level: 2')).toBeNull();
+
+  await fireEvent.press(view.getByRole('button', { name: 'rewards.allLevels' }));
+  expect(view.getByText('+15')).toBeTruthy();
+  expect(view.getAllByText('rewards.levelLocked').length).toBeGreaterThanOrEqual(5);
 });
 
 it('shares the Home XP step and never announces 100% before the final XP arrives', async () => {
@@ -145,7 +192,7 @@ it('loads earned badge art into the clearable media cache, not locked badge art'
     data: Uint8Array.of(1, 2, 3).buffer, etag: '"badge"',
   }));
   const view = await mount(<Rewards />, request, requestRaw);
-  await fireEvent.press(view.getByRole('button', { name: 'rewards.achievements' }));
+  await fireEvent.press(view.getByRole('tab', { name: 'rewards.achievements' }));
   expect(await view.findByText('Next badge')).toBeTruthy();
   const key = [...queryKeys.mediaWarmup(), 'gamification-badge', 'earned', 'art'];
   await waitFor(() => expect(cache.getQueryData(key)).toMatchObject({ uri: 'data:image/png;base64,AQID' }));
@@ -160,7 +207,7 @@ it('does not queue offline claims for reconnection, even with a cached complete 
   cache.setQueryData(queryKeys.gamification.summary(), { ...summary, studiedToday: false });
   cache.setQueryData(queryKeys.gamification.missions(), [mission]);
   onlineManager.setOnline(false);
-  const view = await mount(<Rewards />, request);
+  const view = await mount(<RewardsAndMissions />, request);
   expect(view.getByText('rewards.offline')).toBeTruthy();
   const claim = view.getByRole('button', { name: 'rewards.claimMission: Listen' });
   expect(claim.props.accessibilityState.disabled).toBe(true);
@@ -177,7 +224,7 @@ it('reuses a fresh Home reward snapshot but refreshes both resources when the st
   cache.setQueryData(queryKeys.gamification.summary(), summary);
   cache.setQueryData(queryKeys.gamification.missions(), [mission]);
   const request = jest.fn(async (path: string) => path.endsWith('/missions') ? [{ ...mission, title: 'Refreshed' }] : summary);
-  const view = await mount(<Rewards />, request);
+  const view = await mount(<RewardsAndMissions />, request);
   await view.findByText('Listen');
   expect(request.mock.calls.map(([path]) => path)).toEqual([]);
   await act(async () => { await cache.invalidateQueries({ queryKey: queryKeys.gamification.all() }); });
@@ -195,7 +242,7 @@ it('refreshes a just-cached reward snapshot at the UTC boundary even when still 
     cache.setQueryData(queryKeys.gamification.missions(), [mission], previousDay);
     const request = jest.fn(async (path: string) =>
       path.endsWith('/missions') ? [{ ...mission, title: 'New day' }] : { ...summary, studiedToday: false });
-    const view = await mount(<Rewards />, request);
+    const view = await mount(<RewardsAndMissions />, request);
     expect(await view.findByText('New day')).toBeTruthy();
     expect(await view.findByText('rewards.awaitingStudy')).toBeTruthy();
     expect(request).toHaveBeenCalledTimes(2);
@@ -211,7 +258,7 @@ it('rejects a mismatched receipt and does not claim another mission by mistake',
     if (path.endsWith('/claim')) return { missionId: 'other', periodKey: 'once' };
     return [mission, { ...mission, title: 'Different', missionId: 'other' }];
   });
-  const view = await mount(<Rewards />, request);
+  const view = await mount(<MissionList online />, request);
   await fireEvent.press(await view.findByRole('button', { name: 'rewards.claimMission: Listen' }));
   expect(await view.findByText('rewards.claimFailed')).toBeTruthy();
   expect(view.queryByText('rewards.claimed')).toBeNull();
@@ -303,4 +350,46 @@ it('retains an unread row and never navigates when the server rejects a read', a
   expect(view.getByRole('button', { name: 'notifications.markRead' })).toBeTruthy();
   expect(cache.getQueryData(queryKeys.notifications.unreadCount())).toEqual({ unreadCount: 1 });
   expect(mockNavigate).not.toHaveBeenCalled();
+});
+
+it('defaults missions to Daily, switches to Weekly, and invokes onNavigate before routing', async () => {
+  const onNavigate = jest.fn();
+  const request = jest.fn(async () => [
+    {
+      ...mission,
+      missionId: 'daily-vocab',
+      periodKey: '2026-12-14',
+      recurrence: 'DAILY',
+      title: 'Daily vocab mission',
+      metric: 'VOCABULARY_REVIEW',
+      progress: 1,
+      target: 10,
+      completed: false,
+      periodEndsAt: '2099-01-01T00:00:00Z',
+    },
+    {
+      ...mission,
+      missionId: 'weekly-toeic',
+      periodKey: '2026-W50',
+      recurrence: 'WEEKLY',
+      title: 'Weekly TOEIC mission',
+      metric: 'TOEIC_DRILL_COMPLETED',
+      progress: 0,
+      target: 3,
+      completed: false,
+      periodEndsAt: '2099-01-01T00:00:00Z',
+    },
+  ]);
+  const view = await mount(<MissionList online onNavigate={onNavigate} />, request);
+  expect(await view.findByRole('tab', { name: 'rewards.periods.DAILY', selected: true })).toBeTruthy();
+  expect(view.getByText('Daily vocab mission')).toBeTruthy();
+  expect(view.queryByText('Weekly TOEIC mission')).toBeNull();
+
+  await fireEvent.press(view.getByRole('tab', { name: 'rewards.periods.WEEKLY' }));
+  expect(view.getByText('Weekly TOEIC mission')).toBeTruthy();
+  expect(view.queryByText('Daily vocab mission')).toBeNull();
+
+  await fireEvent.press(view.getByRole('button', { name: 'rewards.goToeic' }));
+  expect(onNavigate).toHaveBeenCalledTimes(1);
+  expect(mockNavigate).toHaveBeenCalledWith({ pathname: APP_ROUTES.tabs.practice, params: { domain: 'toeic' } });
 });

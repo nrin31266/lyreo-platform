@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import {
-  BookOpen,
+  Book,
   CheckCircle2,
   Languages,
   Lightbulb,
@@ -264,7 +264,7 @@ export const GrammarReviewCard = memo(function GrammarReviewCard({
         <View className="gap-2 rounded-xl border border-border bg-background p-3.5">
           <View className="flex-row items-center gap-1.5">
             <Icon
-              icon={BookOpen}
+              icon={Book}
               size="inline"
               tone="primary"
               accessible={false}
@@ -281,7 +281,7 @@ export const GrammarReviewCard = memo(function GrammarReviewCard({
             <Button
               size="sm"
               variant="outline"
-              leftIcon={<Icon icon={BookOpen} size="inline" tone="primary" />}
+              leftIcon={<Icon icon={Book} size="inline" tone="primary" />}
               onPress={() => router.push(buildLexiconSearchRoute(vocabularyTerms[0]?.term ?? singleTerm))}
             >
               {t('grammar.review.openLexicon')}

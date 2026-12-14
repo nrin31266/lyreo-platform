@@ -23,7 +23,7 @@ export function studyToolsPlacement(segments: readonly string[]) {
 
 export type DockPosition = { side: 'left' | 'right'; fraction: number };
 export const defaultPosition: DockPosition = { side: 'right', fraction: 0.66 };
-export const handleSize = 48;
+export const handleSize = 44;
 export const dockPreferenceKey = 'lyreo:study-tools:position:v1';
 
 export function readPosition(raw: string | null): DockPosition {
@@ -42,9 +42,8 @@ export function readPosition(raw: string | null): DockPosition {
 export function dockBounds(width: number, height: number, insets: {
   left: number; right: number; top: number; bottom: number;
 }, tabHeight: number) {
-  // Safe-area insets can be zero at the back-swipe edges. Leave an additional gesture gutter.
-  const left = insets.left + 24;
-  const right = width - insets.right - 24 - handleSize;
+  const left = insets.left;
+  const right = width - insets.right - handleSize;
   const top = insets.top + 64;
   const bottom = height - Math.max(insets.bottom + 80, tabHeight + 16) - handleSize;
   if (bottom < top || right - left < 160) return null;
@@ -53,14 +52,15 @@ export function dockBounds(width: number, height: number, insets: {
 
 export type DockBounds = NonNullable<ReturnType<typeof dockBounds>>;
 
-// Extend the tab right through any lateral inset. The 48dp drag and accessibility
-// handle stays in the safe rectangle, separate from the tap-only outer lip.
-export const tabWidth = 24;
-export const tabHeight = 40;
+// Keep the collapsed pull-tab slim and flush against the safe screen edge.
+export const tabWidth = 18;
+export const tabHeight = 38;
+export const railWidth = 40;
 
 export function edgeFill(bounds: DockBounds, side: DockPosition['side']) {
   const gap = side === 'left' ? bounds.left : bounds.viewportWidth - bounds.right - handleSize;
-  return { [side]: 0, width: gap + tabWidth / 2 };
+  if (gap <= 0) return null;
+  return { [side]: 0, width: gap + 2 };
 }
 
 export function menuFrame(bounds: DockBounds, position: DockPosition, height: number) {
@@ -68,9 +68,12 @@ export function menuFrame(bounds: DockBounds, position: DockPosition, height: nu
   const center = bounds.top + (bounds.bottom - bounds.top) * position.fraction + handleSize / 2;
   const size = Math.min(maxHeight, height);
   const top = Math.max(bounds.top, Math.min(center - size / 2, bounds.top + maxHeight - size));
-  const width = Math.min(224, bounds.right - bounds.left - 8);
-  const left = position.side === 'left' ? bounds.left + handleSize + 8 : bounds.right - width - 8;
-  return { left, width, top, maxHeight };
+  const hasInset = position.side === 'left' ? bounds.left > 0 : bounds.viewportWidth - bounds.right - handleSize > 0;
+  const margin = hasInset ? 0 : 6;
+  const left = position.side === 'left'
+    ? bounds.left + margin
+    : bounds.right + handleSize - railWidth - margin;
+  return { left, width: railWidth, top, maxHeight };
 }
 
 export function snapPosition(x: number, y: number, bounds: DockBounds): DockPosition {

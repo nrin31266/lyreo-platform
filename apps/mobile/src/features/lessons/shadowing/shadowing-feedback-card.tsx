@@ -1,6 +1,6 @@
 import {
   AlertCircle,
-  BookOpen,
+  Book,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -519,7 +519,7 @@ export const ShadowingFeedbackCard = memo(function ShadowingFeedbackCard({
             <Button
               size="xs"
               variant="outline"
-              leftIcon={<Icon icon={BookOpen} size={13} tone="foreground" />}
+              leftIcon={<Icon icon={Book} size={13} tone="foreground" />}
               onPress={() => onLookupWord(selectedWord.text)}
             >
               <Text numberOfLines={1} className="px-0.5 text-xs font-semibold text-foreground">

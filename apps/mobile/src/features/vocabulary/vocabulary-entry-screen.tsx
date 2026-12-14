@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Pause, Volume2 } from 'lucide-react-native';
+import { Book, Pause, Volume2 } from 'lucide-react-native';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Card } from '@/components/ui/card';
 import { CefrBadge, PartOfSpeechBadge } from '@/components/study/study-badges';
@@ -178,7 +178,7 @@ function VocabularyEntryDetails({ entry, unitId, level, audio }: {
         </View>
       ) : null}
 
-      <Button variant="outline" leftIcon={<Icon icon={BookOpen} size="inline" />} onPress={() => { audio.stop(); router.push(buildLexiconSearchRoute(entry.term)); }}>
+      <Button variant="outline" leftIcon={<Icon icon={Book} size="inline" />} onPress={() => { audio.stop(); router.push(buildLexiconSearchRoute(entry.term)); }}>
         {t('vocabularyStudy.openDictionary')}
       </Button>
 

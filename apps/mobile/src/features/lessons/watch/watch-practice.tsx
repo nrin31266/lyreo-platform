@@ -1,6 +1,6 @@
 import { FlashList, type FlashListRef, type ViewToken } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CheckCircle2, ChevronDown, ChevronUp, ListVideo } from 'lucide-react-native';
+import { BookOpenText, CheckCircle2, ChevronDown, ChevronUp, ListVideo } from 'lucide-react-native';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text as RNText, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -590,7 +590,7 @@ export const WatchPractice = memo(function WatchPractice({
             variant="ghost"
             size="xs"
             hitSlop={6}
-            icon={<Icon icon={BookOpen} size={15} tone="foreground" />}
+            icon={<Icon icon={BookOpenText} size={15} tone="foreground" />}
             onPress={handleOpenNotes}
           />
         ) : null}

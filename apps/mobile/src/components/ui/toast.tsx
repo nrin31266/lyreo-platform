@@ -13,6 +13,7 @@ import { alertTones, type AlertTone } from './alert-banner';
 import { Icon } from './icon';
 import { IconButton } from './icon-button';
 import { Text } from './text';
+import { useSafeThemeColors } from './use-safe-theme';
 
 type Toast = {
   message: string;
@@ -75,13 +76,22 @@ export function useOptionalToast() {
 
 function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void }) {
   const { t } = useTranslation('common');
+  const colors = useSafeThemeColors();
   const { top, left, right } = useSafeAreaInsets();
   const { width, fontScale } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const actionBelow = width - left - right < 320 || fontScale >= layout.largeTextScale
     || (toast.actionLabel?.length ?? 0) > 12;
   const handled = useRef<Toast | null>(null);
-  const tokens = alertTones[toast.tone ?? 'info'];
+  const tone = toast.tone ?? 'info';
+  const tokens = alertTones[tone];
+  const badgeBg = tone === 'success'
+    ? colors.successSubtle
+    : tone === 'warning'
+      ? colors.warningSubtle
+      : tone === 'error'
+        ? colors.destructiveSubtle
+        : colors.infoSubtle;
   const offset = useSharedValue(0);
   useEffect(() => { offset.set(0); }, [toast, offset]);
   const gesture = useMemo(() => Gesture.Pan()
@@ -106,8 +116,8 @@ function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void })
 
   const action = toast.actionLabel && toast.onAction ? (
     <Pressable accessibilityRole="button" accessibilityLabel={toast.actionLabel}
-      onPress={handleAction} className="min-h-12 min-w-12 max-w-full items-center justify-center px-1 active:opacity-70">
-      <Text className="text-sm font-semibold text-primary">{toast.actionLabel}</Text>
+      onPress={handleAction} className="min-h-11 min-w-11 max-w-full items-center justify-center rounded-xl px-2.5 active:opacity-70">
+      <Text className="text-sm font-semibold" style={{ color: colors.primary }}>{toast.actionLabel}</Text>
     </Pressable>
   ) : null;
 
@@ -121,26 +131,58 @@ function ToastOverlay({ toast, dismiss }: { toast: Toast; dismiss: () => void })
         <View className="w-full items-center" pointerEvents="box-none" style={{ maxWidth: layout.formWidth }}>
           <GestureDetector gesture={gesture}>
             <Animated.View
-              className="w-full overflow-hidden rounded-md border border-border bg-surface-elevated pl-3 shadow-sm"
+              className="w-full overflow-hidden rounded-2xl border pl-3 pr-1"
               entering={reduceMotion ? undefined : FadeIn.duration(motion.fast)}
               exiting={reduceMotion ? undefined : FadeOut.duration(motion.fast)}
-              style={style}
+              style={[
+                {
+                  backgroundColor: colors.surfaceElevated,
+                  borderColor: colors.border,
+                  ...Platform.select({
+                    ios: {
+                      shadowColor: colors.foreground,
+                      shadowOpacity: 0.12,
+                      shadowRadius: 12,
+                      shadowOffset: { width: 0, height: 4 },
+                    },
+                    android: { elevation: 6 },
+                    web: { boxShadow: `0 8px 24px -6px ${colors.overlay}` },
+                  }),
+                },
+                style,
+              ]}
             >
               <View className="min-h-12 flex-row items-center">
-                <View className={`mr-2.5 h-7 w-7 items-center justify-center rounded-sm ${tokens.background}`}>
-                  <Icon icon={tokens.icon} tone={tokens.iconTone} size={18} />
+                <View
+                  className="mr-3 h-8 w-8 items-center justify-center rounded-full"
+                  style={{ backgroundColor: badgeBg }}
+                >
+                  <Icon icon={tokens.icon} tone={tokens.iconTone} size={17} />
                 </View>
                 <View accessible accessibilityRole="alert"
                   accessibilityLiveRegion={toast.tone === 'error' ? 'assertive' : 'polite'}
                   className="min-w-0 flex-1 gap-0.5 py-2.5 pr-1">
-                  {toast.title ? <Text className="text-sm font-semibold">{toast.title}</Text> : null}
-                  <Text className={toast.title ? 'text-sm text-muted-foreground' : 'text-sm font-medium'}>{toast.message}</Text>
+                  {toast.title ? (
+                    <Text className="text-sm font-semibold" style={{ color: colors.foreground }}>
+                      {toast.title}
+                    </Text>
+                  ) : null}
+                  <Text
+                    className={toast.title ? 'text-sm' : 'text-sm font-medium'}
+                    style={{ color: toast.title ? colors.mutedForeground : colors.foreground }}
+                  >
+                    {toast.message}
+                  </Text>
                 </View>
                 {actionBelow ? null : action}
                 <IconButton accessibilityLabel={t('actions.close')} onPress={dismiss}
-                  icon={<Icon icon={X} tone="muted" size={18} />} />
+                  icon={<Icon icon={X} tone="muted" size={17} />} />
               </View>
-              {actionBelow && action ? <View className="items-start border-t border-border pr-3">{action}</View> : null}
+              {actionBelow && action ? (
+                <View className="items-start border-t pr-3" style={{ borderColor: colors.border }}>
+                  {action}
+                </View>
+              ) : null}
             </Animated.View>
           </GestureDetector>
         </View>

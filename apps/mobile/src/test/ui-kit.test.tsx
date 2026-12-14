@@ -264,7 +264,7 @@ describe('UI Kit primitives', () => {
     expect(cue.props.accessibilityState.selected).toBe(true);
 
     await openCategory('navigation');
-    expect(view.getByText('Lyreo')).toBeTruthy();
+    expect(view.getByText('TOEIC · B1')).toBeTruthy();
     const freePlan = mobileI18n.t('tabs.planFree');
     await fireEvent.press(view.getByRole('tab', { name: freePlan }));
     expect(view.getByRole('tab', { name: freePlan, selected: true })).toBeTruthy();

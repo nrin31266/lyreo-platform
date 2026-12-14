@@ -1,6 +1,6 @@
 import {
   ArrowRightLeft,
-  BookOpen,
+  Book,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
@@ -574,7 +574,7 @@ export function VocabularyCollectionScreen({ collectionId }: { collectionId: str
                   : []),
                 {
                   key: 'dictionary',
-                  icon: BookOpen,
+                  icon: Book,
                   tone: 'foreground' as const,
                   tileBg: 'bg-muted',
                   label: t('vocabularyCollections.actionDictionary'),

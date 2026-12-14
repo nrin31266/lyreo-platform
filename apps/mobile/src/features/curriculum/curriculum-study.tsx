@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useRouter } from 'expo-router';
-import { ArrowRight, BookOpen, CheckCircle2, CircleAlert, ClipboardCheck, Clock3, Layers, ListChecks, Lock, RefreshCw, Route, SpellCheck } from 'lucide-react-native';
+import { ArrowRight, BookOpenText, CheckCircle2, CircleAlert, ClipboardCheck, Clock3, Layers, ListChecks, Lock, RefreshCw, Route, SpellCheck } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -20,7 +20,7 @@ import { useCurriculumLauncher } from './use-curriculum-launcher';
 
 const SYNC_WINDOW_MS = 10_000;
 const contentIcons = {
-  LESSON: BookOpen,
+  LESSON: BookOpenText,
   VOCABULARY_REVIEW: Layers,
   GRAMMAR_PRACTICE: SpellCheck,
   TOEIC_DRILL: ListChecks,

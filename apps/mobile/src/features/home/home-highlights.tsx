@@ -83,32 +83,52 @@ export function HomeInbox() {
   );
 }
 
-export function HomeMissions() {
+export function HomeMissions({ onPress }: { onPress?: () => void } = {}) {
   const { t } = useTranslation('mobile');
   const client = useApiClient();
   const focused = useIsFocused();
   const router = useRouter();
   const query = useQuery({ subscribed: focused, queryKey: queryKeys.gamification.missions(),
     queryFn: ({ signal }) => getMissions(client, signal) });
-  if (query.isLoading) return <Skeleton className="h-20 w-full" />;
+  if (query.isLoading) return <Skeleton className="h-20 w-full rounded-2xl" />;
   const now = Date.now();
-  const mission = query.isError || query.isPaused ? null : nextMission(query.data ?? [], now);
-  const claim = !!mission && isMissionClaimable(mission, now);
+  const missions = query.isError || query.isPaused ? [] : (query.data ?? []);
+  const mission = nextMission(missions, now);
+  const claimCount = missions.filter((item) => isMissionClaimable(item, now)).length;
+  const claim = claimCount > 0 || (!!mission && isMissionClaimable(mission, now));
   const detail = query.isError || query.isPaused ? t('home.missionsUnavailable')
-    : mission ? mission.title : query.data?.length ? t('home.seeMissions') : t('rewards.noMissions');
+    : mission ? mission.title : missions.length ? t('home.seeMissions') : t('rewards.noMissions');
   return (
     <AnimatedPressable accessibilityRole="button" accessibilityHint={t('home.seeMissions')}
-      onPress={() => router.push({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } })}
-      className="min-h-12 flex-row items-center gap-2">
-      <Icon icon={claim ? Gift : Target} size={24} tone={claim ? 'accent' : 'foreground'} />
-      <View className="min-w-0 flex-1 gap-1">
+      onPress={() => {
+        if (onPress) {
+          onPress();
+        } else {
+          router.push({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } });
+        }
+      }}
+      className={claim
+        ? 'min-h-14 flex-row items-center gap-3 rounded-2xl border border-primary/40 bg-primary-subtle/35 px-3.5 py-3'
+        : 'min-h-14 flex-row items-center gap-3 rounded-2xl border border-border/70 bg-surface px-3.5 py-3'}>
+      <View className={claim
+        ? 'h-9 w-9 items-center justify-center rounded-xl bg-primary-subtle'
+        : 'h-9 w-9 items-center justify-center rounded-xl bg-muted'}>
+        <Icon icon={claim ? Gift : Target} size={20} tone={claim ? 'primary' : 'foreground'} />
+      </View>
+      <View className="min-w-0 flex-1 gap-0.5">
         <View className="flex-row flex-wrap items-center justify-between gap-x-2">
           <Text className="font-semibold">{t('rewards.missions')}</Text>
-          {mission ? <Text variant="eyebrow" className={claim ? 'text-accent' : 'text-foreground'} numeric>
-            {claim ? t('home.readyReward') : t('rewards.targetProgress', { progress: mission.progress, target: mission.target })}
-          </Text> : null}
+          {claimCount > 0 ? (
+            <Text variant="eyebrow" className="text-primary" numeric>
+              {t('rewards.ready', { count: claimCount })}
+            </Text>
+          ) : mission ? (
+            <Text variant="eyebrow" className={claim ? 'text-accent' : 'text-muted-foreground'} numeric>
+              {claim ? t('home.readyReward') : t('rewards.targetProgress', { progress: mission.progress, target: mission.target })}
+            </Text>
+          ) : null}
         </View>
-        <Text variant="caption">{detail}</Text>
+        <Text variant="caption" numberOfLines={1}>{detail}</Text>
       </View>
       <Icon icon={ChevronRight} size="inline" tone="muted" />
     </AnimatedPressable>
@@ -130,7 +150,7 @@ export function DailyWord({ pack, day }: { pack?: StudyPackDetail; day: number }
   const unit = query.data;
   if (!unit || unit.id !== pick.unit.id || unit.packId !== pack.pack.id) return null;
   if (unit.accessMode !== pack.pack.accessMode || unit.requiredFeatureKey !== pack.pack.requiredFeatureKey) return null;
-  if (access.blocked || (unit.accessMode === 'FEATURE' && (query.isFetching || access.isFetching))) return null;
+  if (access.blocked) return null;
   const entry = dailyEntry(unit.entries, pick.round);
   return entry ? <WordCard key={`${day}:${entry.id}`} entry={entry} unitId={unit.id} /> : null;
 }
@@ -145,10 +165,10 @@ function WordCard({ entry, unitId }: { entry: StudyEntry; unitId: string }) {
   const pronunciation = [sense?.pos, content.ipaUs || content.ipaUk].filter(Boolean).join(' · ');
   const stack = fontScale >= 1.3;
   return (
-    <View className="gap-2 bg-accent-subtle px-4 pt-4 dark:bg-surface-elevated">
+    <View className="gap-2 overflow-hidden rounded-2xl border border-border/70 bg-accent-subtle px-4 pt-4 dark:bg-surface-elevated">
       <View className={stack ? 'gap-2' : 'flex-row items-start gap-2'}>
         <View className={stack ? 'gap-1' : 'min-w-0 flex-1 gap-1'}>
-          <Text variant="eyebrow" className="uppercase tracking-wider text-accent-subtle-foreground"
+          <Text variant="eyebrow" className="text-accent-subtle-foreground"
             accessibilityRole="header">{t('home.todayWord')}</Text>
           <Text className="text-foreground" style={{
             fontFamily: Platform.select({ ios: 'Georgia', default: 'serif' }),
