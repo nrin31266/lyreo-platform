@@ -4,9 +4,10 @@ Expo SDK 57 + React Native 0.86 (New Architecture), Expo Development Client.
 
 Mobile is the **learner experience**, providing dictation, shadowing, SRS vocabulary, TOEIC practice, and progress analytics.
 
-Mobile uses Zinc, Indigo and Amber semantic tokens with Be Vietnam Pro typography.
-The default Light preset is Soft Canvas with a `#FAFAFA` background and `#FFFFFF` cards.
-Dark mode layers `#09090B` backgrounds, `#131317` cards and `#1C1C22` elevated surfaces.
+Home links to the learner profile, paths, review queue, missions and progress. The other tabs
+cover lessons, vocabulary, Grammar / TOEIC and notifications. The study tools dock provides
+dictionary, Tutor and mission shortcuts on [eligible screens](src/features/chat/study-tools.ts).
+See the [design system](DESIGN.md) for the active light and dark palettes.
 Screens respect safe areas and keep the touch targets of compact controls accessible.
 The `expo-font` plugin embeds regular through extra-bold Be Vietnam Pro, including Vietnamese
 glyphs. Rebuild the development client after font, splash, icon or native dependency changes.
@@ -167,6 +168,7 @@ make mobile
   ```bash
   pnpm --filter @lyreo/mobile test
   ```
+- **MOB-27**: [Export checks and device QA worksheet (Vietnamese)](QA.md).
 
 ---
 
@@ -200,7 +202,8 @@ from the Home avatar through Profile. Its Navigation category previews the Home 
 avatars, and the tab bar with unread notifications. The gallery also includes study patterns, Light
 presets, type, controls, feedback states, and all 26 mascot expressions. Media Lab exercises playback,
 recording, video and offline states. Learning Settings saves changes as learners make them.
-The inset tab bar uses native blur on iOS and Android 12+ and a solid surface on older Android.
+The inset tab bar uses native blur on iOS. Android paints an opaque backdrop behind the dock
+and system inset. Compact English labels keep full screen names available to screen readers.
 Admin owns its theme CSS and status colors. Mobile and Admin share translations through `@lyreo/i18n`.
 
 ### Shared study components
@@ -257,7 +260,21 @@ Pronunciation offers one-tap regional choices only for eligible protected record
 shown with its own source variant; additional recordings/readings remain available in disclosure.
 Source/license links remain directly accessible after preparation. Raw file/revision metadata is
 secondary. The search header stays stable while typing and clearing remains available during loading.
-Search history is an owner-approved MOB-10 follow-up, outside PR #49. TTS is deferred for this milestone.
+Signed-in searches use per-learner recents. Changing the query removes stale hits immediately.
+Inside the study tools sheet, Back restores the search and its list after opening a definition.
+Returning from Tutor history keeps an unsent draft. Choosing a conversation starts a separate thread view.
+
+## Session recovery and study time
+
+Grammar and TOEIC stop pending answer checks when the session unmounts. A stale revision triggers
+a fresh read while the session is active. A checked answer from Core takes precedence over a retry.
+Vocabulary practice checks expiry on resume and at the deadline. Due and flashcard reviews share
+one countdown for server throttling and the retry time stored with a pending review.
+
+[Study time](src/features/study-time/practice-store.ts) batches active practice in memory. A retry
+reuses the exact seconds and idempotency key. New seconds wait for the next batch. The local
+daily total survives restart, but unsent requests are in memory. Core assigns accepted batches
+to the UTC day. See the [API contract](../../docs/architecture/http-api-contract.md).
 
 ## Curated Vocabulary (MOB-11)
 

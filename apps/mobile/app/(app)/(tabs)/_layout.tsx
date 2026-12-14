@@ -70,9 +70,10 @@ export default function TabsLayout() {
       {tabItems.map(({ name, label }) => (
         <Tabs.Screen key={name} name={name} options={{
           title: t(label),
+          tabBarLabel: name === 'vocabulary' ? t('tabs.words') : name === 'notifications' ? t('tabs.inbox') : t(label),
           tabBarAccessibilityLabel: name === 'notifications' && unreadCount > 0
             ? t('notifications.unreadLabel', { count: unreadCount })
-            : undefined,
+            : t(label),
         }} />
       ))}
     </Tabs>

@@ -15,7 +15,11 @@ let generation = 0;
 let queue = Promise.resolve();
 let syncQueue = Promise.resolve();
 const listeners = new Set<() => void>();
-const pendingSync = new Map<string, { ms: number; key: string | null }>();
+type PendingStudyTime = {
+  ms: number;
+  retry?: { idempotencyKey: string; deltaSeconds: number };
+};
+const pendingSync = new Map<string, PendingStudyTime>();
 
 export function subscribePracticeTime(listener: () => void) {
   listeners.add(listener);
@@ -47,9 +51,12 @@ export async function flushPendingStudyTime(client: ApiClient | null | undefined
       if (!bucket) break;
       const wholeSeconds = Math.floor(bucket.ms / 1000);
       if (wholeSeconds < (force ? 1 : 15)) break;
-      const deltaSeconds = Math.min(300, wholeSeconds);
-      const idempotencyKey = bucket.key ?? generateIdempotencyKey();
-      bucket.key = idempotencyKey;
+      // More time may accrue after a lost response. Replay the exact original payload.
+      bucket.retry ??= {
+        idempotencyKey: generateIdempotencyKey(),
+        deltaSeconds: Math.min(300, wholeSeconds),
+      };
+      const { idempotencyKey, deltaSeconds } = bucket.retry;
       try {
         await client.request('/api/v1/analytics/study-time', {
           method: 'POST',
@@ -60,7 +67,7 @@ export async function flushPendingStudyTime(client: ApiClient | null | undefined
         const latest = pendingSync.get(owner);
         if (!latest) break;
         latest.ms = Math.max(0, latest.ms - deltaSeconds * 1000);
-        latest.key = null;
+        delete latest.retry;
         if (latest.ms < 1000) {
           if (latest.ms === 0) pendingSync.delete(owner);
           break;
@@ -82,7 +89,7 @@ export function practiceWriter(owner: string, client?: ApiClient | null) {
   return (batch: PracticeDay) => {
     if (current !== generation) return;
     if (client && batch.ms > 0) {
-      const existing = pendingSync.get(owner) ?? { ms: 0, key: null };
+      const existing = pendingSync.get(owner) ?? { ms: 0 };
       existing.ms += batch.ms;
       pendingSync.set(owner, existing);
       if (existing.ms >= 15_000) {

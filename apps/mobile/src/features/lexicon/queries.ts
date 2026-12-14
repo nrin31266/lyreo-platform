@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
@@ -18,7 +18,6 @@ export function useLexiconSearch(rawQuery: string) {
     // Change the key immediately to cancel the old request; debounce only the next fetch.
     queryKey: queryKeys.lexicon.search(query),
     enabled: !waiting && isValidLexiconQuery(query),
-    placeholderData: query ? keepPreviousData : undefined,
     queryFn: ({ signal }) => searchLexicon(client, query, signal),
   });
   return { ...result, waiting, searchNow: () => setSettledQuery(query) };

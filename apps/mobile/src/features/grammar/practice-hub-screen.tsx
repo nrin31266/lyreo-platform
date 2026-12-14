@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { BarChart3, BookOpenText, FileText, History, Play, Trash2 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
@@ -83,6 +83,8 @@ export function PracticeHubScreen({ selection }: {
   selection?: { domain: PracticeDomainTab; onChange: (domain: PracticeDomainTab) => void };
 }) {
   const { t, i18n } = useTranslation(['mobile', 'common']);
+  const { width, fontScale } = useWindowDimensions();
+  const stackActions = width / fontScale < 480;
   const router = useRouter();
   const client = useApiClient();
   const queryClient = useQueryClient();
@@ -306,12 +308,14 @@ export function PracticeHubScreen({ selection }: {
         {discardError ? (
           <AlertBanner tone="error" message={t(grammarErrorKey(discardError))} />
         ) : null}
-        <View className="flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5">
+        <View className={stackActions
+          ? 'gap-2 rounded-lg border border-primary/20 bg-primary-subtle p-3'
+          : 'flex-row items-center gap-3 rounded-lg border border-primary/20 bg-primary-subtle px-3.5 py-2.5'}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${t('grammar.resumeBannerTitle')}: ${openSession.title}`}
             onPress={() => router.push(buildGrammarQuizRoute({ kind: 'RESUME', sessionId: openSession.id }))}
-            className="min-w-0 flex-1 flex-row items-center gap-3 active:opacity-80"
+            className={stackActions ? 'flex-row items-center gap-3 active:opacity-80' : 'min-w-0 flex-1 flex-row items-center gap-3 active:opacity-80'}
           >
             <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-surface-elevated">
               <Icon icon={Play} size="control" tone="primary" accessible={false} importantForAccessibility="no" />
@@ -326,7 +330,7 @@ export function PracticeHubScreen({ selection }: {
               </Text>
             </View>
           </Pressable>
-          <View className="flex-row items-center gap-1">
+          <View className="flex-row items-center justify-end gap-1">
             <IconButton
               size="sm"
               variant="ghost"
@@ -347,12 +351,14 @@ export function PracticeHubScreen({ selection }: {
         </View>
       </View>
     ) : (
-      <View className="min-h-[68px] flex-row items-center gap-3 rounded-lg border border-border/70 bg-surface px-3.5 py-2.5">
-        <View className="min-w-0 flex-1 gap-0.5">
+      <View className={stackActions
+        ? 'gap-2.5 rounded-lg border border-border/70 bg-surface p-3'
+        : 'flex-row items-center gap-3 rounded-lg border border-border/70 bg-surface px-3.5 py-2.5'}>
+        <View className={stackActions ? 'gap-1' : 'min-w-0 flex-1 gap-1'}>
           <Text variant="subtitle" className="text-foreground">
             {t('grammar.spotlightTitle')}
           </Text>
-          <Text variant="caption" className="leading-4 text-muted-foreground" numberOfLines={2}>
+          <Text variant="caption" className="text-muted-foreground">
             {t('grammar.spotlightBody')}
           </Text>
         </View>
@@ -407,6 +413,7 @@ export function PracticeHubScreen({ selection }: {
     openRemainingLabel,
     openSession,
     openSessionsQuery.isPending,
+    stackActions,
     router,
     t,
   ]);
@@ -425,7 +432,7 @@ export function PracticeHubScreen({ selection }: {
     <Screen scroll={false} edges={['top']} contentWidth="catalog">
       <View className="gap-1.5 pb-1.5">
         <View className="flex-row items-center justify-between gap-2">
-          <Text variant="h1" accessibilityRole="header">{t('tabs.practiceTitle')}</Text>
+          <Text variant="h1" className="min-w-0 flex-1" accessibilityRole="header">{t('tabs.practiceTitle')}</Text>
           <IconButton
             accessibilityLabel={t(domainTab === 'toeic' ? 'toeic.history' : 'grammar.historyAction')}
             variant="surface"

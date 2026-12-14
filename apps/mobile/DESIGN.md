@@ -70,7 +70,7 @@ Trang chủ đặt biểu trưng Lyreo và ngữ cảnh học bên trái, avatar
 
 ## Elevation & Depth
 
-Nội dung dùng bề mặt đặc và đường ngăn mảnh. Thanh tab đáy thiết kế dạng viên thuốc nổi bo tròn (`rounded-full`) gọn nhẹ với pill chọn bên trong từng tab và nhãn 1 dòng; trên Android dùng bề mặt `surface` đặc + `elevation` mượt 60/120fps, trên iOS dùng lớp blur nhẹ ổn định. Tab Thông báo ở cuối và hiện dấu chấm khi có tin chưa đọc. Phân cấp chuyển tab cấp 1 trong màn dùng `UnderlineTabs`, còn bộ lọc phụ/chế độ dùng `Chip` ngang để tránh lồng nhiều `SegmentedControl` thô.
+Nội dung dùng bề mặt đặc và đường ngăn mảnh. Thanh tab đáy dùng nhãn ngắn và cho phép hai dòng khi chữ lớn. Trên Android, nền đặc che phần danh sách cuộn phía sau thanh tab và vùng điều hướng hệ thống. Trên iOS, thanh tab dùng lớp mờ nhẹ. Tab Thông báo ở cuối và hiện dấu chấm khi có tin chưa đọc. Phân cấp chuyển tab cấp 1 trong màn dùng `UnderlineTabs`, còn bộ lọc phụ/chế độ dùng `Chip` ngang để tránh lồng nhiều `SegmentedControl` thô.
 
 ## Shapes
 

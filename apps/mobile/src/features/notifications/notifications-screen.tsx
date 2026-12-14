@@ -87,11 +87,11 @@ const NotificationRow = memo(function NotificationRow({
           <Icon icon={icon} size={iconSize.inline} tone={iconTone} />
         </View>
         <View className="min-w-0 flex-1 gap-1">
-          <Text className={item.read ? 'font-medium text-foreground' : 'font-semibold text-foreground'} numberOfLines={2}>
+          <Text className={item.read ? 'font-medium text-foreground' : 'font-semibold text-foreground'}>
             {item.title}
           </Text>
           {item.body ? (
-            <Text className="text-sm leading-5 text-muted-foreground" numberOfLines={2}>
+            <Text className="text-sm leading-5 text-muted-foreground">
               {item.body}
             </Text>
           ) : null}
@@ -105,7 +105,7 @@ const NotificationRow = memo(function NotificationRow({
         <Button
           size="sm"
           variant="ghost"
-          className="h-10 w-10 shrink-0 rounded-full px-0"
+          className="h-11 w-11 shrink-0 rounded-full px-0"
           disabled={disabledRead}
           accessibilityLabel={markReadLabel}
           accessibilityHint={item.title}
@@ -200,13 +200,14 @@ export function NotificationsScreen() {
     },
   });
 
-  async function markRead(id: string | null, open?: Announcement) {
+  const { mutateAsync } = mark;
+  const markRead = useCallback(async (id: string | null, open?: Announcement) => {
     if (mutationLock.current || !onlineManager.isOnline()) return;
     const source = badgeQuery();
     mutationLock.current = true;
     const origin = visit.current;
     try {
-      await mark.mutateAsync(id);
+      await mutateAsync(id);
       if (open && visit.current === origin && source && source === badgeQuery()) {
         router.navigate(notificationDestinations[open.category] ?? notificationDestinations.SYSTEM);
       }
@@ -215,7 +216,7 @@ export function NotificationsScreen() {
     } finally {
       mutationLock.current = false;
     }
-  }
+  }, [cache, mutateAsync, router]);
 
   const openItem = useCallback((item: Announcement) => {
     if (item.read) router.navigate(notificationDestinations[item.category] ?? notificationDestinations.SYSTEM);

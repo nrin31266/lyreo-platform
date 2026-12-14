@@ -15,7 +15,7 @@ The [speech recognition study](docs/coursework/ai-usage-log.md#nhận-dạng-ti�
 | **Core Service** (`apps/core-service`, `modules/*`, `platform/*`) | Java 25, Spring Boot Modular Monolith, PostgreSQL, Flyway (`V001`–`V024`) | **Operational** — 17 business modules & 7 platform modules enforcing durable jobs, OIDC/RBAC, server-side scoring, and AI orchestration |
 | **AI Service** (`apps/ai-service`) | Python 3.12, FastAPI, WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech, LLM routing | **Operational** — Multi-provider routing (`LOCAL_WHISPERX`, `LOCAL_KOKORO`, `LOCAL_NLP`, `AZURE_SPEECH`, `DEEPSEEK`, `GROQ`, `GEMINI`) |
 | **Admin Web** (`apps/admin-web`) | React, Vite, TypeScript, TanStack Query, shadcn/ui, SSE realtime | **Operational** — 18 operational workspaces including AI Lesson Authoring, Learner Preview, Pronunciation Assessment Pilot, Library & Jobs |
-| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Core learning flows implemented** · [Mobile walkthrough & evidence](docs/coursework/final-report.md#5-kết-quả-và-cách-kiểm-tra-lại) · Core-brokered Keycloak authentication (`/api/v1/auth/*` via Core confidential client), 3-step onboarding, 5-tab shell, Real-world Lessons (Watch & Listen karaoke, DailyDictation progressive check, Shadowing `.m4a` + AI word/IPA scoring), Lexicon dictionary & audio, Vocabulary SRS flashcards / Guess Word / 6 practice modes & collections, Grammar & TOEIC L&R Parts 1–7 runner |
+| **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Core learning flows implemented** · [Mobile walkthrough & evidence](docs/coursework/final-report.md#5-kết-quả-và-cách-kiểm-tra-lại) · Core-brokered Keycloak authentication (`/api/v1/auth/*` via Core confidential client), 3-step onboarding, 5-tab shell, Real-world Lessons (Watch & Listen karaoke, DailyDictation progressive check, Shadowing `.m4a` + AI word/IPA scoring), Lexicon dictionary & audio, Vocabulary SRS flashcards / Guess Word / 6 practice modes & collections, Grammar & TOEIC L&R Parts 1–7 runner, learning paths, missions, progress, notifications and contextual Tutor. [Mobile QA](apps/mobile/QA.md) |
 
 ## Architecture Overview
 
@@ -68,13 +68,85 @@ Core owns business intent, prompts, routing policies, and durable PostgreSQL sta
 
 ### Mobile Learner App Screenshots
 
-| Screen | Preview |
-|---|---|
-| **Lesson Library** — Audio/YouTube lessons with per-mode completion progress | ![Mobile Lessons](docs/assets/screenshots/mobile-01-lessons.png) |
-| **Watch & Listen** — Synchronized karaoke playback with inline lexical & grammar notes | ![Mobile Watch & Listen](docs/assets/screenshots/mobile-02-watch-listen.png) |
-| **Dictation Progressive Check** — Word pool and server-verified prefix hint on missing word | ![Mobile Dictation](docs/assets/screenshots/mobile-03-dictation.png) |
-| **Shadowing Studio & Non-Penalizing Retry** — Audio recording, honest no-speech recovery (`Lượt chấm chưa bị trừ`), and re-record flow | ![Mobile Shadowing](docs/assets/screenshots/mobile-04-shadowing.png) |
-| **Lexicon Dictionary & Sense Save** — IPA, pronunciation audio, EN–VI/EN–EN meanings, and per-sense save | ![Mobile Lexicon](docs/assets/screenshots/mobile-05-lexicon.png) |
+Captured on an Android emulator in Vietnamese with dark mode enabled. Expand a section to explore each flow, or select an image to view it at full size.
+
+| Home | Learning paths | Path overview |
+|:---:|:---:|:---:|
+| [![Daily review, level and missions](docs/assets/screenshots/mobile/home.png)](docs/assets/screenshots/mobile/home.png) | [![Available English and TOEIC learning paths](docs/assets/screenshots/mobile/paths.png)](docs/assets/screenshots/mobile/paths.png) | [![Chapters and required activities for A2–B1 daily conversation](docs/assets/screenshots/mobile/path.png)](docs/assets/screenshots/mobile/path.png) |
+
+<details>
+<summary><strong>Lessons and English Tutor</strong></summary>
+
+| Lesson library | Practice options | Watch & Listen |
+|:---:|:---:|:---:|
+| [![Audio and video lessons with practice progress](docs/assets/screenshots/mobile/lessons.png)](docs/assets/screenshots/mobile/lessons.png) | [![Lesson mode picker with completion counts](docs/assets/screenshots/mobile/modes.png)](docs/assets/screenshots/mobile/modes.png) | [![Timed transcript with Vietnamese translations](docs/assets/screenshots/mobile/watch.png)](docs/assets/screenshots/mobile/watch.png) |
+
+| Dictation | Shadowing | English Tutor |
+|:---:|:---:|:---:|
+| [![Sentence input, playback controls and hints](docs/assets/screenshots/mobile/dictation.png)](docs/assets/screenshots/mobile/dictation.png) | [![Reference audio and voice recording controls](docs/assets/screenshots/mobile/shadowing.png)](docs/assets/screenshots/mobile/shadowing.png) | [![Suggested questions about the word hello](docs/assets/screenshots/mobile/tutor.png)](docs/assets/screenshots/mobile/tutor.png) |
+
+</details>
+
+<details>
+<summary><strong>Vocabulary and dictionary</strong></summary>
+
+| Vocabulary library | Vocabulary pack | Unit word list |
+|:---:|:---:|:---:|
+| [![Themed vocabulary packs and words due for review](docs/assets/screenshots/mobile/vocabulary.png)](docs/assets/screenshots/mobile/vocabulary.png) | [![Daily life units and study options](docs/assets/screenshots/mobile/pack.png)](docs/assets/screenshots/mobile/pack.png) | [![Illustrated words with pronunciation and translation](docs/assets/screenshots/mobile/unit.png)](docs/assets/screenshots/mobile/unit.png) |
+
+| Word details | Dictionary search | Dictionary meanings |
+|:---:|:---:|:---:|
+| [![Pronunciations, meanings and examples for hello](docs/assets/screenshots/mobile/entry.png)](docs/assets/screenshots/mobile/entry.png) | [![Matching words and phrases for quarterly](docs/assets/screenshots/mobile/search.png)](docs/assets/screenshots/mobile/search.png) | [![English–Vietnamese definitions and save buttons for each sense](docs/assets/screenshots/mobile/lexicon.png)](docs/assets/screenshots/mobile/lexicon.png) |
+
+</details>
+
+<details>
+<summary><strong>Flashcards and vocabulary practice</strong></summary>
+
+| Personal notebook | Flashcard prompt | Answer and recall rating |
+|:---:|:---:|:---:|
+| [![Saved words and due reviews](docs/assets/screenshots/mobile/notebook.png)](docs/assets/screenshots/mobile/notebook.png) | [![Illustration and pronunciation for reader](docs/assets/screenshots/mobile/review.png)](docs/assets/screenshots/mobile/review.png) | [![Revealed meaning and four recall ratings](docs/assets/screenshots/mobile/flashcard.png)](docs/assets/screenshots/mobile/flashcard.png) |
+
+| Practice modes | Guess Word | Choose the meaning |
+|:---:|:---:|:---:|
+| [![Flashcards, Guess Word and six practice formats](docs/assets/screenshots/mobile/practice-modes.png)](docs/assets/screenshots/mobile/practice-modes.png) | [![Word clues and an example sentence with a blank](docs/assets/screenshots/mobile/guess.png)](docs/assets/screenshots/mobile/guess.png) | [![Multiple-choice vocabulary question with audio](docs/assets/screenshots/mobile/practice.png)](docs/assets/screenshots/mobile/practice.png) |
+
+</details>
+
+<details>
+<summary><strong>Grammar and TOEIC</strong></summary>
+
+| Grammar topics | Session setup | Part 5 warm-up |
+|:---:|:---:|:---:|
+| [![Grammar catalog and daily Part 5 warm-up](docs/assets/screenshots/mobile/grammar.png)](docs/assets/screenshots/mobile/grammar.png) | [![Feedback mode, question count and subtopics](docs/assets/screenshots/mobile/grammar-topic.png)](docs/assets/screenshots/mobile/grammar-topic.png) | [![Sentence completion with four answer choices](docs/assets/screenshots/mobile/part-5.png)](docs/assets/screenshots/mobile/part-5.png) |
+
+| TOEIC library | Practice by part | Full mock test |
+|:---:|:---:|:---:|
+| [![Practice tests filtered by year](docs/assets/screenshots/mobile/toeic.png)](docs/assets/screenshots/mobile/toeic.png) | [![Listening and reading parts available for selection](docs/assets/screenshots/mobile/parts.png)](docs/assets/screenshots/mobile/parts.png) | [![Seven-part test structure and time limits](docs/assets/screenshots/mobile/test.png)](docs/assets/screenshots/mobile/test.png) |
+
+</details>
+
+<details>
+<summary><strong>Missions, progress and rewards</strong></summary>
+
+| Missions | Study progress | Level rewards |
+|:---:|:---:|:---:|
+| [![Daily learning tasks and rewards](docs/assets/screenshots/mobile/missions.png)](docs/assets/screenshots/mobile/missions.png) | [![Activity summary and skill breakdown](docs/assets/screenshots/mobile/progress.png)](docs/assets/screenshots/mobile/progress.png) | [![XP progress, streak and level milestones](docs/assets/screenshots/mobile/rewards.png)](docs/assets/screenshots/mobile/rewards.png) |
+
+| Achievements | Notifications | Plan and usage |
+|:---:|:---:|:---:|
+| [![Milestones to unlock and their rewards](docs/assets/screenshots/mobile/achievements.png)](docs/assets/screenshots/mobile/achievements.png) | [![Learner inbox and unread filter](docs/assets/screenshots/mobile/inbox.png)](docs/assets/screenshots/mobile/inbox.png) | [![Daily limits and features available on the free plan](docs/assets/screenshots/mobile/plan.png)](docs/assets/screenshots/mobile/plan.png) |
+
+</details>
+
+<details>
+<summary><strong>Profile and settings</strong></summary>
+
+| Learning goals | Avatar picker | App settings |
+|:---:|:---:|:---:|
+| [![Profile editor with level, daily study time and TOEIC target](docs/assets/screenshots/mobile/edit-profile.png)](docs/assets/screenshots/mobile/edit-profile.png) | [![Photo options and built-in avatars](docs/assets/screenshots/mobile/avatar.png)](docs/assets/screenshots/mobile/avatar.png) | [![Pronunciation voice, playback speed and local storage controls](docs/assets/screenshots/mobile/settings.png)](docs/assets/screenshots/mobile/settings.png) |
+
+</details>
 
 ### Admin Workspace Screenshots
 

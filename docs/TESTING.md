@@ -88,6 +88,9 @@ Each subproject's `pyproject.toml` declares its test dependencies under a `dev` 
 
 ## 6. Mobile testing
 
+Use the [MOB-27 worksheet](../apps/mobile/QA.md) for device coverage and the Android and iOS
+Hermes export checks. Record native results separately from component and HTTP fixture tests.
+
 - Framework: Jest + jest-expo + React Native Testing Library.
 - Run via: `pnpm --filter @lyreo/mobile test` (or `make test-frontend`). The current command
   runs Jest component tests and retains the existing pure TypeScript foundation suite.

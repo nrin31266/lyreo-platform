@@ -85,7 +85,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
   const [offset, setOffset] = useState(0);
   const [ratings, setRatings] = useState<Record<FlashcardRating, number>>({ AGAIN: 0, HARD: 0, GOOD: 0, EASY: 0 });
   const [pending, setPending] = useState<PendingReview | null>(null), [restored, setRestored] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState<unknown>(null), [notice, setNotice] = useState(false);
-  const [showLeave, setShowLeave] = useState(false), [allowLeave, setAllowLeave] = useState(false), [now, setNow] = useState(Date.now());
+  const [showLeave, setShowLeave] = useState(false), [allowLeave, setAllowLeave] = useState(false);
   const [stopSignal, setStopSignal] = useState(0);
   const [recoveryNotice, setRecoveryNotice] = useState<'receiptAccepted' | 'rejectionCleared' | null>(null);
   const [restoreFailed, setRestoreFailed] = useState(false);
@@ -95,7 +95,7 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
   const didAutoStartRef = useRef(false);
   const skippedOnceRef = useRef(new Set<string>());
   const busyRef = useRef(false), mounted = useRef(true), consumed = useRef(new Set<string>()), leaveAction = useRef<(() => void) | null>(null);
-  const cooldown = useRetryCooldown(error), remainingCooldown = Math.max(cooldown, Math.ceil(((pending?.retryAt ?? 0) - now) / 1000));
+  const remainingCooldown = useRetryCooldown(error, pending?.retryAt);
   const input = { ...(unitId ? { unitId } : { packId: packId! }), scope, limit };
   const deck = useQuery({ queryKey: queryKeys.vocabulary.flashcardDeck(input), enabled: Boolean(unitId || packId) && limit >= 1 && limit <= 200 && Boolean(unitId ? unit.data : pack.data) && !access.blocked && !snapshot,
     queryFn: ({ signal }) => getFlashcards(client, input, signal), retry: false });
@@ -126,11 +126,6 @@ export function VocabularyFlashcardsScreen({ packId, unitId, initialScope = 'DUE
     if (coordinator) void coordinator.restore().then(value => { if (active) { setPending(value); setRestored(true); } }).catch(value => { if (active) { setRestoreFailed(true); setError(value); } });
     return () => { active = false; };
   }, [coordinator]);
-  useEffect(() => {
-    if (!pending?.retryAt) return;
-    setNow(Date.now()); const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [pending?.retryAt]);
   useEffect(() => {
     if (!autoStart || didAutoStartRef.current || !deck.data || deck.isFetching || !restored || pending || snapshot || !limitConfirmed) return;
     didAutoStartRef.current = true;

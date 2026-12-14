@@ -125,6 +125,7 @@ export function useAssessmentSessionController(
   flaggedRef.current = flaggedIds;
   const dirtyRef = useRef(false);
   const queueRef = useRef<RevisionQueue<Record<string, string>, AssessmentSessionView> | null>(null);
+  const checkController = useRef<AbortController | null>(null);
   const checkInFlightRef = useRef<Promise<AssessmentFeedback | null> | null>(null);
 
   const persistLocalDraft = useCallback(
@@ -290,6 +291,9 @@ export function useAssessmentSessionController(
 
     return () => {
       cancelled = true;
+      checkController.current?.abort();
+      checkController.current = null;
+      checkInFlightRef.current = null;
       const latest = sessionRef.current;
       const dirtyBeforeDispose = dirtyRef.current;
       const pendingPayload = dirtyBeforeDispose && latest?.status === 'OPEN'
@@ -428,11 +432,14 @@ export function useAssessmentSessionController(
       if (checkedFeedbackRef.current[questionId]) {
         return checkedFeedbackRef.current[questionId];
       }
-      if (checkInFlightRef.current) return null;
+      if (checkInFlightRef.current || submittingRef.current) return null;
 
       const question = current.questions.find((q) => q.id === questionId);
       if (!question || !question.options.some((opt) => opt.key === optionKey)) return null;
 
+      const controller = new AbortController();
+      checkController.current = controller;
+      const { signal } = controller;
       setCheckingQuestionId(questionId);
       setCheckError(null);
 
@@ -444,10 +451,12 @@ export function useAssessmentSessionController(
             response = await checkAssessmentQuestion(client, current.id, questionId, {
               revision,
               answer: optionKey,
-            });
+            }, signal);
           } catch (err) {
+            if (signal.aborted) return null;
             if (err instanceof ApiError && err.status === 409 && err.code === 'STALE_REVISION') {
-              const fresh = await getAssessmentSession(client, current.id);
+              const fresh = await getAssessmentSession(client, current.id, signal);
+              if (signal.aborted) return null;
               const freshAnswers = sanitizeAssessmentAnswers(fresh.questions, fresh.answers ?? {});
               const freshChecked = feedbackMapFromSession(fresh);
               sessionRef.current = fresh;
@@ -468,13 +477,14 @@ export function useAssessmentSessionController(
               response = await checkAssessmentQuestion(client, current.id, questionId, {
                 revision: fresh.revision,
                 answer: optionKey,
-              });
+              }, signal);
             } else {
               throw err;
             }
           }
 
-          const latestSession = sessionRef.current ?? current;
+          const latestSession = sessionRef.current;
+          if (signal.aborted || latestSession?.status !== 'OPEN' || latestSession.revision > response.revision) return null;
           const nextAnswers = sanitizeAssessmentAnswers(latestSession.questions, {
             ...answersRef.current,
             [questionId]: optionKey,
@@ -503,15 +513,19 @@ export function useAssessmentSessionController(
           persistLocalDraft(current.id, nextAnswers, flaggedRef.current, false);
           return response.feedback;
         } catch (error) {
+          if (signal.aborted) return null;
           if (error instanceof ApiError && error.code === 'SESSION_EXPIRED') {
             setSession((prev) => (prev ? { ...prev, status: 'EXPIRED' } : prev));
             await clearAssessmentDraft(baseUrl, learnerId, current.id);
           }
-          setCheckError(error);
+          if (!signal.aborted) setCheckError(error);
           return null;
         } finally {
-          checkInFlightRef.current = null;
-          setCheckingQuestionId(null);
+          if (checkController.current === controller) {
+            checkController.current = null;
+            checkInFlightRef.current = null;
+            setCheckingQuestionId(null);
+          }
         }
       })();
 

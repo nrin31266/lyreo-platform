@@ -142,6 +142,7 @@ export function HomeScreen() {
               ? t('home.notRecorded')
               : t('home.timeSpent', { minutes: todayMinutes })}
             onPress={openProgress}
+            hitSlop={6}
             className="min-h-9 flex-row items-center gap-1 rounded-full border border-border/70 bg-surface px-2.5 py-1 active:opacity-80"
           >
             <Icon icon={Clock3} size="inline" tone={todayMinutes && todayMinutes > 0 ? 'primary' : 'muted'} />

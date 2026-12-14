@@ -1,6 +1,6 @@
 import { useState, type PropsWithChildren } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from '@rn-primitives/portal';
 import { useApiClient } from '@/api/api-provider';
@@ -400,6 +400,26 @@ it('can edit a later missing-letter slot first and then paste the whole word', a
   await fireEvent.changeText(screen.getByLabelText('vocabularyPractice.pasteWholeWord(count=2)'), 'apple');
   expect(screen.getByLabelText(label)).toHaveProp('value', 'pl');
   await screen.unmount();
+});
+
+it('locks a resumed practice session at its deadline without waiting for another interaction', async () => {
+  jest.useFakeTimers();
+  try {
+    const session = makeSession({ expiresAt: new Date(Date.now() + 2500).toISOString() });
+    const request = jest.fn(async (path: string) => path.endsWith(SESSION_ID) ? session : unit());
+    jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+    const { Wrapper } = harness();
+    const screen = await render(
+      <Wrapper><VocabularyPracticeScreen launch={{ kind: 'RESUME', sessionId: SESSION_ID }} /></Wrapper>,
+    );
+    expect(await screen.findByText('apple')).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(2500); });
+    expect(screen.getByText('vocabularyPractice.expiredTitle')).toBeTruthy();
+    expect(screen.queryByText('apple')).toBeNull();
+    await screen.unmount();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 it('switches mode in-place inside active OPEN session via PUT /mode without creating duplicate sessions', async () => {

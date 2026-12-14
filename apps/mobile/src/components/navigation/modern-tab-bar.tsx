@@ -148,7 +148,7 @@ export const ModernTabBar = memo(function ModernTabBar({ state, descriptors, nav
 
   return (
     <View
-      className="absolute inset-x-0 bottom-0"
+      className={cn('absolute inset-x-0 bottom-0', Platform.OS === 'android' && 'bg-background')}
       pointerEvents="box-none"
       style={{
         zIndex: 1,

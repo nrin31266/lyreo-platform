@@ -299,7 +299,7 @@ export function GrammarCatalogDetailScreen({ route }: { route: GrammarCatalogRou
       ? t(`grammar.difficultyDescriptions.${difficultyData.level}` as `grammar.difficultyDescriptions.${1 | 2 | 3 | 4 | 5}`)
       : null;
   const description = isDifficulty
-    ? difficultyData!.descriptionVi?.trim() || fallbackDifficultyDesc || t('grammar.part5Description')
+    ? (i18n.language.startsWith('vi') && difficultyData!.descriptionVi?.trim()) || fallbackDifficultyDesc || t('grammar.part5Description')
     : grammarDescription(catalogData!, i18n.language);
   const catalogLocked = !isDifficulty && isGrammarCatalogLocked(catalogData!, entitlements);
   const openSession =
