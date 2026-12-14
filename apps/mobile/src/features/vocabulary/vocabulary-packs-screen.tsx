@@ -4,7 +4,6 @@ import { ChevronRight, Layers } from 'lucide-react-native';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
-import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { Screen } from '@/components/ui/screen';
@@ -184,19 +183,16 @@ export function VocabularyPacksScreen() {
                 <Icon icon={Layers} size="inline" tone="primary" />
               </View>
               <View className="min-w-0 flex-1 gap-0.5">
-                <Text className="font-semibold text-foreground" numberOfLines={1}>
+                <Text className="font-semibold text-foreground">
                   {t('vocabularyHub.dueReminderTitle', { count: totalDue })}
                 </Text>
-                <Text variant="caption" className="text-muted-foreground" numberOfLines={1}>
+                <Text variant="caption" className="text-muted-foreground">
                   {t('vocabularyHub.dueReminderSubtitle')}
                 </Text>
               </View>
-              <Button
-                size="sm"
-                onPress={() => router.push(buildVocabularyDueRoute())}
-              >
+              <Text className="shrink text-sm font-semibold text-primary">
                 {t('vocabularyHub.dueReminderCta')}
-              </Button>
+              </Text>
             </AnimatedPressable>
           ) : null}
         </>

@@ -152,94 +152,100 @@ export function TutorProvider({ children }: PropsWithChildren) {
       closeLabel={t('common:actions.close')} onClose={close} scrollable={false}
       heightPercent={active?.kind === 'lookup' ? 88 : 90} contentClassName="min-h-0 flex-1">
       {active?.kind === 'lookup' ? (
-        lookupEntry ? (
-          <View className="min-h-0 flex-1 gap-2">
-            <View className="flex-row items-center justify-between border-b border-border/50 pb-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="min-h-10 px-1"
-                leftIcon={<Icon icon={ArrowLeft} size="inline" tone="primary" accessible={false} />}
-                onPress={() => setLookupEntry(null)}
-              >
-                {t('lexicon.back')}
-              </Button>
-            </View>
-            <LexiconEntryBody
-              target={{ entryId: lookupEntry.entryId }}
-              surface={lookupEntry.surface}
-              onSearchAgain={() => setLookupEntry(null)}
-            />
-          </View>
-        ) : (
-          <LexiconSearchContent
-            key={active.key}
-            compact
-            learnerId={active.owner}
-            onOpen={(route) => {
-              const entryId = typeof route.params?.entryId === 'string' ? route.params.entryId : '';
-              if (entryId) {
-                Keyboard.dismiss();
-                setLookupEntry({
-                  entryId,
-                  surface: typeof route.params?.surface === 'string' ? route.params.surface : undefined,
-                });
-              } else {
-                close();
-                router.push(route);
-              }
-            }}
-          />
-        )
-      ) : active ? (
-        chatView === 'history' ? (
-          <View className="min-h-0 flex-1 gap-2">
-            <View className="flex-row items-center justify-between gap-2 border-b border-border/50 pb-1">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="min-h-10 px-1"
-                leftIcon={<Icon icon={ArrowLeft} size="inline" tone="primary" accessible={false} />}
-                onPress={() => setChatView('thread')}
-              >
-                {t('chat.tutor')}
-              </Button>
-              <Button
-                size="sm"
-                variant="soft"
-                className="min-h-10"
-                leftIcon={<Icon icon={Plus} size="inline" tone="primary" accessible={false} />}
-                onPress={() => {
-                  clearRememberedConversation();
-                  setChatView('thread');
-                  setSheet((previous) => (previous ? { ...previous, key: ++counter.current, context: undefined } : null));
-                }}
-              >
-                {t('chat.newConversation')}
-              </Button>
-            </View>
-            <TutorHistoryContent
-              onSelectConversation={(id) => {
-                rememberConversation(id);
-                setChatView('thread');
-                setSheet((previous) => (previous ? { ...previous, key: ++counter.current, context: undefined } : null));
+        <>
+          <View style={{ flex: 1, display: lookupEntry ? 'none' : 'flex' }}>
+            <LexiconSearchContent
+              key={active.key}
+              compact
+              learnerId={active.owner}
+              onOpen={(route) => {
+                const entryId = typeof route.params?.entryId === 'string' ? route.params.entryId : '';
+                if (entryId) {
+                  Keyboard.dismiss();
+                  setLookupEntry({
+                    entryId,
+                    surface: typeof route.params?.surface === 'string' ? route.params.surface : undefined,
+                  });
+                } else {
+                  close();
+                  router.push(route);
+                }
               }}
             />
           </View>
-        ) : (
-          <TutorThread
-            key={active.key}
-            initialId={active.context ? undefined : lastConversationId}
-            studyContext={active.context}
-            onConversationStart={active.context ? undefined : rememberConversation}
-            onNewConversation={active.context ? undefined : clearRememberedConversation}
-            onMissingInitial={active.context ? undefined : clearRememberedConversation}
-            onOpenHistory={() => {
-              Keyboard.dismiss();
-              setChatView('history');
-            }}
-          />
-        )
+          {lookupEntry ? (
+            <View className="min-h-0 flex-1 gap-2">
+              <View className="flex-row items-center justify-between border-b border-border/50 pb-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-10 px-1"
+                  leftIcon={<Icon icon={ArrowLeft} size="inline" tone="primary" accessible={false} />}
+                  onPress={() => setLookupEntry(null)}
+                >
+                  {t('lexicon.back')}
+                </Button>
+              </View>
+              <LexiconEntryBody
+                target={{ entryId: lookupEntry.entryId }}
+                surface={lookupEntry.surface}
+                onSearchAgain={() => setLookupEntry(null)}
+              />
+            </View>
+          ) : null}
+        </>
+      ) : active ? (
+        <>
+          <View style={{ flex: 1, display: chatView === 'history' ? 'none' : 'flex' }}>
+            <TutorThread
+              key={active.key}
+              initialId={active.context ? undefined : lastConversationId}
+              studyContext={active.context}
+              onConversationStart={active.context ? undefined : rememberConversation}
+              onNewConversation={active.context ? undefined : clearRememberedConversation}
+              onMissingInitial={active.context ? undefined : clearRememberedConversation}
+              onOpenHistory={() => {
+                Keyboard.dismiss();
+                setChatView('history');
+              }}
+            />
+          </View>
+          {chatView === 'history' ? (
+            <View className="min-h-0 flex-1 gap-2">
+              <View className="flex-row items-center justify-between gap-2 border-b border-border/50 pb-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-10 px-1"
+                  leftIcon={<Icon icon={ArrowLeft} size="inline" tone="primary" accessible={false} />}
+                  onPress={() => setChatView('thread')}
+                >
+                  {t('chat.tutor')}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="soft"
+                  className="min-h-10"
+                  leftIcon={<Icon icon={Plus} size="inline" tone="primary" accessible={false} />}
+                  onPress={() => {
+                    clearRememberedConversation();
+                    setChatView('thread');
+                    setSheet((previous) => (previous ? { ...previous, key: ++counter.current, context: undefined } : null));
+                  }}
+                >
+                  {t('chat.newConversation')}
+                </Button>
+              </View>
+              <TutorHistoryContent
+                onSelectConversation={(id) => {
+                  rememberConversation(id);
+                  setChatView('thread');
+                  setSheet((previous) => (previous ? { ...previous, key: ++counter.current, context: undefined } : null));
+                }}
+              />
+            </View>
+          ) : null}
+        </>
       ) : null}
     </Sheet>
   </TutorLauncherContext.Provider>;

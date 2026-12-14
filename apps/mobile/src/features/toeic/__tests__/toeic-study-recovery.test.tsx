@@ -1,4 +1,4 @@
-import { fireEvent } from '@testing-library/react-native';
+import { act, fireEvent } from '@testing-library/react-native';
 import { ApiError } from '@/api/errors';
 import { renderToeic } from './toeic-test-harness';
 import { ToeicSessionScreen } from '../toeic-session-screen';
@@ -35,4 +35,21 @@ it.each([true, false])('recovers from 409 without overwriting a checked answer (
     ? [{ revision: 1, answer: 'C' }]
     : [{ revision: 1, answer: 'C' }, { revision: 3, answer: 'C' }]);
   await screen.unmount();
+});
+
+it('stops stale check recovery when the learner leaves the session', async () => {
+  const item = question(5, 101);
+  const study = view([item], { mode: 'STUDY' });
+  let rejectCheck!: (error: ApiError) => void;
+  const check = new Promise<never>((_, reject) => { rejectCheck = reject; });
+  const request = jest.fn(async (path: string) => path.endsWith('/check') ? check : study);
+  const screen = await renderToeic(<ToeicSessionScreen launch={{ kind: 'RESUME', sessionId }} />, request);
+  await fireEvent.press(await screen.findByText('Choice C 101'));
+  expect(request.mock.calls.at(-1)?.[0]).toContain('/check');
+  await screen.unmount();
+  const requestsBeforeConflict = request.mock.calls.length;
+  await act(async () => {
+    rejectCheck(new ApiError({ status: 409, kind: 'conflict', code: 'STALE_REVISION' }));
+  });
+  expect(request).toHaveBeenCalledTimes(requestsBeforeConflict);
 });

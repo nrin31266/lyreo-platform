@@ -1,6 +1,6 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Eye, LayoutGrid, SlidersHorizontal, Volume2, VolumeX, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, Pressable, View, useWindowDimensions } from 'react-native';
+import { AppState, Keyboard, Pressable, View, useWindowDimensions } from 'react-native';
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
@@ -78,14 +78,29 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
   const [switchingMode, setSwitchingMode] = useState(false);
   const [switchModeError, setSwitchModeError] = useState<unknown>(null);
   const [confirm, setConfirm] = useState<'SUBMIT' | null>(null);
-  const [now, setNow] = useState(Date.now());
+  const deadline = session?.status === 'OPEN' ? Date.parse(session.expiresAt) : undefined;
+  const [expiredDeadline, setExpiredDeadline] = useState<number>();
 
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 5000);
-    return () => clearInterval(timer);
-  }, []);
+    if (deadline == null || !Number.isFinite(deadline)) return;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule(expiry: number) {
+      clearTimeout(timer);
+      const remaining = expiry - Date.now();
+      if (remaining <= 0) setExpiredDeadline(expiry);
+      else timer = setTimeout(() => schedule(expiry), Math.min(remaining, 2_147_483_647));
+    }
+    schedule(deadline);
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') schedule(deadline);
+    });
+    return () => {
+      clearTimeout(timer);
+      listener.remove();
+    };
+  }, [deadline]);
 
   useEffect(() => {
     if (!session) return;
@@ -131,7 +146,7 @@ export function VocabularyPracticeScreen({ launch }: { launch: PracticeLaunch | 
 
   const expired =
     session?.status === 'EXPIRED' ||
-    Boolean(session && session.status !== 'SUBMITTED' && Date.parse(session.expiresAt) <= now);
+    (deadline != null && (deadline === expiredDeadline || deadline <= Date.now()));
 
   useEffect(() => {
     return () => {

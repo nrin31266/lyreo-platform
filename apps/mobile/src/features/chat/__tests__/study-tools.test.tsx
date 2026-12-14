@@ -263,7 +263,8 @@ it('uses the compact dictionary with per-learner recents and opens selected entr
   expect(await screen.findByText('di chuyển')).toBeTruthy();
   expect(AsyncStorage.setItem).toHaveBeenCalledWith('lyreo:lexicon:recent-searches:learner', '["went"]');
   await fireEvent.press(screen.getByRole('button', { name: 'lexicon.back' }));
-  expect(await screen.findByLabelText('lexicon.searchLabel')).toBeTruthy();
+  expect(await screen.findByDisplayValue('went')).toBeTruthy();
+  expect(screen.getByText('go')).toBeTruthy();
   await screen.unmount();
 });
 
@@ -324,6 +325,10 @@ it('remembers the previous conversation when reopening Ask AI, switches history 
   await fireEvent.press(screen.getByRole('button', { name: 'chat.askAi' }));
   // Reopening Ask AI restores the previous conversation instead of resetting to a blank chat.
   expect(await screen.findByText('Example')).toBeTruthy();
+  await fireEvent.changeText(screen.getByLabelText('chat.question'), 'Unsent question');
+  await fireEvent.press(screen.getByText('chat.openHistory'));
+  await fireEvent.press(await screen.findByText('chat.tutor'));
+  expect(screen.getByDisplayValue('Unsent question')).toBeTruthy();
   await fireEvent.press(screen.getByText('chat.openHistory'));
   expect(await screen.findByText('Grammar review')).toBeTruthy();
   await fireEvent.press(screen.getByText('Grammar review'));

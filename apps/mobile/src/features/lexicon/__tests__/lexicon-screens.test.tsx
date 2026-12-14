@@ -120,6 +120,8 @@ it('keeps an accessible search field while replacing the introduction only for a
   await waitFor(() => expect(view.getByText('go')).toBeTruthy());
   expect(view.queryByText('lexicon.searchDescription')).toBeNull();
   expect(view.getByDisplayValue('went')).toBeTruthy();
+  await fireEvent.changeText(view.getByLabelText('lexicon.searchLabel'), 'running');
+  expect(view.queryByText('go')).toBeNull();
   await fireEvent.press(view.getByLabelText('lexicon.clear'));
   expect(view.getByText('lexicon.startTitle')).toBeTruthy();
   expect(view.getByRole('header', { name: 'lexicon.title' })).toBeTruthy();

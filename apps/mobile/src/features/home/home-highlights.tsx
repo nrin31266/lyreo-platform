@@ -128,7 +128,7 @@ export function HomeMissions({ onPress }: { onPress?: () => void } = {}) {
             </Text>
           ) : null}
         </View>
-        <Text variant="caption" numberOfLines={1}>{detail}</Text>
+        <Text variant="caption" numberOfLines={2}>{detail}</Text>
       </View>
       <Icon icon={ChevronRight} size="inline" tone="muted" />
     </AnimatedPressable>

@@ -27,6 +27,24 @@ it('never counts down an hour for a missing recording but respects temporary ret
   jest.useRealTimers();
 });
 
+it('honors a restored review deadline and stops ticking when it expires', async () => {
+  jest.useFakeTimers();
+  try {
+    const retryAt = Date.now() + 3000;
+    const start = jest.spyOn(global, 'setInterval');
+    const stop = jest.spyOn(global, 'clearInterval');
+    const hook = await renderHook(() => useRetryCooldown(null, retryAt));
+    expect(hook.result.current).toBe(3);
+    await act(async () => { jest.advanceTimersByTime(3000); });
+    expect(hook.result.current).toBe(0);
+    expect(stop).toHaveBeenCalledWith(start.mock.results[0].value);
+    await hook.unmount();
+  } finally {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  }
+});
+
 it('keeps complete source metadata readable through nested native disclosures', async () => {
   const raw = JSON.stringify({ upstream_dump_date: '2026-09-02', files: [{ path: 'source.gz', size_bytes: 23 }] });
   const view = await render(<LexiconAttribution licenseText="Full source license" sourceMetadataJson={raw} sources={['viwiktionary', 'enwiktionary']} />);

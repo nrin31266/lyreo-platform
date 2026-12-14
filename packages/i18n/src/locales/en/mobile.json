@@ -837,6 +837,8 @@
     "markdownSample": "**Review tip**\n\nSay the phrase out loud, then write it **from memory**."
   },
   "tabs": {
+    "words": "Words",
+    "inbox": "Inbox",
     "home": "Home",
     "learn": "Learn",
     "vocabulary": "Vocabulary",

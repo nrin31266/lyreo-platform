@@ -110,7 +110,6 @@ export function VocabularyDueScreen({
   const [error, setError] = useState<unknown>(null);
   const [showLeave, setShowLeave] = useState(false);
   const [allowLeave, setAllowLeave] = useState(false);
-  const [now, setNow] = useState(Date.now());
   const [upgradeError, setUpgradeError] = useState<ApiError | null>(null);
 
   const busyRef = useRef(false);
@@ -121,8 +120,7 @@ export function VocabularyDueScreen({
   const flipAutoplay = useRef(false);
 
   const audio = useSavedCardAudio(true);
-  const cooldown = useRetryCooldown(error);
-  const remainingCooldown = Math.max(cooldown, Math.ceil(((pending?.retryAt ?? 0) - now) / 1000));
+  const remainingCooldown = useRetryCooldown(error, pending?.retryAt);
 
   useEffect(() => {
     mounted.current = true;
@@ -161,12 +159,6 @@ export function VocabularyDueScreen({
     };
   }, [coordinator]);
 
-  useEffect(() => {
-    if (!pending?.retryAt) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [pending?.retryAt]);
 
   const current: DueCard | undefined = snapshot?.items[index];
   const done = Boolean(snapshot && snapshot.items.length > 0 && index >= snapshot.items.length);

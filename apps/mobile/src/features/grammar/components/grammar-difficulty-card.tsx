@@ -1,7 +1,7 @@
 import { ChevronRight, Play } from 'lucide-react-native';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -29,25 +29,23 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
   isLast = false,
 }: GrammarDifficultyCardProps) {
   const { t, i18n } = useTranslation('mobile');
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < 360;
   const label = difficultyLevelTitle(item, i18n.language);
   const fallbackDescKey =
     item.level >= 1 && item.level <= 5
       ? (`grammar.difficultyDescriptions.${item.level}` as `grammar.difficultyDescriptions.${1 | 2 | 3 | 4 | 5}`)
       : null;
-  const description =
-    item.descriptionVi?.trim() || (fallbackDescKey ? t(fallbackDescKey) : null);
+  const localized = fallbackDescKey ? t(fallbackDescKey) : null;
+  const description = i18n.language.startsWith('vi')
+    ? item.descriptionVi?.trim() || localized
+    : localized;
 
   return (
-    <AnimatedPressable
-      accessibilityRole="button"
-      accessibilityLabel={t('grammar.a11y.difficultyRow', {
-        level: item.level,
-        name: label,
-        count: item.questionCount,
-      })}
-      onPress={() => onPress(item)}
+    <View
       className={cn(
-        'min-h-[64px] flex-row items-center gap-3 bg-surface px-3.5 py-2.5',
+        'min-h-[64px] bg-surface px-3.5 py-2.5',
+        stacked ? 'gap-2' : 'flex-row items-center gap-3',
         grouped
           ? cn(
               'border-x border-border/70',
@@ -58,23 +56,34 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
           : 'mb-2 rounded-lg border border-border/70',
       )}
     >
-      <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted/70">
-        <DifficultyStrengthBars level={item.level} />
-      </View>
+      <AnimatedPressable
+        accessibilityRole="button"
+        accessibilityLabel={t('grammar.a11y.difficultyRow', {
+          level: item.level,
+          name: label,
+          count: item.questionCount,
+        })}
+        onPress={() => onPress(item)}
+        className={cn('min-h-11 flex-row items-center gap-3', !stacked && 'min-w-0 flex-1')}
+      >
+        <View className="h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted/70">
+          <DifficultyStrengthBars level={item.level} />
+        </View>
 
-      <View className="min-w-0 flex-1 gap-0.5">
-        <Text variant="body" className="font-semibold text-foreground" numberOfLines={1}>
-          {`${t('grammar.levelPrefix', { level: item.level })} · ${label}`}
-        </Text>
-        <Text variant="caption" numeric className="font-medium text-muted-foreground">
-          {t('grammar.questionCount', { count: item.questionCount })}
-        </Text>
-        {description ? (
-          <Text variant="caption" numberOfLines={2}>
-            {description}
+        <View className="min-w-0 flex-1 gap-0.5">
+          <Text variant="body" className="font-semibold text-foreground">
+            {`${t('grammar.levelPrefix', { level: item.level })} · ${label}`}
           </Text>
-        ) : null}
-      </View>
+          <Text variant="caption" numeric className="font-medium text-muted-foreground">
+            {t('grammar.questionCount', { count: item.questionCount })}
+          </Text>
+          {description ? (
+            <Text variant="caption" numberOfLines={2}>
+              {description}
+            </Text>
+          ) : null}
+        </View>
+      </AnimatedPressable>
 
       {onQuickStart && item.questionCount > 0 ? (
         <Button
@@ -87,7 +96,7 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
         >
           {t('grammar.quickStartCount', { count: Math.min(10, item.questionCount) })}
         </Button>
-      ) : (
+      ) : !stacked ? (
         <Icon
           icon={ChevronRight}
           size="inline"
@@ -95,7 +104,7 @@ export const GrammarDifficultyCard = memo(function GrammarDifficultyCard({
           accessible={false}
           importantForAccessibility="no"
         />
-      )}
-    </AnimatedPressable>
+      ) : null}
+    </View>
   );
 });

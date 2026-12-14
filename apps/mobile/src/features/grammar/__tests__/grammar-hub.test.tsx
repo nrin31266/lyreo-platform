@@ -229,6 +229,7 @@ it('PracticeHubScreen renders Resume banner, Topic/Part 5 Difficulty/Bank modes,
   await waitFor(() => {
     expect(screen.getByText('Level 3 · Intermediate')).toBeTruthy();
     expect(screen.getByText('448 questions')).toBeTruthy();
+    expect(screen.queryByText('Part 5 trung bình')).toBeNull();
   });
 
   // 1-tap Quick 10 button opens grammar-session directly in instant STUDY mode with limit 10.
