@@ -74,6 +74,23 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
     }
 
     @Override
+    public long recordStudyTime(UUID learnerId, int deltaSeconds, Instant occurredAt) {
+        Long total = jdbc.queryForObject(
+            """
+            INSERT INTO learner_daily_activity(learner_id, activity_date, study_seconds)
+            VALUES(:learnerId, :activityDate, LEAST(86400, :deltaSeconds))
+            ON CONFLICT(learner_id, activity_date) DO UPDATE SET
+                study_seconds = LEAST(86400, learner_daily_activity.study_seconds + excluded.study_seconds)
+            RETURNING study_seconds
+            """,
+            new MapSqlParameterSource(dailyParams(learnerId, occurredAt))
+                .addValue("deltaSeconds", deltaSeconds),
+            Long.class
+        );
+        return total != null ? total : 0L;
+    }
+
+    @Override
     public void recordGrammarAnswer(UUID learnerId, boolean correct, Instant occurredAt) {
         jdbc.update(
             """
@@ -958,6 +975,7 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
             gs.label,
             CASE WHEN w.weakness_type = 'GRAMMAR_TOPIC' AND w.weakness_key = 'GRAMMAR' THEN 'Ngữ pháp' END,
             vp.title_vi || ' · ' || vu.title,
+            CASE WHEN w.weakness_type = 'VOCABULARY' AND w.weakness_key = 'VOCABULARY' THEN 'Ôn tập từ vựng (SRS)' END,
             hw.identity_form,
             vue.term,
             vc.term,
@@ -989,6 +1007,7 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
             gs.label_en,
             CASE WHEN w.weakness_type = 'GRAMMAR_TOPIC' AND w.weakness_key = 'GRAMMAR' THEN 'Grammar' END,
             vp.title_en || ' · ' || vu.title,
+            CASE WHEN w.weakness_type = 'VOCABULARY' AND w.weakness_key = 'VOCABULARY' THEN 'Vocabulary review (SRS)' END,
             hw.identity_form,
             vue.term,
             vc.term,

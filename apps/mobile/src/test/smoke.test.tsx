@@ -1,3 +1,4 @@
+import { PortalHost } from '@rn-primitives/portal';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ReactElement, ReactNode } from 'react';
@@ -13,6 +14,7 @@ import { useEntitlements } from '@/features/entitlement/use-entitlements';
 import { HomeScreen } from '@/features/home/home-screen';
 import { APP_ROUTES } from '@/navigation/routes';
 
+jest.mock('@/features/study-time/use-today-study-minutes', () => ({ useTodayStudyMinutes: () => null }));
 jest.mock('@/auth/use-session', () => ({ useSession: jest.fn() }));
 jest.mock('expo-image', () => ({ Image: 'ExpoImageFixture' }));
 jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: jest.fn() }));
@@ -36,7 +38,10 @@ jest.mock('expo-router', () => ({
 
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (key: string, options?: { name?: string }) => options?.name ? `${key}: ${options.name}` : key,
+    t: (key: string, options?: { name?: string; count?: number }) => {
+      if (key === 'home.streak') return `${key}: ${options?.count}`;
+      return options?.name ? `${key}: ${options.name}` : key;
+    },
     i18n: { resolvedLanguage: 'en' },
   }),
 }));
@@ -51,7 +56,10 @@ function renderScreen(screen: ReactElement) {
     defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } },
   });
   return render(<QueryClientProvider client={client}>
-    <SafeAreaProvider initialMetrics={metrics}>{screen}</SafeAreaProvider>
+    <SafeAreaProvider initialMetrics={metrics}>
+      {screen}
+      <PortalHost />
+    </SafeAreaProvider>
   </QueryClientProvider>);
 }
 
@@ -144,7 +152,11 @@ it.each([
   });
   jest.mocked(useApiClient).mockReturnValue({
     request: jest.fn(async (path: string) => {
-      if (path.endsWith('/gamification/summary')) return { currentStreak: 3, level: 7, diamondBalance: 5 };
+      if (path.endsWith('/gamification/missions')) return [];
+      if (path.endsWith('/gamification/summary')) return {
+        currentStreak: 3, level: 7, diamondBalance: 5, xpIntoCurrentLevel: 149, xpToNextLevel: 65,
+        maxLevel: 99, maxLevelReached: false, xp: 1021,
+      };
       if (path.endsWith('/curriculum/continue')) return hasNext ? {
         hasNext: true, pathId: 'path-1', pathName: 'Learning path', sectionTitle: 'First section',
         itemId: 'item-1', contentType: 'LESSON', contentTitle: 'Travel listening',
@@ -158,7 +170,7 @@ it.each([
         }] }],
       };
       if (path.endsWith('/analytics/overview')) return { hasHistory };
-      if (path.includes('/vocabulary/due')) return { total: 2 };
+      if (path.includes('/vocabulary/due')) return { total: hasNext ? 2 : 0 };
       if (path.includes('/notifications')) return { unreadCount: 0 };
       if (path.startsWith('/api/v1/vocabulary/packs')) return [];
       throw new Error(`Unexpected request ${path}`);
@@ -166,18 +178,23 @@ it.each([
   } as unknown as ReturnType<typeof useApiClient>);
 
   const view = await renderScreen(<HomeScreen />);
-  expect(view.getByText('Lyreo')).toBeTruthy();
   expect(view.getByText(`home.greeting: ${expectedName}`)).toBeTruthy();
-  expect(view.getByText('home.dailyGoal')).toBeTruthy();
+  expect(view.getByText('0m')).toBeTruthy();
   expect(await view.findByText('7')).toBeTruthy();
   expect(view.getByText('home.levelLabel')).toBeTruthy();
-  const progress = view.getByRole('button', { name: 'home.metricStreak, home.metricDiamonds, home.metricLevel' });
-  await fireEvent.press(progress);
-  expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.progress);
-  expect(view.queryByRole('button', { name: 'notifications.unreadLabel' })).toBeNull();
-  const avatarButton = view.getByRole('button', {
-    name: isPlus ? 'tabs.profileTitle, entitlement.badges.plus' : 'tabs.profileTitle',
+  const progress = view.getByRole('button', {
+    name: 'home.metricLevel, home.levelEarned, home.levelRemaining',
   });
+  await fireEvent.press(progress);
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } });
+  expect(view.getByText('3')).toBeTruthy();
+  expect(view.getByText('5')).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'tabs.learnProgressCta' }));
+  expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.progress);
+  await fireEvent.press(view.getByRole('button', { name: /rewards\.missions/ }));
+  await fireEvent.press(await view.findByRole('button', { name: 'home.seeRewards' }));
+  expect(mockPush).toHaveBeenLastCalledWith({ pathname: APP_ROUTES.progress, params: { view: 'rewards' } });
+  const avatarButton = view.getByRole('button', { name: `home.greeting: ${expectedName}` });
   if (avatarPreset) {
     const [portrait] = avatarButton.queryAll(node => node.type === 'ExpoImageFixture');
     expect(portrait.props.source).toEqual(learnerAvatarPresets.get(avatarPreset));
@@ -186,16 +203,14 @@ it.each([
   }
   await fireEvent.press(avatarButton);
   expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.profile);
-  expect(view.queryByText('home.streak')).toBeNull();
+  expect(view.queryByText(/^home\.streak:/)).toBeNull();
   expect(view.queryByText('home.xp')).toBeNull();
   expect(view.queryByText('learner@example.test')).toBeNull();
   expect(view.queryByText('home.devTools')).toBeNull();
-  await fireEvent.press(view.getByRole('button', { name: 'home.shortcutLessons' }));
-  expect(mockNavigate).toHaveBeenLastCalledWith(APP_ROUTES.tabs.learn);
+  await fireEvent.press(view.getByRole('button', { name: 'curriculum.title' }));
+  expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.curriculum);
   if (hasNext) {
     expect(view.getByText('Travel listening')).toBeTruthy();
-    await fireEvent.press(view.getByRole('button', { name: 'home.allPaths' }));
-    expect(mockPush).toHaveBeenLastCalledWith(APP_ROUTES.curriculum);
     await fireEvent.press(view.getByRole('button', { name: 'home.viewPath' }));
     expect(mockPush).toHaveBeenLastCalledWith({
       pathname: '/(app)/curriculum/[pathId]', params: { pathId: 'path-1' },
@@ -207,8 +222,7 @@ it.each([
     })));
   } else {
     expect(view.getByRole('link', { name: 'home.explorePaths' })).toBeTruthy();
-    expect(view.getByText(hasHistory || goal === 'UNDECIDED' ? 'curriculum.title' : 'home.starterTitle')).toBeTruthy();
+    expect(view.getAllByText(hasHistory || goal === 'UNDECIDED' ? 'curriculum.title' : 'home.starterTitle').length).toBeGreaterThanOrEqual(1);
     expect(view.queryByText('home.continueTitle')).toBeNull();
-    expect(view.queryByText('home.allPaths')).toBeNull();
   }
 });

@@ -27,7 +27,7 @@ export function LexiconSenseSection({ entry, item, senses, mode, defaultExpanded
   const [expanded, setExpanded] = useState(defaultExpanded || highlightedIndex >= 0);
   const pos = partOfSpeechLabel(t, item.partOfSpeech, item.posTitle);
   return (
-    <View className="border-t border-border">
+    <View className="rounded-xl border border-border/70 bg-surface px-3.5 py-1">
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -44,7 +44,7 @@ export function LexiconSenseSection({ entry, item, senses, mode, defaultExpanded
         <Icon icon={expanded ? ChevronUp : ChevronDown} size="inline" tone="muted" />
       </Pressable>
       {expanded ? (
-        <View className="gap-1">
+        <View className="gap-1 pb-2">
           {senses.slice(0, limit).map((sense, index) => (
             <LexiconSenseCard
               key={sense.id}

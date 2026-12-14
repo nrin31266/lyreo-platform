@@ -88,7 +88,7 @@ export function LessonFilterSheet({
   onApply: () => void;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation('mobile');
+  const { t, i18n } = useTranslation(['mobile', 'common']);
   const { fontScale } = useWindowDimensions();
   const [pickerView, setPickerView] = useState<PickerView>('main');
   const [pickerQuery, setPickerQuery] = useState('');
@@ -218,6 +218,7 @@ export function LessonFilterSheet({
       open={open}
       onClose={onClose}
       scrollable={false}
+      closeLabel={t('common:actions.close')}
       title={
         pickerView === 'category'
           ? t('lessons.filters.selectCategory')

@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { ArrowLeftRight, BookOpen, Link2, Pause, Volume2, VolumeX } from 'lucide-react-native';
+import { ArrowLeftRight, Book, Layers, Link2, Pause, Volume2, VolumeX } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, View } from 'react-native';
@@ -26,7 +26,8 @@ type Audio = ReturnType<typeof useVocabularyAudio>;
 export function FlashcardImage({ entry, size = 88 }: { entry: StudyEntry; size?: number }) {
   const uri = coreMediaUrl(protectedEntryMedia(entry, 'image'));
   const warmImage = useWarmFlashcardImage(entry);
-  if (uri && warmImage) return <Image source={{ uri: warmImage }} cachePolicy="none" contentFit="contain"
+  if (uri && warmImage.uri) return <Image source={{ uri: warmImage.uri }} onError={warmImage.onError}
+    recyclingKey={entry.imageId} cachePolicy="none" contentFit="contain"
     style={{ width: size, height: size, borderRadius: 12 }} importantForAccessibility="no" />;
   return uri ? <AuthImage uri={uri} cacheKey={`vocabulary-entry:${entry.id}:${entry.revision}:${entry.imageId}`}
     cachePolicy="memory-disk" transition={0} fallbackVariant="cover" compactFallback contentFit="contain"
@@ -184,7 +185,7 @@ export function FlashcardAnswer({ entry, unitId, senseIndex, audio, audioDisable
       {/* Section 1: NGHĨA */}
       <View className="items-center gap-1.5">
         <View className="flex-row items-center gap-1">
-          <Icon icon={BookOpen} size="inline" tone="muted" accessible={false} />
+          <Icon icon={Layers} size="inline" tone="muted" accessible={false} />
           <Text variant="caption" className="font-semibold text-muted-foreground">
             {t('vocabularyFlashcards.sectionMeaning')}
           </Text>
@@ -265,7 +266,7 @@ export function FlashcardAnswer({ entry, unitId, senseIndex, audio, audioDisable
             cardId={target[0] ? (saved.cardIdByTargetKey?.get(savedTargetKey(target[0])) ?? null) : null}
             disabled={disabled || saved.isLoading || saved.isError}
             onError={setSaveError} onSaved={() => setSaveError(null)} saved={isSaved} variant="ghost" iconOnly /> : null}
-          <IconButton icon={<Icon icon={BookOpen} size="inline" tone="muted" />} accessibilityLabel={t('vocabularyFlashcards.openEntry')} disabled={disabled} onPress={onOpenEntry} />
+          <IconButton icon={<Icon icon={Book} size="inline" tone="muted" />} accessibilityLabel={t('vocabularyFlashcards.openEntry')} disabled={disabled} onPress={onOpenEntry} />
         </View>
       </View>
       {saveError ? <AlertBanner message={t(studyErrorKey(saveError))} /> : null}

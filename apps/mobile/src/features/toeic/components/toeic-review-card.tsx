@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { BookOpen, Check, Flag } from 'lucide-react-native';
+import { Book, Check, Flag } from 'lucide-react-native';
 import { memo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -96,7 +96,7 @@ export const ToeicReviewCard = memo(function ToeicReviewCard({ question, group, 
           <Text selectable variant="caption">{meaningVi}</Text>
         </View>
         <IconButton accessibilityLabel={`${t('toeic.dictionary')} · ${term}`}
-          icon={<Icon icon={BookOpen} tone="muted" />} onPress={() => router.push(buildLexiconSearchRoute(term))} />
+          icon={<Icon icon={Book} tone="muted" />} onPress={() => router.push(buildLexiconSearchRoute(term))} />
         <SaveWordButton item={{ term, meaningVi, sourceContextType: 'TOEIC', sourceContextId: question.itemId }} />
       </View>)}
       {!words.length && note.trim().split(/\s+/).length <= 5 && <View className="flex-row flex-wrap gap-2">

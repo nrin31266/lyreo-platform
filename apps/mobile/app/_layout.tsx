@@ -35,7 +35,7 @@ function LaunchFrame({ children }: PropsWithChildren) {
   }
 
   return (
-    <View className="flex-1 bg-background" onLayout={reveal} testID="launch-frame">
+    <View collapsable={false} className="flex-1 bg-background" onLayout={reveal} testID="launch-frame">
       {children}
     </View>
   );
@@ -84,8 +84,12 @@ function ThemedNavigator() {
   const showOfflineBanner = isConnected === false || isInternetReachable === false;
 
   useEffect(() => {
-    if (Platform.OS === 'android') {
-      NavigationBar.setStyle(theme.mode === 'dark' ? 'dark' : 'light');
+    if (Platform.OS === 'android' && typeof NavigationBar?.setStyle === 'function') {
+      try {
+        NavigationBar.setStyle(theme.mode === 'dark' ? 'dark' : 'light');
+      } catch {
+        // Ignore if native navigation bar module is unavailable in the current binary.
+      }
     }
   }, [theme.mode]);
 

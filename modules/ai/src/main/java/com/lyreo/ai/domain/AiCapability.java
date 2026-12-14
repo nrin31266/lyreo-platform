@@ -9,6 +9,7 @@ public enum AiCapability {
     ALIGNMENT,
     GENERAL_LLM,
     REASONING_LLM,
+    TUTOR_LLM,
     TTS,
     PRONUNCIATION_ASSESSMENT,
     PRONUNCIATION_JUDGE,

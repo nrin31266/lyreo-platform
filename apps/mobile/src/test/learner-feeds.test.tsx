@@ -21,6 +21,7 @@ jest.mock('@/providers/AppThemeProvider', () => ({
 }));
 const mockNavigate = jest.fn();
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useFocusEffect: jest.fn(),
   useRouter: () => ({ canGoBack: () => false, replace: jest.fn(), navigate: mockNavigate }),
 }));
@@ -83,7 +84,7 @@ it('uses Core pagination and marks an opened notification read before routing by
   await fireEvent.press(view.getAllByRole('button', { name: 'notifications.open.STUDY_REMINDER' })[0]);
   await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(APP_ROUTES.tabs.learn));
   expect(request).toHaveBeenCalledWith('/api/v1/notifications/msg-1/read', { method: 'POST' });
-  expect(view.queryByRole('button', { name: 'notifications.markRead' })).toBeNull();
+  await waitFor(() => expect(view.queryByRole('button', { name: 'notifications.markRead' })).toBeNull());
 });
 
 it('ignores a late unread page after mark-all resets pagination and synchronizes the shared tab badge', async () => {
@@ -168,6 +169,6 @@ it('compares activity periods and makes weakness severity available as a badge a
   const view = await render(<LearnerProgress />);
   expect(view.getByLabelText('progress.activeDaysLabel, progress.today: 1, progress.week: 3')).toBeTruthy();
   expect(view.queryByText('progress.activitySummary')).toBeNull();
-  expect(view.getByText('progress.weaknessSeverity: 72%')).toBeTruthy();
+  expect(view.getByText('72%')).toBeTruthy();
   expect(view.getByRole('progressbar', { name: 'Past perfect', value: { min: 0, max: 100, now: 72 } })).toBeTruthy();
 });

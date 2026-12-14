@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, Pause, Volume2 } from 'lucide-react-native';
+import { Book, Pause, Volume2 } from 'lucide-react-native';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Card } from '@/components/ui/card';
 import { CefrBadge, PartOfSpeechBadge } from '@/components/study/study-badges';
@@ -12,6 +12,7 @@ import { Text } from '@/components/ui/text';
 import { Badge } from '@/components/ui/badge';
 import { AuthImage } from '@/media/auth-image';
 import { buildLexiconSearchRoute, buildVocabularyUnitRoute } from '@/navigation/routes';
+import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
 import { useRetryCooldown } from '@/features/lexicon/use-retry-cooldown';
 import { useVocabularyUnit } from './study-queries';
 import { useStudyAccess } from './use-study-access';
@@ -143,6 +144,9 @@ function VocabularyEntryDetails({ entry, unitId, level, audio }: {
               {secondary && secondary !== primary ? (
                 <Text selectable variant="caption" className="text-sm leading-5 text-muted-foreground">{secondary}</Text>
               ) : null}
+              <AskAiTrigger variant="ghost" className="self-start" context={{
+                sourceType: 'vocabulary_entry', title: entry.term, excerpt: primary,
+              }} />
             </View>
           );
         })}
@@ -174,7 +178,7 @@ function VocabularyEntryDetails({ entry, unitId, level, audio }: {
         </View>
       ) : null}
 
-      <Button variant="outline" leftIcon={<Icon icon={BookOpen} size="inline" />} onPress={() => { audio.stop(); router.push(buildLexiconSearchRoute(entry.term)); }}>
+      <Button variant="outline" leftIcon={<Icon icon={Book} size="inline" />} onPress={() => { audio.stop(); router.push(buildLexiconSearchRoute(entry.term)); }}>
         {t('vocabularyStudy.openDictionary')}
       </Button>
 

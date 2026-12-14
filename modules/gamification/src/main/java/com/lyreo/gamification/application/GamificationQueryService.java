@@ -118,7 +118,10 @@ public class GamificationQueryService {
             config.normalizedMilestoneInterval(),
             nextMilestoneLevel,
             nextMilestoneDiamonds,
-            studiedToday
+            studiedToday,
+            config.normalizedXpPerLevel(),
+            config.normalizedMilestoneDiamondBase(),
+            config.normalizedMilestoneDiamondGrowth()
         );
     }
 

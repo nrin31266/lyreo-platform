@@ -14,7 +14,6 @@ import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
 import { dictionaryExcerpt } from '@/features/chat/study-excerpt';
 import { APP_ROUTES, buildLexiconSearchRoute, type LexiconEntryTarget } from '@/navigation/routes';
 import { spacing } from '@/theme';
-import { LexiconAttribution } from './components/lexicon-attribution';
 import { LexiconErrorState } from './components/lexicon-error-state';
 import { LexiconFormsSection } from './components/lexicon-forms-section';
 import { LexiconPronunciationSection } from './components/lexicon-pronunciation-section';
@@ -25,28 +24,52 @@ import { savedTargetKey } from '@/features/vocabulary/saved-vocabulary-api';
 import { useSavedVocabularyStatus } from '@/features/vocabulary/use-saved-vocabulary-status';
 import type { LexiconEntry, ReadingMode } from './types';
 
-export function LexiconEntryScreen({ target, senseId, surface }: { target: LexiconEntryTarget | null; senseId?: string; surface?: string }) {
+export function LexiconEntryBody({
+  target,
+  senseId,
+  surface,
+  onSearchAgain,
+}: {
+  target: LexiconEntryTarget | null;
+  senseId?: string;
+  surface?: string;
+  onSearchAgain?: () => void;
+}) {
   const { t } = useTranslation('mobile');
   const router = useRouter();
   const result = useLexiconEntry(target);
+  const handleSearchAgain = onSearchAgain ?? (() => router.push(buildLexiconSearchRoute(surface)));
+
+  return (
+    <ScrollView
+      className="min-h-0 flex-1"
+      style={{ flex: 1 }}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={{ paddingBottom: spacing.lg }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View className="gap-3">
+        {!target ? <EmptyState title={t('lexicon.invalidLink')} message={t('lexicon.errors.notFound')} />
+          : result.data ? <LexiconEntryContent key={`${result.data.id}-${senseId ?? ''}`} entry={result.data} senseId={senseId} />
+            : result.isError ? <LexiconErrorState error={result.error} onRetry={() => void result.refetch()} />
+              : <View className="gap-4" accessibilityLabel={t('lexicon.loading')}><Skeleton className="h-16" /><Skeleton className="h-44" /><Skeleton className="h-64" /></View>}
+        {result.data && result.isError ? <LexiconErrorState error={result.error} onRetry={() => void result.refetch()} /> : null}
+        {(!target || result.isError) && !result.data ? (
+          <Button variant="outline" className="min-h-12" onPress={handleSearchAgain}>
+            {t('lexicon.searchAgain')}
+          </Button>
+        ) : null}
+      </View>
+    </ScrollView>
+  );
+}
+
+export function LexiconEntryScreen({ target, senseId, surface }: { target: LexiconEntryTarget | null; senseId?: string; surface?: string }) {
+  const { t } = useTranslation('mobile');
   return (
     <Screen scroll={false} contentWidth="reading" contentClassName="gap-1">
       <BackButton label={t('lexicon.back')} fallbackHref={APP_ROUTES.tabs.vocabulary} />
-      <ScrollView
-        style={{ flex: 1 }}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: spacing.lg }}
-        keyboardShouldPersistTaps="handled"
-      >
-      <View className="gap-3">
-      {!target ? <EmptyState title={t('lexicon.invalidLink')} message={t('lexicon.errors.notFound')} />
-        : result.data ? <LexiconEntryContent key={`${result.data.id}-${senseId ?? ''}`} entry={result.data} senseId={senseId} />
-          : result.isError ? <LexiconErrorState error={result.error} onRetry={() => void result.refetch()} />
-            : <View className="gap-4" accessibilityLabel={t('lexicon.loading')}><Skeleton className="h-16" /><Skeleton className="h-44" /><Skeleton className="h-64" /></View>}
-      {result.data && result.isError ? <LexiconErrorState error={result.error} onRetry={() => void result.refetch()} /> : null}
-      {(!target || result.isError) && !result.data ? <Button variant="outline" className="min-h-12" onPress={() => router.push(buildLexiconSearchRoute(surface))}>{t('lexicon.searchAgain')}</Button> : null}
-      </View>
-      </ScrollView>
+      <LexiconEntryBody target={target} senseId={senseId} surface={surface} />
     </Screen>
   );
 }
@@ -84,11 +107,22 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
   const totalMeanings = groups.reduce((sum, group) => sum + group.senses.length, 0);
   return (
     <View className="gap-3">
-      <View className="flex-row flex-wrap items-baseline gap-x-3 gap-y-1">
-        <Text variant="display" selectable accessibilityRole="header" className="shrink">
-          {entry.canonicalForm}
-        </Text>
-        <Text variant="caption" className="font-medium text-primary">{t(`lexicon.types.${entry.type}`)}</Text>
+      <View className="gap-3 rounded-xl border border-border/70 bg-surface p-4">
+        <View className="flex-row flex-wrap items-center justify-between gap-2">
+          <View className="min-w-0 flex-1 flex-row flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <Text variant="display" selectable accessibilityRole="header" className="shrink">
+              {entry.canonicalForm}
+            </Text>
+            <View className="rounded-full bg-primary-subtle px-2.5 py-0.5">
+              <Text variant="caption" className="font-semibold text-primary-subtle-foreground">{t(`lexicon.types.${entry.type}`)}</Text>
+            </View>
+          </View>
+          <AskAiTrigger context={{
+            sourceType: 'lexicon_entry', title: entry.canonicalForm,
+            excerpt: dictionaryExcerpt(groups, mode, senseId),
+          }} />
+        </View>
+        <LexiconPronunciationSection entry={entry} />
       </View>
       <UnderlineTabs<ReadingMode>
         value={mode}
@@ -101,11 +135,6 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
       />
       {!modes.includes('en-vi') ? <AlertBanner message={t('lexicon.missingVi')} /> : null}
       {!modes.includes('en-en') ? <AlertBanner message={t('lexicon.missingEn')} /> : null}
-      <LexiconPronunciationSection entry={entry} />
-      <AskAiTrigger className="self-start" context={{
-        sourceType: 'lexicon_entry', title: entry.canonicalForm,
-        excerpt: dictionaryExcerpt(groups, mode, senseId),
-      }} />
       <View className="gap-2.5">
         <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
           <Text variant="h3" accessibilityRole="header">{t('lexicon.meanings')}</Text>
@@ -115,14 +144,14 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
         </View>
         {savedStatus.isLoading ? <Text variant="caption">{t('lexicon.checkingSaved')}</Text> : null}
         {savedStatus.isError ? <View className="gap-1"><AlertBanner message={t('lexicon.savedStateUnknown')} /><Button variant="ghost" onPress={() => void savedStatus.refetch()}>{t('lexicon.retrySavedState')}</Button></View> : null}
-        {groups.length ? groups.map((group, index) => (
+        {groups.length ? groups.map((group) => (
           <LexiconSenseSection
             key={`${mode}-${group.item.id}`}
             entry={entry}
             item={group.item}
             senses={group.senses}
             mode={mode}
-            defaultExpanded={index === 0}
+            defaultExpanded
             highlightedSenseId={senseId}
             savedCards={savedCards}
             onCardChange={onCardChange}
@@ -130,12 +159,6 @@ function LexiconEntryContent({ entry, senseId }: { entry: LexiconEntry; senseId?
         )) : <EmptyState title={t('lexicon.noMeanings')} message={t('lexicon.noMeaningsDescription')} />}
       </View>
       <LexiconFormsSection entry={entry} />
-      <LexiconAttribution
-        licenseText={entry.licenseText}
-        sourceMetadataJson={entry.sourceMetadataJson}
-        sources={groups.flatMap(group => group.senses.map(sense => sense.sourceContext?.source))
-          .filter((source): source is string => typeof source === 'string')}
-      />
     </View>
   );
 }

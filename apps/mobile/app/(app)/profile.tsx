@@ -1,39 +1,41 @@
 import { useRouter } from 'expo-router';
-import { Bell, BookOpen, ChartNoAxesCombined, Crown, LogOut, Monitor, Moon, Pencil, SlidersHorizontal, Sun } from 'lucide-react-native';
+import {
+  Camera, ChartNoAxesCombined, Check, Crown, Globe, LogOut, MonitorSmartphone, Moon, Pencil, Scale,
+  Shield, SlidersHorizontal, Sun,
+} from 'lucide-react-native';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { MessageSquare } from 'lucide-react-native';
 import { useSession } from '@/auth/use-session';
 import { BackButton } from '@/components/navigation/back-button';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Dialog } from '@/components/ui/dialog';
 import { Divider } from '@/components/ui/divider';
 import { Icon } from '@/components/ui/icon';
-import { ListSection } from '@/components/ui/list-section';
 import { ListItem } from '@/components/ui/list-item';
+import { ListSection } from '@/components/ui/list-section';
 import { Mascot } from '@/components/ui/mascot';
 import { Screen } from '@/components/ui/screen';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { SegmentedControl } from '@/components/ui/segmented-control';
+import { Sheet } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { useOptionalLearnerGate } from '@/features/account/learner-gate';
 import { useEntitlements } from '@/features/entitlement/use-entitlements';
-import { PlanBadge } from '@/features/entitlement/plan-badge';
 import { ONBOARDING_GOALS, ONBOARDING_LEVELS } from '@/features/onboarding/validation';
+import { cn } from '@/lib/utils';
 import { APP_ROUTES } from '@/navigation/routes';
-import { useAppLocale } from '@/providers/LocaleProvider';
 import { useAppTheme } from '@/providers/AppThemeProvider';
+import { useAppLocale } from '@/providers/LocaleProvider';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { signOut } = useSession();
   const { t } = useTranslation(['mobile', 'common']);
-  const { preference, setPreference } = useAppTheme();
+  const { preference = 'system', setPreference } = useAppTheme();
   const { locale, setLocale } = useAppLocale();
   const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [picker, setPicker] = useState<'theme' | 'language' | null>(null);
   const gate = useOptionalLearnerGate();
   const profile = gate?.status === 'ready' ? gate.profile.profile : null;
   const email = gate?.status === 'ready' ? gate.me.email : undefined;
@@ -42,12 +44,24 @@ export default function ProfileScreen() {
     || '';
   const name = displayName || t('account.title');
   const { entitlements, isPlus } = useEntitlements();
-  const goal = ONBOARDING_GOALS.find(option => option === profile?.goal);
-  const level = ONBOARDING_LEVELS.find(option => option === profile?.currentLevel);
+  const activeLocale = locale === 'en' ? 'en' : 'vi';
+  const themeLabels = {
+    system: t('profile.themeSystem'),
+    light: t('common:theme.light'),
+    dark: t('common:theme.dark'),
+  } as const;
+  const languageLabels = {
+    vi: t('profile.languageVi'),
+    en: t('profile.languageEn'),
+  } as const;
+  const themeIcon = preference === 'dark' ? Moon : preference === 'light' ? Sun : MonitorSmartphone;
+  const goal = ONBOARDING_GOALS.find((option) => option === profile?.goal);
+  const level = ONBOARDING_LEVELS.find((option) => option === profile?.currentLevel);
+  const focus = (['LISTENING', 'SPEAKING', 'VOCABULARY', 'GRAMMAR'] as const).find((option) => option === profile?.focusArea);
   const summary = profile && [
     goal && t(`onboarding.goals.${goal}`),
     level === 'UNKNOWN' ? t('onboarding.levels.UNKNOWN') : level,
-    t('onboarding.dailyMinutesUnit', { minutes: profile.dailyMinutes }),
+    focus && t(`profile.focusOptions.${focus}`),
   ].filter(Boolean).join(' · ');
 
   return (
@@ -55,82 +69,104 @@ export default function ProfileScreen() {
       <BackButton label={t('settings.back')} />
       <ScreenHeader title={t('tabs.profileTitle')} />
 
-      <Card variant="subtle" padding="lg" className="gap-3">
-        <View className="flex-row items-center gap-3">
+      <View className="flex-row items-center gap-4 rounded-2xl border border-border/70 bg-surface p-4">
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('profile.changeAvatar')}
+          disabled={!profile}
+          className="p-0.5 active:opacity-75"
+          onPress={() => router.push(APP_ROUTES.profileAvatar)}
+        >
           <Avatar name={displayName || email || ''} uri={profile?.avatarUrl} preset={profile?.avatarPreset} size="lg" plus={isPlus} />
-          <View className="min-w-0 flex-1 gap-1">
-            <Text variant="h2">{name}</Text>
-            {email ? <Text variant="caption">{email}</Text> : null}
-            {entitlements ? (
-              <PlanBadge plan={isPlus ? 'PLUS' : 'FREE'} />
-            ) : null}
-          </View>
-        </View>
-        {summary ? (
-          <>
-            <Divider />
-            <Text variant="caption" className="font-medium text-muted-foreground">{summary}</Text>
-          </>
-        ) : null}
-        {profile?.toeicTargetScore != null ? <Text variant="caption" numeric>{t('profile.toeicGoal', { score: profile.toeicTargetScore })}</Text> : null}
-        {profile ? <View className="flex-row flex-wrap gap-2">
-          <Button size="sm" variant="outline" onPress={() => router.push(APP_ROUTES.profileEdit)}>{t('profile.edit')}</Button>
-          <Button size="sm" variant="ghost" leftIcon={<Icon icon={Pencil} size="inline" tone="muted" />}
-            onPress={() => router.push(APP_ROUTES.profileAvatar)}>{t('profile.changeAvatar')}</Button>
-        </View> : null}
-      </Card>
-
-      <View className="gap-3">
-        <Text variant="h3" accessibilityRole="header">{t('profile.quickControls')}</Text>
-        <View className="gap-1">
-          <Text variant="caption" className="font-medium">{t('settings.theme')}</Text>
-          <SegmentedControl
-            value={preference}
-            onValueChange={value => void setPreference(value)}
-            accessibilityLabel={t('settings.theme')}
-            options={[
-              { value: 'system', label: t('profile.themeSystem'), icon: <Icon icon={Monitor} size="inline" tone="muted" /> },
-              { value: 'light', label: t('common:theme.light'), icon: <Icon icon={Sun} size="inline" tone="muted" /> },
-              { value: 'dark', label: t('common:theme.dark'), icon: <Icon icon={Moon} size="inline" tone="muted" /> },
-            ]}
-          />
-        </View>
-        <View className="gap-1">
-          <Text variant="caption" className="font-medium">{t('settings.language')}</Text>
-          <SegmentedControl
-            value={locale}
-            onValueChange={value => void setLocale(value)}
-            accessibilityLabel={t('settings.language')}
-            options={[
-              { value: 'vi', label: t('profile.languageVi') },
-              { value: 'en', label: t('profile.languageEn') },
-            ]}
-          />
+          {profile ? (
+            <View className="absolute bottom-0 left-0 rounded-full border-2 border-surface bg-primary p-1">
+              <Icon icon={Camera} size="inline" tone="primaryForeground" />
+            </View>
+          ) : null}
+        </Pressable>
+        <View className="min-w-0 flex-1 gap-1">
+          <Text variant="h2" numberOfLines={1}>{name}</Text>
+          {email ? <Text variant="caption" selectable numberOfLines={1}>{email}</Text> : null}
+          {summary ? <Text variant="caption" className="text-muted-foreground" numberOfLines={1}>{summary}</Text> : null}
         </View>
       </View>
 
       <ListSection>
-        <ListItem title={t('plan.title')} left={<Icon icon={Crown} tone="accent" />} showChevron
-          onPress={() => router.push(APP_ROUTES.plan)} />
+        {profile ? (
+          <>
+            <ListItem
+              title={t('profile.edit')}
+              subtitle={summary || undefined}
+              left={<Icon icon={Pencil} tone="primary" />}
+              showChevron
+              onPress={() => router.push(APP_ROUTES.profileEdit)}
+            />
+            <Divider className="mx-4" />
+            <ListItem
+              title={t('tabs.progressLink')}
+              subtitle={[
+                t('onboarding.dailyMinutesUnit', { minutes: profile.dailyMinutes }),
+                profile.toeicTargetScore == null ? null : t('profile.toeicCompact', { score: profile.toeicTargetScore }),
+              ].filter(Boolean).join(' · ')}
+              left={<Icon icon={ChartNoAxesCombined} tone="primary" />}
+              showChevron
+              onPress={() => router.push(APP_ROUTES.progress)}
+            />
+            <Divider className="mx-4" />
+            <ListItem
+              title={t('plan.title')}
+              left={<Icon icon={entitlements?.tier === 'PLUS' ? Crown : Shield} tone={entitlements?.tier === 'PLUS' ? 'accent' : 'primary'} />}
+              right={entitlements?.tier === 'PLUS' || entitlements?.tier === 'FREE' ? (
+                <Text variant="caption" className={cn('font-semibold', entitlements.tier === 'PLUS' ? 'text-accent' : 'text-muted-foreground')}>
+                  {t(entitlements.tier === 'PLUS' ? 'lessons.plus' : 'tabs.planFree')}
+                </Text>
+              ) : undefined}
+              showChevron
+              onPress={() => router.push(APP_ROUTES.plan)}
+            />
+            <Divider className="mx-4" />
+          </>
+        ) : null}
+        <ListItem
+          title={t('settings.theme')}
+          left={<Icon icon={themeIcon} tone="primary" />}
+          right={
+            <Text variant="caption" className="text-muted-foreground">
+              {themeLabels[preference]}
+            </Text>
+          }
+          showChevron
+          onPress={() => setPicker('theme')}
+        />
         <Divider className="mx-4" />
-        <ListItem title={t('tabs.progressLink')} left={<Icon icon={ChartNoAxesCombined} tone="primary" />} showChevron
-          onPress={() => router.push(APP_ROUTES.progress)} />
+        <ListItem
+          title={t('settings.language')}
+          left={<Icon icon={Globe} tone="primary" />}
+          right={
+            <Text variant="caption" className="text-muted-foreground">
+              {languageLabels[activeLocale]}
+            </Text>
+          }
+          showChevron
+          onPress={() => setPicker('language')}
+        />
         <Divider className="mx-4" />
-        <ListItem title={t('chat.tutor')} left={<Icon icon={MessageSquare} tone="primary" />} showChevron
-          onPress={() => router.push(APP_ROUTES.tutor)} />
+        <ListItem
+          title={t('settings.title')}
+          left={<Icon icon={SlidersHorizontal} tone="primary" />}
+          showChevron
+          onPress={() => router.push(APP_ROUTES.settings)}
+        />
         <Divider className="mx-4" />
-        <ListItem title={t('tabs.notificationsLink')} left={<Icon icon={Bell} tone="primary" />} showChevron
-          onPress={() => router.dismissTo(APP_ROUTES.tabs.notifications)} />
-        <Divider className="mx-4" />
-        <ListItem title={t('settings.title')} left={<Icon icon={SlidersHorizontal} tone="primary" />} showChevron
-          onPress={() => router.push(APP_ROUTES.settings)} />
-        <Divider className="mx-4" />
-        <ListItem title={t('vocabularyStudy.attribution')} left={<Icon icon={BookOpen} tone="primary" />} showChevron
-          onPress={() => router.push(APP_ROUTES.sources)} />
+        <ListItem
+          title={t('vocabularyStudy.attribution')}
+          left={<Icon icon={Scale} tone="primary" />}
+          showChevron
+          onPress={() => router.push(APP_ROUTES.sources)}
+        />
       </ListSection>
 
       <Button
-        size="sm"
         variant="ghost"
         className="self-center"
         labelClassName="text-muted-foreground"
@@ -143,10 +179,86 @@ export default function ProfileScreen() {
       {__DEV__ ? (
         <ListSection>
           <ListItem title={t('ui.galleryTitle')} showChevron onPress={() => router.push(APP_ROUTES.dev.uiKit)} />
-          <Divider />
+          <Divider className="mx-4" />
           <ListItem title={t('home.mediaLab')} showChevron onPress={() => router.push(APP_ROUTES.dev.mediaLab)} />
         </ListSection>
       ) : null}
+
+      <Sheet
+        open={picker !== null}
+        onClose={() => setPicker(null)}
+        title={picker === 'theme' ? t('settings.theme') : t('settings.language')}
+        closeLabel={t('common:actions.close')}
+      >
+        <View
+          className="gap-1 pb-2"
+          accessibilityRole="radiogroup"
+          accessibilityLabel={picker === 'theme' ? t('settings.theme') : t('settings.language')}
+        >
+          {picker === 'theme' ? (
+            ([
+              ['system', themeLabels.system, MonitorSmartphone],
+              ['light', themeLabels.light, Sun],
+              ['dark', themeLabels.dark, Moon],
+            ] as const).map(([value, label, OptionIcon]) => {
+              const checked = preference === value;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked }}
+                  accessibilityLabel={label}
+                  onPress={() => {
+                    setPicker(null);
+                    void setPreference?.(value);
+                  }}
+                  className={cn(
+                    'min-h-14 flex-row items-center gap-3 rounded-xl px-3 py-2.5 active:opacity-80',
+                    checked && 'bg-primary-subtle/50',
+                  )}
+                >
+                  <View className={cn('h-9 w-9 items-center justify-center rounded-full', checked ? 'bg-primary' : 'bg-muted')}>
+                    <Icon icon={OptionIcon} size="inline" tone={checked ? 'primaryForeground' : 'muted'} accessible={false} />
+                  </View>
+                  <Text className={cn('flex-1', checked ? 'font-semibold text-primary' : 'font-medium')}>{label}</Text>
+                  {checked ? <Icon icon={Check} size="inline" tone="primary" accessible={false} /> : null}
+                </Pressable>
+              );
+            })
+          ) : picker === 'language' ? (
+            ([
+              ['vi', languageLabels.vi, 'VI'],
+              ['en', languageLabels.en, 'EN'],
+            ] as const).map(([value, label, code]) => {
+              const checked = activeLocale === value;
+              return (
+                <Pressable
+                  key={value}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked }}
+                  accessibilityLabel={label}
+                  onPress={() => {
+                    setPicker(null);
+                    void setLocale(value);
+                  }}
+                  className={cn(
+                    'min-h-14 flex-row items-center gap-3 rounded-xl px-3 py-2.5 active:opacity-80',
+                    checked && 'bg-primary-subtle/50',
+                  )}
+                >
+                  <View className={cn('h-9 w-9 items-center justify-center rounded-full', checked ? 'bg-primary' : 'bg-muted')}>
+                    <Text variant="caption" className={cn('font-bold', checked ? 'text-primary-foreground' : 'text-muted-foreground')}>
+                      {code}
+                    </Text>
+                  </View>
+                  <Text className={cn('flex-1', checked ? 'font-semibold text-primary' : 'font-medium')}>{label}</Text>
+                  {checked ? <Icon icon={Check} size="inline" tone="primary" accessible={false} /> : null}
+                </Pressable>
+              );
+            })
+          ) : null}
+        </View>
+      </Sheet>
 
       <Dialog
         open={confirmSignOut}

@@ -6,7 +6,7 @@ import { useApiClient } from '@/api/api-provider';
 import TabsLayout from '../../app/(app)/(tabs)/_layout';
 
 // The Expo barrel also imports an unrelated ESM-only experimental navigator.
-jest.mock('expo-router', () => require('expo-router/build/useFocusEffect'));
+jest.mock('expo-router', () => require('expo-router/build/useIsFocused'));
 jest.mock('expo-blur', () => ({ BlurView: () => null, BlurTargetView: require('react-native').View }));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/providers/AppThemeProvider', () => ({

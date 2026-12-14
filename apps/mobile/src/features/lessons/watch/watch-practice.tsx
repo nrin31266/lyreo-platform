@@ -1,9 +1,10 @@
 import { FlashList, type FlashListRef, type ViewToken } from '@shopify/flash-list';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, CheckCircle2, ChevronDown, ChevronUp, ListVideo } from 'lucide-react-native';
+import { BookOpenText, CheckCircle2, ChevronDown, ChevronUp, ListVideo } from 'lucide-react-native';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text as RNText, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
 import { useTutorLauncher } from '@/features/chat/tutor-launcher';
@@ -281,6 +282,7 @@ export const WatchPractice = memo(function WatchPractice({
   });
 
   const sentences = data.sentences;
+  usePracticeActivity(activityId, controller);
   const karaokeCursor = useKaraokeCursor(sentences, controller, true);
 
   const playbackMode = isLooping
@@ -588,7 +590,7 @@ export const WatchPractice = memo(function WatchPractice({
             variant="ghost"
             size="xs"
             hitSlop={6}
-            icon={<Icon icon={BookOpen} size={15} tone="foreground" />}
+            icon={<Icon icon={BookOpenText} size={15} tone="foreground" />}
             onPress={handleOpenNotes}
           />
         ) : null}

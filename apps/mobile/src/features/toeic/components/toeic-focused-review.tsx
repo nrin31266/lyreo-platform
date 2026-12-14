@@ -311,7 +311,7 @@ function Evidence({ group, items, sessionId, onQuestion }: {
   return <>
     <Button size="sm" variant="outline" onPress={() => setOpen(true)}>{t('toeic.evidence')}</Button>
     <Sheet open={open} onClose={() => setOpen(false)} title={t('toeic.evidence')}
-      closeLabel={t('common:actions.close')} className={split ? 'max-w-[1000px]' : undefined}>
+      closeLabel={t('common:actions.close')} maxWidth={split ? 1000 : undefined}>
       {split ? <View className="flex-row gap-4">
         <View className="flex-1 border-r border-border pr-4">{passage}</View><View className="flex-1 pt-2">{translation}</View>
       </View> : <View className="gap-3 pb-3">

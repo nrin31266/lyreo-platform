@@ -66,6 +66,10 @@ export function useApiClient(): ApiClient {
   return value;
 }
 
+export function useOptionalApiClient(): ApiClient | null {
+  return useContext(ApiContext);
+}
+
 export function useCoreApiClient(): CoreApiClient {
   const value = useContext(ApiContext);
   if (!value) throw new Error('useCoreApiClient must be used inside ApiProvider');

@@ -28,36 +28,40 @@ function isMissing(error: unknown) {
   return error instanceof ApiError && error.kind === 'notFound';
 }
 
-async function grammarDestination(client: ApiClient, id: string | null, signal?: AbortSignal): Promise<Href> {
-  if (!id) return APP_ROUTES.tabs.practice;
+async function grammarDestination(client: ApiClient, id: string, signal?: AbortSignal): Promise<Href | null> {
   for (const kind of ['subtopic', 'topic'] as const) {
+    if (signal?.aborted) return null;
     try {
       const catalog = await fetchGrammarCatalogDetail(client, kind, id, signal);
       if (catalog.locked) throw new ApiError({ kind: 'forbidden',
         code: catalog.lockReason === 'FEATURE_GRANT_REQUIRED' ? 'FEATURE_ENTITLEMENT_REQUIRED' : 'ACCESS_DENIED',
         featureKey: catalog.requiredFeatureKey ?? undefined });
-      if (catalog.questionCount === 0) return APP_ROUTES.tabs.practice;
+      if (!Number.isSafeInteger(catalog.questionCount) || catalog.questionCount <= 0) return null;
       return buildGrammarQuizRoute({ kind: 'CREATE', catalogKind: kind, catalogId: id,
         mode: 'PRACTICE', limit: Math.min(10, catalog.questionCount), title: catalog.title });
     } catch (error) {
       if (!isMissing(error)) throw error;
     }
   }
-  return APP_ROUTES.tabs.practice;
+  return null;
 }
 
 async function toeicDestination(
   client: ApiClient, selection: number | 'LISTENING' | 'READING', signal?: AbortSignal,
-): Promise<Href> {
-  let page = 0;
-  for (;;) {
+): Promise<Href | null> {
+  const seen = new Set<string>();
+  for (let page = 0; !signal?.aborted; page += 1) {
+    const previousSize = seen.size;
     const response = await fetchToeicCatalogPage(client, page, 40, undefined, signal);
     for (const test of response.items) {
-      if (test.locked) continue;
+      if (signal?.aborted) return null;
+      if (seen.has(test.id)) continue;
+      seen.add(test.id);
+      if (test.locked || !test.id) continue;
       try {
         // Catalog pages omit the part breakdown to keep the list small.
         const detail = test.parts.length ? test : await fetchToeicCatalogDetail(client, test.id, signal);
-        if (detail.locked) continue;
+        if (detail.locked || detail.id !== test.id) continue;
         const parts = detail.parts.filter(part => part.questionCount > 0 && (
           typeof selection === 'number' ? part.part === selection : part.section === selection
         )).map(part => part.part);
@@ -67,19 +71,22 @@ async function toeicDestination(
         if (!isMissing(error)) throw error;
       }
     }
-    if (!response.hasMore) return APP_ROUTES.tabs.practice;
-    page += 1;
+    // Never open a different subject when the selected part is unavailable.
+    if (!response.hasMore || seen.size === previousSize) return null;
   }
+  return null;
 }
 
 export async function resolveWeaknessAction(
   client: ApiClient, { weaknessType, weaknessKey }: LearnerWeakness, signal?: AbortSignal,
 ): Promise<Href | null> {
+  if (signal?.aborted) return null;
   const key = weaknessKey.trim();
   const id = parseVocabularyId(key);
   switch (weaknessType) {
     case 'GRAMMAR_TOPIC':
-      return grammarDestination(client, id, signal);
+      if (key === 'GRAMMAR') return APP_ROUTES.tabs.practice;
+      return id ? grammarDestination(client, id, signal) : null;
     case 'VOCABULARY_UNIT':
       if (!id) return APP_ROUTES.tabs.vocabulary;
       try {
@@ -102,9 +109,9 @@ export async function resolveWeaknessAction(
       }
       return buildVocabularyDueRoute(id ? { focusCardId: id } : undefined);
     case 'TOEIC_PART':
-      return /^[1-7]$/.test(key) ? toeicDestination(client, Number(key), signal) : APP_ROUTES.tabs.practice;
+      return /^[1-7]$/.test(key) ? toeicDestination(client, Number(key), signal) : null;
     case 'TOEIC_SECTION':
-      return key === 'LISTENING' || key === 'READING' ? toeicDestination(client, key, signal) : APP_ROUTES.tabs.practice;
+      return key === 'LISTENING' || key === 'READING' ? toeicDestination(client, key, signal) : null;
     case 'LESSON_ACTIVITY':
       return lessonFilter(key);
     case 'SHADOWING_ASSESSMENT':

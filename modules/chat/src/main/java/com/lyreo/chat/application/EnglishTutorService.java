@@ -1,5 +1,6 @@
 package com.lyreo.chat.application;
 
+import com.lyreo.ai.application.execution.AiExecutionException;
 import com.lyreo.ai.application.execution.AiExecutionResult;
 import com.lyreo.ai.application.execution.AiInvocationService;
 import com.lyreo.ai.domain.AiCapability;
@@ -75,11 +76,9 @@ public class EnglishTutorService {
     }
 
     public String ask(String learnerLevel, String question) {
-        AiExecutionResult result = ai.execute(
-            AiCapability.GENERAL_LLM,
+        AiExecutionResult result = executeTutorLlm(
             prompts.systemPrompt(learnerLevel),
-            Map.of("question", question),
-            tutorOptions()
+            Map.of("question", question)
         );
         return extractAnswer(result);
     }
@@ -167,11 +166,9 @@ public class EnglishTutorService {
                 input.put("history", recent);
             }
 
-            AiExecutionResult result = ai.execute(
-                AiCapability.GENERAL_LLM,
+            AiExecutionResult result = executeTutorLlm(
                 prompts.systemPrompt(learnerLevel),
-                input,
-                tutorOptions()
+                input
             );
             String answer = extractAnswer(result);
 
@@ -286,6 +283,18 @@ public class EnglishTutorService {
         Instant todayStart = LocalDate.now(ZoneOffset.UTC).atStartOfDay().toInstant(ZoneOffset.UTC);
         Instant weekStart = todayStart.minusSeconds(6L * 86_400L);
         return chatRepository.summarizePlatform(todayStart, weekStart, 20);
+    }
+
+    private AiExecutionResult executeTutorLlm(String systemPrompt, Map<String, Object> input) {
+        Map<String, Object> options = tutorOptions();
+        try {
+            return ai.execute(AiCapability.TUTOR_LLM, systemPrompt, input, options);
+        } catch (AiExecutionException error) {
+            if ("AI_ROUTE_NOT_CONFIGURED".equals(error.errorCode())) {
+                return ai.execute(AiCapability.GENERAL_LLM, systemPrompt, input, options);
+            }
+            throw error;
+        }
     }
 
     private Map<String, Object> tutorOptions() {

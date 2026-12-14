@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { ArrowRight, Lock } from 'lucide-react-native';
+import { ArrowRight, Book, Lock, MessageCircleQuestion } from 'lucide-react-native';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SectionList, View } from 'react-native';
@@ -13,11 +13,13 @@ import { ErrorState } from '@/components/states/error-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { IconButton } from '@/components/ui/icon-button';
 import { Screen } from '@/components/ui/screen';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SectionHeader } from '@/components/ui/section-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Text } from '@/components/ui/text';
+import { useHeaderStudyTools } from '@/features/chat/tutor-launcher';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { useEntitlements } from '@/features/entitlement/use-entitlements';
 import { APP_ROUTES, buildCurriculumPathRoute, parseVocabularyId } from '@/navigation/routes';
@@ -59,6 +61,7 @@ export function CurriculumListScreen() {
   const { t } = useTranslation('mobile');
   const router = useRouter();
   const client = useApiClient();
+  const tools = useHeaderStudyTools();
   const paths = useQuery(curriculumPaths(client));
   const hasActive = paths.data?.some(path => !path.locked && path.enrollmentStatus === 'ACTIVE') ?? false;
   const continuation = useQuery({ ...curriculumContinue(client), enabled: hasActive });
@@ -83,7 +86,17 @@ export function CurriculumListScreen() {
 
   return (
     <Screen scroll={false} contentWidth="reading">
-      <BackButton label={t('curriculum.back')} fallbackHref={APP_ROUTES.tabs.learn} />
+      <View className="flex-row flex-wrap items-center justify-between">
+        <BackButton label={t('curriculum.back')} fallbackHref={APP_ROUTES.tabs.learn} />
+        {tools ? (
+          <View className="ml-auto flex-row">
+            <IconButton accessibilityLabel={t('studyTools.lookup')} onPress={tools.onLookup}
+              icon={<Icon icon={Book} tone="primary" />} />
+            <IconButton accessibilityLabel={t('chat.askAi')} onPress={tools.onAsk}
+              icon={<Icon icon={MessageCircleQuestion} tone="primary" />} />
+          </View>
+        ) : null}
+      </View>
       <SectionList
         sections={sections}
         keyExtractor={path => path.id}

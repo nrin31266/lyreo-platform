@@ -38,6 +38,10 @@ public interface AnalyticsProjectionRepository {
     default void recordVocabularyUnit(UUID learnerId, int correctCount, int totalCount, Instant occurredAt) {
     }
 
+    default long recordStudyTime(UUID learnerId, int deltaSeconds, Instant occurredAt) {
+        return 0L;
+    }
+
     default void recordWeaknessSample(
         UUID learnerId,
         String weaknessType,

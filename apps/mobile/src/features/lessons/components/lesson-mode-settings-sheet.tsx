@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native';
 import {
-  BookOpen,
+  BookOpenText,
   Captions,
   FileText,
   HelpCircle,
@@ -194,7 +194,7 @@ function WatchSettingsBody({
           hasBorderTop
         />
         <SettingToggleRow
-          icon={BookOpen}
+          icon={BookOpenText}
           label={t('lessons.settings.watch.showNotes')}
           description={t('lessons.settings.watch.showNotesDesc')}
           value={settings.showNotes}
@@ -361,7 +361,7 @@ function ShadowingSettingsBody({
 
       <SectionGroup title={t('lessons.settings.sections.studyNotes')}>
         <SettingToggleRow
-          icon={BookOpen}
+          icon={BookOpenText}
           label={t('lessons.display.vocabulary')}
           value={settings.showVocabularyNotes}
           onChange={(next) => patch({ showVocabularyNotes: next })}

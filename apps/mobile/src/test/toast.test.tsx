@@ -2,8 +2,10 @@ import { PortalHost } from '@rn-primitives/portal';
 import { act, fireEvent, render } from '@testing-library/react-native';
 import { Button } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { runRegisteredPurgeHandlers } from '../api/purge-registry';
 import { ToastProvider, useToast } from '../components/ui/toast';
 
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 jest.mock('@/providers/AppThemeProvider', () => ({ useOptionalAppTheme: () => null }));
 
 function Trigger({ onAction }: { onAction: () => void }) {
@@ -54,4 +56,36 @@ it('starts a new timeout when a failure replaces an actionable toast', async () 
   await act(async () => { jest.advanceTimersByTime(3000); });
   expect(view.queryByRole('alert')).toBeNull();
   await view.unmount();
+});
+
+it('allows time for an action and supports explicit dismissal without firing it', async () => {
+  jest.useFakeTimers();
+  const action = jest.fn();
+  const view = await setup(action);
+  await fireEvent.press(view.getByText('Save'));
+  await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(view.getByRole('button', { name: 'Change' })).toBeTruthy();
+  await fireEvent.press(view.getByRole('button', { name: 'actions.close' }));
+  expect(view.queryByRole('alert')).toBeNull();
+  expect(action).not.toHaveBeenCalled();
+  await view.unmount();
+});
+
+it('clears an actionable toast on session purge without dismissing the next learner’s toast', async () => {
+  jest.useFakeTimers();
+  const action = jest.fn();
+  const view = await setup(action);
+  try {
+    await fireEvent.press(view.getByText('Save'));
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    await act(async () => { await runRegisteredPurgeHandlers(); });
+    expect(view.queryByRole('alert')).toBeNull();
+    expect(view.queryByRole('button', { name: 'Change' })).toBeNull();
+    expect(action).not.toHaveBeenCalled();
+    await fireEvent.press(view.getByText('Retry'));
+    await act(async () => { jest.advanceTimersByTime(2000); });
+    expect(view.getByText('Check your network')).toBeTruthy();
+  } finally {
+    await view.unmount();
+  }
 });

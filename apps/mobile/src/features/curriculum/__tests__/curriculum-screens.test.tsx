@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { PropsWithChildren, ReactElement } from 'react';
+import { Dimensions } from 'react-native';
 import { ApiError } from '@/api/errors';
 import { parseCurriculumContext } from '@/navigation/routes';
 import { useApiClient } from '@/api/api-provider';
@@ -27,7 +28,13 @@ jest.mock('expo-router', () => ({
   }, [fn]),
 }));
 jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-jest.mock('expo-image', () => ({ Image: 'ImageFixture' }));
+const mockToken = jest.fn(async () => 'learner-token');
+jest.mock('@/auth/use-session', () => ({ useSession: () => ({ getValidAccessToken: mockToken }) }));
+jest.mock('@/config/env', () => ({ getMobileEnv: () => ({ coreApiUrl: 'https://core.lyreo.test' }) }));
+jest.mock('expo-image', () => {
+  const { View } = require('react-native');
+  return { Image: (props: unknown) => <View testID="path-art" {...props as object} /> };
+});
 jest.mock('@/providers/AppThemeProvider', () => {
   const { getSemanticTheme } = require('@/theme');
   const theme = { mode: 'dark', colors: getSemanticTheme('dark') };
@@ -57,6 +64,71 @@ function open(screen: ReactElement, request: (url: string, init?: RequestInit) =
   });
   return render(<QueryClientProvider client={cache}>{screen}</QueryClientProvider>);
 }
+
+it.each([[390, 1], [320, 1], [410, 1.5]])(
+  'renders every published cover and full title at %i dp, font scale %s',
+  async (width, fontScale) => {
+    const dimensions = jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 844, fontScale, scale: 2 });
+    const titles = [
+      'Tiếng Anh Công sở & Đàm phán Quốc tế (B1–B2)',
+      'TOEIC 500+ Nền tảng Vững chắc (Part 1–5)',
+      'Chinh phục TOEIC 800+ Toàn diện (Part 3–7)',
+      'TOEIC A1 Khởi động cho Người mới (0–350+)',
+    ];
+    const rows = titles.map((name, i) => ({
+      ...path(false), id: `path-${i}`, name, requiredItems: 22, coverAssetId: `revision-${i}`,
+      coverUrl: `/api/v1/curriculum/paths/path-${i}/cover`,
+    }));
+    const view = await open(<CurriculumListScreen />, async () => rows);
+    try {
+      // The query resolves before the four protected images receive their tokens.
+      await waitFor(() => expect(view.queryAllByTestId('path-art')).toHaveLength(4), { timeout: 5000 });
+      const images = view.getAllByTestId('path-art');
+      rows.forEach(({ name, coverUrl, coverAssetId }, index) => {
+        expect(view.getByText(name)).toBeTruthy();
+        const uri = `https://core.lyreo.test${coverUrl}`;
+        expect(images[index]).toHaveProp('source', {
+          uri, headers: { Authorization: 'Bearer learner-token' }, cacheKey: `${uri}:${coverAssetId}`,
+        });
+        expect(images[index]).toHaveProp('contentFit', 'contain');
+      });
+      await fireEvent.press(view.getByText(titles[2]));
+      expect(mockPush).toHaveBeenCalledWith(expect.objectContaining({ params: { pathId: 'path-2' } }));
+    } finally {
+      await view.unmount();
+      dimensions.mockRestore();
+    }
+  },
+);
+
+it('does not request artwork when absent, off origin or belonging to a different path', async () => {
+  mockToken.mockClear();
+  const view = await open(<CurriculumListScreen />, async () => [
+    path(false),
+    { ...path(false), id: 'other', name: 'Other', coverUrl: pathUrl + '/cover' },
+    { ...path(false), id: 'remote', name: 'Remote', coverUrl: 'https://example.test/art' },
+  ]);
+  await view.findByText('Remote');
+  expect(view.queryByTestId('path-art')).toBeNull();
+  expect(mockToken).not.toHaveBeenCalled();
+  await view.unmount();
+});
+
+it('shows long-title artwork in detail and recovers from a failed image after a cover revision', async () => {
+  let coverAssetId = 'art-v1';
+  const view = await open(<CurriculumPathScreen />, async () => ({
+    ...path(coverAssetId === 'art-v2'), coverAssetId, coverUrl: pathUrl + '/cover',
+    name: 'Tiếng Anh Công sở & Đàm phán Quốc tế (B1–B2)',
+  }));
+  await fireEvent(await view.findByTestId('path-art'), 'error', { error: 'HTTP 404' });
+  expect(view.getByLabelText('media.imageUnavailable')).toBeTruthy();
+  coverAssetId = 'art-v2';
+  await fireEvent.press(view.getByText('curriculum.enroll'));
+  await fireEvent.press(view.getByText('curriculum.confirmJoin'));
+  const updated = await view.findByTestId('path-art');
+  expect(updated.props.source.cacheKey).toContain('art-v2');
+  await view.unmount();
+});
 
 it('lists active paths first, hides meaningless zero progress and opens the selected path', async () => {
   const view = await open(<CurriculumListScreen />, async () => [

@@ -186,6 +186,7 @@
       "ALIGNMENT": "Căn thời gian từng từ",
       "GENERAL_LLM": "Tạo nội dung học",
       "REASONING_LLM": "Suy luận",
+      "TUTOR_LLM": "Chat với gia sư AI",
       "TTS": "Đọc văn bản",
       "PRONUNCIATION_ASSESSMENT": "Chấm phát âm bằng Azure",
       "PRONUNCIATION_JUDGE": "Đánh giá phát âm",

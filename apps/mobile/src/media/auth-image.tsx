@@ -3,9 +3,11 @@ import { ImageOff, Lock, User } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
+import { trackInFlightController } from '@/api/full-purge';
 import { useSession } from '@/auth/use-session';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { getMobileEnv } from '@/config/env';
 import { cn } from '@/lib/utils';
 import { isLocalFileUri } from './audio-cache';
 import { type MediaAuthAdapter, refreshMediaToken } from './types';
@@ -34,7 +36,26 @@ export function parseImageErrorStatus(errorMessage?: string): number | null {
   return Number(match[1]);
 }
 
-export function AuthImage({
+function trustedImageUri(uri: AuthImageProps['uri']) {
+  if (!uri || isLocalFileUri(uri)) return uri;
+  try {
+    const core = new URL(getMobileEnv().coreApiUrl);
+    const image = new URL(uri);
+    if (image.origin !== core.origin || image.username || image.password) return null;
+    return image.href;
+  } catch {
+    return null;
+  }
+}
+
+export function AuthImage(props: AuthImageProps) {
+  const uri = useMemo(() => trustedImageUri(props.uri), [props.uri]);
+  // A recycled row or a revised asset at the same URL must not inherit a
+  // previous image’s failure, in-flight refresh, or already resolved token.
+  return <ImageRequest key={JSON.stringify([uri, props.cacheKey, props.etag])} {...props} uri={uri} />;
+}
+
+function ImageRequest({
   uri,
   etag,
   cacheKey,
@@ -70,78 +91,64 @@ export function AuthImage({
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [retryCount, setRetryCount] = useState(0);
   const retriedRef = useRef(false);
-  const mountedRef = useRef(true);
-  const uriRequestIdRef = useRef(0);
-  const tokenRef = useRef<string | null>(null);
-  tokenRef.current = accessToken;
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
+  const requestRef = useRef<AbortController | null>(null);
   const isLocal = Boolean(uri && isLocalFileUri(uri));
 
   useEffect(() => {
-    uriRequestIdRef.current += 1;
-    retriedRef.current = false;
-    setErrorStatus(null);
-    setRetryCount(0);
-
-    if (!uri || isLocal) {
+    if (!uri || isLocal) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    requestRef.current = controller;
+    const untrack = trackInFlightController(controller);
+    const clearOnPurge = () => {
       setAccessToken(null);
-      return;
-    }
-
-    let active = true;
-    void auth
-      .getValidAccessToken()
-      .then((token) => {
-        if (!active) return;
-        if (!token) {
-          setErrorStatus(401);
-          return;
-        }
-        setAccessToken(token);
-      })
-      .catch(() => {
-        if (active) setErrorStatus(401);
-      });
-
+      setErrorStatus(401);
+    };
+    signal.addEventListener('abort', clearOnPurge, { once: true });
+    void auth.getValidAccessToken().then(token => {
+      if (signal.aborted) return;
+      if (!token) {
+        setErrorStatus(401);
+        return;
+      }
+      setAccessToken(token);
+    }).catch(() => {
+      if (!signal.aborted) setErrorStatus(401);
+    });
     return () => {
-      active = false;
+      signal.removeEventListener('abort', clearOnPurge);
+      controller.abort();
+      untrack();
     };
   }, [auth, isLocal, uri]);
 
   const handleError = useCallback(
     (event: ImageErrorEventData) => {
+      const signal = requestRef.current?.signal;
+      if (signal?.aborted || (retriedRef.current && retryCount === 0)) return;
       const status = parseImageErrorStatus(event.error);
-      if (status === 401 && !retriedRef.current) {
+      if (status === 401 && accessToken && !retriedRef.current) {
         retriedRef.current = true;
-        const reqId = uriRequestIdRef.current;
-        void refreshMediaToken(auth.refreshSession, tokenRef.current ?? undefined)
+        void refreshMediaToken(auth.refreshSession, accessToken)
           .then((refreshed) => {
-            if (!mountedRef.current || uriRequestIdRef.current !== reqId) return;
+            if (signal?.aborted) return;
             if (refreshed) {
               setAccessToken(refreshed);
               setErrorStatus(null);
-              setRetryCount((n) => n + 1);
+              setRetryCount(1);
             } else {
               setErrorStatus(401);
             }
           })
           .catch(() => {
-            if (!mountedRef.current || uriRequestIdRef.current !== reqId) return;
-            setErrorStatus(401);
+            if (!signal?.aborted) setErrorStatus(401);
           });
         return;
       }
 
       setErrorStatus(status ?? 404);
     },
-    [auth],
+    [accessToken, auth, retryCount],
   );
 
   const headers: Record<string, string> = {};
@@ -152,19 +159,14 @@ export function AuthImage({
     headers['If-None-Match'] = etag;
   }
 
-  const effectiveCacheKey = cacheKey
-    ? retryCount > 0
-      ? `${cacheKey}:retry:${retryCount}`
-      : cacheKey
-    : undefined;
-
   if ((!uri || errorStatus !== null) && (locked || errorStatus === 403)) {
     return (
       <View
         accessible
         accessibilityLabel={accessibilityLabel ?? t('media.lockedCover')}
         className={cn(
-          'items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-primary-subtle/70 p-3',
+          'items-center justify-center gap-1.5 rounded-lg border border-border/60 bg-primary-subtle/70',
+          compactFallback ? 'p-0' : 'p-3',
           className,
         )}
         style={style}
@@ -191,7 +193,8 @@ export function AuthImage({
             : t('media.imageUnavailable'))
         }
         className={cn(
-          'items-center justify-center rounded-lg border border-border bg-secondary p-3',
+          'items-center justify-center rounded-lg border border-border bg-secondary',
+          compactFallback ? 'p-0' : 'p-3',
           className,
         )}
         style={style}
@@ -223,15 +226,17 @@ export function AuthImage({
     );
   }
 
+  // Renew the native request after a 401, not the asset's disk identity.
   const imageElement = (
     <Image
       key={`${uri}-${retryCount}`}
       source={{
         uri,
         headers: Object.keys(headers).length > 0 ? headers : undefined,
-        cacheKey: effectiveCacheKey,
+        cacheKey,
       }}
       accessibilityLabel={locked ? undefined : accessibilityLabel}
+      recyclingKey={cacheKey ?? uri}
       contentFit={contentFit}
       cachePolicy={cachePolicy}
       transition={transition}

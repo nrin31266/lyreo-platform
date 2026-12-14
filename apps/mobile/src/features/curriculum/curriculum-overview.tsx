@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronRight, Lock } from 'lucide-react-native';
+import { ArrowRight, ChevronRight, Lock, Map } from 'lucide-react-native';
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useWindowDimensions, View } from 'react-native';
@@ -6,7 +6,6 @@ import { CefrBadge } from '@/components/study/study-badges';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
-import { Mascot } from '@/components/ui/mascot';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Text } from '@/components/ui/text';
 import { getMobileEnv } from '@/config/env';
@@ -19,12 +18,35 @@ function coverPath(pathId: string) {
   return `/api/v1/curriculum/paths/${encodeURIComponent(pathId)}/cover`;
 }
 
-export function CurriculumCover({ pathId, coverUrl, compact }: { pathId: string; coverUrl: string | null; compact?: boolean }) {
+export function CurriculumCover({ pathId, coverUrl, coverAssetId, compact, thumbnailWidth = 88 }: {
+  pathId: string;
+  coverUrl: string | null;
+  coverAssetId?: string | null;
+  compact?: boolean;
+  thumbnailWidth?: number;
+}) {
   const expected = coverPath(pathId);
-  if (coverUrl !== expected) return null;
-  return <AuthImage uri={`${getMobileEnv().coreApiUrl}${expected}`} compactFallback={compact}
-    className={compact ? 'h-20 w-20 shrink-0 overflow-hidden rounded-md' : 'aspect-[3/1] w-full overflow-hidden rounded-lg'}
-    cacheKey={expected} fallbackVariant="cover" />;
+  const frame = compact
+    ? { width: thumbnailWidth, aspectRatio: 16 / 9 }
+    : { width: '100%' as const, aspectRatio: 16 / 9 };
+  if (coverUrl !== expected) {
+    // No asset, or a path we cannot send credentials to. Keep the title column aligned.
+    return (
+      <View className="shrink-0 items-center justify-center rounded-md bg-secondary" style={frame}
+        accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Icon icon={Map} tone="muted" />
+      </View>
+    );
+  }
+
+  // Core keeps the same route when an editor replaces the artwork.
+  const uri = `${getMobileEnv().coreApiUrl}${expected}`;
+  return (
+    <AuthImage uri={uri} compactFallback={compact} fallbackVariant="cover"
+      className="shrink-0 overflow-hidden rounded-md" style={frame} contentFit="contain"
+      cachePolicy={coverAssetId ? 'memory-disk' : 'none'}
+      cacheKey={coverAssetId ? `${uri}:${coverAssetId}` : undefined} />
+  );
 }
 
 export function CurriculumProgress({ completed, total }: { completed: number; total: number }) {
@@ -46,36 +68,39 @@ export function CurriculumProgress({ completed, total }: { completed: number; to
 export function PathHeading({ path, variant }: { path: PathDetail | PathSummary; variant: 'detail' | 'featured' | 'row' }) {
   const { t } = useTranslation('mobile');
   const { width, fontScale } = useWindowDimensions();
-  // Make room for long course titles on smaller phones rather than truncating them.
-  const wide = width >= layout.compactWidth && fontScale < layout.largeTextScale
-    && (width >= layout.formWidth || path.name.length <= 40);
+  // Stack the artwork instead of suppressing it for large text or narrow screens.
+  const stacked = width < layout.compactWidth || fontScale >= layout.largeTextScale;
   const total = 'requiredItems' in path ? path.requiredItems : path.totalRequiredItems;
   const detail = variant === 'detail';
   const featured = variant === 'featured';
   return (
-    <View className="flex-row items-center gap-3">
-      {wide && path.coverUrl === coverPath(path.id) ? <CurriculumCover pathId={path.id} coverUrl={path.coverUrl} compact />
-        : wide && featured ? <Mascot mood="explorer" size="md" /> : null}
-      <View className="min-w-0 flex-1 gap-1">
-        <Text variant={detail ? 'h1' : featured ? 'h2' : 'body'} accessibilityRole={detail ? 'header' : undefined}
-          className={cn(!detail && !featured && 'font-semibold')}>{path.name}</Text>
-        <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
-          <CefrBadge level={path.level} />
-          {path.locked ? <Text variant="caption" className="font-medium text-foreground">{t('curriculum.locked')}</Text>
-            : detail && path.enrollmentStatus ? (
-              <Text variant="caption" className="font-semibold text-success" accessibilityLiveRegion="polite">
-                {t(`curriculum.enrollment.${path.enrollmentStatus}`)}
-              </Text>
-            ) : !detail && !path.enrollmentStatus && total > 0 ? (
-              <Text variant="caption">{t('curriculum.requiredCount', { count: total })}</Text>
-            ) : null}
-          {featured ? <Text className="text-sm font-semibold text-primary">{t('curriculum.viewPath')}</Text> : null}
+    <View className="gap-2">
+      <View className="flex-row items-center gap-2">
+        <View className={cn('min-w-0 flex-1 gap-2.5', !stacked && 'flex-row items-center')}>
+          <CurriculumCover pathId={path.id} coverUrl={path.coverUrl} coverAssetId={path.coverAssetId}
+            compact thumbnailWidth={width >= layout.formWidth ? 96 : 80} />
+          <View className={cn('min-w-0 gap-1', !stacked && 'flex-1')}>
+            <Text variant={detail ? 'h1' : featured ? 'h2' : 'body'} accessibilityRole={detail ? 'header' : undefined}
+              className={cn(!detail && !featured && 'font-semibold')}>{path.name}</Text>
+            <View className="flex-row flex-wrap items-center gap-x-2 gap-y-1">
+              <CefrBadge level={path.level} />
+              {path.locked ? <Text variant="caption" className="font-medium text-foreground">{t('curriculum.locked')}</Text>
+                : detail && path.enrollmentStatus ? (
+                  <Text variant="caption" className="font-semibold text-success" accessibilityLiveRegion="polite">
+                    {t(`curriculum.enrollment.${path.enrollmentStatus}`)}
+                  </Text>
+                ) : !detail && !path.enrollmentStatus && total > 0 ? (
+                  <Text variant="caption">{t('curriculum.requiredCount', { count: total })}</Text>
+                ) : null}
+              {featured ? <Text className="text-sm font-semibold text-primary">{t('curriculum.viewPath')}</Text> : null}
+            </View>
+          </View>
         </View>
-        {!detail && !path.enrollmentStatus && path.description ? (
-          <Text variant="caption" numberOfLines={2}>{path.description}</Text>
-        ) : null}
+        {!detail ? <Icon icon={path.locked ? Lock : ChevronRight} tone={path.locked ? 'muted' : 'primary'} /> : null}
       </View>
-      {!detail ? <Icon icon={path.locked ? Lock : ChevronRight} tone={path.locked ? 'muted' : 'primary'} /> : null}
+      {!detail && !path.enrollmentStatus && path.description ? (
+        <Text variant="caption" numberOfLines={2}>{path.description}</Text>
+      ) : null}
     </View>
   );
 }

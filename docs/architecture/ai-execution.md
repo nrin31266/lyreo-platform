@@ -34,7 +34,7 @@ Core retains invocation metadata and discards the normalized attempt details whe
 
 ## Runtime and routing
 
-`mock` is deterministic dev/CI capability execution; `local` lazy-loads WhisperX STT and English forced alignment.
+`mock` is deterministic dev/CI capability execution for local speech/NLP runtimes; `/v1/llm/generate` executes live whenever Core forwards a real provider credential (`provider != DEV_MOCK`), allowing Admin-configured Chat AI (`TUTOR_LLM`) or content LLM routes to run live even while `AI_RUNTIME_MODE=mock`. `local` lazy-loads WhisperX STT and English forced alignment.
 `LOCAL_KOKORO` is the local TTS runtime (lazy-loaded, chunked deterministically, WAV output);
 voice discovery (`/v1/tts/voices`) is static metadata and never loads the model, so the Prep
 Tool never hard-codes voices. External providers are Core route choices, not a third

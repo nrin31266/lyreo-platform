@@ -1,13 +1,14 @@
 import type { PropsWithChildren } from 'react';
 import * as Native from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, renderHook, waitFor } from '@testing-library/react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PortalHost } from '@rn-primitives/portal';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { useApiClient } from '@/api/api-provider';
 import { ApiError } from '@/api/errors';
+import { useTodayStudyMinutes } from '@/features/study-time/use-today-study-minutes';
 import { VocabularyFlashcardsScreen } from '../vocabulary-flashcards-screen';
 import type { FlashcardDeck, FlashcardItem, FlashcardRating } from '../flashcard-types';
 import { FLASHCARD_RATINGS } from '../flashcard-types';
@@ -37,9 +38,15 @@ jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string, ar
 }, i18n: mockLocale }) }));
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('@/providers/AppThemeProvider', () => ({ useAppTheme: () => ({ colors: {} }), useOptionalAppTheme: () => ({ colors: {} }) }));
-jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: () => ({ status: 'ready', me: { id: 'learner' } }) }));
+let mockMeasure = false;
+jest.mock('@/features/account/learner-gate', () => ({ useOptionalLearnerGate: () => ({ status: 'ready', onboarded: mockMeasure, me: { id: 'learner' } }) }));
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
 jest.mock('@/features/entitlement/use-entitlements', () => ({ useEntitlements: () => ({ isLoading: false, isError: false, getFeature: () => ({ granted: mockGranted }) }) }));
 jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptSheet: () => null }));
+jest.mock('expo-image', () => {
+  const { View } = require('react-native');
+  return { Image: (props: object) => <View testID="warm-preview" {...props} /> };
+});
 jest.mock('@/media/auth-image', () => ({ AuthImage: (props: unknown) => { mockImage(props); return null; } }));
 jest.mock('../flashcard-pending-store', () => ({ getFlashcardCoordinator: () => mockCoordinator }));
 jest.mock('../use-vocabulary-audio', () => ({ useVocabularyAudio: (...args: unknown[]) => mockRealAudio ? jest.requireActual('../use-vocabulary-audio').useVocabularyAudio(...args) : ({ canPlay: true, playPronunciation: mockPronunciation, toggle: mockToggle, stop: mockStop, isLoading: false, isPlaying: false, error: null }) }));
@@ -153,6 +160,39 @@ it('retains the session queue across cache invalidation, resets flip, and AGAIN 
  await waitFor(() => expect(view.getByText('banana')).toBeTruthy()); expect(view.queryByText('quả táo')).toBeNull();
  expect(mockStop).toHaveBeenCalled(); expect(mockGuard.prevent).toBe(false);
  await view.unmount();
+});
+
+it.each([200, 206])('recovers a bad or partial next-card image (%s) without recording a review', async status => {
+  const second = { ...card('second'), term: 'banana', imageUrl: '/api/v1/vocabulary/entries/second/media/image',
+    usAudioUrl: '/api/v1/vocabulary/entries/second/media/us' };
+  const request = requestHandler(undefined, [card(), second]);
+  const requestRaw = jest.fn(async () => ({
+    ok: true, status, notModified: false, data: new ArrayBuffer(12),
+    headers: new Headers({ 'Content-Type': 'image/webp' }),
+  }));
+  mockPrepareAudio.mockResolvedValue('file:///preview');
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never, requestRaw });
+  const { Wrapper } = harness();
+  const view = await render(<Wrapper><VocabularyFlashcardsScreen unitId={unitId} packId={null} /></Wrapper>);
+  try {
+    await fireEvent.press(await view.findByRole('button', { name: 'vocabularyFlashcards.start' }));
+    await waitFor(() => expect(mockPrepareAudio).toHaveBeenCalledWith(
+      'http://10.0.2.2:8080' + second.usAudioUrl, expect.anything(),
+      expect.objectContaining({ cacheKey: 'vocabulary:second:7:us' }),
+    ), { timeout: 2500 });
+    expect(requestRaw).toHaveBeenCalledTimes(1);
+    await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.nextCard' }));
+    if (status === 200) {
+      await fireEvent(await view.findByTestId('warm-preview'), 'error', { error: 'Decode failed' });
+    }
+    await waitFor(() => expect(mockImage).toHaveBeenCalledWith(expect.objectContaining({
+      uri: 'http://10.0.2.2:8080' + second.imageUrl, cacheKey: 'vocabulary-entry:second:7:image',
+    })));
+    expect(view.queryByTestId('warm-preview')).toBeNull();
+    expect(request.mock.calls.some(([path]) => path.includes('/flashcard-review'))).toBe(false);
+  } finally {
+    await view.unmount();
+  }
 });
 
 it('can browse cards in both directions and resets the reveal without recording a review', async () => {
@@ -460,7 +500,7 @@ it('does not fetch on every limit keystroke, keeps counts while empty and starts
  const countDeckRequests = () => request.mock.calls.filter(([path]) => path.includes('/flashcards?')).length;
  const initial = countDeckRequests();
  await fireEvent.changeText(input, '');
- expect(view.getByText('vocabularyFlashcards.counts')).toBeTruthy();
+ expect(view.getByText('vocabularyHub.statDue')).toBeTruthy();
  expect(view.getByRole('button', { name: 'vocabularyFlashcards.start' })).toBeDisabled();
  await fireEvent.changeText(input, '1'); await fireEvent.changeText(input, '12'); await fireEvent.changeText(input, '123');
  expect(countDeckRequests()).toBe(initial);
@@ -588,4 +628,29 @@ it('displays 1m/6h/1d/3d interval labels, skips a card without submitting a revi
   expect(reviewCall[0]).toContain(secondId);
   expect(JSON.parse(reviewCall[1]?.body as string)).toEqual({ rating: 'EASY', mastered: true, expectedReviewCount: 0 });
   await view.unmount();
+});
+
+it('counts a focused flashcard flip-to-rating interval for Home, not setup time or idle time after it', async () => {
+ const previous = Native.AppState.currentState;
+ Native.AppState.currentState = 'active';
+ mockMeasure = true;
+ try {
+  const { view } = await open();
+  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.start' }));
+  jest.useFakeTimers({ now: new Date(2026, 11, 10, 12) });
+  await act(async () => { jest.advanceTimersByTime(70_000); });
+  await fireEvent.press(view.getAllByRole('button', { name: 'vocabularyFlashcards.flip' })[0]);
+  await act(async () => { jest.advanceTimersByTime(5_000); });
+  await fireEvent.press(view.getByRole('button', { name: 'vocabularyFlashcards.ratings.GOOD, vocabularyFlashcards.interval:4' }));
+  await waitFor(() => expect(view.getByText('vocabularyFlashcards.summaryTitle')).toBeTruthy());
+  await act(async () => { jest.advanceTimersByTime(60_000); });
+  await view.unmount();
+  const home = await renderHook(useTodayStudyMinutes);
+  await waitFor(() => expect(home.result.current).toBe(0)); // positive time below a full minute
+  await home.unmount();
+ } finally {
+  mockMeasure = false;
+  Native.AppState.currentState = previous;
+  jest.useRealTimers();
+ }
 });

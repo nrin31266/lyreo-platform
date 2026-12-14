@@ -12,6 +12,7 @@ type PathIdentity = {
   level: string;
   description: string | null;
   coverUrl: string | null;
+  coverAssetId?: string | null;
   locked: boolean;
   requiredFeatureKey: string | null;
   enrollmentStatus: EnrollmentStatus;
@@ -44,6 +45,7 @@ export type ContinueLearning = { hasNext: false } | {
   contentType: CurriculumContentType;
   contentTitle: string | null;
   coverUrl: string | null;
+  coverAssetId?: string | null;
   completedRequiredItems: number;
   totalRequiredItems: number;
 };

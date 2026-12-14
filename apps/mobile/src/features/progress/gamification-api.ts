@@ -1,6 +1,9 @@
 import type { ApiClient } from '@/api/client';
 import type { GamificationSummary } from './progress-summary';
 
+// A short hand-off from Home, not a delay for invalidated study results.
+export const REWARD_FRESH_MS = 15_000;
+
 export type RewardSummary = GamificationSummary & {
   xp: number;
   xpIntoCurrentLevel: number;
@@ -11,12 +14,19 @@ export type RewardSummary = GamificationSummary & {
   nextMilestoneDiamonds: number;
   longestStreak: number;
   studiedToday: boolean;
+  baseXp?: number;
+  xpGrowthPerLevel?: number;
+  xpLevelMultiplier?: number;
+  milestoneInterval?: number;
+  milestoneDiamondBase?: number;
+  milestoneDiamondGrowth?: number;
 };
 
 export const missionPeriods = ['DAILY', 'WEEKLY', 'ONE_TIME'] as const;
 export type Mission = {
   missionId: string;
   title: string;
+  metric: string;
   recurrence: typeof missionPeriods[number];
   target: number;
   progress: number;
@@ -27,6 +37,17 @@ export type Mission = {
   periodKey: string;
   periodEndsAt: string | null;
 };
+
+/** Core uses an exclusive UTC boundary for recurring missions, and no end for one-time missions. */
+export function isMissionCurrent(mission: Pick<Mission, 'periodEndsAt' | 'recurrence'>, now = Date.now()) {
+  return mission.periodEndsAt == null
+    ? mission.recurrence === 'ONE_TIME'
+    : Date.parse(mission.periodEndsAt) > now;
+}
+
+export function isMissionClaimable(mission: Mission, now = Date.now()) {
+  return mission.completed && !mission.claimed && isMissionCurrent(mission, now);
+}
 
 export type Achievement = {
   achievementId: string;

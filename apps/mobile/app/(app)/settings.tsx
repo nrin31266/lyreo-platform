@@ -2,8 +2,9 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { Image } from 'expo-image';
-import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Database, Headphones, RotateCcw, Timer } from 'lucide-react-native';
+import { useRef, useState } from 'react';
+import { View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ApiError } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
@@ -13,6 +14,7 @@ import { LoadingState } from '@/components/states/loading-state';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Divider } from '@/components/ui/divider';
+import { Icon } from '@/components/ui/icon';
 import { ListItem } from '@/components/ui/list-item';
 import { ListSection } from '@/components/ui/list-section';
 import { RadioGroup } from '@/components/ui/radio-group';
@@ -46,17 +48,17 @@ export default function SettingsScreen() {
   const { preferences, isFallback, isError, refetch, updatePreferences } = useLearnerPreferences();
   const [picker, setPicker] = useState<{ field: AudioField; open: boolean }>({ field: 'preferredAccent', open: false });
   const [confirmation, setConfirmation] = useState<{ action: DataAction; open: boolean }>({ action: 'clearCache', open: false });
-  const [attributionOpen, setAttributionOpen] = useState(false);
+  const working = useRef(false);
   const [dataActionPending, setDataActionPending] = useState(false);
   const loadFailed = isError || offline;
   const canEdit = !isFallback && !isError && !offline;
-  const accentLabel = accents.find(accent => accent === preferences.preferredAccent);
+  const accentLabel = accents.find((accent) => accent === preferences.preferredAccent);
   const accentPicker = picker.field === 'preferredAccent';
   const pickerLabel = t(`settings.${picker.field}`);
   const pickerValue = accentPicker ? preferences.preferredAccent : String(preferences.defaultPlaybackSpeed);
   const pickerOptions = accentPicker
-    ? accents.map(value => ({ value, label: t(`settings.accents.${value}`), disabled: !canEdit }))
-    : playbackSpeeds.map(speed => ({ value: String(speed), label: formatSpeed(speed), disabled: !canEdit }));
+    ? accents.map((value) => ({ value, label: t(`settings.accents.${value}`), disabled: !canEdit }))
+    : playbackSpeeds.map((speed) => ({ value: String(speed), label: formatSpeed(speed), disabled: !canEdit }));
 
   async function saveAudioPreference(value: string) {
     closePicker();
@@ -73,17 +75,18 @@ export default function SettingsScreen() {
   }
 
   function closePicker() {
-    setPicker(previous => ({ ...previous, open: false }));
+    setPicker((previous) => ({ ...previous, open: false }));
   }
 
   function closeConfirmation() {
-    setConfirmation(previous => ({ ...previous, open: false }));
+    setConfirmation((previous) => ({ ...previous, open: false }));
   }
 
   async function runDataAction() {
     const { action } = confirmation;
     closeConfirmation();
-    if (dataActionPending || (action === 'resetDisplay' && !canEdit)) return;
+    if (working.current || (action === 'resetDisplay' && !canEdit)) return;
+    working.current = true;
 
     setDataActionPending(true);
     try {
@@ -92,7 +95,7 @@ export default function SettingsScreen() {
         await cache.cancelQueries(warmMedia);
         cache.removeQueries(warmMedia);
         const results = await Promise.allSettled([purgeAudioCache(), Image.clearDiskCache(), Image.clearMemoryCache()]);
-        if (results.some(result => result.status === 'rejected' || result.value === false)) {
+        if (results.some((result) => result.status === 'rejected' || result.value === false)) {
           showToast({ message: t('settings.clearCacheFailed'), tone: 'error' });
           return;
         }
@@ -104,6 +107,7 @@ export default function SettingsScreen() {
       if (error instanceof ApiError && error.kind === 'aborted') return;
       showToast({ message: t(`settings.${action}Failed`), tone: 'error' });
     } finally {
+      working.current = false;
       setDataActionPending(false);
     }
   }
@@ -112,6 +116,7 @@ export default function SettingsScreen() {
     return (
       <ListItem
         title={t(`settings.${field}`)}
+        left={<Icon icon={field === 'preferredAccent' ? Headphones : Timer} tone="primary" />}
         right={<RowValue>{label}</RowValue>}
         disabled={!canEdit}
         showChevron
@@ -140,6 +145,7 @@ export default function SettingsScreen() {
       <ListSection title={t('settings.storageData')}>
         <ListItem
           title={t('settings.clearCache')}
+          left={<Icon icon={Database} tone="muted" />}
           disabled={dataActionPending}
           showChevron
           onPress={() => setConfirmation({ action: 'clearCache', open: true })}
@@ -147,6 +153,7 @@ export default function SettingsScreen() {
         <Divider className="mx-4" />
         <ListItem
           title={t('settings.resetDisplay')}
+          left={<Icon icon={RotateCcw} tone="muted" />}
           subtitle={t('settings.resetDisplayHint')}
           disabled={!canEdit || dataActionPending}
           showChevron
@@ -155,50 +162,15 @@ export default function SettingsScreen() {
       </ListSection>
 
       <ListSection title={t('settings.about')}>
-        <ListItem title={t('settings.appVersion')} right={<RowValue>{Constants.expoConfig?.version ?? '0.1.0'}</RowValue>} />
-        <Divider className="mx-4" />
-        <ListItem
-          title={t('settings.dataSources')}
-          showChevron
-          onPress={() => setAttributionOpen(true)}
-        />
+        <ListItem title={t('settings.appVersion')} right={<RowValue>{Constants.expoConfig?.version ?? '–'}</RowValue>} />
       </ListSection>
-
-      <Sheet
-        open={attributionOpen}
-        onClose={() => setAttributionOpen(false)}
-        title={t('settings.dataSourcesTitle')}
-        closeLabel={t('common:actions.close')}
-      >
-        <View className="gap-3 pb-4">
-          <Text variant="caption" selectable className="leading-5 text-muted-foreground">
-            {t('settings.dataSourcesBody')}
-          </Text>
-          <View className="flex-row flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onPress={() => void Linking.openURL('https://creativecommons.org/licenses/by-sa/4.0/').catch(() => undefined)}
-            >
-              CC BY-SA 4.0
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onPress={() => void Linking.openURL('https://kaikki.org/').catch(() => undefined)}
-            >
-              Kaikki.org
-            </Button>
-          </View>
-        </View>
-      </Sheet>
 
       <Sheet open={picker.open} onClose={closePicker} title={pickerLabel} closeLabel={t('common:actions.close')}>
         <RadioGroup
           value={pickerValue}
           options={pickerOptions}
           accessibilityLabel={pickerLabel}
-          onValueChange={value => void saveAudioPreference(value)}
+          onValueChange={(value) => void saveAudioPreference(value)}
         />
       </Sheet>
 

@@ -37,7 +37,7 @@ export function LessonWordSheet({ selection, lessonId, revision, onClose }: {
   revision: number;
   onClose: () => void;
 }) {
-  const { t } = useTranslation('mobile');
+  const { t } = useTranslation(['mobile', 'common']);
   const client = useApiClient();
   const { sentence, annotation } = selection;
   const term = selection.term
@@ -77,7 +77,7 @@ export function LessonWordSheet({ selection, lessonId, revision, onClose }: {
   };
 
   return (
-    <Sheet open onClose={onClose} title={entry?.canonicalForm ?? term}>
+    <Sheet open onClose={onClose} title={entry?.canonicalForm ?? term} closeLabel={t('common:actions.close')}>
       <View className="gap-3 pb-3">
         {annotation?.explanation ? <Text>{annotation.explanation}</Text> : null}
         {search.isLoading || detail.isLoading ? <LoadingState label={t('lessons.lookup.loading')} /> : null}

@@ -111,7 +111,7 @@ class FlywayMigrationIT {
     void verifiesConsolidatedBaselineMigrationsSucceeded() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).hasSize(24).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
+        assertThat(applied).hasSize(26).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("001");
         assertThat(applied[0].getDescription()).isEqualTo("baseline schema");
@@ -145,7 +145,27 @@ class FlywayMigrationIT {
         assertThat(applied[22].getDescription()).isEqualTo("toeic full listening audio");
         assertThat(applied[23].getVersion().getVersion()).isEqualTo("024");
         assertThat(applied[23].getDescription()).isEqualTo("toeic shared directions");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("024");
+        assertThat(applied[24].getVersion().getVersion()).isEqualTo("025");
+        assertThat(applied[24].getDescription()).isEqualTo("analytics weakness rollup and study time index");
+        assertThat(applied[25].getVersion().getVersion()).isEqualTo("026");
+        assertThat(applied[25].getDescription()).isEqualTo("tutor llm provider seeds");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("026");
+
+        Integer tutorProvidersCount = jdbcTemplate.queryForObject("""
+            SELECT COUNT(*) FROM ai_provider
+             WHERE code IN ('TUTOR_DEEPSEEK', 'TUTOR_GROQ', 'TUTOR_GEMINI')
+               AND enabled = FALSE
+               AND encrypted_api_key IS NULL
+            """, Integer.class);
+        assertThat(tutorProvidersCount).isEqualTo(3);
+
+        Integer studyTimeIndexCount = jdbcTemplate.queryForObject("""
+            SELECT COUNT(*) FROM pg_indexes
+             WHERE schemaname = 'public'
+               AND tablename = 'learner_daily_activity'
+               AND indexname = 'idx_learner_daily_activity_date_study_seconds'
+            """, Integer.class);
+        assertThat(studyTimeIndexCount).isEqualTo(1);
 
         String userIdNullable = jdbcTemplate.queryForObject("""
             SELECT is_nullable FROM information_schema.columns

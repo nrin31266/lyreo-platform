@@ -62,6 +62,10 @@ export function LearnerGateProvider({ children }: PropsWithChildren) {
         const profile = await getLearnerProfile(client, controller.signal);
         if (controller.signal.aborted) return;
 
+        if (profile.userId !== me.id || (profile.profile && profile.profile.learnerId !== me.id)) {
+          setState({ status: 'error', onboarded: false });
+          return;
+        }
         setState({
           status: 'ready',
           me,
@@ -82,7 +86,8 @@ export function LearnerGateProvider({ children }: PropsWithChildren) {
 
   const markOnboarded = useCallback((savedProfile: LearnerProfileDto) => {
     setState((current) => {
-      if (current.status !== 'ready') return current;
+      // A delayed PATCH or avatar upload must not overwrite a newer learner's profile.
+      if (current.status !== 'ready' || current.me.id !== savedProfile.learnerId) return current;
       return {
         ...current,
         onboarded: true,

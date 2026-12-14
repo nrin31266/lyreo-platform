@@ -21,6 +21,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
 import { generateIdempotencyKey } from '@/api/client';
 import { ApiError } from '@/api/errors';
@@ -179,6 +180,8 @@ export const ShadowingPractice = memo(function ShadowingPractice({
     maxDurationSeconds: constraintsQuery.data?.maxDurationSeconds,
     maxBytes: constraintsQuery.data?.maxUploadBytes,
   });
+
+  usePracticeActivity(activityId, controller, recorder.isRecording ? recorder.durationMs : undefined);
 
   // Hydrate pending attempt from AsyncStorage on sentence change so polling resumes automatically.
   useEffect(() => {

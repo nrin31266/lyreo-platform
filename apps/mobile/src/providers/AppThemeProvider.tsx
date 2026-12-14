@@ -81,8 +81,13 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
     } catch {
       // Jest tests without Metro CSS compilation do not populate NativeWind's darkMode flag.
     }
-    void SystemUI.setBackgroundColorAsync(colors.background).catch(() => undefined);
-  }, [colors.background, preference, setColorScheme]);
+    if (typeof document !== 'undefined' && document.documentElement?.style) {
+      document.documentElement.style.colorScheme = mode;
+    }
+    if (typeof SystemUI?.setBackgroundColorAsync === 'function') {
+      void SystemUI.setBackgroundColorAsync(colors.background).catch(() => undefined);
+    }
+  }, [colors.background, mode, preference, setColorScheme]);
 
   const setPreference = useCallback(async (next: ThemePreference) => {
     setPreferenceState(next);
@@ -109,7 +114,7 @@ export function AppThemeProvider({ children }: PropsWithChildren) {
 
   return (
     <ThemeContext.Provider value={value}>
-      <View className="flex-1 bg-background" style={cssVars}>
+      <View collapsable={false} className="flex-1 bg-background" style={cssVars}>
         {children}
       </View>
     </ThemeContext.Provider>

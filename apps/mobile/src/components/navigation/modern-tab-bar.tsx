@@ -2,7 +2,7 @@ import { BlurView } from 'expo-blur';
 import { CommonActions, PlatformPressable, useLinkBuilder } from 'expo-router/react-navigation';
 import { BottomTabBarHeightCallbackContext, type BottomTabBarProps } from 'expo-router/tabs';
 import { Bell, BookOpenText, GraduationCap, House, Layers, type LucideIcon } from 'lucide-react-native';
-import { useContext, useMemo } from 'react';
+import { memo, useCallback, useContext, useMemo, useRef } from 'react';
 import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { AnimatedPressable } from '@/components/ui/animated-pressable';
 import { Icon } from '@/components/ui/icon';
@@ -34,15 +34,28 @@ type TabBarItemProps = {
   accessibilityLabel?: string;
   testID?: string;
   minHeight?: number;
+  labelLines?: number;
   href?: string;
-  onPress: () => void;
+  routeKey?: string;
+  onPress?: () => void;
   onLongPress?: () => void;
+  onPressRoute?: (routeKey: string) => void;
+  onLongPressRoute?: (routeKey: string) => void;
 };
 
-export function TabBarItem({
-  icon, label, selected, unread, accessibilityLabel = label, testID, minHeight = 46, href,
-  onPress, onLongPress,
+export const TabBarItem = memo(function TabBarItem({
+  icon, label, selected, unread, accessibilityLabel = label, testID, minHeight = 46, labelLines = 1, href,
+  routeKey, onPress, onLongPress, onPressRoute, onLongPressRoute,
 }: TabBarItemProps) {
+  const itemStyle = useMemo(() => ({ minHeight, gap: itemGap }), [minHeight]);
+  const handlePress = useCallback(() => {
+    if (routeKey && onPressRoute) onPressRoute(routeKey);
+    else onPress?.();
+  }, [onPress, onPressRoute, routeKey]);
+  const handleLongPress = useCallback(() => {
+    if (routeKey && onLongPressRoute) onLongPressRoute(routeKey);
+    else onLongPress?.();
+  }, [onLongPress, onLongPressRoute, routeKey]);
   const props = {
     role: 'tab' as const,
     accessibilityRole: 'tab' as const,
@@ -53,9 +66,9 @@ export function TabBarItem({
       'min-w-0 flex-1 items-center justify-center rounded-full px-1 py-1 active:opacity-75',
       selected && 'bg-primary-subtle',
     ),
-    style: { minHeight, gap: itemGap },
-    onPress,
-    onLongPress,
+    style: itemStyle,
+    onPress: handlePress,
+    onLongPress: handleLongPress,
   };
   const content = (
     <>
@@ -67,7 +80,7 @@ export function TabBarItem({
       </View>
       <Text
         variant="micro"
-        numberOfLines={1}
+        numberOfLines={labelLines}
         style={{ lineHeight: labelLineHeight }}
         className={cn(
           'self-stretch px-0.5 text-center',
@@ -84,7 +97,7 @@ export function TabBarItem({
   ) : (
     <AnimatedPressable haptic={false} {...props}>{content}</AnimatedPressable>
   );
-}
+});
 
 export function getTabBarSizing(width: number, fontScale: number, bottomInset: number) {
   const effectiveFontScale = Math.max(fontScale, 1);
@@ -108,16 +121,30 @@ type ModernTabBarProps = BottomTabBarProps & {
   hasUnread?: boolean;
 };
 
-export function ModernTabBar({ state, descriptors, navigation, insets, blurTarget, hasUnread }: ModernTabBarProps) {
+export const ModernTabBar = memo(function ModernTabBar({ state, descriptors, navigation, insets, blurTarget, hasUnread }: ModernTabBarProps) {
   const { mode, colors } = useAppTheme();
   const { width, fontScale } = useWindowDimensions();
   const setTabBarHeight = useContext(BottomTabBarHeightCallbackContext);
   const { buildHref } = useLinkBuilder();
-  const { rowHeight, bottomPadding } = getTabBarSizing(width - insets.left - insets.right, fontScale, insets.bottom);
+  const { rowHeight, bottomPadding, labelLines } = getTabBarSizing(width - insets.left - insets.right, fontScale, insets.bottom);
   const blurTargetRef = useMemo(() => ({ current: blurTarget }), [blurTarget]);
   const activeKey = state.routes[state.index].key;
   const showBlur = Platform.OS === 'ios' && blurTarget !== null;
   const tint = mode === 'dark' ? 'systemThinMaterialDark' : 'systemThinMaterialLight';
+  const navStateRef = useRef({ state, navigation, activeKey });
+  navStateRef.current = { state, navigation, activeKey };
+  const handlePressRoute = useCallback((routeKey: string) => {
+    const { state: currentState, navigation: currentNavigation, activeKey: currentActiveKey } = navStateRef.current;
+    const route = currentState.routes.find((r) => r.key === routeKey);
+    if (!route) return;
+    const event = currentNavigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+    if (route.key !== currentActiveKey && !event.defaultPrevented) {
+      currentNavigation.dispatch({ ...CommonActions.navigate(route), target: currentState.key });
+    }
+  }, []);
+  const handleLongPressRoute = useCallback((routeKey: string) => {
+    navStateRef.current.navigation.emit({ type: 'tabLongPress', target: routeKey });
+  }, []);
 
   return (
     <View
@@ -133,7 +160,7 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
     >
       <View
         role="tablist"
-        className="w-full flex-row self-center overflow-hidden rounded-full border-border bg-surface"
+        className="w-full flex-row self-center overflow-hidden rounded-full border-border/70 bg-surface-elevated/85"
         style={{
           maxWidth: maxDockWidth,
           borderWidth: StyleSheet.hairlineWidth,
@@ -148,6 +175,11 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
             android: {
               elevation: 4,
             },
+            web: {
+              backdropFilter: 'blur(16px)',
+              WebkitBackdropFilter: 'blur(16px)',
+              boxShadow: `0 6px 20px -6px ${colors.overlay}`,
+            } as object,
           }),
         }}
       >
@@ -163,7 +195,7 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
           />
         ) : null}
         {showBlur ? (
-          <View className="absolute inset-0 rounded-full bg-surface/80" pointerEvents="none" />
+          <View className="absolute inset-0 rounded-full bg-surface-elevated/70" pointerEvents="none" />
         ) : null}
         {state.routes.map((route) => {
           const item = tabItems.find(({ name }) => name === route.name);
@@ -176,6 +208,7 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
           return (
             <TabBarItem
               key={route.key}
+              routeKey={route.key}
               icon={item.icon}
               label={label}
               selected={selected}
@@ -183,18 +216,14 @@ export function ModernTabBar({ state, descriptors, navigation, insets, blurTarge
               accessibilityLabel={options.tabBarAccessibilityLabel}
               testID={options.tabBarButtonTestID}
               minHeight={rowHeight}
+              labelLines={labelLines}
               href={Platform.OS === 'web' ? buildHref(route.name, route.params) : undefined}
-              onPress={() => {
-                const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-                if (!selected && !event.defaultPrevented) {
-                  navigation.dispatch({ ...CommonActions.navigate(route), target: state.key });
-                }
-              }}
-              onLongPress={() => navigation.emit({ type: 'tabLongPress', target: route.key })}
+              onPressRoute={handlePressRoute}
+              onLongPressRoute={handleLongPressRoute}
             />
           );
         })}
       </View>
     </View>
   );
-}
+});

@@ -65,7 +65,7 @@ export function LexiconPronunciationSection({ entry }: { entry: LexiconEntry }) 
       {!canPlay ? <Text variant="caption">{t('lexicon.audioUnavailable')}</Text> : null}
       {playback.isLoading ? <Text variant="caption" accessibilityLiveRegion="polite">{t('lexicon.audioPreparing')}</Text> : null}
       {playback.error ? <Text variant="caption" accessibilityLiveRegion="polite">{t(pronunciationErrorKey(playback.error))}{cooldown > 0 ? ` ${t('lexicon.retryIn', { seconds: cooldown })}` : ''}</Text> : null}
-      {rights ? <View className="gap-1 border-l-2 border-border pl-3 py-1">
+      {rights ? <View className="gap-1 rounded-lg bg-muted/45 px-3 py-2">
         <Text variant="caption" className="font-semibold">{t('lexicon.recordingSource')}</Text>
         {rights.author ? <Text selectable variant="caption">{rights.author}</Text> : null}
         {rights.credit ? <Text selectable variant="caption">{rights.credit}</Text> : null}

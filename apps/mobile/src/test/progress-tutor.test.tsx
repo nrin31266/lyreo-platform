@@ -39,13 +39,44 @@ it('initially mounts only the three highest ranked weaknesses, without hiding an
     reload: jest.fn(),
   });
   const view = await render(<LearnerProgress />);
-  expect(view.getAllByText('progress.practiceWeakness')).toHaveLength(3);
+  expect(view.getAllByRole('button', { name: /progress\.practiceNamedSkill/ })).toHaveLength(3);
   expect(view.getAllByText('progress.noSkillSamples')).toHaveLength(7);
   await fireEvent.press(view.getByText('progress.moreWeaknesses'));
-  expect(view.getAllByText('progress.practiceWeakness')).toHaveLength(8);
+  expect(view.getAllByRole('button', { name: /progress\.practiceNamedSkill/ })).toHaveLength(8);
   expect(view.queryByText('Focus 8')).toBeNull();
   await fireEvent.press(view.getByText('progress.collapseWeaknesses'));
-  expect(view.getAllByText('progress.practiceWeakness')).toHaveLength(3);
+  expect(view.getAllByRole('button', { name: /progress\.practiceNamedSkill/ })).toHaveLength(3);
+});
+
+it('distinguishes a real zero from missing scores and reports an unavailable drill in place', async () => {
+  const request = jest.fn().mockResolvedValue({ items: [], hasMore: false });
+  jest.mocked(useApiClient).mockReturnValue({ request });
+  jest.mocked(useCoreResource).mockReturnValue({
+    resource: { status: 'ready', data: {
+      hasHistory: true, week: { activeDays: 2 },
+      skills: [
+        { skillCode: 'GENERAL', score: 100, sampleCount: 2 },
+        { skillCode: 'TOEIC_READING', score: 0, sampleCount: 5 },
+        { skillCode: 'LISTENING', score: 98, sampleCount: 0 },
+        { skillCode: 'GRAMMAR', score: -1, sampleCount: 1 },
+        { skillCode: 'VOCABULARY', score: 82, sampleCount: 30 },
+      ],
+      weaknesses: [{ weaknessType: 'TOEIC_PART', weaknessKey: '5', severity: 71, sampleCount: 4 }],
+    } },
+    reload: jest.fn(),
+  });
+  const view = await render(<LearnerProgress />);
+  expect(view.getByRole('progressbar', { name: 'progress.toeicReading' }).props.accessibilityValue.now).toBe(0);
+  expect(view.getByRole('progressbar', { name: 'progress.vocabulary' }).props.accessibilityValue.now).toBe(82);
+  expect(view.queryByRole('progressbar', { name: 'progress.listening' })).toBeNull();
+  expect(view.queryByRole('progressbar', { name: 'progress.grammar' })).toBeNull();
+  expect(view.queryByRole('progressbar', { name: 'progress.general' })).toBeNull();
+  expect(view.getByText('progress.watchSamples')).toBeTruthy();
+  expect(view.getAllByText('progress.noSkillSamples')).toHaveLength(3);
+  await fireEvent.press(view.getByRole('button', { name: /progress\.practiceNamedSkill/ }));
+  expect(await view.findByText('progress.practiceUnavailable')).toBeTruthy();
+  expect(request).toHaveBeenCalledTimes(1);
+  expect(mockPush).not.toHaveBeenCalled();
 });
 
 it('keeps the draft and idempotency key across a chat cooldown; reconciles the stored reply only once', async () => {
@@ -86,6 +117,42 @@ it('keeps the draft and idempotency key across a chat cooldown; reconciles the s
   expect(view.getAllByText(question)).toHaveLength(1);
   expect(view.getAllByText(answer)).toHaveLength(1);
   expect(view.getByText('chat.remaining:3')).toBeTruthy();
+  await view.unmount();
+  cache.clear();
+});
+
+it('renders rich Markdown bold spans, bullet lists, and tables in tutor replies', async () => {
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false, gcTime: 0 } } });
+  const wrapper = ({ children }: PropsWithChildren) => <QueryClientProvider client={cache}>{children}</QueryClientProvider>;
+  const markdownReply = [
+    '**borrow** = mượn — **lend** = cho mượn',
+    '',
+    '| Từ | Nghĩa |',
+    '|---|---|',
+    '| borrow | mượn |',
+    '| lend | cho mượn |',
+    '',
+    '- I **borrowed** $50.',
+  ].join('\n');
+  const request = jest.fn().mockImplementation(async (path: string) => {
+    if (path === '/api/v1/entitlements') return { entitlements: [] };
+    if (path === '/api/v1/chat/conversations/topic-md') {
+      return {
+        conversation: { id: 'topic-md', title: 'Borrow vs lend' },
+        messages: [
+          { id: 'ask-md', role: 'USER', content: 'Phân biệt borrow và lend' },
+          { id: 'reply-md', role: 'ASSISTANT', content: markdownReply },
+        ],
+      };
+    }
+    throw new Error('Unexpected request: ' + path);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request });
+  const view = await render(<TutorThread initialId="topic-md" />, { wrapper });
+  expect(await view.findByText('cho mượn')).toBeTruthy();
+  expect(view.getAllByText('borrow').length).toBeGreaterThanOrEqual(1);
+  expect(view.queryByText(/\*\*borrow\*\*/)).toBeNull();
+  expect(view.queryByText(/\|---\|/)).toBeNull();
   await view.unmount();
   cache.clear();
 });
