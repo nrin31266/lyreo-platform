@@ -84,6 +84,7 @@ export function usePersonalLessonProgress(lessonId: string) {
       );
       if (!isPersonalPending(next)) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.lessons.personalAll() });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.entitlements.all() });
       }
     };
 

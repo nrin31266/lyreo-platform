@@ -504,7 +504,12 @@ class LearnerPlatformIntegrationIT {
         // 2. Entitlement matrix + Plus pack gate + Admin grant & revoke + concurrency quota race
         mvc.perform(get("/api/v1/entitlements").with(PLUS_LEARNER))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='vocabulary.plus-packs')].granted", contains(true)));
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='vocabulary.plus-packs')].granted", contains(true)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].limit", contains(6)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].used", contains(0)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].remaining", contains(6)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].granted", contains(true)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].resetAt", contains(not(nullValue()))));
 
         mvc.perform(get("/api/v1/entitlements").with(ADMIN))
             .andExpect(status().isForbidden());
@@ -515,7 +520,11 @@ class LearnerPlatformIntegrationIT {
 
         mvc.perform(get("/api/v1/learner/entitlements").with(FREE_LEARNER))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='toeic.full-access')].granted", contains(false)));
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='toeic.full-access')].granted", contains(false)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].limit", contains(2)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].used", contains(0)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].remaining", contains(2)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].granted", contains(true)));
 
         String plusPackId = "50000000-0000-0000-0000-000000000212";
         mvc.perform(get("/api/v1/vocabulary/packs/" + plusPackId + "/units").with(FREE_LEARNER))

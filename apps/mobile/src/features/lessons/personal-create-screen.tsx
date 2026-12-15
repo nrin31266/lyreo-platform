@@ -211,6 +211,9 @@ export function PersonalCreateScreen() {
         }),
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.lessons.personalAll() });
+      if (result.kind === 'created') {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.entitlements.all() });
+      }
       if (result.kind === 'saved') {
         navigateBackToMine();
         return;
@@ -219,10 +222,12 @@ export function PersonalCreateScreen() {
     },
   });
 
+  const resetSubmit = submit.reset;
   const applyRange = useCallback((nextStart: number, nextEnd: number) => {
+    resetSubmit();
     setFrom(formatClockMs(nextStart));
     setTo(formatClockMs(nextEnd));
-  }, []);
+  }, [resetSubmit]);
 
   const handleSeek = useCallback((atMs: number) => {
     playerRef.current?.seekTo(atMs);

@@ -125,6 +125,7 @@ export function PersonalProgressScreen() {
         };
       });
       void queryClient.invalidateQueries({ queryKey: queryKeys.lessons.personalAll() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.entitlements.all() });
       navigateBackToMine();
     },
   });

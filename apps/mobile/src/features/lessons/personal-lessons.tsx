@@ -184,7 +184,6 @@ export function PersonalLessons({ link = '' }: { link?: string }) {
           <Badge
             tone={failed ? 'destructive' : 'info'}
             label={t(`personal.${entry.state}` as const)}
-            icon={pending ? <SpinningLoader size={11} tone="info" /> : undefined}
           />
         ) : undefined;
 
