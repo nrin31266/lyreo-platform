@@ -25,6 +25,10 @@ class WhisperXRuntime:
 
     async def _stt(self, request: ExecuteRequest) -> ExecuteResponse:
         waveform = await self._audio(request)
+        if request.options.get('language') == 'auto':
+            language = await asyncio.to_thread(self._detect_language, waveform)
+            if language != 'en' or request.options.get('detect_only'):
+                return ExecuteResponse(output={'language': language}, metadata={'model': 'tiny'})
         fast_turn = request.options.get('timestamps') is False and len(waveform) <= 25 * 16_000
         transcriber = self._transcribe_fast if fast_turn else self._transcribe
         segments = await asyncio.to_thread(transcriber, waveform)
@@ -36,6 +40,21 @@ class WhisperXRuntime:
             output={'text': text, 'language': 'en', 'segments': segments, 'timestamps': []},
             metadata={'runtime': 'whisperx', 'model': self.cfg.whisperx_asr_model},
         )
+
+    @staticmethod
+    def _detect_language(waveform):
+        # small.en cannot detect language. This probe never supplies text or timing.
+        from faster_whisper import WhisperModel
+
+        model = WhisperModel('tiny', device='cpu', compute_type='int8')
+        window = 30 * 16000
+        last = max(0, len(waveform) - window)
+        languages = []
+        for offset in sorted({0, last // 2, last}):
+            _, info = model.transcribe(waveform[offset:offset + window], beam_size=1)
+            if info.language_probability >= 0.6:
+                languages.append(info.language)
+        return 'en' if languages and languages.count('en') / len(languages) >= 0.8 else 'unknown'
 
     def _ensure_asr(self):
         import whisperx

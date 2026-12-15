@@ -56,6 +56,9 @@ DeepSeek Flash, Gemini 3.5 Flash-Lite and Groq GPT-OSS 120B are prepared for `GE
 priority order 1–3. To use an
 external provider, enter its key and enable the connection in **Admin → AI settings → Providers**.
 Gemini and Groq still require the Core free-tier eligibility configuration.
+The seeded Groq STT route uses `whisper-large-v3-turbo` for personal YouTube lessons only.
+It requires an enabled provider with a credential. Repeated development seeds preserve configured routes.
+Use `AI_LOCAL_SPEECH_URL` on Core to direct local speech work to a separate AI Service when needed.
 
 Routes survive restarts and lesson-only resets. After a full database recreation, run `make seed`
 and enter the external keys again. Rerunning leaves existing providers and their routes alone.

@@ -6,6 +6,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface AuthoringRepository {
+    default boolean personal(UUID id) {return false;}
+    record Processing(boolean groq,boolean local,boolean captions) {}
+    default Processing reserve(UUID id,long durationMs,boolean captions) {throw new UnsupportedOperationException();}
     Optional<AuthoringLesson> find(UUID id, boolean lock);
     List<UsedRange> usedRanges(String videoId);
     void create(AuthoringLesson lesson);

@@ -21,7 +21,7 @@ import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 import { iconSize, spacing } from '@/theme';
 import {
-  getNotificationPage, markNotificationsRead, mergeNotificationPages, notificationDestinations,
+  getNotificationPage, markNotificationsRead, mergeNotificationPages, resolveNotificationDestination,
   type Announcement, type NotificationCategory, type NotificationPage,
 } from './notification-api';
 import { INBOX_FRESH_MS, useUnreadNotifications } from './use-unread-notifications';
@@ -209,7 +209,7 @@ export function NotificationsScreen() {
     try {
       await mutateAsync(id);
       if (open && visit.current === origin && source && source === badgeQuery()) {
-        router.navigate(notificationDestinations[open.category] ?? notificationDestinations.SYSTEM);
+        router.navigate(resolveNotificationDestination(open));
       }
     } catch {
       // Keep the item visible so the learner can retry.
@@ -219,7 +219,7 @@ export function NotificationsScreen() {
   }, [cache, mutateAsync, router]);
 
   const openItem = useCallback((item: Announcement) => {
-    if (item.read) router.navigate(notificationDestinations[item.category] ?? notificationDestinations.SYSTEM);
+    if (item.read) router.navigate(resolveNotificationDestination(item));
     else void markRead(item.id, item);
   }, [markRead, router]);
 

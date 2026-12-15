@@ -1,3 +1,4 @@
+import { LessonProcessingLimits } from "../lessons/CommunityLessons";
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -296,6 +297,7 @@ export function AiSettingsPage() {
           />
         </Button>
       </header>
+      <LessonProcessingLimits />
       {notice && (
         <Alert role="status">
           <Check />

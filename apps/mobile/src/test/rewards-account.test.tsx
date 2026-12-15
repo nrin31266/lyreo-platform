@@ -295,6 +295,30 @@ it('shows the exhausted plan capacity without inventing usage for an unmetered g
   expect(view.getByText('plan.available')).toBeTruthy();
 });
 
+it('shows daily personal YouTube creation usage, remaining limit and reset time in the plan quotas section', async () => {
+  const request = jest.fn(async () => ({
+    tier: 'FREE',
+    entitlements: [
+      {
+        featureKey: 'lesson.youtube.create',
+        granted: true,
+        limitType: 'PERIOD_USAGE',
+        limit: 2,
+        used: 1,
+        remaining: 1,
+        resetAt: '2026-12-15T17:00:00Z',
+        lockReason: null,
+      },
+    ],
+  }));
+  const view = await mount(<PlanScreen />, request);
+  expect(await view.findByText('plan.features.lesson_youtube_create')).toBeTruthy();
+  expect(view.getByText('plan.quotas')).toBeTruthy();
+  expect(view.getByText('1 / 2')).toBeTruthy();
+  expect(view.getByRole('progressbar').props.accessibilityValue.now).toBe(50);
+  expect(view.getByText('plan.resetsUtc')).toBeTruthy();
+});
+
 it('preserves the draft across a profile refresh and only patches the chosen goal', async () => {
   const request = jest.fn(async () => ({ ...profile, toeicTargetScore: 900 }));
   const view = await mount(<ProfileEditScreen />, request);

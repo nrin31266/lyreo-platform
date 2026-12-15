@@ -1,3 +1,4 @@
+import { CommunityLessons } from "./CommunityLessons";
 import { categoryName } from "./catalog.api";
 import { timecode } from "@/pages/lesson-builder/timecode";
 import { useState } from "react";
@@ -24,6 +25,7 @@ import {
   TableHead,
   TableCell,
 } from "@/components/ui/table";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectTrigger,
@@ -81,6 +83,7 @@ function Filter({
   );
 }
 export function LessonsPage() {
+  const [community, setCommunity] = useState(false);
   const { t, i18n } = useTranslation("admin");
   const client = useQueryClient();
   const [params, setParams] = useSearchParams();
@@ -167,6 +170,13 @@ export function LessonsPage() {
           </Link>
         </Button>
       </div>
+      <Tabs value={community ? "community" : "catalog"} onValueChange={(value) => setCommunity(value === "community")}>
+        <TabsList aria-label={t("catalog.lessons")}>
+          <TabsTrigger value="catalog">{t("catalog.lessons")}</TabsTrigger>
+          <TabsTrigger value="community">{t("community.title")}</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {community ? <CommunityLessons /> : <>
       <form
         className="grid gap-3"
         onSubmit={(e) => {
@@ -411,6 +421,7 @@ export function LessonsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      </>}
     </section>
   );
 }

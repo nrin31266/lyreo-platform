@@ -642,7 +642,7 @@ export function PlansPage() {
                                   <TableCell className="text-right">
                                     <Switch
                                       checked={isPlus}
-                                      disabled={pendingIds.has(lesson.id)}
+                                      disabled={lesson.sourceType === 'YOUTUBE' || pendingIds.has(lesson.id)}
                                       onCheckedChange={(plus) =>
                                         lessonAccessMutation.mutate({
                                           id: lesson.id,

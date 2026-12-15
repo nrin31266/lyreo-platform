@@ -19,10 +19,16 @@ import org.springframework.http.client.MultipartBodyBuilder;
 public final class FastApiAiExecutionGateway implements AiExecutionGateway {
     private static final ObjectMapper JSON = new ObjectMapper();
     private final WebClient client;
+    private final WebClient localSpeech;
     private final Duration timeout;
     private final String internalToken;
 
     public FastApiAiExecutionGateway(WebClient client, Duration timeout, String internalToken) {
+        this(client, null, timeout, internalToken);
+    }
+
+    public FastApiAiExecutionGateway(WebClient client, WebClient localSpeech, Duration timeout, String internalToken) {
+        this.localSpeech = localSpeech;
         this.client = client;
         this.timeout = timeout;
         this.internalToken = internalToken;
@@ -53,7 +59,8 @@ public final class FastApiAiExecutionGateway implements AiExecutionGateway {
 
         long start = System.nanoTime();
         try {
-            Map<String, Object> response = client.post()
+            var endpoint = localSpeech != null && "LOCAL_WHISPERX".equals(command.provider()) ? localSpeech : client;
+            Map<String, Object> response = endpoint.post()
                 .uri(path)
                 .header("X-Lyreo-Internal-Token", internalToken)
                 // Provider credentials are forwarded only over the private Core -> FastAPI

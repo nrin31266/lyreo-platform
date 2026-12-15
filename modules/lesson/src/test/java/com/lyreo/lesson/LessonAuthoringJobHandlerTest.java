@@ -47,6 +47,82 @@ class LessonAuthoringJobHandlerTest {
         when(repository.find(lesson.id,false)).thenReturn(Optional.of(lesson));
         when(repository.jobInput(job.id())).thenReturn(new AuthoringRepository.JobInput(lesson.id,"SEMANTIC",1,false));
     }
+    private void personalPrepare() {
+        lesson.videoId="abcdefghijk";
+        lesson.sourceReference="https://youtu.be/abcdefghijk";
+        lesson.startMs=37000;
+        lesson.endMs=67000;
+        when(source.prepare(lesson.sourceReference,lesson.videoId,37000,67000)).thenReturn("clip.wav");
+        when(storage.createDownloadUrl(eq("clip.wav"),any())).thenReturn(java.net.URI.create("http://storage/clip.wav"));
+        when(repository.personal(lesson.id)).thenReturn(true);
+        when(repository.reserve(lesson.id,30000,false)).thenReturn(new AuthoringRepository.Processing(true,true,false));
+        when(repository.jobInput(job.id())).thenReturn(new AuthoringRepository.JobInput(lesson.id,"PREPARE",1,false));
+    }
+
+    @Test void nonEnglishDoesNotTriggerAForcedEnglishRetry() {
+        personalPrepare();
+        when(ai.executeForProvider(eq(AiCapability.STT),eq("GROQ"),anyString(),anyMap(),anyMap()))
+            .thenReturn(new AiExecutionResult(UUID.randomUUID(),"GROQ","test",Map.of("language","Vietnamese"),1,1,1));
+        assertThatThrownBy(()->handler.execute(job,context)).isInstanceOfSatisfying(PermanentJobException.class,
+            e->assertThat(e.errorCode()).isEqualTo("NOT_ENGLISH"));
+        verify(ai,never()).executeForProvider(any(),eq("LOCAL_WHISPERX"),anyString(),anyMap(),anyMap());
+        verifyNoInteractions(committer);
+    }
+
+    @Test void invalidGroqTimingRestartsFromAudioBeforeLocalAlignment() throws Exception {
+        personalPrepare();
+        String text="We practice listening to English every single day. We read books and learn some new words. We ask our teacher for help every week. My best friends can speak three different languages.";
+        when(ai.executeForProvider(eq(AiCapability.STT),eq("GROQ"),anyString(),anyMap(),anyMap()))
+            .thenReturn(new AiExecutionResult(UUID.randomUUID(),"GROQ","test",Map.of("language","English","text","Discard this transcript."),1,1,1));
+        when(ai.executeForProvider(eq(AiCapability.STT),eq("LOCAL_WHISPERX"),anyString(),
+            argThat(input->input.equals(Map.of("audio_url","http://storage/clip.wav"))),anyMap()))
+            .thenReturn(new AiExecutionResult(UUID.randomUUID(),"LOCAL_WHISPERX","test",Map.of("language","en","text",text,
+                "segments",List.of(Map.of("text",text,"start_ms",0,"end_ms",29000))),1,1,1));
+        var words=new ArrayList<Map<String,Object>>();
+        for(String token:text.split(" ")) {
+            int start=words.size()*800;
+            words.add(Map.of("word",token,"start_ms",start,"end_ms",start+600));
+        }
+        when(ai.executeForProvider(eq(AiCapability.ALIGNMENT),eq("LOCAL_WHISPERX"),anyString(),argThat(input->text.equals(input.get("text"))),anyMap()))
+            .thenReturn(new AiExecutionResult(UUID.randomUUID(),"LOCAL_WHISPERX","test",Map.of("words",words),1,1,1));
+        handler.execute(job,context);
+        assertThat(lesson.timingStatus).isEqualTo("VALID");
+        assertThat(lesson.timingEvidence.get("transcriptSource")).isEqualTo("LOCAL_WHISPERX");
+        verify(committer).commit(eq(job),any(),eq(lesson));
+    }
+
+    @Test void personalPublisherCaptionsOnlyDetectLanguageThenAlignFromLocalCues() throws Exception {
+        personalPrepare();
+        var track=new AuthoringSourcePort.CaptionTrack("en",false);
+        lesson.timingEvidence=track.evidence();
+        when(repository.reserve(lesson.id,30000,true)).thenReturn(new AuthoringRepository.Processing(false,true,true));
+        var lines=List.of(
+            new AuthoringSourcePort.CaptionLine("We practice listening to English every single day.",0,7000),
+            new AuthoringSourcePort.CaptionLine("We read books and learn some new words.",7000,14000),
+            new AuthoringSourcePort.CaptionLine("We ask our teacher for help every week.",14000,21000),
+            new AuthoringSourcePort.CaptionLine("My best friends can speak three different languages.",21000,28000));
+        when(source.englishCaptions(lesson.videoId,track,37000,67000)).thenReturn(lines);
+        when(ai.executeForProvider(eq(AiCapability.STT),eq("LOCAL_WHISPERX"),anyString(),anyMap(),
+            eq(Map.of("language","auto","detect_only",true))))
+            .thenReturn(new AiExecutionResult(UUID.randomUUID(),"LOCAL_WHISPERX","tiny",Map.of("language","en"),1,1,1));
+        var words=new ArrayList<Map<String,Object>>();
+        for(var line:lines) {
+            long at=line.startMs();
+            for(String token:line.text().split(" ")) {
+                words.add(Map.of("word",token,"start_ms",at,"end_ms",at+600));
+                at+=800;
+            }
+        }
+        when(ai.executeForProvider(eq(AiCapability.ALIGNMENT),eq("LOCAL_WHISPERX"),anyString(),anyMap(),anyMap()))
+            .thenReturn(new AiExecutionResult(UUID.randomUUID(),"LOCAL_WHISPERX","test",Map.of("words",words),1,1,1));
+        handler.execute(job,context);
+        verify(ai,never()).executeForProvider(any(),eq("GROQ"),anyString(),anyMap(),anyMap());
+        verify(ai,times(1)).executeForProvider(eq(AiCapability.STT),anyString(),anyString(),anyMap(),anyMap());
+        assertThat(lesson.timingEvidence.get("transcriptSource")).isEqualTo("YOUTUBE_EN_MANUAL");
+        assertThat(lesson.sentences.getLast().words.getFirst().startMs()).isEqualTo(21000);
+        verify(committer).commit(eq(job),any(),eq(lesson));
+    }
+
     @Test void removedOperationsFailPermanentlyWithoutInferenceOrCommit() {
         for(String operation:List.of("SEMANTIC","IPA")) {
             when(repository.jobInput(job.id())).thenReturn(new AuthoringRepository.JobInput(lesson.id,operation,1,false));

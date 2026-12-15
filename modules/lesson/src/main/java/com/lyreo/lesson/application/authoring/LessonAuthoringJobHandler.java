@@ -58,7 +58,7 @@ public final class LessonAuthoringJobHandler implements JobHandler {
             switch(input.operation()) {
                 case "PREPARE" -> prepare(job,context,lesson);
                 case "TTS" -> newTtsKey=synthesize(context,lesson);
-                case "ALIGN" -> align(job,context,lesson);
+                case "ALIGN" -> align(false,context,lesson);
                 case "CONTENT" -> new AuthoringContentGenerator(ai,repository,committer).generate(job,input,lesson,context);
                 case "SEMANTIC", "IPA" -> throw new PermanentJobException("AUTHORING_OPERATION_REMOVED","This authoring operation is no longer supported. Continue with transcript and timing review.");
                 default -> throw new PermanentJobException("AUTHORING_OPERATION_INVALID","Unknown authoring operation");
@@ -137,13 +137,82 @@ public final class LessonAuthoringJobHandler implements JobHandler {
         return stored.key();
     }
     private void prepare(BackgroundJob job,JobExecutionContext context,AuthoringLesson lesson) {
-        context.progress("SOURCE_PREPARE",0);
+        context.progress("SOURCE_PREPARE",10);
+        if(lesson.timingEvidence.get("sliceParent") instanceof String id && repository.personal(lesson.id)) {
+            var parent=repository.find(java.util.UUID.fromString(id),false).orElseThrow();
+            lesson.audioObjectKey=source.slice(parent.audioObjectKey,lesson.startMs-parent.startMs,lesson.endMs-lesson.startMs);
+            context.progress("SOURCE_PREPARE",40);
+            validatePersonal(lesson);
+            return;
+        }
         lesson.audioObjectKey="AUDIO".equals(lesson.sourceType) ? media.prepare(lesson.audioSourceId,lesson.startMs,lesson.endMs)
             : source.prepare(lesson.sourceReference,lesson.videoId,lesson.startMs,lesson.endMs);
+        context.progress("SOURCE_PREPARE",30);
         context.throwIfCancellationRequested();
+        if(repository.personal(lesson.id)) {
+            preparePersonal(job,context,lesson);
+            return;
+        }
+        transcribe(job,context,lesson,null);
+    }
+
+    private void preparePersonal(BackgroundJob job,JobExecutionContext context,AuthoringLesson lesson) {
+        var route=repository.reserve(lesson.id,lesson.endMs-lesson.startMs,
+            AuthoringSourcePort.CaptionTrack.fromEvidence(lesson.timingEvidence)!=null);
+        if(route.groq() || route.captions()) {
+            try {
+                if(route.captions()) {
+                    var detection=ai.executeForProvider(AiCapability.STT,"LOCAL_WHISPERX","",
+                        Map.of("audio_url",audioUrl(lesson)),Map.of("language","auto","detect_only",true));
+                    requireEnglish(detection);
+                    transcribe(job,context,lesson,null);
+                    align(true,context,lesson);
+                } else {
+                    lesson.timingEvidence=Map.of();
+                    transcribe(job,context,lesson,"GROQ");
+                    LessonAuthoringService.require("DRAFT_VALID".equals(lesson.timingStatus),"Unusable Groq timing");
+                }
+                validatePersonal(lesson);
+                return;
+            } catch(AiExecutionException | RequestValidationException | SourceMaterializationException failure) {
+                if(!route.local()) throw failure;
+                context.throwIfCancellationRequested();
+            }
+        }
+        // Discard the entire previous hypothesis. Only the prepared audio is reusable.
+        lesson.timingEvidence=Map.of();
+        lesson.sentences=List.of();
+        lesson.timingStatus="MISSING";
+        transcribe(job,context,lesson,"LOCAL_WHISPERX");
+        align(true,context,lesson);
+        validatePersonal(lesson);
+    }
+
+    private static void requireEnglish(AiExecutionResult result) {
+        String language=String.valueOf(result.output().get("language"));
+        if(!"en".equalsIgnoreCase(language) && !"english".equalsIgnoreCase(language))
+            throw new PermanentJobException("NOT_ENGLISH","Select a segment with English speech");
+    }
+
+    static void validatePersonal(AuthoringLesson lesson) {
+        LessonAuthoringService.validateTiming(lesson);
+        long speech=0;
+        int words=0;
+        var distinct=new java.util.HashSet<String>();
+        for(var sentence:lesson.sentences) for(var word:sentence.words) {
+            speech+=word.endMs()-word.startMs();
+            distinct.add(word.text().toLowerCase(java.util.Locale.ROOT));
+            words++;
+        }
+        LessonAuthoringService.require(lesson.sentences.size()>=4 && words>=30 && distinct.size()>=10
+            && speech>=(lesson.endMs-lesson.startMs)/5,"Insufficient usable speech");
+        lesson.timingStatus="VALID";
+    }
+
+    private void transcribe(BackgroundJob job,JobExecutionContext context,AuthoringLesson lesson,String provider) {
         var track=AuthoringSourcePort.CaptionTrack.fromEvidence(lesson.timingEvidence);
         if(track!=null || "UPLOADED_EN".equals(lesson.timingEvidence.get("transcriptSource"))) {
-            context.progress("FETCHING_CAPTIONS",0);
+            context.progress("FETCHING_CAPTIONS",45);
             if(track!=null) {
                 var lines=source.englishCaptions(lesson.videoId,track,lesson.startMs,lesson.endMs);
                 lesson.timingEvidence=Map.of("transcriptSource",track.transcriptSource(),"segments",LessonAuthoringService.captionSegments(lines));
@@ -162,13 +231,16 @@ public final class LessonAuthoringJobHandler implements JobHandler {
             LessonAuthoringService.alignmentSegments(lesson);
             return;
         }
-        context.progress("TRANSCRIBING",0);
+        context.progress("TRANSCRIBING",45);
         var input=Map.<String,Object>of("audio_url",audioUrl(lesson));
         var options=Map.<String,Object>of("language","English","timestamps",true,"allow_alignment",false);
-        var result=Boolean.TRUE.equals(lesson.timingEvidence.get("useWhisperX"))
+        var result=provider!=null ? ai.executeForProvider(AiCapability.STT,provider,"",input,
+            Map.of("language","auto","timestamps",true,"allow_alignment",false))
+            : Boolean.TRUE.equals(lesson.timingEvidence.get("useWhisperX"))
             ? ai.executeForProvider(AiCapability.STT,"LOCAL_WHISPERX","",input,options)
-            : invoke(job,AiCapability.STT,"",input,options);
+            : ai.execute(AiCapability.STT,"",input,options);
         context.throwIfCancellationRequested();
+        if(provider!=null) requireEnglish(result);
         Object text=result.output().get("text");
         LessonAuthoringService.require(text instanceof String && !((String)text).isBlank(),"ASR response has no transcript");
         var evidence=new java.util.HashMap<>(result.output());
@@ -193,22 +265,22 @@ public final class LessonAuthoringJobHandler implements JobHandler {
         }
         AuthoringText.seedCoarse(lesson.sentences,result.output());
     }
-    private void align(BackgroundJob job,JobExecutionContext context,AuthoringLesson lesson) {
-        context.progress("ALIGNING",0);
+    private void align(boolean personal,JobExecutionContext context,AuthoringLesson lesson) {
+        context.progress("ALIGNING",personal ? 75 : 20);
         var sentences=lesson.sentences;
         var segments=LessonAuthoringService.alignmentSegments(lesson);
         var sourceAnchors=sentences.stream().collect(java.util.stream.Collectors.toMap(sentence->sentence.id,
             sentence->new AuthoringText.ObservedWord(sentence.text,sentence.coarseStartMs,sentence.coarseEndMs)));
-        var result=invoke(job,AiCapability.ALIGNMENT,"",Map.of("audio_url",audioUrl(lesson),
+        var result=alignAudio(personal,Map.of("audio_url",audioUrl(lesson),
             "text",String.join(" ",sentences.stream().map(s->s.text).toList()),
-            "segments",segments),Map.of("language","English"));
+            "segments",segments));
         context.throwIfCancellationRequested();
         AuthoringText.mapTiming(sentences,AuthoringText.coalesce(sentences,AuthoringText.observed(result.output())),lesson.endMs-lesson.startMs);
         AuthoringText.groupUnresolvedTiming(sentences);
-        recoverUnresolved(job,context,lesson,sourceAnchors);
+        recoverUnresolved(personal,context,lesson,sourceAnchors);
         LessonAuthoringService.validateTiming(lesson);
     }
-    private void recoverUnresolved(BackgroundJob job,JobExecutionContext context,AuthoringLesson lesson,
+    private void recoverUnresolved(boolean personal,JobExecutionContext context,AuthoringLesson lesson,
         Map<java.util.UUID,AuthoringText.ObservedWord> sourceAnchors) {
         var sentences=lesson.sentences;
         var unresolved=sentences.stream().filter(sentence->sentence.words.stream()
@@ -223,14 +295,16 @@ public final class LessonAuthoringJobHandler implements JobHandler {
         }
         context.throwIfCancellationRequested();
         // One anchored pass for short unresolved fragments; global validation still rejects overlap or missing speech.
-        var result=invoke(job,AiCapability.ALIGNMENT,"",Map.of("audio_url",audioUrl(lesson),
-            "text",String.join(" ",unresolved.stream().map(sentence->sentence.text).toList()),"segments",segments),Map.of("language","English"));
+        var result=alignAudio(personal,Map.of("audio_url",audioUrl(lesson),
+            "text",String.join(" ",unresolved.stream().map(sentence->sentence.text).toList()),"segments",segments));
         context.throwIfCancellationRequested();
         AuthoringText.mapTiming(unresolved,AuthoringText.coalesce(unresolved,AuthoringText.observed(result.output())),lesson.endMs-lesson.startMs);
         AuthoringText.groupUnresolvedTiming(unresolved);
     }
-    private AiExecutionResult invoke(BackgroundJob job,AiCapability capability,String prompt,Map<String,Object> input,Map<String,Object> options) {
-        return ai.execute(capability,prompt,input,options);
+    private AiExecutionResult alignAudio(boolean personal,Map<String,Object> input) {
+        var options=Map.<String,Object>of("language","English");
+        return personal ? ai.executeForProvider(AiCapability.ALIGNMENT,"LOCAL_WHISPERX","",input,options)
+            : ai.execute(AiCapability.ALIGNMENT,"",input,options);
     }
     private String audioUrl(AuthoringLesson lesson) {
         LessonAuthoringService.require(lesson.audioObjectKey!=null,"Prepared audio is missing");

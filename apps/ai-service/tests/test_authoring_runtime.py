@@ -394,3 +394,16 @@ def test_tutor_quick_reply_can_fall_back_to_openai(monkeypatch):
     req.provider = "OPENAI"
     result = asyncio.run(OpenAICompatibleProvider("https://example.invalid").complete(req, "test-only"))
     assert result.output["content"] == "Here is an example."
+
+
+def test_groq_auto_detect_never_forces_english(monkeypatch):
+    def handler(req):
+        assert b'name="language"' not in req.content
+        return httpx.Response(200, json={'text': 'Xin chào', 'language': 'vietnamese', 'duration': 2})
+
+    install_transport(monkeypatch, handler)
+    output = asyncio.run(GroqProvider('https://example.invalid').transcribe(request(
+        input={'audio_url': 'https://example.invalid/sample.wav'},
+        options={'language': 'auto', 'timestamps': True},
+    ), 'test-credential')).output
+    assert output['language'] == 'vietnamese'

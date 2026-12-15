@@ -13,6 +13,8 @@ export type ListItemProps = {
   showChevron?: boolean;
   onPress?: () => void;
   disabled?: boolean;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
   className?: string;
 };
 
@@ -24,6 +26,8 @@ export function ListItem({
   showChevron = false,
   onPress,
   disabled = false,
+  accessibilityLabel,
+  accessibilityHint,
   className,
 }: ListItemProps) {
   const content = (
@@ -50,6 +54,8 @@ export function ListItem({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}

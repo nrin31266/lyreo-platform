@@ -3,6 +3,7 @@ package com.lyreo.entitlement.application.internal;
 import com.lyreo.entitlement.api.CapacityUsageProvider;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureAccess;
+import com.lyreo.entitlement.api.FeatureAccessProvider;
 import com.lyreo.entitlement.api.FeatureEntitlementRequiredException;
 import com.lyreo.entitlement.api.FeatureKey;
 import com.lyreo.entitlement.api.QuotaDecision;
@@ -21,11 +22,14 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,6 +49,7 @@ public class DefaultEntitlementService implements EntitlementService {
     private final EntitlementAuditRepository auditLogs;
     private final Clock clock;
     private final Map<FeatureKey, CapacityUsageProvider> capacityUsageProviders;
+    private final Map<FeatureKey, FeatureAccessProvider> featureAccessProviders;
 
     public DefaultEntitlementService(
         FeatureRepository features,
@@ -58,6 +63,7 @@ public class DefaultEntitlementService implements EntitlementService {
             UsageQuotaRepository.noop(),
             EntitlementAuditRepository.noop(),
             clock,
+            List.of(),
             List.of()
         );
     }
@@ -70,7 +76,7 @@ public class DefaultEntitlementService implements EntitlementService {
         EntitlementAuditRepository auditLogs,
         Clock clock
     ) {
-        this(features, plans, quotaPolicies, usageQuotas, auditLogs, clock, List.of());
+        this(features, plans, quotaPolicies, usageQuotas, auditLogs, clock, List.of(), List.of());
     }
 
     public DefaultEntitlementService(
@@ -81,6 +87,19 @@ public class DefaultEntitlementService implements EntitlementService {
         EntitlementAuditRepository auditLogs,
         Clock clock,
         List<CapacityUsageProvider> capacityUsageProviders
+    ) {
+        this(features, plans, quotaPolicies, usageQuotas, auditLogs, clock, capacityUsageProviders, List.of());
+    }
+
+    public DefaultEntitlementService(
+        FeatureRepository features,
+        LearnerPlanRepository plans,
+        QuotaPolicyRepository quotaPolicies,
+        UsageQuotaRepository usageQuotas,
+        EntitlementAuditRepository auditLogs,
+        Clock clock,
+        List<CapacityUsageProvider> capacityUsageProviders,
+        List<FeatureAccessProvider> featureAccessProviders
     ) {
         this.features = Objects.requireNonNull(features, "features");
         this.plans = Objects.requireNonNull(plans, "plans");
@@ -97,6 +116,15 @@ public class DefaultEntitlementService implements EntitlementService {
             }
         }
         this.capacityUsageProviders = Map.copyOf(providers);
+        Map<FeatureKey, FeatureAccessProvider> accessProviders = new LinkedHashMap<>();
+        if (featureAccessProviders != null) {
+            for (FeatureAccessProvider provider : featureAccessProviders) {
+                if (provider != null && provider.featureKey() != null) {
+                    accessProviders.put(provider.featureKey(), provider);
+                }
+            }
+        }
+        this.featureAccessProviders = Map.copyOf(accessProviders);
     }
 
     @Override
@@ -145,6 +173,10 @@ public class DefaultEntitlementService implements EntitlementService {
 
     private FeatureAccess evaluateFeature(UUID userId, FeatureKey featureKey, Instant now, boolean plus) {
         if (!features.isActive(featureKey)) {
+            FeatureAccessProvider accessProvider = featureAccessProviders.get(featureKey);
+            if (accessProvider != null) {
+                return accessProvider.evaluate(userId, plus, now);
+            }
             return new FeatureAccess(
                 featureKey.value(),
                 false,
@@ -241,9 +273,18 @@ public class DefaultEntitlementService implements EntitlementService {
         Objects.requireNonNull(userId, "userId");
         Instant now = clock.instant();
         boolean plus = plans.isPlus(userId, now);
-        return features.findAllActiveKeys().stream()
-            .map(key -> evaluateFeature(userId, key, now, plus))
-            .toList();
+        List<FeatureKey> activeKeys = features.findAllActiveKeys();
+        Set<FeatureKey> seen = new LinkedHashSet<>(activeKeys);
+        List<FeatureAccess> result = new ArrayList<>(activeKeys.size() + featureAccessProviders.size());
+        for (FeatureKey key : activeKeys) {
+            result.add(evaluateFeature(userId, key, now, plus));
+        }
+        for (FeatureAccessProvider provider : featureAccessProviders.values()) {
+            if (!seen.contains(provider.featureKey())) {
+                result.add(provider.evaluate(userId, plus, now));
+            }
+        }
+        return List.copyOf(result);
     }
 
     @Override

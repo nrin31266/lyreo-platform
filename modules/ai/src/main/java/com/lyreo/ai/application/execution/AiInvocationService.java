@@ -93,7 +93,8 @@ public final class AiInvocationService {
         Map<String,Object> input,Map<String,Object> options) {
         List<AiRoute> candidates;
         try {
-            candidates = router.candidates(capability);
+            candidates = capability==AiCapability.STT && "GROQ".equals(provider) && options!=null
+                && "auto".equals(options.get("language")) ? routes.personalSpeechRoutes() : router.candidates(capability);
         } catch (RuntimeException noRoute) {
             throw new AiExecutionException(
                 "No enabled AI route for " + capability,

@@ -16,6 +16,7 @@ import com.lyreo.identity.application.ProvisionedUser;
 import com.lyreo.identity.application.port.AppUserRepository;
 import com.lyreo.entitlement.api.CapacityUsageProvider;
 import com.lyreo.entitlement.api.EntitlementService;
+import com.lyreo.entitlement.api.FeatureAccessProvider;
 import com.lyreo.entitlement.api.FeatureKey;
 import com.lyreo.entitlement.application.port.UserEntitlementGrantRepository;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,7 @@ class ArchitectureTest {
         assertThat(entitlement.isExposed(EntitlementService.class)).isTrue();
         assertThat(entitlement.isExposed(FeatureKey.class)).isTrue();
         assertThat(entitlement.isExposed(CapacityUsageProvider.class)).isTrue();
+        assertThat(entitlement.isExposed(FeatureAccessProvider.class)).isTrue();
         assertThat(entitlement.isExposed(UserEntitlementGrantRepository.class)).isFalse();
 
         ApplicationModule ai = modules.getModuleByType(AiInvocationService.class)

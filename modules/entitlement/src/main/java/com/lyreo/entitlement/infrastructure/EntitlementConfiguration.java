@@ -2,6 +2,7 @@ package com.lyreo.entitlement.infrastructure;
 
 import com.lyreo.entitlement.api.CapacityUsageProvider;
 import com.lyreo.entitlement.api.EntitlementService;
+import com.lyreo.entitlement.api.FeatureAccessProvider;
 import com.lyreo.entitlement.application.internal.DefaultEntitlementService;
 import com.lyreo.entitlement.application.internal.EntitlementGrantAdminService;
 import com.lyreo.entitlement.application.port.EntitlementAuditRepository;
@@ -25,7 +26,8 @@ public class EntitlementConfiguration {
         QuotaPolicyRepository quotaPolicyRepository,
         UsageQuotaRepository usageQuotaRepository,
         EntitlementAuditRepository auditRepository,
-        ObjectProvider<CapacityUsageProvider> capacityUsageProviders
+        ObjectProvider<CapacityUsageProvider> capacityUsageProviders,
+        ObjectProvider<FeatureAccessProvider> featureAccessProviders
     ) {
         return new DefaultEntitlementService(
             featureRepository,
@@ -34,7 +36,8 @@ public class EntitlementConfiguration {
             usageQuotaRepository,
             auditRepository,
             Clock.systemUTC(),
-            capacityUsageProviders.orderedStream().toList()
+            capacityUsageProviders.orderedStream().toList(),
+            featureAccessProviders.orderedStream().toList()
         );
     }
 

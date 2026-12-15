@@ -56,6 +56,10 @@ export const queryKeys = {
   lessons: {
     all: () => ['lessons'] as const,
     list: (params?: Record<string, unknown>) => ['lessons', 'list', params ?? {}] as const,
+    personalAll: () => ['lessons', 'personal'] as const,
+    personal: (link = '') => ['lessons', 'personal', link] as const,
+    personalStatus: (lessonId: string) => ['lessons', 'personal', 'status', lessonId] as const,
+    personalInspect: (link: string) => ['lessons', 'personal', 'inspect', link] as const,
     detail: (lessonId: string) => ['lessons', 'detail', lessonId] as const,
     activity: (lessonId: string, activityId: string, params?: Record<string, unknown>) =>
       ['lessons', 'detail', lessonId, 'activity', activityId, params ?? {}] as const,

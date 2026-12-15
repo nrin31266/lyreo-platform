@@ -76,7 +76,7 @@ Admin-only SSE event/snapshot boundary are owned by the [jobs protocol](backgrou
 parameters (`page`, `size`, `unreadOnly`), returning `{items, total, page, size, hasMore, unreadCount}`.
 Items are filtered to active published announcements matching the learner's current Free/Plus tier,
 global `ALL` announcements, or `SELECTED` announcements addressed to their ID. Each item contains
-`id`, `title`, `body`, `category`, nullable `publishedAt`, `read`, and nullable `readAt`.
+`id`, `title`, `body`, `category`, nullable `publishedAt`, `read`, nullable `readAt`, and nullable `actionRoute` (optional in-app route such as `/lessons/{lessonId}?mode=WATCH`).
 `POST /api/v1/notifications/{id}/read` and `POST /api/v1/notifications/read-all` return `204 No Content`
 and record multi-device read state in `learner_notification_read`.
 
@@ -670,7 +670,7 @@ Use the existing collection item and move endpoints to edit memberships, not ano
   - `GET/PATCH /api/v1/learner/profile`: includes `toeicTargetScore` (10–990 in increments of 5, nullable), `avatarUrl`, plus `PUT /api/v1/learner/onboarding`.
   - `GET/PUT /api/v1/learner/profile/avatar`: `GET` supports `If-None-Match` -> `304 Not Modified` before reading bytes.
 - **Entitlement (`modules/entitlement`)**:
-  - Learner: `GET /api/v1/entitlements` (and alias `GET /api/v1/learner/entitlements`) include top-level `tier` (`FREE` | `PLUS`), nullable `validUntil`, and per-feature access, remaining period/capacity quotas, and `resetAt`.
+  - Learner: `GET /api/v1/entitlements` (and alias `GET /api/v1/learner/entitlements`) include top-level `tier` (`FREE` | `PLUS`), nullable `validUntil`, and per-feature access, remaining period/capacity quotas, and `resetAt`, including the daily personal YouTube creation quota (`lesson.youtube.create`, backed by `lesson_processing_limits` and resetting at `00:00 Asia/Ho_Chi_Minh`).
   - Admin: `GET/PUT /api/v1/admin/entitlements/learners/{learnerId}/plan` returns the current `tier`, `validUntil` and up to 30 recent Free/Plus changes. PUT accepts `tier` (`FREE` or `PLUS`) and an optional Plus `durationDays` (30, 90 or 365). Omit the duration for open-ended Plus. Expiration returns the learner to Free automatically. Repeating the active tier leaves its expiry and history intact. A manual plan choice supersedes any scheduled legacy changes.
   - Admin policy and audit: `GET /api/v1/admin/entitlements/features`, `GET/PUT /api/v1/admin/entitlements/quotas`, and `GET /api/v1/admin/entitlements/audit`. `GET /api/v1/admin/entitlements/grants` reads archived per-feature records. Effective grant intervals from before plan membership are combined into Plus periods.
 - **Vocabulary (`modules/vocabulary`)**:
@@ -713,3 +713,28 @@ Use the existing collection item and move endpoints to edit memberships, not ano
     `lastMessagePreview` and `messageCount`. Owners can `GET/PATCH/DELETE /api/v1/chat/conversations/{id}`.
   - Admin Chat: `GET /api/v1/admin/chat/summary` (privacy-preserving aggregate telemetry & thread metadata only).
   - Admin Content Media: `GET /api/v1/admin/content-media` (`page`, `size`, `query`, `kind`), `POST /api/v1/admin/content-media`, `GET /api/v1/admin/content-media/{id}`, `DELETE /api/v1/admin/content-media/{id}`, `GET /api/v1/admin/content-media/{id}/file`.
+
+### Personal YouTube lessons
+
+Learner routes use the provisioned JWT subject. `GET /api/v1/lessons/mine` returns shelf entries
+(including active job operation/step/progress, thumbnail URL, CEFR, channel title, source type,
+origin `CREATED`/`SAVED`, sentence count, learner progress summary and activity quick items),
+remaining creations and daily limit. Supply `link` to look up public and owned entries by video ID.
+`GET /api/v1/lessons/mine/{id}` returns the current status snapshot for one accessible lesson, and
+`GET /api/v1/lessons/mine/{id}/stream` streams SSE `lesson-progress` snapshots until `READY` or `FAILED`.
+`POST /api/v1/lessons/mine/inspect` accepts a link and returns source metadata. Creation at
+`POST /api/v1/lessons/mine` takes the link and absolute `startMs` and `endMs` bounds. The accepted
+response returns the lesson ID and points to the shelf/status routes. POST to `/api/v1/lessons/mine/{id}/save`
+to bookmark an available public lesson without inference, DELETE `/api/v1/lessons/mine/{id}/save` to remove
+a bookmarked public lesson from the learner's shelf, or POST to `/api/v1/lessons/mine/{id}/cancel`
+to leave an unfinished build. POST to `/api/v1/lessons/{id}/sentences/{sentence}/report` flags an
+accessible sentence once per learner.
+
+Admin lists grouped clips via `GET /api/v1/admin/community-lessons` with optional video ID and page.
+POST to `/api/v1/admin/community-lessons/{id}/review` to open or create the editorial copy, or pass
+`reject=true` to decline a pending suggestion. GET and PUT on `/api/v1/admin/community-lessons/limits`
+manage admission and speech capacity. See [personal lessons](../requirements/lesson.md#fr-lsn-012--personal-youtube-lessons).
+
+Personal lesson admission reports `QUOTA_EXCEEDED` for `lesson.youtube.create` with `limitType`
+`DAILY`, `ACTIVE`, `QUEUE` or `RANGE`. The daily limit includes the next reset instant in Vietnam.
+Saving an available public lesson does not consume a creation.

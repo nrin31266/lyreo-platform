@@ -28,6 +28,13 @@ class AiInvocationAuditIT {
 
     @Autowired JdbcTemplate jdbc;
 
+    @Test void seededGroqSpeechRouteDoesNotChangeDefaultAdminRouting() {
+        var routes=new com.lyreo.ai.infrastructure.persistence.JdbcAiRouteRepository(new NamedParameterJdbcTemplate(jdbc),null);
+        jdbc.update("UPDATE ai_provider SET enabled=true WHERE code='GROQ'");
+        assertThat(routes.findEnabledRoutes(AiCapability.STT)).noneMatch(r->r.providerCode().equals("GROQ"));
+        assertThat(routes.personalSpeechRoutes()).anyMatch(r->r.providerCode().equals("GROQ") && r.model().equals("whisper-large-v3-turbo"));
+    }
+
     @Test void recordsSuccessAndFailureWithActualPostgresTimestampBindings() {
         var audit = new JdbcAiInvocationAuditRepository(new NamedParameterJdbcTemplate(jdbc));
         Instant start = Instant.parse("2026-10-26T00:00:00.123456Z");

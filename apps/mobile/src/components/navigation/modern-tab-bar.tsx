@@ -31,6 +31,7 @@ type TabBarItemProps = {
   label: string;
   selected: boolean;
   unread?: boolean;
+  unreadCount?: number;
   accessibilityLabel?: string;
   testID?: string;
   minHeight?: number;
@@ -44,7 +45,7 @@ type TabBarItemProps = {
 };
 
 export const TabBarItem = memo(function TabBarItem({
-  icon, label, selected, unread, accessibilityLabel = label, testID, minHeight = 46, labelLines = 1, href,
+  icon, label, selected, unread, unreadCount, accessibilityLabel = label, testID, minHeight = 46, labelLines = 1, href,
   routeKey, onPress, onLongPress, onPressRoute, onLongPressRoute,
 }: TabBarItemProps) {
   const itemStyle = useMemo(() => ({ minHeight, gap: itemGap }), [minHeight]);
@@ -70,11 +71,23 @@ export const TabBarItem = memo(function TabBarItem({
     onPress: handlePress,
     onLongPress: handleLongPress,
   };
+  const badgeText = unreadCount != null && unreadCount > 0
+    ? (unreadCount > 99 ? '99+' : String(unreadCount))
+    : null;
   const content = (
     <>
       <View className="items-center justify-center">
         <Icon icon={icon} size={iconRenderSize} tone={selected ? 'primary' : 'muted'} />
-        {unread ? (
+        {badgeText ? (
+          <View
+            className="absolute -right-2.5 -top-1.5 h-4 min-w-[16px] items-center justify-center rounded-full bg-destructive px-1"
+            importantForAccessibility="no"
+          >
+            <Text numeric className="text-[10px] font-bold leading-[12px] text-destructive-foreground">
+              {badgeText}
+            </Text>
+          </View>
+        ) : unread ? (
           <View className="absolute -right-1 -top-0.5 h-2 w-2 rounded-full bg-destructive" importantForAccessibility="no" />
         ) : null}
       </View>
@@ -119,9 +132,10 @@ export function getTabBarSizing(width: number, fontScale: number, bottomInset: n
 type ModernTabBarProps = BottomTabBarProps & {
   blurTarget: View | null;
   hasUnread?: boolean;
+  unreadCount?: number;
 };
 
-export const ModernTabBar = memo(function ModernTabBar({ state, descriptors, navigation, insets, blurTarget, hasUnread }: ModernTabBarProps) {
+export const ModernTabBar = memo(function ModernTabBar({ state, descriptors, navigation, insets, blurTarget, hasUnread, unreadCount }: ModernTabBarProps) {
   const { mode, colors } = useAppTheme();
   const { width, fontScale } = useWindowDimensions();
   const setTabBarHeight = useContext(BottomTabBarHeightCallbackContext);
@@ -213,6 +227,7 @@ export const ModernTabBar = memo(function ModernTabBar({ state, descriptors, nav
               label={label}
               selected={selected}
               unread={item.name === 'notifications' && hasUnread}
+              unreadCount={item.name === 'notifications' ? unreadCount : undefined}
               accessibilityLabel={options.tabBarAccessibilityLabel}
               testID={options.tabBarButtonTestID}
               minHeight={rowHeight}

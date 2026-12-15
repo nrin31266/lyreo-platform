@@ -37,9 +37,10 @@ export function SourceRangeEditor({ videoId, audioUrl, thumbnailUrl, durationMs,
   const [transport, setTransport] = useState({ playing: false, rate: 1, sequence: 0 });
   useEffect(() => { setStart(display(startMs)); setEnd(display(endMs)); setError(false); }, [startMs, endMs]);
   const a = parseTimecode(start), b = parseTimecode(end);
-  const valid = a !== null && b !== null && validSelection(a, b, durationMs);
-  const selected = startMs !== null && endMs !== null && validSelection(startMs, endMs, durationMs);
-  const canSelectFullVideo = !!videoId && validSelection(0, durationMs, durationMs);
+  const maxMs = videoId ? 720000 : 600000;
+  const valid = a !== null && b !== null && validSelection(a, b, durationMs, maxMs);
+  const selected = startMs !== null && endMs !== null && validSelection(startMs, endMs, durationMs, maxMs);
+  const canSelectFullVideo = !!videoId && validSelection(0, durationMs, durationMs, maxMs);
   const fullVideoSelected = canSelectFullVideo && startMs === 0 && endMs === durationMs;
   useEffect(() => { onValidityChange?.(valid); }, [valid, onValidityChange]);
   function commit() {
@@ -54,7 +55,7 @@ export function SourceRangeEditor({ videoId, audioUrl, thumbnailUrl, durationMs,
     const nextStart = edge === 'start' ? at : startMs;
     const nextEnd = edge === 'end' ? at : endMs;
     if (nextStart === null || nextStart >= durationMs ||
-      (nextEnd !== null && !validSelection(nextStart, nextEnd, durationMs))) {
+      (nextEnd !== null && !validSelection(nextStart, nextEnd, durationMs, maxMs))) {
       setError(true); return;
     }
     setStart(display(nextStart)); setEnd(display(nextEnd)); setError(false);
@@ -68,7 +69,7 @@ export function SourceRangeEditor({ videoId, audioUrl, thumbnailUrl, durationMs,
     <div className={audioUrl ? "source-player source-player-audio" : "source-player"}><SourcePlayer videoId={videoId ?? ""} audioUrl={audioUrl} thumbnailUrl={thumbnailUrl} startMs={0} endMs={durationMs} sentences={[]} seek={seek} onTimeChange={clock.set} onAvailabilityChange={setReady} onPlayingChange={setPlaying} transport={transport} loopRange={loop && selected ? { startMs, endMs } : undefined} /></div>
     <div className="source-timeline">
       <Suspense fallback={<Skeleton className="h-36 w-full" />}>
-        <RangeTimeline clock={clock} durationMs={durationMs} startMs={startMs} endMs={endMs} onRangeChange={onRangeChange} onSeek={atMs => setSeek(old => ({ atMs, sequence: old.sequence + 1 }))}
+        <RangeTimeline maxMs={maxMs} clock={clock} durationMs={durationMs} startMs={startMs} endMs={endMs} onRangeChange={onRangeChange} onSeek={atMs => setSeek(old => ({ atMs, sequence: old.sequence + 1 }))}
           playbackControls={<div className="source-toolbar-group" role="group" aria-label={t('sourceSelection.playback')}>
             <Tooltip delayDuration={400}><TooltipTrigger asChild><Button type="button" size="icon-sm" variant="secondary" disabled={!ready} aria-label={t(playing ? 'waveform.pause' : 'waveform.play')} onClick={play}>{playing ? <Pause /> : <Play />}</Button></TooltipTrigger><TooltipContent>{t(playing ? 'waveform.pause' : 'waveform.play')}</TooltipContent></Tooltip>
             <Select value={String(rate)} disabled={!ready} onValueChange={value => { const next = Number(value); setRate(next); setTransport(old => ({ ...old, rate: next, sequence: old.sequence + 1 })); }}><SelectTrigger size="sm" aria-label={t('sourceSelection.speed')}><SelectValue /></SelectTrigger><SelectContent>{[0.75, 1, 1.25].map(value => <SelectItem key={value} value={String(value)}>{value}×</SelectItem>)}</SelectContent></Select>
@@ -79,7 +80,7 @@ export function SourceRangeEditor({ videoId, audioUrl, thumbnailUrl, durationMs,
               {(['start', 'end'] as const).map(edge => <Tooltip key={edge} delayDuration={400}><TooltipTrigger asChild><Button type="button" size="sm" variant="ghost" aria-label={t(edge === 'start' ? 'sourceSelection.markStart' : 'sourceSelection.markEnd')} disabled={!ready || (edge === 'end' && startMs === null)} onClick={() => mark(edge)}>{t(edge === 'start' ? 'sourceSelection.markStartShort' : 'sourceSelection.markEndShort')}</Button></TooltipTrigger><TooltipContent>{t(edge === 'start' ? 'sourceSelection.markStart' : 'sourceSelection.markEnd')}</TooltipContent></Tooltip>)}
               {canSelectFullVideo && <Tooltip delayDuration={400}><TooltipTrigger asChild><Button type="button" size="sm" variant={fullVideoSelected ? 'secondary' : 'ghost'} aria-label={t('sourceSelection.selectFullVideo')} aria-pressed={fullVideoSelected} onClick={() => { setStart(display(0)); setEnd(display(durationMs)); setError(false); onRangeChange(0, durationMs); }}>{t('sourceSelection.fullVideoShort')}</Button></TooltipTrigger><TooltipContent>{t('sourceSelection.selectFullVideo')}</TooltipContent></Tooltip>}
             </div>
-            <Dialog><Tooltip delayDuration={400}><TooltipTrigger asChild><DialogTrigger asChild><Button type="button" size="icon-sm" variant="ghost" aria-label={t('sourceSelection.help')}><RiQuestionLine /></Button></DialogTrigger></TooltipTrigger><TooltipContent>{t('sourceSelection.help')}</TooltipContent></Tooltip><DialogContent><DialogHeader><DialogTitle>{t('sourceSelection.help')}</DialogTitle><DialogDescription>{t('sourceSelection.helpIntro')}</DialogDescription></DialogHeader><ul className="source-help-steps">{['marks', 'timecodes', 'drag', 'view', 'keyboard', 'limit'].map(key => <li key={key}>{t(`sourceSelection.helpSteps.${key}`)}</li>)}</ul></DialogContent></Dialog>
+            <Dialog><Tooltip delayDuration={400}><TooltipTrigger asChild><DialogTrigger asChild><Button type="button" size="icon-sm" variant="ghost" aria-label={t('sourceSelection.help')}><RiQuestionLine /></Button></DialogTrigger></TooltipTrigger><TooltipContent>{t('sourceSelection.help')}</TooltipContent></Tooltip><DialogContent><DialogHeader><DialogTitle>{t('sourceSelection.help')}</DialogTitle><DialogDescription>{t('sourceSelection.helpIntro')}</DialogDescription></DialogHeader><ul className="source-help-steps">{['marks', 'timecodes', 'drag', 'view', 'keyboard', 'limit'].map(key => <li key={key}>{t(`sourceSelection.helpSteps.${key}`, { max: maxMs / 60000 })}</li>)}</ul></DialogContent></Dialog>
           </>} />
       </Suspense>
       <div className="source-selection-controls">
@@ -89,10 +90,10 @@ export function SourceRangeEditor({ videoId, audioUrl, thumbnailUrl, durationMs,
         </div>)}
         {selected && <Badge variant="secondary" aria-label={t('sourceSelection.duration')}>{timecode(endMs - startMs)}</Badge>}
       </div>
-      <div className="source-selection-help" data-pending={!selected}><p className="text-xs text-muted-foreground" role="status">{!selected && <RiInformationLine aria-hidden="true" />}{t(fullVideoSelected ? 'sourceSelection.fullVideoSelected' : selected ? 'sourceSelection.limit' : startMs !== null ? 'sourceSelection.chooseEnd' : videoId ? canSelectFullVideo ? 'sourceSelection.chooseVideoRange' : 'sourceSelection.longVideo' : 'sourceSelection.chooseRange')}</p>
+      <div className="source-selection-help" data-pending={!selected}><p className="text-xs text-muted-foreground" role="status">{!selected && <RiInformationLine aria-hidden="true" />}{t(fullVideoSelected ? 'sourceSelection.fullVideoSelected' : selected ? 'sourceSelection.limit' : startMs !== null ? 'sourceSelection.chooseEnd' : videoId ? canSelectFullVideo ? 'sourceSelection.chooseVideoRange' : 'sourceSelection.longVideo' : 'sourceSelection.chooseRange', { max: maxMs / 60000 })}</p>
         <span className="source-clock text-xs text-muted-foreground"><PlaybackTime clock={clock} /> / {timecode(durationMs)}</span>
       </div>
-      {error && <p role="alert" className="text-sm text-destructive">{t('waveform.invalidRange')}</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{t('waveform.invalidRange', { max: maxMs / 60000 })}</p>}
     </div>
   </div>;
 }

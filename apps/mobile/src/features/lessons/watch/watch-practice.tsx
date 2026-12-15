@@ -2,12 +2,10 @@ import { FlashList, type FlashListRef, type ViewToken } from '@shopify/flash-lis
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BookOpenText, CheckCircle2, ChevronDown, ChevronUp, ListVideo } from 'lucide-react-native';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, Text as RNText, View } from 'react-native';
+import { Pressable, Text as RNText, type TextStyle, View, type ViewStyle } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { usePracticeActivity } from '@/features/study-time/use-practice-activity';
 import { useApiClient } from '@/api/api-provider';
-import { AskAiTrigger } from '@/features/chat/ask-ai-trigger';
-import { useTutorLauncher } from '@/features/chat/tutor-launcher';
 import { generateIdempotencyKey } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { Button } from '@/components/ui/button';
@@ -36,6 +34,18 @@ const WATCH_VIEWABILITY_CONFIG = { itemVisiblePercentThreshold: 20, minimumViewT
 const WATCH_KEY_EXTRACTOR = (item: LessonSentence) => item.id;
 const WATCH_LIST_CONTENT_STYLE = { paddingTop: 4, paddingBottom: 112 } as const;
 
+type WatchRowStyles = {
+  currentRow: ViewStyle;
+  idleRow: ViewStyle;
+  currentTime: TextStyle;
+  idleTime: TextStyle;
+  activeWord: TextStyle;
+  inactiveWord: TextStyle;
+  slash: TextStyle;
+  vocabUnderline: TextStyle;
+  grammarUnderline: TextStyle;
+};
+
 const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
   sentence,
   isCurrent,
@@ -45,6 +55,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
   showIpa,
   showTranslation,
   showNotes,
+  rowStyles,
   onSentence,
   onWord,
   onAnnotation,
@@ -57,12 +68,12 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
   showIpa: boolean;
   showTranslation: boolean;
   showNotes: boolean;
+  rowStyles: WatchRowStyles;
   onSentence: (sentence: LessonSentence) => void;
   onWord: (sentence: LessonSentence, word: LessonWord) => void;
   onAnnotation: (sentence: LessonSentence, annotation: LessonAnnotation) => void;
 }) {
   const { t } = useTranslation(['mobile', 'common']);
-  const colors = useSafeThemeColors();
   const boundaries = useMemo(
     () => (thoughtGroups ? new Set(sentence.thoughtGroups.map((group) => group.tokenEnd)) : null),
     [sentence.thoughtGroups, thoughtGroups],
@@ -85,18 +96,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
   return (
     <View
       className="flex-row items-start gap-2.5 px-3 py-2"
-      style={
-        isCurrent
-          ? {
-              borderLeftWidth: 3,
-              borderLeftColor: colors.primary,
-              backgroundColor: colors.primarySubtle,
-            }
-          : {
-              borderLeftWidth: 3,
-              borderLeftColor: 'transparent',
-            }
-      }
+      style={isCurrent ? rowStyles.currentRow : rowStyles.idleRow}
     >
       <Pressable
         accessibilityRole="button"
@@ -108,10 +108,7 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
         <Text
           variant="micro"
           numeric
-          style={{
-            color: isCurrent ? colors.primary : colors.mutedForeground,
-            fontWeight: isCurrent ? '700' : '600',
-          }}
+          style={isCurrent ? rowStyles.currentTime : rowStyles.idleTime}
         >
           {timestampLabel}
         </Text>
@@ -126,7 +123,9 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
             {wordRuns.map((run, runIdx) => {
               const lastWord = run.words[run.words.length - 1];
               const trailingSlash = Boolean(lastWord && boundaries?.has(lastWord.tokenEnd));
-              const runUnderlineColor = run.kind === 'grammar' ? colors.accent : colors.primary;
+              const runUnderlineStyle = run.kind === 'grammar'
+                ? rowStyles.grammarUnderline
+                : rowStyles.vocabUnderline;
 
               const renderWords = run.words.map((word, wordIdx) => {
                 const isWordActive = isCurrent && karaokeWords && activeWordPos === word.position;
@@ -138,22 +137,12 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
                       accessibilityRole="button"
                       accessibilityLabel={t('lessons.lookup.word', { word: word.surfaceText })}
                       onPress={() => onWord(sentence, word)}
-                      style={
-                        isWordActive
-                          ? {
-                              color: colors.primary,
-                              backgroundColor: colors.surfaceElevated,
-                              textDecorationLine: 'underline',
-                              textDecorationColor: colors.primary,
-                              borderRadius: 4,
-                            }
-                          : { color: colors.foreground }
-                      }
+                      style={isWordActive ? rowStyles.activeWord : rowStyles.inactiveWord}
                     >
                       {word.surfaceText}
                     </RNText>
                     {innerSlash ? (
-                      <RNText style={{ color: colors.mutedForeground }}>{' /'}</RNText>
+                      <RNText style={rowStyles.slash}>{' /'}</RNText>
                     ) : null}
                   </Fragment>
                 );
@@ -163,19 +152,14 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
                 <Fragment key={`run-${sentence.id}-${runIdx}`}>
                   {runIdx > 0 ? ' ' : null}
                   {run.kind !== null ? (
-                    <RNText
-                      style={{
-                        textDecorationLine: 'underline',
-                        textDecorationColor: runUnderlineColor,
-                      }}
-                    >
+                    <RNText style={runUnderlineStyle}>
                       {renderWords}
                     </RNText>
                   ) : (
                     renderWords
                   )}
                   {trailingSlash ? (
-                    <RNText style={{ color: colors.mutedForeground }}>{' /'}</RNText>
+                    <RNText style={rowStyles.slash}>{' /'}</RNText>
                   ) : null}
                 </Fragment>
               );
@@ -215,7 +199,6 @@ const TranscriptSentenceRow = memo(function TranscriptSentenceRow({
 });
 
 export const WatchPractice = memo(function WatchPractice({
-  lessonTitle,
   lessonId,
   activityId,
   data,
@@ -236,10 +219,35 @@ export const WatchPractice = memo(function WatchPractice({
   onLookupWord: (sentence: LessonSentence, word: LessonWord) => void;
 }) {
   const { t } = useTranslation(['mobile', 'common']);
+  const colors = useSafeThemeColors();
   const client = useApiClient();
   const queryClient = useQueryClient();
   const { settings, patchSettings } = useLessonModeSettings('WATCH');
-  const launchTutor = useTutorLauncher();
+
+  const rowStyles = useMemo<WatchRowStyles>(() => ({
+    currentRow: {
+      borderLeftWidth: 3,
+      borderLeftColor: colors.primary,
+      backgroundColor: colors.primarySubtle,
+    },
+    idleRow: {
+      borderLeftWidth: 3,
+      borderLeftColor: 'transparent',
+    },
+    currentTime: { color: colors.primary, fontWeight: '700' },
+    idleTime: { color: colors.mutedForeground, fontWeight: '600' },
+    activeWord: {
+      color: colors.primary,
+      backgroundColor: colors.surfaceElevated,
+      textDecorationLine: 'underline',
+      textDecorationColor: colors.primary,
+      borderRadius: 4,
+    },
+    inactiveWord: { color: colors.foreground },
+    slash: { color: colors.mutedForeground },
+    vocabUnderline: { textDecorationLine: 'underline', textDecorationColor: colors.primary },
+    grammarUnderline: { textDecorationLine: 'underline', textDecorationColor: colors.accent },
+  }), [colors]);
 
   const [selectedSentenceId, setSelectedSentenceId] = useState<string | undefined>(
     data.sentences[0]?.id,
@@ -303,18 +311,13 @@ export const WatchPractice = memo(function WatchPractice({
     [patchSettings],
   );
 
-  const activeIndex = useMemo(() => {
-    const targetId = karaokeCursor.activeSentenceId ?? selectedSentenceId ?? sentences[0]?.id;
-    const idx = sentences.findIndex((item) => item.id === targetId);
-    return Math.max(0, idx);
-  }, [karaokeCursor.activeSentenceId, selectedSentenceId, sentences]);
-  activeIndexRef.current = activeIndex;
+  const activeSentenceId = karaokeCursor.activeSentenceId ?? selectedSentenceId ?? sentences[0]?.id;
 
-  useEffect(() => {
-    if (karaokeCursor.activeSentenceId) {
-      setSelectedSentenceId(karaokeCursor.activeSentenceId);
-    }
-  }, [karaokeCursor.activeSentenceId]);
+  const activeIndex = useMemo(() => {
+    const idx = sentences.findIndex((item) => item.id === activeSentenceId);
+    return Math.max(0, idx);
+  }, [activeSentenceId, sentences]);
+  activeIndexRef.current = activeIndex;
 
   useEffect(() => {
     if (isFollowingAudio) return;
@@ -456,8 +459,7 @@ export const WatchPractice = memo(function WatchPractice({
 
   const renderItem = useCallback(
     ({ item }: { item: LessonSentence }) => {
-      const isCurrent = karaokeCursor.activeSentenceId === item.id
-        || (!karaokeCursor.activeSentenceId && selectedSentenceId === item.id);
+      const isCurrent = item.id === activeSentenceId;
       const wordPos = isCurrent && settings.karaokeHighlighting ? karaokeCursor.activeWordPosition : null;
       return (
         <TranscriptSentenceRow
@@ -469,6 +471,7 @@ export const WatchPractice = memo(function WatchPractice({
           showIpa={settings.showIpa}
           showTranslation={settings.showTranslation}
           showNotes={settings.showNotes}
+          rowStyles={rowStyles}
           onSentence={handleSentencePress}
           onWord={handleWordPress}
           onAnnotation={handleRowAnnotation}
@@ -476,12 +479,12 @@ export const WatchPractice = memo(function WatchPractice({
       );
     },
     [
+      activeSentenceId,
       handleRowAnnotation,
       handleSentencePress,
       handleWordPress,
-      karaokeCursor.activeSentenceId,
       karaokeCursor.activeWordPosition,
-      selectedSentenceId,
+      rowStyles,
       settings.karaokeHighlighting,
       settings.showIpa,
       settings.showNotes,
@@ -633,16 +636,6 @@ export const WatchPractice = memo(function WatchPractice({
 
   return (
     <View className="flex-1">
-      {launchTutor && currentActiveSentence?.text ? (
-        <View className="px-2.5">
-          <AskAiTrigger variant="ghost" className="self-start" context={{
-            sourceType: 'lesson_sentence', title: lessonTitle, excerpt: currentActiveSentence.text,
-          }} onPress={(context) => {
-            transportRef.current.pause();
-            launchTutor(context);
-          }} />
-        </View>
-      ) : null}
       <FlashList
         ref={transcriptListRef}
         data={sentences}

@@ -90,7 +90,8 @@ public class LearnerNotificationController {
         String category,
         Instant publishedAt,
         boolean read,
-        Instant readAt
+        Instant readAt,
+        String actionRoute
     ) {
         static Announcement from(LearnerNotification row) {
             return new Announcement(
@@ -100,7 +101,8 @@ public class LearnerNotificationController {
                 row.category(),
                 row.publishedAt(),
                 row.read(),
-                row.readAt()
+                row.readAt(),
+                row.actionRoute()
             );
         }
     }

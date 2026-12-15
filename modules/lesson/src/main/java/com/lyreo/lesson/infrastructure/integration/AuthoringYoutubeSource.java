@@ -40,7 +40,7 @@ public final class AuthoringYoutubeSource implements AuthoringSourcePort {
     public static String videoId(String source) {
         try {
             URI uri = URI.create(source == null ? "" : source.strip());
-            if (!List.of("https", "http").contains(uri.getScheme()) || uri.getUserInfo() != null
+            if (!("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())) || uri.getUserInfo() != null
                 || (uri.getPort() != -1 && uri.getPort() != 443 && uri.getPort() != 80)) {
                 throw new IllegalArgumentException();
             }
@@ -162,8 +162,8 @@ public final class AuthoringYoutubeSource implements AuthoringSourcePort {
             throw new RequestValidationException("Source identity does not match the video");
         }
         SourceInfo info = inspect(sourceReference);
-        if (startMs < 0 || endMs <= startMs || endMs > info.durationMs() || endMs - startMs > 600_000) {
-            throw new RequestValidationException("Choose a valid segment of at most 10 minutes");
+        if (startMs < 0 || endMs <= startMs || endMs > info.durationMs() || endMs - startMs > 720_000) {
+            throw new RequestValidationException("Choose a valid segment of at most 12 minutes");
         }
         Map<String, Object> args = Map.of("id", videoId, "start", startMs, "end", endMs);
         var cached = jdbc.queryForList("""
@@ -203,6 +203,25 @@ public final class AuthoringYoutubeSource implements AuthoringSourcePort {
             return key;
         } catch (IOException failure) { throw unavailable(failure); }
         finally { cleanup(work); }
+    }
+
+    @Override public String slice(String key,long offset,long duration) {
+        requireEnabled();
+        if(offset<0 || duration<=0 || duration>720000) throw new RequestValidationException("Invalid clip");
+        Path work=temp();
+        try(var stream=storage.get(key)) {
+            Path parent=work.resolve("parent.wav");
+            Files.copy(stream,parent);
+            Path clip=work.resolve("clip.wav");
+            run(List.of("ffmpeg","-v","error","-nostdin","-i",parent.toString(),"-ss",seconds(offset),
+                "-t",seconds(duration),"-ar","16000","-ac","1","-c:a","pcm_s16le",clip.toString()),
+                work.resolve("ffmpeg.log"),"AUDIO_NORMALIZE");
+            if(Files.size(clip)<duration*32-1600) throw new RequestValidationException("Source audio is incomplete");
+            String path="sources/youtube/slices/"+com.lyreo.lesson.domain.authoring.AuthoringContent.hash(key+":"+offset+":"+duration)+".wav";
+            storage.put(path,"audio/wav",Files.readAllBytes(clip));
+            return path;
+        } catch(IOException failure) {throw unavailable(failure);}
+        finally {cleanup(work);}
     }
 
     private void run(List<String> args, Path log, String stage) throws IOException {

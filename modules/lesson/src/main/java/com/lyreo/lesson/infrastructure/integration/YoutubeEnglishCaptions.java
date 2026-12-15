@@ -62,7 +62,7 @@ final class YoutubeEnglishCaptions {
 
     static List<CaptionLine> lines(JsonNode document, long clipStartMs, long clipEndMs) {
         if (clipStartMs < 0 || clipEndMs <= clipStartMs || clipEndMs > 7_200_000
-            || clipEndMs - clipStartMs > 600_000 || document == null || !document.path("events").isArray()) {
+            || clipEndMs - clipStartMs > 720_000 || document == null || !document.path("events").isArray()) {
             throw unavailable("The English caption track or selected range is invalid");
         }
         var cues = new ArrayList<CaptionLine>();

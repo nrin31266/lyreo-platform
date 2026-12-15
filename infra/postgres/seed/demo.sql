@@ -282,7 +282,7 @@ UPDATE lesson_metadata
 SET access_mode = 'FEATURE',
     required_feature_key = 'lesson.plus-lessons',
     updated_at = now()
-WHERE lesson_id IN (
+WHERE lesson_id IN (SELECT id FROM lesson WHERE source_type <> 'YOUTUBE') AND lesson_id IN (
     'c9f2b0da-c8a2-4636-8a14-8a1667957259', -- Where did English come from? (B2)
     'de2cc719-0f15-4f25-b845-5504fcdf1860'  -- Alice follows the White Rabbit (B2)
 );
@@ -516,7 +516,7 @@ ON CONFLICT DO NOTHING;
 -- Tag B2 situational & Part 4 TOEIC lessons as Plus when present
 UPDATE lesson_metadata
 SET access_mode = 'FEATURE', required_feature_key = 'lesson.plus-lessons', visible = true
-WHERE lesson_id IN (
+WHERE lesson_id IN (SELECT id FROM lesson WHERE source_type <> 'YOUTUBE') AND lesson_id IN (
     '494cfdbc-b24e-4045-9c7f-96d655d0c16c',
     'a22b36d1-512a-415b-b6e8-5a23adadc9bd'
 );

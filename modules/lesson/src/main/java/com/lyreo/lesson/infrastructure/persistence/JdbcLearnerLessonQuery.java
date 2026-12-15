@@ -76,7 +76,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
             LEFT JOIN lesson_youtube_source s ON s.video_id = a.video_id
             LEFT JOIN lesson_youtube_channel ch ON ch.channel_id = s.channel_id
             LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.learner_id = :learnerId
-            WHERE m.title ILIKE :query
+            WHERE m.title ILIKE :query AND NOT EXISTS (SELECT FROM lesson_community WHERE lesson_id=l.id)
             """);
 
         if (categoryId != null) {
@@ -275,7 +275,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
               LEFT JOIN lesson_youtube_source s ON s.video_id = a.video_id
               LEFT JOIN lesson_youtube_channel ch ON ch.channel_id = s.channel_id
               LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.learner_id = :learnerId
-             WHERE l.id = :lessonId
+             WHERE l.id = :lessonId AND lesson_owned_or_public(l.id,:learnerId)
             """, Map.of("learnerId", learnerId, "lessonId", lessonId), (rs, rowNum) -> new DetailHeader(
                 rs.getObject("id", UUID.class),
                 rs.getString("title"),
@@ -382,8 +382,8 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
               JOIN lesson_availability v ON v.lesson_id = l.id AND v.available = TRUE
               JOIN lesson_metadata m ON m.lesson_id = l.id AND m.deleted_at IS NULL
               LEFT JOIN lesson_authoring a ON a.lesson_id = l.id
-             WHERE l.id = :lessonId
-            """, Map.of("lessonId", lessonId), (rs, rowNum) -> new ActivityLessonHeader(
+             WHERE l.id = :lessonId AND lesson_owned_or_public(l.id,:learnerId)
+            """, Map.of("learnerId",learnerId,"lessonId", lessonId), (rs, rowNum) -> new ActivityLessonHeader(
                 rs.getObject("lesson_id", UUID.class),
                 rs.getLong("revision"),
                 rs.getString("video_id"),
@@ -548,7 +548,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
               FROM lesson l
               JOIN lesson_metadata m ON m.lesson_id = l.id
               LEFT JOIN lesson_availability v ON v.lesson_id = l.id
-             WHERE l.id = :lessonId
+             WHERE l.id = :lessonId AND lesson_owned_or_public(l.id,:learnerId)
                AND (
                     COALESCE(v.available, FALSE) = TRUE
                     OR EXISTS (
@@ -588,7 +588,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                 SELECT 1
                   FROM lesson l
                   LEFT JOIN lesson_availability v ON v.lesson_id = l.id
-                 WHERE l.id = :lessonId
+                 WHERE l.id = :lessonId AND lesson_owned_or_public(l.id,:learnerId)
                    AND (
                         COALESCE(v.available, FALSE) = TRUE
                         OR EXISTS (
@@ -1066,7 +1066,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
             FROM lesson_category c
             JOIN lesson_category_membership cm ON cm.category_id = c.id
             JOIN lesson l ON l.id = cm.lesson_id
-            JOIN lesson_availability v ON v.lesson_id = l.id AND v.available = TRUE
+            JOIN lesson_availability v ON v.lesson_id = l.id AND v.available = TRUE AND NOT EXISTS (SELECT FROM lesson_community WHERE lesson_id=l.id)
             JOIN lesson_metadata m ON m.lesson_id = l.id AND m.deleted_at IS NULL
             GROUP BY c.id, c.name, c.translations
             ORDER BY c.name ASC
@@ -1090,7 +1090,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                    MAX(ch.avatar_url) AS avatar_url,
                    count(DISTINCT l.id)::bigint AS lesson_count
             FROM lesson l
-            JOIN lesson_availability v ON v.lesson_id = l.id AND v.available = TRUE
+            JOIN lesson_availability v ON v.lesson_id = l.id AND v.available = TRUE AND NOT EXISTS (SELECT FROM lesson_community WHERE lesson_id=l.id)
             JOIN lesson_metadata m ON m.lesson_id = l.id AND m.deleted_at IS NULL
             JOIN lesson_authoring a ON a.lesson_id = l.id
             JOIN lesson_youtube_source s ON s.video_id = a.video_id

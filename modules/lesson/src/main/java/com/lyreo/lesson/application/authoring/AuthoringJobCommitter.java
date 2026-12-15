@@ -2,6 +2,7 @@ package com.lyreo.lesson.application.authoring;
 
 import com.lyreo.lesson.application.port.AuthoringRepository;
 import com.lyreo.lesson.domain.authoring.AuthoringLesson;
+import com.lyreo.lesson.domain.authoring.AuthoringContent;
 import com.lyreo.platform.jobs.domain.BackgroundJob;
 import com.lyreo.platform.jobs.application.PermanentJobException;
 import java.util.Objects;
@@ -40,12 +41,15 @@ public class AuthoringJobCommitter {
         } else {
             throw new PermanentJobException("AUTHORING_OPERATION_REMOVED","This authoring operation is no longer supported");
         }
-        current.activeJobId=null;repository.save(current);
+        current.activeJobId=null;
+        boolean slice="PREPARE".equals(input.operation()) && current.timingEvidence.containsKey("sliceParent");
+        if(("CONTENT".equals(input.operation()) || slice) && repository.personal(current.id)) authoring.finishPersonal(current,job.id());
+        else repository.save(current);
         repository.jobResult(job.id(),com.lyreo.lesson.domain.authoring.AuthoringJobResult.capture(current));
         if("PREPARE".equals(input.operation()) && "AUDIO".equals(current.sourceType) && !current.sentences.isEmpty())
             repository.renameAutomatic(current.id,LessonAuthoringService.automaticTitle(current.sentences.getFirst().text));
         repository.completeJob(job.id());
-        if(("PREPARE".equals(input.operation()) && !captionsNeedReview)
+        if(("PREPARE".equals(input.operation()) && !slice && !captionsNeedReview)
             || "TTS".equals(input.operation())) authoring.alignPrepared(current);
         if("ALIGN".equals(input.operation())) authoring.continueContent(current);
     }
@@ -83,6 +87,9 @@ public class AuthoringJobCommitter {
             target.contentWarnings=source.contentWarnings;
             if(!target.clozeManual) target.cloze=com.lyreo.lesson.domain.authoring.AuthoringCloze.generate(target);
             target.contentStale=false;
+        }
+        for(String activity:current.options.activities()) {
+            if(features.contains(activity)) AuthoringContent.limitRepetitions(current.sentences,activity);
         }
         if(features.contains("PROFILE") && !current.profile.manual) current.profile=com.lyreo.lesson.domain.authoring.AuthoringProfile.aggregate(current);
         current.semanticRevision=null;current.status="CONTENT_REVIEW";

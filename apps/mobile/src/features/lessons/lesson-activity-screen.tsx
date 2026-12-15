@@ -72,6 +72,7 @@ export function LessonActivityScreen() {
 
   const detail = useQuery({
     queryKey: queryKeys.lessons.detail(lessonId),
+    staleTime: 60_000,
     queryFn: ({ signal }) => getLessonDetail(client, lessonId, signal),
     enabled: Boolean(lessonId),
   });

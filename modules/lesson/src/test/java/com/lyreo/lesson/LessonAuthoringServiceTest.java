@@ -75,11 +75,11 @@ class LessonAuthoringServiceTest {
         service.setReuseDraftTiming(true);
         assertThat(service.karaoke(lesson.id,5).karaokeReviewedRevision).isEqualTo(2L);
     }
-    @Test void rejectsLessonLongerThanTenMinutes() {
+    @Test void rejectsYoutubeLongerThanTwelveMinutes() {
         var source=mock(AuthoringSourcePort.class);
         when(source.inspect("source")).thenReturn(new AuthoringSourcePort.SourceInfo("Abc_123-xYz","Video",3_600_000,true));
         var bounded=new LessonAuthoringService(repository,source,jobs);
-        assertThatThrownBy(()->bounded.create("Lesson","source",0,600_001))
+        assertThatThrownBy(()->bounded.create("Lesson","source",0,720_001))
             .isInstanceOf(com.lyreo.contracts.errors.RequestValidationException.class);
         verify(repository,never()).create(any());verifyNoInteractions(jobs);
     }

@@ -208,7 +208,7 @@ function CreateYouTubePage({ onDirtyChange, onBusyChange }: { onDirtyChange: (di
       !inspection ||
       !rangeInputValid ||
       startMs === null || endMs === null ||
-      !validSelection(startMs, endMs, inspection.durationMs)
+      !validSelection(startMs, endMs, inspection.durationMs, 720000)
     ) {
       setError(t("lessonAuthoring.invalidRange"));
       return;

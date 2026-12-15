@@ -74,8 +74,12 @@ public class ApiRateLimitConfiguration {
                     : request.getRemoteAddr();
                 String bucketKey = principal + ":" + coarseScope(request.getRequestURI());
 
+                boolean personalPost = request.getMethod().equals("POST")
+                    && (request.getRequestURI().equals("/api/v1/lessons/mine")
+                        || request.getRequestURI().equals("/api/v1/lessons/mine/inspect"));
                 var result = AUTH_CREDENTIALS.matches(request)
                     ? authLimiter.tryConsumeProbe(request.getRemoteAddr() + ":auth")
+                    : personalPost ? authLimiter.tryConsumeProbe(request.getRemoteAddr() + ":lesson-create")
                     : limiter.tryConsumeProbe(bucketKey);
                 if (!result.allowed()) {
                     long waitSeconds = result.secondsToWaitForRefill();

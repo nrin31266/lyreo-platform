@@ -48,7 +48,7 @@ class GroqProvider:
                 headers=self._auth(credential),
                 data={
                     'model': model,
-                    'language': language,
+                    **({} if language == 'auto' else {'language': language}),
                     'response_format': 'verbose_json' if want_timestamps else 'json',
                     'temperature': '0',
                     **({'timestamp_granularities[]': ['word', 'segment']} if want_timestamps else {}),
@@ -70,6 +70,7 @@ class GroqProvider:
             output={
                 'text': data.get('text', ''),
                 'audio_seconds': data.get('duration'),
+                **({'language': data.get('language')} if language == 'auto' else {}),
                 'timestamps': words,
                 'segments': [{'text': item.get('text', ''),
                               'start_ms': _timestamp_ms(item.get('start')),

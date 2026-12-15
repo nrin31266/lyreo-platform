@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.lyreo.entitlement.api.CapacityUsageProvider;
 import com.lyreo.entitlement.api.FeatureAccess;
+import com.lyreo.entitlement.api.FeatureAccessProvider;
 import com.lyreo.entitlement.api.FeatureEntitlementRequiredException;
 import com.lyreo.entitlement.api.FeatureKey;
 import com.lyreo.entitlement.application.port.EntitlementAuditRepository;
@@ -110,5 +111,55 @@ class DefaultEntitlementServiceTest {
         assertThat(atLimit.used()).isEqualTo(42);
         assertThat(atLimit.remaining()).isZero();
         assertThat(atLimit.lockReason()).isEqualTo("QUOTA_EXCEEDED");
+    }
+
+    @Test
+    void listAndEvaluateIncludeExternalFeatureAccessProviders() {
+        FeatureKey youtubeCreate = FeatureKey.of("lesson.youtube.create");
+        FeatureAccessProvider provider = new FeatureAccessProvider() {
+            @Override
+            public FeatureKey featureKey() {
+                return youtubeCreate;
+            }
+
+            @Override
+            public FeatureAccess evaluate(UUID userId, boolean plus, Instant now) {
+                int limit = plus ? 6 : 2;
+                return new FeatureAccess(
+                    youtubeCreate.value(),
+                    true,
+                    plus ? "PLUS" : "FREE",
+                    "PERIOD_USAGE",
+                    limit,
+                    1,
+                    limit - 1,
+                    NOW.plusSeconds(3600),
+                    null,
+                    "community-v1"
+                );
+            }
+        };
+        DefaultEntitlementService providerService = new DefaultEntitlementService(
+            features,
+            plans,
+            (featureKey, tier) -> Optional.empty(),
+            UsageQuotaRepository.noop(),
+            EntitlementAuditRepository.noop(),
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            List.of(),
+            List.of(provider)
+        );
+        when(features.findAllActiveKeys()).thenReturn(List.of(FEATURE));
+        when(features.isActive(FEATURE)).thenReturn(true);
+        when(features.isActive(youtubeCreate)).thenReturn(false);
+        when(plans.isPlus(USER_ID, NOW)).thenReturn(false);
+
+        List<FeatureAccess> list = providerService.listLearnerEntitlements(USER_ID);
+        assertThat(list).extracting(FeatureAccess::featureKey)
+            .containsExactly(FEATURE.value(), youtubeCreate.value());
+        FeatureAccess evaluated = providerService.evaluateFeature(USER_ID, youtubeCreate);
+        assertThat(evaluated.limit()).isEqualTo(2);
+        assertThat(evaluated.used()).isEqualTo(1);
+        assertThat(evaluated.remaining()).isEqualTo(1);
     }
 }

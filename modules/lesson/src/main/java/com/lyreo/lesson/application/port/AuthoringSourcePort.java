@@ -6,6 +6,7 @@ import java.util.Map;
 /** Acquisition is owned by Core; AI receives prepared audio, never a YouTube URL. */
 public interface AuthoringSourcePort {
     SourceInfo inspect(String sourceReference);
+    default String slice(String key,long offset,long duration) {throw new UnsupportedOperationException();}
     String prepare(String sourceReference, String videoId, long startMs, long endMs);
     List<CaptionLine> englishCaptions(String videoId, CaptionTrack track, long startMs, long endMs);
 

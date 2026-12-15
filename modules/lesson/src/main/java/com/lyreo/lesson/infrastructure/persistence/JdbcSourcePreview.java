@@ -33,8 +33,8 @@ public class JdbcSourcePreview implements SourcePreviewPort,JobHandler {
     @Override public String jobType() {return "LESSON_SOURCE_PREVIEW";}
     @Override public Preview create(String reference,long startMs,long endMs) {
         var info=source.inspect(reference);
-        if(startMs<0 || endMs<=startMs || endMs>info.durationMs() || endMs-startMs>600_000)
-            throw new RequestValidationException("Select a range within the video, at most 10 minutes");
+        if(startMs<0 || endMs<=startMs || endMs>info.durationMs() || endMs-startMs>720_000)
+            throw new RequestValidationException("Select a range within the video, at most 12 minutes");
         var args=new HashMap<String,Object>();args.put("video",info.videoId());args.put("start",startMs);args.put("end",endMs);
         var cached=jdbc.query("""
             SELECT p.id FROM lesson_source_preview p

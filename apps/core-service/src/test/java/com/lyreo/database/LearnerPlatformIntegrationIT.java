@@ -185,6 +185,24 @@ class LearnerPlatformIntegrationIT {
     }
 
     @Test
+    void personalLessonApiSeparatesLearnerQuotasAndAdminModeration() throws Exception {
+        var path="/api/v1/lessons/mine";
+        var limits="/api/v1/admin/community-lessons/limits";
+        mvc.perform(get(path).with(NEW_LEARNER).param("link","https://youtu.be/Abc_123-xYz?t=20"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.items").isEmpty())
+            .andExpect(jsonPath("$.dailyLimit").value(2));
+        mvc.perform(get(path).with(PLUS_LEARNER))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.dailyLimit").value(6));
+        mvc.perform(get(path).with(NEW_LEARNER).param("link","missing-scheme"))
+            .andExpect(status().isBadRequest());
+        mvc.perform(get(limits).with(NEW_LEARNER)).andExpect(status().isForbidden());
+        mvc.perform(get(limits).with(ADMIN)).andExpect(status().isOk())
+            .andExpect(jsonPath("$.free").value(2)).andExpect(jsonPath("$.plus").value(6));
+        mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN))
+            .andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
     void guessSubmissionUsesRealCurriculumProjectionWithoutRetroactiveOrDuplicateCompletionOrSrsChanges() throws Exception {
         String subject = "mob12-curriculum-" + UUID.randomUUID();
         var learner = auth(subject, "mob12@example.test", "LEARNER");
@@ -486,7 +504,12 @@ class LearnerPlatformIntegrationIT {
         // 2. Entitlement matrix + Plus pack gate + Admin grant & revoke + concurrency quota race
         mvc.perform(get("/api/v1/entitlements").with(PLUS_LEARNER))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='vocabulary.plus-packs')].granted", contains(true)));
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='vocabulary.plus-packs')].granted", contains(true)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].limit", contains(6)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].used", contains(0)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].remaining", contains(6)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].granted", contains(true)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].resetAt", contains(not(nullValue()))));
 
         mvc.perform(get("/api/v1/entitlements").with(ADMIN))
             .andExpect(status().isForbidden());
@@ -497,7 +520,11 @@ class LearnerPlatformIntegrationIT {
 
         mvc.perform(get("/api/v1/learner/entitlements").with(FREE_LEARNER))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='toeic.full-access')].granted", contains(false)));
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='toeic.full-access')].granted", contains(false)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].limit", contains(2)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].used", contains(0)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].remaining", contains(2)))
+            .andExpect(jsonPath("$.entitlements[?(@.featureKey=='lesson.youtube.create')].granted", contains(true)));
 
         String plusPackId = "50000000-0000-0000-0000-000000000212";
         mvc.perform(get("/api/v1/vocabulary/packs/" + plusPackId + "/units").with(FREE_LEARNER))

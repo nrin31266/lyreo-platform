@@ -28,6 +28,7 @@ it('keeps the active tab selected and honors prevented presses and long-press ev
       <ModernTabBar
         blurTarget={null}
         hasUnread
+        unreadCount={2}
         state={{
           stale: false,
           type: 'tab',
@@ -72,11 +73,45 @@ it('keeps the active tab selected and honors prevented presses and long-press ev
 
   const notifications = view.getAllByRole('tab')[4];
   expect(notifications).toBe(view.getByRole('tab', { name: 'Notifications, 2 unread' }));
+  expect(view.getByText('2')).toBeTruthy();
   await fireEvent.press(notifications);
   expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
     target: 'tab-navigator',
     payload: expect.objectContaining({ name: 'notifications' }),
   }));
+});
+
+it('caps numeric unread badge at 99+', async () => {
+  const routes = [
+    { key: 'index-key', name: 'index' },
+    { key: 'notifications-key', name: 'notifications' },
+  ];
+  const view = await render(
+    <LinkingContext.Provider value={{}}>
+      <ModernTabBar
+        blurTarget={null}
+        hasUnread
+        unreadCount={142}
+        state={{
+          stale: false,
+          type: 'tab',
+          key: 'tab-navigator',
+          index: 0,
+          routeNames: routes.map((route) => route.name),
+          routes,
+          history: [{ type: 'route', key: 'index-key' }],
+          preloadedRouteKeys: [],
+        }}
+        descriptors={Object.fromEntries(routes.map((route) => [
+          route.key,
+          { options: { title: route.name } },
+        ])) as BottomTabBarProps['descriptors']}
+        navigation={{ emit: jest.fn(() => ({ defaultPrevented: false })), dispatch: jest.fn() } as unknown as BottomTabBarProps['navigation']}
+        insets={{ top: 24, bottom: 24, right: 0, left: 0 }}
+      />
+    </LinkingContext.Provider>,
+  );
+  expect(view.getByText('99+')).toBeTruthy();
 });
 
 it('reserves space for scaled labels and the bottom system inset', () => {

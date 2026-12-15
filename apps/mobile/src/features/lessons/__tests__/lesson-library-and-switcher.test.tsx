@@ -14,6 +14,7 @@ const mockReplace = jest.fn();
 const mockBack = jest.fn();
 let mockRouteParams: { lessonId: string; activityId: string; curriculumContext?: string } = { lessonId: 'l1', activityId: 'act-watch' };
 
+jest.mock('@/media/youtube-player', () => ({ YouTubePlayer: () => null }));
 jest.mock('@/api/api-provider', () => ({ useApiClient: jest.fn() }));
 jest.mock('@/providers/AppThemeProvider', () => ({
   useOptionalAppTheme: () => ({
@@ -71,9 +72,32 @@ jest.mock('@shopify/flash-list', () => ({
 jest.mock('@/components/navigation/back-button', () => ({ BackButton: () => null }));
 jest.mock('@/components/ui/screen', () => ({ Screen: ({ children }: PropsWithChildren) => children }));
 jest.mock('@/components/ui/sheet', () => ({
-  Sheet: ({ open, title, children, footer }: PropsWithChildren<{ open: boolean; title?: string; footer?: ReactElement }>) => {
-    const { Text, View } = require('react-native');
-    return open ? <View accessibilityLabel={title}><Text>{title}</Text>{children}{footer}</View> : null;
+  Sheet: ({
+    open,
+    title,
+    closeLabel,
+    onClose,
+    headerAction,
+    children,
+    footer,
+  }: PropsWithChildren<{
+    open: boolean;
+    title?: string;
+    closeLabel?: string;
+    onClose?: () => void;
+    headerAction?: ReactElement;
+    footer?: ReactElement;
+  }>) => {
+    const { Pressable, Text, View } = require('react-native');
+    return open ? (
+      <View accessibilityLabel={title}>
+        {headerAction}
+        {closeLabel ? <Pressable accessibilityLabel={closeLabel} onPress={onClose} /> : null}
+        <Text>{title}</Text>
+        {children}
+        {footer}
+      </View>
+    ) : null;
   },
 }));
 jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptSheet: () => null }));
@@ -363,6 +387,150 @@ it.each([false, true])('can switch from Watch to Shadowing (curriculum Watch tar
     pathname: '/(app)/lessons/[lessonId]/activities/[activityId]',
     params: { lessonId: 'l1', activityId: 'act-shad' },
   });
+
+  await view.unmount();
+  client.clear();
+});
+
+it('shows matching lessons and routes to dedicated YouTube creator without inline inspect on link search', async () => {
+  const link = 'https://youtu.be/abcdefghijk';
+  const request = jest.fn(async (path: string) => {
+    if (path.includes('/mine?')) return { items: [], remaining: 2, dailyLimit: 2 };
+    return path.includes('?') ? { items: [], hasMore: false } : [];
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { client, view } = await renderWithClient(<LessonLibraryScreen />);
+  await fireEvent.changeText(view.getByPlaceholderText('lessons.searchPlaceholder'), link);
+  expect(view.getByRole('tab', { name: 'personal.explore' }).props.accessibilityState.selected).toBe(true);
+  expect(view.getByRole('tab', { name: 'personal.mine' }).props.accessibilityState.selected).toBe(false);
+  await fireEvent.press(await view.findByText('personal.createFromVideo'));
+  expect(request.mock.calls.some(([path]) => path.endsWith('/inspect'))).toBe(false);
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/(app)/lessons/create',
+    params: { link },
+  });
+
+  await fireEvent.press(view.getByRole('tab', { name: 'personal.mine' }));
+  expect(view.queryByPlaceholderText('lessons.searchPlaceholder')).toBeNull();
+  expect(view.getByLabelText('personal.createFromYoutube')).toBeTruthy();
+
+  await view.unmount();
+  client.clear();
+});
+
+it('allows saving an existing public YouTube segment from link search and jumping to active progress', async () => {
+  const request = jest.fn(async (path: string) => {
+    if (path.includes('/mine?link=https')) {
+      return {
+        items: [{ id: 'public', videoId: 'abcdefghijk', title: 'Existing', startMs: 0, endMs: 60000, saved: false, state: 'READY' }],
+        remaining: 0, dailyLimit: 2,
+      };
+    }
+    if (path.includes('/mine?link=')) {
+      return {
+        items: [{ id: 'active-1', videoId: 'abcdefghijk', title: 'In flight', startMs: 0, endMs: 60000, saved: true, state: 'RUNNING', operation: 'ALIGN', step: 'ALIGNING', progress: 50 }],
+        remaining: 0, dailyLimit: 2,
+      };
+    }
+    if (path.endsWith('/save')) return { id: 'public' };
+    return path.includes('?') ? { items: [], hasMore: false } : [];
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+  const { client, view } = await renderWithClient(<LessonLibraryScreen />);
+  await fireEvent.press(await view.findByText('In flight'));
+  expect(mockPush).toHaveBeenCalledWith({
+    pathname: '/(app)/lessons/personal/[lessonId]',
+    params: { lessonId: 'active-1' },
+  });
+  await fireEvent.changeText(view.getByPlaceholderText('lessons.searchPlaceholder'), 'https://youtu.be/abcdefghijk');
+  await fireEvent.press(await view.findByText('personal.save'));
+  await waitFor(() => expect(request).toHaveBeenCalledWith('/api/v1/lessons/mine/public/save', { method: 'POST' }));
+  await view.unmount();
+  client.clear();
+});
+
+it('toggles bookmark save/unsave inside LessonModePickerSheet and shows origin badges in My lessons', async () => {
+  let ytSaved = false;
+  const request = jest.fn(async (path: string, init?: { method?: string }) => {
+    if (path.startsWith('/api/v1/lessons/mine/lesson-yt/save')) {
+      ytSaved = init?.method !== 'DELETE';
+      return ytSaved ? { id: 'lesson-yt' } : undefined;
+    }
+    if (path.startsWith('/api/v1/lessons/mine?')) {
+      const base = [
+        {
+          id: 'created-1',
+          videoId: 'abcdefghijk',
+          title: 'Created Lesson',
+          startMs: 0,
+          endMs: 90000,
+          saved: true,
+          state: 'READY',
+          sourceType: 'YOUTUBE',
+          origin: 'CREATED',
+          activityItems: [{ id: 'a1', activityType: 'WATCH', status: 'NOT_STARTED', completedItems: 0, totalItems: 8 }],
+        },
+        {
+          id: 'saved-1',
+          videoId: null,
+          title: 'Saved Story',
+          startMs: 0,
+          endMs: 0,
+          saved: true,
+          state: 'READY',
+          sourceType: 'TEXT',
+          origin: 'SAVED',
+          sentenceCount: 12,
+          activityItems: [{ id: 'a2', activityType: 'WATCH', status: 'NOT_STARTED', completedItems: 0, totalItems: 12 }],
+        },
+      ];
+      if (ytSaved) {
+        base.push({
+          id: 'lesson-yt',
+          videoId: 'abc',
+          title: 'TED-Ed English',
+          startMs: 0,
+          endMs: 245000,
+          saved: true,
+          state: 'READY',
+          sourceType: 'YOUTUBE',
+          origin: 'SAVED',
+          activityItems: [{ id: 'a3', activityType: 'WATCH', status: 'NOT_STARTED', completedItems: 0, totalItems: 10 }],
+        });
+      }
+      return { items: base, remaining: 2, dailyLimit: 2 };
+    }
+    if (path.startsWith('/api/v1/lessons?')) {
+      return {
+        items: [catalogItems[0]],
+        total: 1,
+        page: 0,
+        size: 12,
+        hasMore: false,
+      };
+    }
+    return [];
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+  const { client, view } = await renderWithClient(<LessonLibraryScreen />);
+  await fireEvent.press(await view.findByText('TED-Ed English'));
+  const bookmarkButton = await view.findByLabelText('personal.bookmarkSave');
+  await fireEvent.press(bookmarkButton);
+  await waitFor(() => expect(request).toHaveBeenCalledWith('/api/v1/lessons/mine/lesson-yt/save', { method: 'POST' }));
+
+  const removeButton = await view.findByLabelText('personal.bookmarkRemove');
+  await fireEvent.press(removeButton);
+  await waitFor(() => expect(request).toHaveBeenCalledWith('/api/v1/lessons/mine/lesson-yt/save', { method: 'DELETE' }));
+
+  await fireEvent.press(view.getByLabelText('common:actions.close'));
+  await fireEvent.press(view.getByText('personal.mine'));
+  expect(await view.findByText('personal.originCreated')).toBeTruthy();
+  expect(view.getByText('personal.originSaved')).toBeTruthy();
+
+  await fireEvent.press(view.getByText('Created Lesson'));
+  expect(await view.findByText('lessons.chooseModeTitle')).toBeTruthy();
+  expect(mockPush).not.toHaveBeenCalled();
 
   await view.unmount();
   client.clear();

@@ -39,7 +39,7 @@ Run `make test-java` for fast Java tests and `make verify-java` for integration 
 ## YouTube authoring tools
 
 Run `make setup-media` at the repository root to install or upgrade the pinned stable yt-dlp
-(`2026.10.26`), its compatible EJS scripts (`default` extra), and Deno (`2.9.8`) using uv.
+(`2026.12.12`), its compatible EJS scripts (`default` extra), and Deno (`2.9.8`) using uv.
 Deno handles YouTube's JavaScript challenges and is enabled automatically by yt-dlp.
 The uv tool bin directory must be on Core's `PATH` so both executables can be found.
 FFmpeg and ffprobe must also be installed on the Core host. Set `YOUTUBE_MEDIA_TOOL_ENABLED=true`

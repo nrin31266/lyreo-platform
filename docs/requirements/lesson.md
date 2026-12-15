@@ -5,11 +5,11 @@ Cross-boundary workflow: [Lesson Build](../features/lesson-build.md).
 ### FR-LSN-001 — Lesson source
 
 Admin authoring supports YouTube, Text and uploaded Audio through the same review checkpoints.
-Mobile playback/practice UI remains deferred. YouTube/Audio sources can be reused across lessons;
-each media-based lesson selects one contiguous range of at most 10 minutes before inference; 2–5 minutes is recommended.
-A new YouTube source selects the whole video when its duration is at most ten minutes by default.
-The public Admin build configuration can lower or disable this auto-selection threshold, capped at ten minutes.
-Longer videos start without a selected range and show a short selection hint; full-video selection is hidden above ten minutes.
+YouTube/Audio sources can be reused across lessons.
+Each lesson uses one contiguous range before inference. YouTube supports up to 12 minutes and uploaded audio up to 10 minutes. We recommend 2–5 minutes.
+A new YouTube source selects the whole video when its duration is at most twelve minutes by default.
+The public Admin build configuration can lower or disable this auto-selection threshold, capped at twelve minutes.
+Longer videos start without a selected range and show a short selection hint; full-video selection is hidden above twelve minutes.
 The playhead starts at the URL offset (otherwise zero), independently of selection. Admin can adjust start/end from playback,
 drag/resize or enter timecodes; preparation requires both valid endpoints. An invalid mark preserves the previous selection and shows an error.
 Source inspection runs only after Search or Enter; typing, pasting and blur do not inspect.
@@ -239,13 +239,17 @@ AUTO note budgets use ceil(words/75) for vocabulary and ceil(words/175) for gram
 are 0–100 vocabulary and 0–30 grammar. Later batches can use unused earlier capacity within the
 whole-lesson cap. Admin shows generated and manually edited counts. Manual edits do not consume the cap.
 
-Spoken lines with valid timing are selected by default. Dictation needs words a learner can transcribe,
-and Shadowing needs a usable spoken phrase to repeat. The LLM returns only clear exceptions for each
-activity, using PROMOTION, NON_SPEECH, BROKEN_FRAGMENT or CODE. Keep short replies, lyrics, repetition,
-simple statements, transitions and uncertain cases. Text-only inference never claims audio quality.
-The server excludes explicit sound cues in existing drafts for both activities. Admin can select or
-deselect eligible lines, restore suggestions, undo before saving or override an AI suggestion. Unselected
-sentences remain visible in view mode.
+Spoken lines with valid timing are eligible for practice. Dictation and Shadowing are judged independently
+in lesson context without hard word-count, duration, speaking-rate or percentage cutoffs, keeping useful
+short replies, simple English and meaningful lyrics. Core supplies approximate per-sentence word-count and
+duration hints; text-only inference never guesses audio quality. The LLM returns only clear exceptions for
+each activity, using `NAME_ONLY`, `LOW_LEARNING_VALUE`, `FILLER`, `MEANINGLESS`, `UNSUITABLE_FOR_PRACTICE`,
+`PROMOTION`, `NON_SPEECH`, `BROKEN_FRAGMENT` or `CODE`.
+Core deterministically excludes missing/invalid timing and explicit sound cues (`NON_SPEECH`), and caps
+exact repeated lines (case- and whitespace-normalized while preserving meaningful punctuation such as `?`
+vs `!`) to at most two automatic selections per activity across the full lesson (`REPEATED`).
+Admin can select or deselect eligible lines, inspect exclusion reasons, restore suggestions, undo before
+saving or override an AI/Core suggestion. Unselected sentences remain visible in view/Watch mode.
 
 Dictation preview has fewer blanks (~20%), more blanks (~40%) and full sentence levels, independent
 of CEFR. Deterministic code prioritizes validated notes then suitable content tokens, retains context,
@@ -349,7 +353,7 @@ including future publications, without modifying individual lesson visibility. R
 keeps individually unlisted lessons hidden. Learner availability requires publication, no deletion,
 individual visibility and channel visibility (when applicable). Text/Audio require no channel.
 Historical attempts/progress remain intact, and Admin retains access for management.
-The lesson list displays the Free/Plus badge. Admin changes Plus access in the lesson editor or plan console.
+The lesson list displays the Free/Plus badge. Admin changes Plus access for Text and Audio only in the lesson editor or plan console.
 
 ### FR-LSN-010 — Evidence-based timing reuse
 
@@ -399,3 +403,23 @@ the base prompts. Switching prompt type never changes the editor's source or its
 
 Admin của bài học đã công bố chỉ hiển thị thao tác xem nội dung, không có nút công bố lại hoặc
 nhãn “xem trước và công bố”. Metadata và ẩn/hiện tiếp tục theo luồng quản trị hiện có.
+
+### FR-LSN-012 — Personal YouTube lessons
+
+Mobile link search shows available public lessons and the requesting learner’s shelf for the canonical video ID.
+A learner selects 30 seconds to 12 minutes. The system prepares Watch, Dictation and Shadowing using the
+standard lesson authoring pipeline (translation, vocabulary/grammar notes, IPA, and practice sentence
+selection) without asking for manual authoring settings. English speech or singing must provide usable practice
+sentences and consistent word timing. A translated caption track alone cannot establish the spoken language.
+All YouTube lessons are Free. Publication, channel visibility and private shelf ownership still gate access.
+
+Free and Plus start with two and six new builds per Vietnam calendar day respectively. One pending build
+per learner. Exact reuse, failed builds and cancellations do not cost a creation. Concurrent requests for
+the same video and range share work. Coverage of another range is advisory, including for subranges.
+System limits, rate limits and retry controls apply independently of membership. Completion contributes to
+the normal server-verified practice, progress, mission and reward policies. Creation itself earns nothing.
+
+Each successful build has a private, immutable practice snapshot. Admin reviews grouped submissions by
+video and range. Declining a recommendation leaves private practice intact. Reviewing creates an independent
+editable draft. Only normal Admin publication makes that copy discoverable. Completion and failure notifications
+are addressed to requesting learners only.

@@ -16,6 +16,28 @@ public final class AuthoringContent {
         if (!"DISABLED".equals(options.pronunciationStrategy())) result.add("IPA");
         return result;
     }
+    private static final java.util.regex.Pattern SPACES=java.util.regex.Pattern.compile("(?U)\\s+");
+
+    /** Recompute across persisted batches, including earlier REPEATED decisions after a retry or clip. */
+    public static void limitRepetitions(List<AuthoringSentence> rows,String activity) {
+        boolean dictation="DICTATION".equals(activity);
+        var counts=new HashMap<String,Integer>();
+        for(var row:rows) {
+            boolean manual=row.manualFields.contains(activity);
+            boolean selected=dictation ? row.dictationSelected : row.shadowingSelected;
+            boolean repeated="REPEATED".equals(row.exclusions.get(activity));
+            if(!selected && (manual || !repeated)) continue;
+            if(row.words.isEmpty()) continue;
+            String key=SPACES.matcher(row.text).replaceAll(" ").strip().toLowerCase(Locale.ROOT);
+            int occurrence=counts.merge(key,1,Integer::sum);
+            if(manual) continue;
+            if(occurrence>2) row.exclusions.put(activity,"REPEATED");
+            else if(repeated) row.exclusions.remove(activity);
+            if(dictation) row.dictationSelected=occurrence<=2;
+            else row.shadowingSelected=occurrence<=2;
+        }
+    }
+
     public static int vocabularyLimit(AuthoringLesson lesson) {
         return "CUSTOM".equals(lesson.options.density()) ? lesson.options.vocabularyLimit() : (words(lesson)+74)/75;
     }
@@ -37,7 +59,7 @@ public final class AuthoringContent {
         if ("LEXICAL".equals(feature)) context += "|"+(manualAuto ? (words(lesson)+99)/100 : vocabularyLimit(lesson));
         if ("GRAMMAR".equals(feature)) context += "|"+(manualAuto ? (words(lesson)+249)/250 : grammarLimit(lesson));
         String version = switch (feature) {
-            case "DICTATION", "SHADOWING" -> manual ? "keep-v2" : "keep-v3";
+            case "DICTATION", "SHADOWING" -> manual ? "keep-v2" : "keep-v4";
             case "IPA" -> manual ? "ipa-display-v1" : "ipa-display-v2";
             default -> "content-v1";
         };

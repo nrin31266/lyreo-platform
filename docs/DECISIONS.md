@@ -404,3 +404,11 @@ progress. Drill and review also offer seeking, playback speed and A–B looping.
 The result shows the server's estimated scaled score with the raw section counts. Provenance and
 versioning for an official conversion table remain open. See
 [TOEIC scoring requirements](requirements/grammar-toeic.md#br-toe-001--server-scoring).
+
+## D-043 — Personal YouTube lessons (2026-12-15)
+
+Learners can prepare private exercises from a YouTube range of up to twelve minutes. Plus changes
+the creation allowance only. Public YouTube lessons remain free. A separate editable copy protects
+personal practice history during moderation. Groq word timestamps stay with Groq text. A local
+fallback starts over from the selected audio. See [personal lesson requirements](requirements/lesson.md#fr-lsn-012--personal-youtube-lessons)
+and [pipeline](features/lesson-build.md#personal-youtube-preparation).

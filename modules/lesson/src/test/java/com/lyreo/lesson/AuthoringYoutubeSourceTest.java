@@ -13,7 +13,7 @@ class AuthoringYoutubeSourceTest {
         }
     }
     @Test void rejectsUntrustedHostsAndAmbiguousIdentity() {
-        for (String url : java.util.List.of("https://youtube.com.evil.test/watch?v=Abc_123-xYz",
+        for (String url : java.util.List.of("not-a-url", "//youtu.be/Abc_123-xYz", "https://youtube.com.evil.test/watch?v=Abc_123-xYz",
             "https://evil.test/https://youtu.be/Abc_123-xYz", "file:///Abc_123-xYz",
             "https://user@youtube.com/watch?v=Abc_123-xYz", "https://youtu.be/Abc_123-xYz/extra",
             "https://youtube.com/watch?v=Abc_123-xYz&v=Xyz_123-aBc")) {

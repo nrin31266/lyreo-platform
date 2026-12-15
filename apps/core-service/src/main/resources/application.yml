@@ -101,6 +101,7 @@ lyreo:
   ai-service:
     dev-mock-routes-enabled: ${AI_DEV_MOCK_ROUTES_ENABLED:false}
     base-url: ${AI_SERVICE_BASE_URL:http://localhost:8000}
+    local-speech-url: ${AI_LOCAL_SPEECH_URL:}
     internal-token: ${AI_SERVICE_INTERNAL_TOKEN}
     timeout-seconds: ${AI_SERVICE_TIMEOUT_SECONDS:300}
     confirmed-free-providers: ${AI_CONFIRMED_FREE_PROVIDERS:}

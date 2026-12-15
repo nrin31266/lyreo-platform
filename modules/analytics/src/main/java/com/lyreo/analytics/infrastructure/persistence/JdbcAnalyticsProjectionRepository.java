@@ -750,8 +750,8 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
         AdminDashboardSummary.ContentInventory contentInventory = jdbc.queryForObject(
             """
             SELECT
-                (SELECT COUNT(*)::int FROM lesson l LEFT JOIN lesson_metadata lm ON lm.lesson_id = l.id WHERE lm.deleted_at IS NULL AND l.status = 'PUBLISHED') AS lessons_published,
-                (SELECT COUNT(*)::int FROM lesson l LEFT JOIN lesson_metadata lm ON lm.lesson_id = l.id WHERE lm.deleted_at IS NULL AND l.status <> 'PUBLISHED') AS lessons_draft,
+                (SELECT COUNT(*)::int FROM lesson l LEFT JOIN lesson_metadata lm ON lm.lesson_id = l.id WHERE lm.deleted_at IS NULL AND NOT EXISTS (SELECT FROM lesson_community c WHERE c.lesson_id=l.id) AND l.status = 'PUBLISHED') AS lessons_published,
+                (SELECT COUNT(*)::int FROM lesson l LEFT JOIN lesson_metadata lm ON lm.lesson_id = l.id WHERE lm.deleted_at IS NULL AND NOT EXISTS (SELECT FROM lesson_community c WHERE c.lesson_id=l.id) AND l.status <> 'PUBLISHED') AS lessons_draft,
                 (SELECT COUNT(*)::int FROM curriculum_path WHERE status = 'PUBLISHED') AS paths_published,
                 (SELECT COUNT(*)::int FROM curriculum_path WHERE status <> 'PUBLISHED') AS paths_draft,
                 (SELECT COUNT(*)::int FROM curriculum_enrollment WHERE status = 'ACTIVE') AS enrollments_active,

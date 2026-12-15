@@ -95,7 +95,13 @@ class DatabaseSetupIT {
                 WHERE r.capability='GENERAL_LLM' AND r.enabled AND NOT p.enabled
                   AND p.encrypted_api_key IS NULL AND p.key_last4 IS NULL ORDER BY r.priority
                 """, String.class)).containsExactly("DEEPSEEK:deepseek-flash", "GEMINI:gemini-3.5-flash-lite", "GROQ:openai/gpt-oss-120b");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_capability_route", Integer.class)).isEqualTo(11);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_capability_route", Integer.class)).isEqualTo(12);
+            assertThat(jdbc.queryForObject("""
+                SELECT r.enabled AND NOT p.enabled AND r.config_json->>'personalOnly'='true'
+                  FROM ai_capability_route r JOIN ai_provider p ON p.id=r.provider_id
+                 WHERE p.code='GROQ' AND r.capability='STT' AND r.model='whisper-large-v3-turbo'
+                """, Boolean.class)).isTrue();
+            jdbc.update("UPDATE ai_capability_route SET priority=19 WHERE model='whisper-large-v3-turbo'");
             var disabledTutorProviders = """
                 SELECT p.code FROM ai_capability_route r JOIN ai_provider p ON p.id=r.provider_id
                 WHERE r.capability='TUTOR_LLM' AND NOT r.enabled AND NOT p.enabled
@@ -125,7 +131,8 @@ class DatabaseSetupIT {
             DatabaseSetup.apply(datasource, seed);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM lesson_category", Integer.class)).isEqualTo(24);
             assertThat(jdbc.queryForObject("SELECT name FROM lesson_category WHERE id='20000000-0000-0000-0000-000000000001'", String.class)).isEqualTo("Edited category");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_capability_route", Integer.class)).isEqualTo(11);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_capability_route", Integer.class)).isEqualTo(12);
+            assertThat(jdbc.queryForObject("SELECT priority FROM ai_capability_route WHERE model='whisper-large-v3-turbo'", Integer.class)).isEqualTo(19);
             assertThat(jdbc.queryForObject("SELECT count(*) FROM ai_provider WHERE code='QWEN'", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT encrypted_api_key FROM ai_provider WHERE code='DEEPSEEK' AND enabled", String.class)).isEqualTo("test-ciphertext");
             assertThat(jdbc.queryForObject("SELECT priority FROM ai_capability_route WHERE model='deepseek-flash' AND NOT enabled", Integer.class)).isEqualTo(17);
@@ -133,7 +140,7 @@ class DatabaseSetupIT {
             assertThat(jdbc.queryForObject("SELECT encrypted_api_key FROM ai_provider WHERE code='AZURE_SPEECH' AND enabled", String.class))
                 .isEqualTo("azure-test-ciphertext");
             assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank", String.class))
-                .containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009", "010", "011", "012", "013", "014", "015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026");
+                .containsExactly("001", "002", "003", "004", "005", "006", "007", "008", "009", "010", "011", "012", "013", "014", "015", "016", "017", "018", "019", "020", "021", "022", "023", "024", "025", "026", "027", "028", "029");
         }
     }
 

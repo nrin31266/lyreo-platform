@@ -23,6 +23,7 @@ export type SheetProps = {
   closeLabel?: string;
   children: ReactNode;
   footer?: ReactNode;
+  headerAction?: ReactNode;
   scrollable?: boolean;
   className?: string;
   contentClassName?: string;
@@ -33,7 +34,7 @@ export type SheetProps = {
 
 type SheetSnapshot = Pick<
   SheetProps,
-  'title' | 'closeLabel' | 'children' | 'footer' | 'scrollable' | 'className' | 'contentClassName' | 'heightPercent' | 'maxWidth'
+  'title' | 'closeLabel' | 'children' | 'footer' | 'headerAction' | 'scrollable' | 'className' | 'contentClassName' | 'heightPercent' | 'maxWidth'
 >;
 
 export function Sheet({
@@ -43,6 +44,7 @@ export function Sheet({
   closeLabel = 'Close',
   children,
   footer,
+  headerAction,
   scrollable = true,
   className,
   contentClassName,
@@ -65,6 +67,7 @@ export function Sheet({
     closeLabel,
     children,
     footer,
+    headerAction,
     scrollable,
     className,
     contentClassName,
@@ -183,13 +186,15 @@ export function Sheet({
                         <Text variant="h2">{active.title}</Text>
                       </View>
                     ) : null}
-                    <IconButton
-                      accessibilityLabel={active.closeLabel ?? 'Close'}
-                      variant="surface"
-                      icon={<Icon icon={X} tone="muted" />}
-                      onPress={close}
-                      className="ml-auto"
-                    />
+                    <View className="ml-auto flex-row items-center gap-1.5">
+                      {active.headerAction}
+                      <IconButton
+                        accessibilityLabel={active.closeLabel ?? 'Close'}
+                        variant="surface"
+                        icon={<Icon icon={X} tone="muted" />}
+                        onPress={close}
+                      />
+                    </View>
                   </View>
                 </View>
               </GestureDetector>

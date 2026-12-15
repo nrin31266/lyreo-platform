@@ -34,6 +34,21 @@ it('explains activity exceptions and allows overrides for suggestions only',asyn
  fireEvent.click(shadowing);
  expect(change).toHaveBeenCalledWith({shadowingSelected:true});
 });
+it('explains name and repetition suggestions without locking either activity',async()=>{
+ const change=vi.fn();
+ await provider(<SentenceContentEditor sentence={{...sentence,exclusions:{DICTATION:'NAME_ONLY',SHADOWING:'REPEATED'}}}
+   options={defaultContentOptions} disabled={false} showIpa={false} onChange={change}/>);
+ const dictation=screen.getByRole('checkbox',{name:'Dictation'});
+ const shadowing=screen.getByRole('checkbox',{name:'Shadowing'});
+ expect(dictation).toHaveAccessibleDescription('Isolated names with little practice value');
+ expect(shadowing).toHaveAccessibleDescription('Already selected twice for this activity');
+ expect(screen.getByRole('button',{name:'Isolated names with little practice value'})).toBeVisible();
+ expect(screen.getByRole('button',{name:'Already selected twice for this activity'})).toBeVisible();
+ fireEvent.click(dictation);
+ fireEvent.click(shadowing);
+ expect(change).toHaveBeenCalledWith({dictationSelected:true});
+ expect(change).toHaveBeenCalledWith({shadowingSelected:true});
+});
 it('shows the exact IPA issue and lets the editor dismiss it after reviewing',async()=>{
  const change=vi.fn();
  await provider(<SentenceContentEditor sentence={{...sentence,ipaRaw:'original IPA',ipaAccent:'UK',

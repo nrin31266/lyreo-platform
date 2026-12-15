@@ -326,7 +326,7 @@ it("shows one truthful lifecycle badge and keeps deleted or processing lessons p
 });
 
 it("shows the Plus badge in the lesson list and edits access through a single switch", async () => {
-  const plusLesson = { ...lesson, accessMode: "FEATURE" as const, version: 3 };
+  const plusLesson = { ...lesson, sourceType: "TEXT", accessMode: "FEATURE" as const, version: 3 };
   vi.mocked(api.fetchLessons).mockResolvedValue({ items: [plusLesson], total: 1, page: 0, size: 20 });
   vi.mocked(api.saveLessonAccess).mockResolvedValue({ ...plusLesson, accessMode: "PUBLIC" });
   show(<LessonsPage />);
@@ -347,4 +347,11 @@ it("shows the Plus badge in the lesson list and edits access through a single sw
   expect(api.saveLessonAccess).toHaveBeenCalledWith("lesson-a", {
     accessMode: "PUBLIC", requiredFeatureKey: null, version: 3,
   });
+});
+
+it("does not offer paid access when editing YouTube metadata", async () => {
+  vi.mocked(api.fetchLessons).mockResolvedValue({ items: [{...lesson,sourceType:"YOUTUBE"}], total: 1, page: 0, size: 20 });
+  show(<LessonsPage />);
+  await userEvent.click(await screen.findByRole("button", { name: "Edit information and categories" }));
+  expect(within(screen.getByRole("dialog")).queryByRole("switch",{name:"Require Lyreo Plus"})).toBeNull();
 });
