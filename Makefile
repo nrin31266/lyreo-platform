@@ -195,7 +195,10 @@ core:
 	@set -a; . ./apps/core-service/.env; set +a; python3 scripts/core_dev.py
 
 ai:
-	cd apps/ai-service && set -a && . ./.env && set +a && uv run --locked uvicorn app.main:app --reload --port 8000
+	cd apps/ai-service && set -a && . ./.env && set +a && \
+	  cuda_libs=$$(.venv/bin/python -c 'from pathlib import Path; import sysconfig; root = Path(sysconfig.get_path("purelib")); print(":".join(str(p) for p in (root / "nvidia/cublas/lib", root / "nvidia/cudnn/lib") if p.is_dir()))') && \
+	  if [ -n "$$cuda_libs" ]; then export LD_LIBRARY_PATH="$$cuda_libs$${LD_LIBRARY_PATH:+:$$LD_LIBRARY_PATH}"; fi && \
+	  uv run --locked uvicorn app.main:app --reload --port 8000
 
 # CTranslate2 resolves the CUDA libraries installed with PyTorch at process startup.
 ai-local:
