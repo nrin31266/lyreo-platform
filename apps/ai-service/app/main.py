@@ -105,6 +105,13 @@ def is_mock() -> bool:
     return cfg.ai_runtime_mode.lower() == 'mock'
 
 
+def _should_mock(provider: str, credential: str | None, *local_providers: str) -> bool:
+    if not is_mock():
+        return False
+    has_live_credential = bool(credential and credential.strip())
+    return provider.upper() in local_providers or not has_live_credential
+
+
 def _require_provider_credential(value: str | None) -> str:
     # 401 is intentionally route-fallback-safe in the Java adapter. A missing provider secret is
     # deployment/runtime configuration failure, not an invalid learner lesson payload.
@@ -118,9 +125,9 @@ async def stt(
     req: ExecuteRequest,
     x_lyreo_provider_credential: str | None = Header(default=None),
 ):
-    if is_mock():
-        return await mock.stt(req)
     provider = req.provider.upper()
+    if _should_mock(provider, x_lyreo_provider_credential, 'LOCAL_WHISPERX'):
+        return await mock.stt(req)
     if provider == 'LOCAL_WHISPERX':
         return await whisperx.stt(req)
     if provider == 'GROQ':
@@ -143,9 +150,9 @@ async def tts(
     req: ExecuteRequest,
     x_lyreo_provider_credential: str | None = Header(default=None),
 ):
-    if is_mock():
-        return await mock.tts(req)
     provider = req.provider.upper()
+    if _should_mock(provider, x_lyreo_provider_credential, 'LOCAL_KOKORO', 'KOKORO'):
+        return await mock.tts(req)
     if provider in {'LOCAL_KOKORO', 'KOKORO'}:
         return await kokoro.tts(req)
     if provider == 'GEMINI':
@@ -183,7 +190,7 @@ async def judge(
     req: ExecuteRequest,
     x_lyreo_provider_credential: str | None = Header(default=None),
 ):
-    if is_mock():
+    if _should_mock(req.provider, x_lyreo_provider_credential):
         return await mock.judge(req)
     if req.provider.upper() == 'GEMINI':
         return await gemini.judge(req, _require_provider_credential(x_lyreo_provider_credential))
@@ -219,8 +226,7 @@ async def llm(
     x_lyreo_provider_credential: str | None = Header(default=None),
 ):
     provider = req.provider.upper()
-    has_live_credential = bool(x_lyreo_provider_credential and x_lyreo_provider_credential.strip())
-    if is_mock() and (provider == 'DEV_MOCK' or not has_live_credential):
+    if _should_mock(provider, x_lyreo_provider_credential, 'DEV_MOCK'):
         return await mock.llm(req, x_lyreo_provider_credential)
 
     credential = _require_provider_credential(x_lyreo_provider_credential)

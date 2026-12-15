@@ -310,3 +310,51 @@ def test_llm_runs_live_when_credential_is_supplied_for_tutor_provider(monkeypatc
     )
     assert dev_mock.status_code == 200
     assert dev_mock.json()["metadata"]["runtime"] == "mock"
+
+
+def test_stt_runs_live_for_groq_when_credential_is_supplied(monkeypatch):
+    async def fake_transcribe(self, req, credential):
+        return ExecuteResponse(
+            invocation_id=req.invocation_id,
+            provider=req.provider,
+            model=req.model,
+            output={"text": f"live:{credential[:4]}", "segments": [], "timestamps": []},
+            metadata={"provider": "GROQ"},
+        )
+
+    monkeypatch.setattr("app.main.GroqProvider.transcribe", fake_transcribe)
+    live = client.post(
+        "/v1/stt",
+        headers={**AUTH, "X-Lyreo-Provider-Credential": "gsk-live-secret"},
+        json=request(
+            provider="GROQ",
+            model="whisper-large-v3-turbo",
+            input={"audio_url": "https://example.invalid/audio.wav"},
+        ),
+    )
+    assert live.status_code == 200
+    assert live.json()["output"]["text"] == "live:gsk-"
+
+    no_cred = client.post(
+        "/v1/stt",
+        headers=AUTH,
+        json=request(
+            provider="GROQ",
+            model="whisper-large-v3-turbo",
+            input={"audio_url": "https://example.invalid/audio.wav"},
+        ),
+    )
+    assert no_cred.status_code == 200
+    assert no_cred.json()["metadata"]["runtime"] == "mock"
+
+    local_mock = client.post(
+        "/v1/stt",
+        headers={**AUTH, "X-Lyreo-Provider-Credential": "ignored"},
+        json=request(
+            provider="LOCAL_WHISPERX",
+            model="small.en",
+            input={"audio_url": "https://example.invalid/audio.wav"},
+        ),
+    )
+    assert local_mock.status_code == 200
+    assert local_mock.json()["metadata"]["runtime"] == "mock"
