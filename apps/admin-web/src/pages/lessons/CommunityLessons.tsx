@@ -489,9 +489,8 @@ export function CommunityLessons() {
 }
 
 type Limits = Record<string, number | boolean>;
+const PLAN_MANAGED_LIMIT_KEYS = new Set(["free", "plus"]);
 const NUMERIC_LIMIT_ORDER = [
-  "free",
-  "plus",
   "queue",
   "hourlyMinutes",
   "dailyMinutes",
@@ -527,7 +526,10 @@ export function LessonProcessingLimits() {
       (key) => [key, current[key] as number] as const,
     ),
     ...entries.filter(
-      ([key, value]) => typeof value === "number" && !NUMERIC_LIMIT_ORDER.includes(key),
+      ([key, value]) =>
+        typeof value === "number" &&
+        !PLAN_MANAGED_LIMIT_KEYS.has(key) &&
+        !NUMERIC_LIMIT_ORDER.includes(key),
     ) as Array<[string, number]>,
   ];
   const booleanEntries = [

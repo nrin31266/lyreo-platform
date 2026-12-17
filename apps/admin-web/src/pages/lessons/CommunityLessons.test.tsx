@@ -196,15 +196,17 @@ describe("LessonProcessingLimits", () => {
     expect(api).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "YouTube lesson processing" }));
-    const freeInput = await screen.findByLabelText("Free creations per day");
-    expect(freeInput).toHaveValue(2);
+    const queueInput = await screen.findByLabelText("Queue capacity");
+    expect(queueInput).toHaveValue(50);
+    expect(screen.queryByLabelText("Free creations per day")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Plus creations per day")).not.toBeInTheDocument();
 
     const groqSwitch = screen.getByRole("switch", { name: "Groq Full" });
     expect(groqSwitch).toBeChecked();
     const captionsSwitch = screen.getByRole("switch", { name: "Manual English captions" });
     expect(captionsSwitch).toBeChecked();
 
-    fireEvent.change(freeInput, { target: { value: "3" } });
+    fireEvent.change(queueInput, { target: { value: "60" } });
     fireEvent.click(groqSwitch);
     fireEvent.click(captionsSwitch);
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -214,10 +216,13 @@ describe("LessonProcessingLimits", () => {
         "/api/v1/admin/community-lessons/limits",
         expect.objectContaining({
           method: "PUT",
-          body: expect.stringContaining('"captions":false'),
+          body: expect.stringContaining('"queue":60'),
         }),
       ),
     );
+    const putCall = vi.mocked(api).mock.calls.find(([, init]) => init?.method === "PUT");
+    const savedPayload = JSON.parse(String(putCall?.[1]?.body));
+    expect(savedPayload).toMatchObject({ free: 2, plus: 6, queue: 60, captions: false, groq: false });
     expect(await screen.findByText("Changes saved")).toBeVisible();
   });
 });

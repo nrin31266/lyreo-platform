@@ -114,3 +114,27 @@ export async function updateGrammarAccess(
     }),
   });
 }
+
+export type PersonalLessonLimits = {
+  free: number;
+  plus: number;
+  queue: number;
+  hourlyMinutes: number;
+  dailyMinutes: number;
+  reservePercent: number;
+  maxWaitHours: number;
+  groq: boolean;
+  local: boolean;
+  captions: boolean;
+};
+
+export async function fetchPersonalLessonLimits(signal?: AbortSignal) {
+  return api<PersonalLessonLimits>('/api/v1/admin/community-lessons/limits', { signal });
+}
+
+export async function updatePersonalLessonLimits(limits: PersonalLessonLimits) {
+  return api<PersonalLessonLimits>('/api/v1/admin/community-lessons/limits', {
+    method: 'PUT',
+    body: JSON.stringify(limits),
+  });
+}

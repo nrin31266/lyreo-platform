@@ -61,8 +61,10 @@ import type { LessonPage } from '@/pages/lessons/catalog.api';
 import {
   fetchAdminGrammarPage,
   fetchAdminToeicPage,
+  fetchPersonalLessonLimits,
   fetchVocabularyPacks,
   updateGrammarAccess,
+  updatePersonalLessonLimits,
   updateToeicAccess,
   updateVocabularyPackAccess,
   type GrammarCatalogPage,
@@ -75,6 +77,7 @@ type AccessFilter = 'ALL' | 'PUBLIC' | 'FEATURE';
 
 type QuotaPair = {
   featureKey: string;
+  source?: 'entitlement' | 'personal-lessons';
   free?: QuotaPolicy;
   plus?: QuotaPolicy;
 };
@@ -132,6 +135,11 @@ export function PlansPage() {
     queryFn: ({ signal }) => fetchEntitlementQuotas(signal),
   });
 
+  const personalLimitsQuery = useQuery({
+    queryKey: ['community-limits'],
+    queryFn: ({ signal }) => fetchPersonalLessonLimits(signal),
+  });
+
   const lessonsQuery = useQuery({
     queryKey: ['admin-plans-lessons', matrixPage, matrixQuery, accessFilter],
     queryFn: ({ signal }) => {
@@ -185,13 +193,36 @@ export function PlansPage() {
   const quotaPairs = useMemo<QuotaPair[]>(() => {
     const map = new Map<string, QuotaPair>();
     for (const q of quotasQuery.data ?? []) {
-      const entry = map.get(q.featureKey) ?? { featureKey: q.featureKey };
+      const entry = map.get(q.featureKey) ?? { featureKey: q.featureKey, source: 'entitlement' as const };
       if (q.tier === 'PLUS') entry.plus = q;
       else entry.free = q;
       map.set(q.featureKey, entry);
     }
+    const personal = personalLimitsQuery.data;
+    if (personal && !map.has('lesson.youtube.create')) {
+      map.set('lesson.youtube.create', {
+        featureKey: 'lesson.youtube.create',
+        source: 'personal-lessons',
+        free: {
+          featureKey: 'lesson.youtube.create',
+          tier: 'FREE',
+          limitType: 'PERIOD_USAGE',
+          periodUnit: 'DAY',
+          maxAmount: personal.free,
+          policyVersion: 'community-v1',
+        },
+        plus: {
+          featureKey: 'lesson.youtube.create',
+          tier: 'PLUS',
+          limitType: 'PERIOD_USAGE',
+          periodUnit: 'DAY',
+          maxAmount: personal.plus,
+          policyVersion: 'community-v1',
+        },
+      });
+    }
     return Array.from(map.values()).sort((a, b) => a.featureKey.localeCompare(b.featureKey));
-  }, [quotasQuery.data]);
+  }, [personalLimitsQuery.data, quotasQuery.data]);
 
   const filteredVocab = useMemo(() => {
     const q = matrixQuery.trim().toLowerCase();
@@ -214,6 +245,18 @@ export function PlansPage() {
   const quotaMutation = useMutation({
     mutationFn: async () => {
       if (!pairEditing) throw new Error('No feature selected');
+      const freeValue = Math.max(0, Math.round(Number(freeMaxAmount) || 0));
+      const plusValue = Math.max(0, Math.round(Number(plusMaxAmount) || 0));
+      if (pairEditing.source === 'personal-lessons') {
+        const current = personalLimitsQuery.data;
+        if (!current) throw new Error('Personal lesson limits not loaded');
+        await updatePersonalLessonLimits({
+          ...current,
+          free: freeValue,
+          plus: plusValue,
+        });
+        return;
+      }
       const ops: Promise<QuotaPolicy>[] = [];
       if (pairEditing.free) {
         ops.push(
@@ -222,7 +265,7 @@ export function PlansPage() {
             tier: 'FREE',
             limitType: quotaLimitType,
             periodUnit: quotaPeriodUnit,
-            maxAmount: Math.max(0, Number(freeMaxAmount) || 0),
+            maxAmount: freeValue,
             policyVersion: pairEditing.free.policyVersion,
           }),
         );
@@ -234,7 +277,7 @@ export function PlansPage() {
             tier: 'PLUS',
             limitType: quotaLimitType,
             periodUnit: quotaPeriodUnit,
-            maxAmount: Math.max(0, Number(plusMaxAmount) || 0),
+            maxAmount: plusValue,
             policyVersion: pairEditing.plus.policyVersion,
           }),
         );
@@ -243,7 +286,10 @@ export function PlansPage() {
     },
     onSuccess: async () => {
       setPairEditing(null);
-      await queryClient.invalidateQueries({ queryKey: ['admin-entitlement-quotas'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-entitlement-quotas'] }),
+        queryClient.invalidateQueries({ queryKey: ['community-limits'] }),
+      ]);
     },
   });
 
@@ -388,6 +434,7 @@ export function PlansPage() {
   });
 
   function openPairEditor(pair: QuotaPair) {
+    quotaMutation.reset();
     const sample = pair.free ?? pair.plus;
     setPairEditing(pair);
     setFreeMaxAmount(String(pair.free?.maxAmount ?? 0));
@@ -462,13 +509,14 @@ export function PlansPage() {
             </CardHeader>
             <CardContent>
               <CatalogError
-                error={quotasQuery.error || featuresQuery.error}
+                error={quotasQuery.error || featuresQuery.error || personalLimitsQuery.error}
                 retry={() => {
                   void quotasQuery.refetch();
                   void featuresQuery.refetch();
+                  void personalLimitsQuery.refetch();
                 }}
               />
-              {quotasQuery.isPending ? (
+              {quotasQuery.isPending || personalLimitsQuery.isPending ? (
                 <Skeleton className="h-64 w-full" />
               ) : (
                 <Table>
@@ -998,45 +1046,49 @@ export function PlansPage() {
           </DialogHeader>
           <CatalogError error={quotaMutation.error} />
           <div className="grid gap-3">
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1">
-                <Label>{t('rewardsConsole.columns.limitType')}</Label>
-                <Select value={quotaLimitType} onValueChange={setQuotaLimitType}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {quotaLimitTypes.map((lt) => (
-                      <SelectItem key={lt} value={lt}>
-                        {t(`plansConsole.limitTypes.${lt}`, { defaultValue: lt })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+            {pairEditing?.source !== 'personal-lessons' ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-1">
+                  <Label>{t('rewardsConsole.columns.limitType')}</Label>
+                  <Select value={quotaLimitType} onValueChange={setQuotaLimitType}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {quotaLimitTypes.map((lt) => (
+                        <SelectItem key={lt} value={lt}>
+                          {t(`plansConsole.limitTypes.${lt}`, { defaultValue: lt })}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid gap-1">
+                  <Label>{t('rewardsConsole.columns.period')}</Label>
+                  <Select value={quotaPeriodUnit} onValueChange={setQuotaPeriodUnit}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {quotaPeriodUnits.map((pu) => (
+                        <SelectItem key={pu} value={pu}>
+                          {t(`plansConsole.periods.${pu}`, { defaultValue: pu })}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div className="grid gap-1">
-                <Label>{t('rewardsConsole.columns.period')}</Label>
-                <Select value={quotaPeriodUnit} onValueChange={setQuotaPeriodUnit}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {quotaPeriodUnits.map((pu) => (
-                      <SelectItem key={pu} value={pu}>
-                        {t(`plansConsole.periods.${pu}`, { defaultValue: pu })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
+            ) : null}
             <div className="grid gap-3 sm:grid-cols-2">
               {pairEditing?.free ? (
                 <div className="grid gap-1">
-                  <Label>{t('plansConsole.freeQuota')}</Label>
+                  <Label htmlFor="free-quota-input">{t('plansConsole.freeQuota')}</Label>
                   <Input
+                    id="free-quota-input"
                     type="number"
                     min={0}
+                    max={pairEditing.source === 'personal-lessons' ? 100 : undefined}
                     value={freeMaxAmount}
                     onChange={(e) => setFreeMaxAmount(e.target.value)}
                   />
@@ -1044,10 +1096,12 @@ export function PlansPage() {
               ) : null}
               {pairEditing?.plus ? (
                 <div className="grid gap-1">
-                  <Label>{t('plansConsole.plusQuota')}</Label>
+                  <Label htmlFor="plus-quota-input">{t('plansConsole.plusQuota')}</Label>
                   <Input
+                    id="plus-quota-input"
                     type="number"
                     min={0}
+                    max={pairEditing.source === 'personal-lessons' ? 100 : undefined}
                     value={plusMaxAmount}
                     onChange={(e) => setPlusMaxAmount(e.target.value)}
                   />

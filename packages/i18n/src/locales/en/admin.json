@@ -45,8 +45,6 @@
     "reject": "Decline",
     "open": "Review",
     "settings": "YouTube lesson processing",
-    "free": "Free creations per day",
-    "plus": "Plus creations per day",
     "queue": "Queue capacity",
     "hourlyMinutes": "Groq minutes per hour",
     "dailyMinutes": "Groq minutes per day",
