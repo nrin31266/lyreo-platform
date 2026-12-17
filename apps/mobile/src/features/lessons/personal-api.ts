@@ -357,6 +357,12 @@ export function unsavePersonalLesson(client: ApiClient, lessonId: string): Promi
   });
 }
 
+export function removePersonalLesson(client: ApiClient, lessonId: string): Promise<void> {
+  return client.request<void>(`/api/v1/lessons/mine/${lessonId}`, {
+    method: 'DELETE',
+  });
+}
+
 export function cancelPersonalLesson(client: ApiClient, lessonId: string): Promise<void> {
   return client.request<void>(`/api/v1/lessons/mine/${lessonId}/cancel`, {
     method: 'POST',

@@ -52,6 +52,13 @@
     "originSaved": "Đã lưu",
     "bookmarkSave": "Lưu vào Bài của tôi",
     "bookmarkRemove": "Bỏ lưu khỏi Bài của tôi",
+    "remove": "Xoá khỏi Bài của tôi",
+    "removeConfirm": "Xoá",
+    "removeFailedTitle": "Xoá bài bị lỗi?",
+    "removeFailedBody": "Bài học chưa tạo thành công sẽ được gỡ khỏi danh sách Bài của tôi.",
+    "removeReadyTitle": "Xoá khỏi Bài của tôi?",
+    "removeReadyBody": "Bài học sẽ được gỡ khỏi danh sách Bài của tôi. Hạn mức tạo bài trong ngày không thay đổi.",
+    "removeError": "Không thể xoá bài học lúc này. Vui lòng thử lại.",
     "stages": {
       "AUDIO": "Tải âm thanh",
       "TRANSCRIPT": "Nhận dạng lời nói",

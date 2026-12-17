@@ -28,7 +28,7 @@ public class PersonalLessonCompletion {
         var recipients=jdbc.query("""
             SELECT j.lesson_id, s.learner_id FROM lesson_authoring_job j JOIN lesson_community_state c USING(lesson_id)
             JOIN lesson_shelf s USING(lesson_id)
-            WHERE j.job_id=:job AND ((c.state='READY' AND (j.operation='CONTENT' OR NOT EXISTS(SELECT FROM lesson_authoring_job x WHERE x.lesson_id=j.lesson_id AND x.operation='CONTENT'))) OR c.active_job_id=:job)
+            WHERE j.job_id=:job AND s.removed_at IS NULL AND ((c.state='READY' AND (j.operation='CONTENT' OR NOT EXISTS(SELECT FROM lesson_authoring_job x WHERE x.lesson_id=j.lesson_id AND x.operation='CONTENT'))) OR c.active_job_id=:job)
             """,Map.of("job",event.jobId()),(r,n)->new Recipient(r.getObject("lesson_id",UUID.class),r.getObject("learner_id",UUID.class)));
         for(var row:recipients) events.publishEvent(new PersonalLessonProcessed(event.jobId(),row.lessonId(),row.learnerId(),success));
     }

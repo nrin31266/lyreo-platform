@@ -355,3 +355,29 @@ it("does not offer paid access when editing YouTube metadata", async () => {
   await userEvent.click(await screen.findByRole("button", { name: "Edit information and categories" }));
   expect(within(screen.getByRole("dialog")).queryByRole("switch",{name:"Require Lyreo Plus"})).toBeNull();
 });
+
+it("applies compact lesson filters and clears active filters in one click", async () => {
+  vi.mocked(api.fetchLessons).mockResolvedValue({ items: [lesson], total: 1, page: 0, size: 20 });
+  show(<LessonsPage />);
+
+  await screen.findByRole("row", { name: /A lesson/ });
+  expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole("combobox", { name: "All levels" }));
+  await userEvent.click(screen.getByRole("option", { name: "B1" }));
+
+  await waitFor(() =>
+    expect(vi.mocked(api.fetchLessons)).toHaveBeenLastCalledWith(
+      expect.objectContaining({}),
+      expect.anything(),
+    ),
+  );
+  const lastParams = vi.mocked(api.fetchLessons).mock.calls.at(-1)?.[0] as URLSearchParams;
+  expect(lastParams.get("cefr")).toBe("B1");
+
+  const clearButton = await screen.findByRole("button", { name: "Clear filters" });
+  await userEvent.click(clearButton);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Clear filters" })).not.toBeInTheDocument());
+  const clearedParams = vi.mocked(api.fetchLessons).mock.calls.at(-1)?.[0] as URLSearchParams;
+  expect(clearedParams.get("cefr")).toBeNull();
+});

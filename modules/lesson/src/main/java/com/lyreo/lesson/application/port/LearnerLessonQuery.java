@@ -278,6 +278,7 @@ public interface LearnerLessonQuery {
         List<AuthoringSentence.IpaReviewIssue> ipaReviewIssues,
         List<AuthoringSentence.Hint> hints,
         List<DictationMaskingPolicy.EntitySpan> entitySpans,
+        boolean properNounsResolved,
         String translation,
         String ipa,
         String ipaAccent,

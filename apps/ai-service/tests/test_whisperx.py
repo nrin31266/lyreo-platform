@@ -148,3 +148,59 @@ def test_whisperx_fast_short_turn_keeps_asr_loaded_and_uses_greedy_decode(monkey
     res = asyncio.run(runtime.stt(req))
     assert res.output['text'] == 'Hello, table for two.'
     assert unloaded == []
+
+
+def test_whisperx_caches_tiny_language_detector_across_detect_only_calls(monkeypatch):
+    created = []
+
+    class FakeTinyModel:
+        def transcribe(self, waveform, beam_size=1):
+            return iter([]), SimpleNamespace(language='en', language_probability=0.95)
+
+    def fake_whisper_model(name, **kwargs):
+        created.append((name, kwargs))
+        return FakeTinyModel()
+
+    monkeypatch.setitem(sys.modules, 'faster_whisper', SimpleNamespace(WhisperModel=fake_whisper_model))
+    runtime = WhisperXRuntime(Settings(_env_file=None, whisperx_device='cpu'))
+    monkeypatch.setattr(runtime, '_audio', AsyncMock(return_value=[0.0] * (10 * 16_000)))
+    req = ExecuteRequest(
+        invocation_id='detect-1',
+        provider='LOCAL_WHISPERX',
+        model='small.en',
+        input={'audio_url': 'https://media.example/a.wav'},
+        options={'language': 'auto', 'detect_only': True},
+    )
+    first = asyncio.run(runtime.stt(req))
+    second = asyncio.run(runtime.stt(req))
+    assert first.output == {'language': 'en'}
+    assert second.output == {'language': 'en'}
+    assert len(created) == 1
+
+
+def test_whisperx_music_fallback_triggers_on_low_word_density_clips(monkeypatch):
+    class FakeModel:
+        model = SimpleNamespace(model_is_loaded=True)
+
+        def transcribe(self, waveform, **options):
+            assert options['vad_filter'] is False
+            return iter([SimpleNamespace(text='We do not talk anymore like we used to do', start=0.1, end=10.0)]), None
+
+        def unload_model(self, to_cpu=True):
+            return None
+
+    class FakePipeline:
+        model = FakeModel()
+
+        def transcribe(self, *args, **kwargs):
+            # 18 words over 180s should fall back because word density is far below speech expectations.
+            return {'segments': [{'text': ' '.join(['yeah'] * 18), 'start': 1.0, 'end': 5.0}]}
+
+    monkeypatch.setitem(sys.modules, 'whisperx', SimpleNamespace(
+        load_model=lambda *args, **kwargs: FakePipeline(),
+    ))
+    runtime = WhisperXRuntime(Settings(_env_file=None, whisperx_device='cpu'))
+    # 180s waveform -> 6 x 30s windows -> non-VAD returns 60 words > 18 words from Silero VAD.
+    result = runtime._transcribe([0.0] * (180 * 16_000))
+    assert len(result) == 6
+    assert sum(len(seg['text'].split()) for seg in result) > 18

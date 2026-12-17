@@ -613,6 +613,104 @@ it('YouTubePlayer detects bridge ad signal despite main-video metadata and prese
   }
 });
 
+it('YouTubePlayer stays mounted and ready across transient offline flickers without reloading the WebView', async () => {
+  const onControllerChange = jest.fn();
+  const view = await render(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={0}
+      sourceEndMs={30000}
+      isOffline={false}
+      onControllerChange={onControllerChange}
+    />,
+  );
+  await act(async () => {
+    (mockYoutubeIframeProps.at(-1)?.onReady as () => void)();
+  });
+  const readyCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+  expect(readyCtrl.isLoading).toBe(false);
+
+  await view.rerender(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={0}
+      sourceEndMs={30000}
+      isOffline
+      onControllerChange={onControllerChange}
+    />,
+  );
+  expect(view.getByText('media.youtubeOffline')).toBeTruthy();
+  expect(view.getByTestId('mock-youtube-iframe')).toBeTruthy();
+
+  await view.rerender(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={0}
+      sourceEndMs={30000}
+      isOffline={false}
+      onControllerChange={onControllerChange}
+    />,
+  );
+  expect(view.queryByText('media.youtubeOffline')).toBeNull();
+  const recoveredCtrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+  expect(recoveredCtrl.isLoading).toBe(false);
+  expect(view.getByTestId('mock-youtube-iframe')).toBeTruthy();
+  await view.unmount();
+});
+
+it('YouTubePlayer resumes playback and seeks back to target sentence after Skip Ad transient PAUSED', async () => {
+  jest.useFakeTimers();
+  mockGetYouTubeDuration.mockResolvedValue(293);
+  mockGetYouTubeTime.mockResolvedValue(0);
+  mockGetYouTubeVideoUrl.mockResolvedValue('https://www.youtube.com/watch?v=abc123');
+  const onControllerChange = jest.fn();
+  const view = await render(
+    <YouTubePlayer
+      videoId="abc123"
+      sourceStartMs={0}
+      sourceEndMs={293000}
+      onControllerChange={onControllerChange}
+    />,
+  );
+  try {
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onReady as () => void)();
+    });
+    const ctrl = onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController;
+    await act(async () => {
+      ctrl.seekTo(12340);
+      ctrl.play();
+    });
+    mockYouTubeSeekTo.mockClear();
+
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onPlaybackQualityChange as (q: string) => void)('__lyreo_ad:1');
+    });
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).isAdPlaying).toBe(true);
+
+    // Advance past command/seek grace windows (typical 5s ad before Skip Ad becomes clickable).
+    await act(async () => {
+      jest.advanceTimersByTime(2000);
+    });
+
+    // YouTube emits a PAUSED event when the user taps Skip Ad before switching back to the main video.
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onChangeState as (state: string) => void)('paused');
+    });
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(false);
+
+    await act(async () => {
+      (mockYoutubeIframeProps.at(-1)?.onPlaybackQualityChange as (q: string) => void)('__lyreo_ad:0');
+    });
+    expect((onControllerChange.mock.calls.at(-1)?.[0] as PlaybackController).isAdPlaying).toBe(false);
+    expect(mockYouTubeSeekTo).toHaveBeenCalledWith(12.34, true);
+    expect(mockYoutubeIframeProps.at(-1)?.play).toBe(true);
+  } finally {
+    await view.unmount();
+    jest.useRealTimers();
+  }
+});
+
 it('keeps the locked thumbnail label accessible in the compact image presentation', async () => {
   const view = await render(<AuthImage locked compactFallback />);
   expect(view.getByLabelText('media.lockedCover')).toBeTruthy();

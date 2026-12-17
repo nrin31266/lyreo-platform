@@ -190,7 +190,7 @@ public class LessonAuthoringService {
             if(old!=null) {
                 sentence.coarseStartMs=old.coarseStartMs;sentence.coarseEndMs=old.coarseEndMs;
                 sentence.translation=old.translation;sentence.vocabulary=old.vocabulary;sentence.grammar=old.grammar;
-                sentence.hints=old.hints;sentence.notes=old.notes;sentence.thoughtGroups=old.thoughtGroups;
+                sentence.hints=old.hints;sentence.properNounsResolved=old.properNounsResolved;sentence.notes=old.notes;sentence.thoughtGroups=old.thoughtGroups;
                 sentence.dictationPriority=old.dictationPriority;sentence.shadowingPriority=old.shadowingPriority;
                 sentence.dictationEligible=old.dictationEligible;sentence.shadowingEligible=old.shadowingEligible;
                 sentence.dictationSelected=old.dictationSelected;sentence.shadowingSelected=old.shadowingSelected;
@@ -496,11 +496,23 @@ public class LessonAuthoringService {
         repository.publish(lesson);return lesson;
     }
     @Transactional public AuthoringLesson duplicate(UUID id,long revision) {
+        return copyLesson(id,revision," (copy)",false);
+    }
+
+    @Transactional public AuthoringLesson duplicateForCommunityPublish(UUID id,long revision,UUID actor) {
+        var copy=copyLesson(id,revision,"",true);
+        return publish(copy.id,copy.revision,actor);
+    }
+
+    private AuthoringLesson copyLesson(UUID id,long revision,String titleSuffix,boolean autoReviewed) {
         var lesson=find(id,true);if(lesson.revision!=revision) throw new StateConflictException("Lesson changed before duplication");requireNoActiveJob(lesson);
         if(lesson.timingEvidence.containsKey("sliceParent")) lesson.timingEvidence=Map.of();
-        UUID original=lesson.id;lesson.id=UUID.randomUUID();lesson.title=automaticTitle(lesson.title+" (copy)");lesson.automaticTitle=false;
+        UUID original=lesson.id;lesson.id=UUID.randomUUID();lesson.title=automaticTitle(lesson.title+titleSuffix);lesson.automaticTitle=false;
         lesson.revision=0;lesson.publishedAt=null;lesson.publishedBy=null;lesson.activeJobId=null;lesson.autoContinue=false;lesson.jobs=List.of();
-        lesson.approvedRevision=null;lesson.karaokeReviewedRevision=null;lesson.semanticRevision=null;lesson.status="CONTENT_REVIEW";
+        lesson.approvedRevision=autoReviewed ? lesson.transcriptRevision : null;
+        lesson.karaokeReviewedRevision=autoReviewed ? lesson.transcriptRevision : null;
+        lesson.semanticRevision=autoReviewed ? 0L : null;
+        lesson.status="CONTENT_REVIEW";
         lesson.sentences.forEach(row->row.id=UUID.randomUUID());
         repository.create(lesson);repository.save(lesson);repository.copyMetadata(original,lesson.id);return lesson;
     }

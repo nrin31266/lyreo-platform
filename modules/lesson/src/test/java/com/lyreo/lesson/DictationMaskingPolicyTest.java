@@ -169,4 +169,95 @@ class DictationMaskingPolicyTest {
         assertThatThrownBy(() -> HintLevel.parse("HARD"))
             .isInstanceOf(RequestValidationException.class);
     }
+
+    @Test
+    void stylizedAllCapsAndTitleCaseLegacySentencesDoNotLeakWholeSentenceAsProperNouns() {
+        String allCaps = "IT'S BEEN A LONG DAY WITHOUT YOU, MY FRIEND";
+        var capsResult = policy.apply(
+            allCaps,
+            null,
+            List.of(),
+            List.of(new AuthoringSentence.IpaReviewIssue("NAME", 5, 9, "BEEN")),
+            List.of(),
+            List.of(),
+            false,
+            HintLevel.NONE,
+            true,
+            false,
+            "T", "I", "US", "v1",
+            List.of(), List.of(), List.of(), List.of()
+        );
+        assertThat(capsResult.properNounHints()).isEmpty();
+        assertThat(capsResult.text()).isEqualTo("____ ____ ____ ____ ____ ____ ____, ____ ____");
+
+        String titleCase = "When I See You Again Tomorrow";
+        var titleResult = policy.apply(
+            titleCase,
+            null,
+            List.of(),
+            List.of(new AuthoringSentence.IpaReviewIssue("NAME", 7, 10, "See")),
+            List.of(),
+            List.of(),
+            false,
+            HintLevel.NONE,
+            true,
+            false,
+            "T", "I", "US", "v1",
+            List.of(), List.of(), List.of(), List.of()
+        );
+        assertThat(titleResult.properNounHints()).isEmpty();
+        assertThat(titleResult.text()).isEqualTo("____ ____ ____ ____ ____ ____");
+    }
+
+    @Test
+    void legacyHeuristicsSkipPostPunctuationSentenceStartsAndUppercaseEmphasis() {
+        String postPunctuation = "Wait! Don't go without Claire.";
+        var afterPunct = policy.apply(
+            postPunctuation, null, List.of(), List.of(), List.of(), List.of(), false,
+            HintLevel.NONE, true, false, "T", "I", "US", "v1",
+            List.of(), List.of(), List.of(), List.of()
+        );
+        assertThat(afterPunct.properNounHints())
+            .extracting(DictationMaskingPolicy.ProperNounHint::surfaceText)
+            .containsExactly("Claire");
+        assertThat(afterPunct.text()).isEqualTo("____! ____ ____ ____ Claire.");
+
+        String emphasis = "Wait, WHAT?! Ask NASA.";
+        var emphasisResult = policy.apply(
+            emphasis, null, List.of(), List.of(), List.of(), List.of(), false,
+            HintLevel.NONE, true, false, "T", "I", "US", "v1",
+            List.of(), List.of(), List.of(), List.of()
+        );
+        assertThat(emphasisResult.properNounHints())
+            .extracting(DictationMaskingPolicy.ProperNounHint::surfaceText)
+            .containsExactly("NASA");
+        assertThat(emphasisResult.text()).isEqualTo("____, ____?! ____ NASA.");
+    }
+
+    @Test
+    void resolvedProperNounsUseExplicitHintsAndNumbersWithoutLeakingCapitalizedCommonWords() {
+        String sentence = "Shakespeare wrote Monday English plays for CHARLIE PUTH in 2026.";
+        var hints = List.of(
+            new AuthoringSentence.Hint(0, 1, "Shakespeare", "PROPER_NOUN"),
+            new AuthoringSentence.Hint(6, 8, "CHARLIE PUTH", "PROPER_NOUN")
+        );
+        var result = policy.apply(
+            sentence,
+            null,
+            List.of(),
+            List.of(new AuthoringSentence.IpaReviewIssue("NAME", 18, 24, "Monday")),
+            hints,
+            List.of(),
+            true,
+            HintLevel.NONE,
+            true,
+            false,
+            "T", "I", "US", "v1",
+            List.of(), List.of(), List.of(), List.of()
+        );
+        assertThat(result.properNounHints())
+            .extracting(DictationMaskingPolicy.ProperNounHint::surfaceText)
+            .containsExactly("Shakespeare", "CHARLIE", "PUTH", "2026");
+        assertThat(result.text()).isEqualTo("Shakespeare ____ ____ ____ ____ ____ CHARLIE PUTH ____ 2026.");
+    }
 }

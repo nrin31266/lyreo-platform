@@ -79,11 +79,24 @@ final class YoutubeEnglishCaptions {
             cues.add(new CaptionLine(line, start, start + duration));
         }
         cues.sort(Comparator.comparingLong(CaptionLine::startMs));
+        var merged = new ArrayList<CaptionLine>();
+        for (var cue : cues) {
+            if (!merged.isEmpty() && merged.getLast().startMs() == cue.startMs()) {
+                var prev = merged.getLast();
+                String combinedText = AuthoringText.repeatsPreviousSuffix(prev.text(), cue.text())
+                    ? prev.text()
+                    : prev.text() + " " + cue.text();
+                if (combinedText.length() > 10_000) throw unavailable("The English caption track has an oversized cue");
+                merged.set(merged.size() - 1, new CaptionLine(combinedText, prev.startMs(), Math.max(prev.endMs(), cue.endMs())));
+            } else {
+                merged.add(cue);
+            }
+        }
         var result = new ArrayList<CaptionLine>();
         int transcriptLength = 0;
-        for (int i = 0; i < cues.size(); i++) {
-            var cue = cues.get(i);
-            long end = i + 1 < cues.size() ? Math.min(cue.endMs(), cues.get(i + 1).startMs()) : cue.endMs();
+        for (int i = 0; i < merged.size(); i++) {
+            var cue = merged.get(i);
+            long end = i + 1 < merged.size() ? Math.min(cue.endMs(), merged.get(i + 1).startMs()) : cue.endMs();
             if ((end <= clipStartMs && cue.startMs() < clipStartMs) || cue.startMs() >= clipEndMs) continue;
             if (cue.startMs() < clipStartMs || end > clipEndMs)
                 throw unavailable("The selected range cuts through an English caption line");

@@ -7,6 +7,7 @@ import {
   Mic2,
   PenLine,
   PlayCircle,
+  Trash2,
 } from 'lucide-react-native';
 import { memo } from 'react';
 import { Pressable, View } from 'react-native';
@@ -68,6 +69,9 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
   saving,
   canToggleSave,
   onToggleSave,
+  canRemove,
+  removing,
+  onRemove,
   onSelectMode,
 }: {
   open: boolean;
@@ -81,6 +85,9 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
   saving?: boolean;
   canToggleSave?: boolean;
   onToggleSave?: () => void;
+  canRemove?: boolean;
+  removing?: boolean;
+  onRemove?: () => void;
   onSelectMode: (activityId: string, activityType: LessonActivityType) => void;
 }) {
   const { t } = useTranslation(['mobile', 'common']);
@@ -131,6 +138,19 @@ export const LessonModePickerSheet = memo(function LessonModePickerSheet({
                 : <Icon icon={saved ? BookmarkCheck : Bookmark} tone={saved ? 'primary' : 'muted'} />
             }
             onPress={onToggleSave}
+          />
+        ) : canRemove && onRemove ? (
+          <IconButton
+            accessibilityLabel={t('personal.remove')}
+            accessibilityState={{ busy: Boolean(removing) }}
+            variant="surface"
+            disabled={Boolean(removing)}
+            icon={
+              removing
+                ? <SpinningLoader size={18} tone="destructive" />
+                : <Icon icon={Trash2} tone="destructive" />
+            }
+            onPress={onRemove}
           />
         ) : undefined
       }

@@ -71,4 +71,15 @@ class YoutubeEnglishCaptionsTest {
             new CaptionLine("(I know.)", 1000, 1600), new CaptionLine("Sing with me", 2000, 2600),
             new CaptionLine("[I will.]", 4000, 4600));
     }
+
+    @Test void mergesDuplicateStartTimestampCuesWithoutRejectingTrack() {
+        var document = mapper.readTree("""
+            {"events":[{"tStartMs":1000,"dDurationMs":2000,"segs":[{"utf8":"It's been a long day"}]},
+                       {"tStartMs":1000,"dDurationMs":2500,"segs":[{"utf8":"without you my friend."}]},
+                       {"tStartMs":3500,"dDurationMs":1500,"segs":[{"utf8":"And I'll tell you all about it."}]}]}
+            """);
+        assertThat(YoutubeEnglishCaptions.lines(document, 0, 6000)).containsExactly(
+            new CaptionLine("It's been a long day without you my friend.", 1000, 3500),
+            new CaptionLine("And I'll tell you all about it.", 3500, 5000));
+    }
 }

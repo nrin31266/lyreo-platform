@@ -72,7 +72,14 @@ public class AuthoringJobCommitter {
                         target.ipaVersion=source.ipaVersion;target.ipaNeedsReview=source.ipaNeedsReview;target.ipaReviewIssues=source.ipaReviewIssues;}
                     case "LEXICAL" -> target.vocabulary=source.vocabulary;
                     case "GRAMMAR" -> target.grammar=source.grammar;
-                    case "DICTATION" -> {target.dictationSelected=source.dictationSelected;target.dictationEligible=source.dictationEligible;}
+                    case "DICTATION" -> {
+                        target.dictationSelected=source.dictationSelected;
+                        target.dictationEligible=source.dictationEligible;
+                        if(source.properNounsResolved) {
+                            target.hints=source.hints;
+                            target.properNounsResolved=true;
+                        }
+                    }
                     case "SHADOWING" -> {target.shadowingSelected=source.shadowingSelected;target.shadowingEligible=source.shadowingEligible;}
                     case "PROFILE" -> {target.cefrSuggestion=source.cefrSuggestion;target.contentTypeSuggestion=source.contentTypeSuggestion;}
                     default -> throw new IllegalArgumentException("Unsupported content feature");

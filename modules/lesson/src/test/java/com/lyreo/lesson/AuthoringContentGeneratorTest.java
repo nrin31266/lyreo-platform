@@ -47,7 +47,7 @@ class AuthoringContentGeneratorTest {
     @Test void hundredSentencesUseBatchesAndDoNotRepeatTranscriptInInput() {
         lesson.options=AuthoringOptions.defaults();
         lesson.sentences=java.util.stream.IntStream.range(0,100).mapToObj(i->new AuthoringSentence(UUID.randomUUID(),"We learn English together every day because practice helps us understand people around the world.","LEARN")).toList();
-        var calls=new ArrayList<String>();
+        var calls=Collections.synchronizedList(new ArrayList<String>());
         when(ai.execute(eq(AiCapability.GENERAL_LLM),anyString(),anyMap(),anyMap())).thenAnswer(call->{
             String prompt=call.getArgument(1);calls.add(prompt);
             assertThat((Map<?,?>)call.getArgument(2)).isEmpty();
@@ -56,9 +56,15 @@ class AuthoringContentGeneratorTest {
             return result(Map.of("structured",Map.of("tr",rows,"v",List.of(),"g",List.of(),"d",List.of(),"s",List.of(),"m",List.of("A2","MONOLOGUE"))));
         });
         when(ai.executeForProvider(eq(AiCapability.NLP),anyString(),anyString(),anyMap(),anyMap()))
-            .thenReturn(result(Map.of("items",List.of(Map.of("i",1,"ipa","reference","needs_review",false)),"version","test")));
+            .thenAnswer(call->{
+                var sentences=(List<?>)((Map<?,?>)call.getArgument(3)).get("sentences");
+                var items=new ArrayList<Map<String,Object>>(sentences.size());
+                for(int i=0;i<sentences.size();i++) items.add(Map.of("i",i+1,"ipa","reference","needs_review",false));
+                return result(Map.of("items",items,"version","test"));
+            });
         generator.generate(job,input,lesson,context);
         assertThat(calls).hasSizeBetween(2,20);
+        verify(ai,times(1)).executeForProvider(eq(AiCapability.NLP),eq("LOCAL_NLP"),anyString(),anyMap(),anyMap());
         assertThat(lesson.sentences).allSatisfy(s->{assertThat(s.translation).isNotBlank();assertThat(s.ipa).isNotBlank();});
         assertThat(AuthoringContent.complete(lesson)).isTrue();
         int initial=calls.size();generator.generate(job,input,lesson,context);
@@ -319,5 +325,134 @@ class AuthoringContentGeneratorTest {
         generator.generate(job,input,lesson,context);
         assertThat(lesson.sentences.getFirst().vocabulary).isEmpty();
         assertThat(lesson.sentences.getFirst().contentWarnings).anyMatch(w->w.contains("LEXICAL: Invalid sentence number or occurrence"));
+    }
+    @Test void mergesDisjointNdjsonObjectsAndStripsCodeFences() {
+        when(ai.execute(any(),anyString(),anyMap(),anyMap())).thenReturn(result(Map.of("content",
+            """
+            ```json
+            {"tr":[[1,"Cô ấy bỏ thuốc."],[2,"Cô ấy thấy khỏe hơn."]]}
+            {"v":[[1,"gave up","từ bỏ","1"]]}
+            {"g":[[2,"feels better","hiện tại đơn diễn tả trạng thái","1"]]}
+            ```
+            """)));
+        generator.generate(job,input,lesson,context);
+        assertThat(AuthoringContent.complete(lesson)).isTrue();
+        assertThat(lesson.sentences).extracting(s->s.translation).containsExactly("Cô ấy bỏ thuốc.","Cô ấy thấy khỏe hơn.");
+        assertThat(lesson.sentences.getFirst().vocabulary).hasSize(1);
+        assertThat(lesson.sentences.getLast().grammar).hasSize(1);
+        verify(ai,times(1)).execute(any(),anyString(),anyMap(),anyMap());
+    }
+    @Test void invalidJsonSplitsBatchAndRetriesHalves() {
+        when(ai.execute(any(),anyString(),anyMap(),anyMap()))
+            .thenReturn(result(Map.of("content","{\"tr\":[[1,\"Mot\"]]}\n{\"tr\":[[2,\"Hai\"]]}")))
+            .thenReturn(result(Map.of("structured",Map.of("tr",List.of(List.of(1,"Một")),"v",List.of(),"g",List.of()))))
+            .thenReturn(result(Map.of("structured",Map.of("tr",List.of(List.of(2,"Hai")),"v",List.of(),"g",List.of()))));
+        generator.generate(job,input,lesson,context);
+        assertThat(AuthoringContent.complete(lesson)).isTrue();
+        verify(committer,times(2)).contentCheckpoint(eq(job),eq(input),eq(lesson),anyList(),anySet());
+        verify(repository).diagnostic(eq(job.id()),isNull(),argThat(payload->"CONTENT_BATCH_SPLIT".equals(payload.get("event")) && "invalid_json".equals(payload.get("finish_reason"))));
+    }
+    @Test void capsBatchSizeAtTwentyFiveSentences() {
+        lesson.options=new AuthoringOptions(Set.of(),Set.of("TRANSLATION"),"vi-VN","AUTO",20,8,"DISABLED","US","LOCAL");
+        lesson.sentences=java.util.stream.IntStream.range(0,30)
+            .mapToObj(i->new AuthoringSentence(UUID.randomUUID(),"Short sentence.","LEARN")).toList();
+        var calls=Collections.synchronizedList(new ArrayList<String>());
+        when(ai.execute(any(),anyString(),anyMap(),anyMap())).thenAnswer(call->{
+            String prompt=call.getArgument(1);
+            calls.add(prompt);
+            var rows=new ArrayList<List<Object>>();
+            for(String line:prompt.split("\n")) if(line.matches("\\d+\\|.*")) rows.add(List.of(Integer.parseInt(line.substring(0,line.indexOf('|'))),"Câu ngắn."));
+            return result(Map.of("structured",Map.of("tr",rows)));
+        });
+        generator.generate(job,input,lesson,context);
+        assertThat(calls).hasSize(2);
+        assertThat(AuthoringContent.complete(lesson)).isTrue();
+    }
+    @Test void disablesThinkingAndOmitsReasoningHeadroomForContentGeneration() {
+        when(ai.execute(eq(AiCapability.GENERAL_LLM),anyString(),anyMap(),anyMap())).thenReturn(result(Map.of("structured",Map.of(
+            "tr",List.of(List.of(1,"Một"),List.of(2,"Hai")),"v",List.of(),"g",List.of()))));
+        generator.generate(job,input,lesson,context);
+        verify(ai).execute(eq(AiCapability.GENERAL_LLM),anyString(),anyMap(),argThat(options->
+            "disabled".equals(options.get("thinking"))
+                && "minimal".equals(options.get("thinking_level"))
+                && !options.containsKey("reasoning_token_headroom")));
+    }
+    @Test void parallelMultiBatchRunsConcurrentlyAndCheckpointsInSentenceOrder() {
+        lesson.options=new AuthoringOptions(Set.of(),Set.of("TRANSLATION"),"vi-VN","AUTO",20,8,"DISABLED","US","LOCAL");
+        lesson.sentences=java.util.stream.IntStream.range(0,50)
+            .mapToObj(i->new AuthoringSentence(UUID.randomUUID(),"Sentence "+i+".","LEARN")).toList();
+        var enteredBoth=new java.util.concurrent.CountDownLatch(2);
+        when(ai.execute(eq(AiCapability.GENERAL_LLM),anyString(),anyMap(),anyMap())).thenAnswer(call->{
+            enteredBoth.countDown();
+            assertThat(enteredBoth.await(5,java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+            String prompt=call.getArgument(1);
+            var rows=new ArrayList<List<Object>>();
+            for(String line:prompt.split("\n")) if(line.matches("\\d+\\|.*")) rows.add(List.of(Integer.parseInt(line.substring(0,line.indexOf('|'))),"Dịch"));
+            return result(Map.of("structured",Map.of("tr",rows)));
+        });
+        var committedOrder=new ArrayList<List<Integer>>();
+        doAnswer(inv->{
+            committedOrder.add(List.copyOf(inv.getArgument(3)));
+            return null;
+        }).when(committer).contentCheckpoint(eq(job),eq(input),eq(lesson),anyList(),anySet());
+
+        generator.generate(job,input,lesson,context);
+
+        assertThat(committedOrder).hasSize(2);
+        assertThat(committedOrder.get(0).getFirst()).isEqualTo(0);
+        assertThat(committedOrder.get(0).getLast()).isEqualTo(24);
+        assertThat(committedOrder.get(1).getFirst()).isEqualTo(25);
+        assertThat(committedOrder.get(1).getLast()).isEqualTo(49);
+        assertThat(AuthoringContent.complete(lesson)).isTrue();
+    }
+    @Test void batchedIpaFallsBackPerSentenceWhenChunkFails() {
+        lesson.options=new AuthoringOptions(Set.of(),Set.of(),"vi-VN","AUTO",20,8,"PREGENERATE","US","LOCAL");
+        lesson.sentences=List.of(
+            new AuthoringSentence(UUID.randomUUID(),"First sentence.","LEARN"),
+            new AuthoringSentence(UUID.randomUUID(),"Second sentence.","LEARN"),
+            new AuthoringSentence(UUID.randomUUID(),"Third sentence.","LEARN"));
+        when(ai.executeForProvider(eq(AiCapability.NLP),eq("LOCAL_NLP"),anyString(),anyMap(),anyMap())).thenAnswer(call->{
+            var sentences=(List<?>)((Map<?,?>)call.getArgument(3)).get("sentences");
+            if(sentences.size()>1) throw new AiExecutionException("batch failed",true,"AI_HTTP_500");
+            if("Second sentence.".equals(sentences.getFirst())) throw new AiExecutionException("bad sentence",true,"AI_HTTP_500");
+            return result(Map.of("items",List.of(Map.of("i",1,"ipa","reference","needs_review",false)),"version","test"));
+        });
+
+        assertThatThrownBy(()->generator.generate(job,input,lesson,context))
+            .isInstanceOf(com.lyreo.platform.jobs.application.PermanentJobException.class)
+            .hasMessageContaining("sentence=2");
+        assertThat(lesson.sentences.get(0).ipa).isEqualTo("reference");
+        assertThat(lesson.sentences.get(1).ipa).isNull();
+        assertThat(lesson.sentences.get(2).ipa).isEqualTo("reference");
+        verify(committer,times(2)).contentCheckpoint(eq(job),eq(input),eq(lesson),anyList(),eq(Set.of("IPA")));
+    }
+    @Test void extractsExplicitProperNounsForDictationAndToleratesMalformedRows() {
+        lesson.options=new AuthoringOptions(Set.of("DICTATION"),Set.of("TRANSLATION"),"vi-VN","AUTO",20,8,"DISABLED","US","LOCAL");
+        lesson.sentences=List.of(
+            timed("SHAKESPEARE MET CHARLIE PUTH IN LONDON."),
+            timed("IT'S BEEN A LONG DAY WITHOUT YOU, MY FRIEND."));
+        when(ai.execute(eq(AiCapability.GENERAL_LLM),anyString(),anyMap(),anyMap())).thenReturn(result(Map.of("structured",Map.of(
+            "tr",List.of(List.of(1,"Shakespeare gặp Charlie Puth ở London."),List.of(2,"Đã một ngày dài thiếu vắng bạn.")),
+            "d",List.of(),
+            "p",List.of(
+                List.of(1,"Shakespeare"),
+                List.of(1,"Charlie Puth"),
+                List.of(1,"London"),
+                List.of(1,"NotInSentence"),
+                List.of(99,"OutOfBatch"))))));
+
+        generator.generate(job,input,lesson,context);
+
+        verify(ai).execute(eq(AiCapability.GENERAL_LLM),argThat(prompt->prompt.contains("p:[[number,exact phrase]]")),anyMap(),anyMap());
+        assertThat(lesson.sentences.get(0).properNounsResolved).isTrue();
+        assertThat(lesson.sentences.get(0).hints)
+            .extracting(AuthoringSentence.Hint::text,AuthoringSentence.Hint::kind)
+            .containsExactly(
+                tuple("SHAKESPEARE","PROPER_NOUN"),
+                tuple("CHARLIE PUTH","PROPER_NOUN"),
+                tuple("LONDON","PROPER_NOUN"));
+        assertThat(lesson.sentences.get(1).properNounsResolved).isTrue();
+        assertThat(lesson.sentences.get(1).hints).isEmpty();
+        assertThat(AuthoringContent.complete(lesson)).isTrue();
     }
 }

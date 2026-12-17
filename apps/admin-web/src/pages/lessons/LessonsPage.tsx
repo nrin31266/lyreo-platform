@@ -1,5 +1,11 @@
 import { CommunityLessons } from "./CommunityLessons";
 import { categoryName } from "./catalog.api";
+import {
+  LessonFilterSelect,
+  LessonTableFrame,
+  LessonTitleCell,
+  wideLessonColumn,
+} from "./LessonListPrimitives";
 import { timecode } from "@/pages/lesson-builder/timecode";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -10,15 +16,21 @@ import {
   useQueryClient,
   keepPreviousData,
 } from "@tanstack/react-query";
-import { RiAddLine as Plus, RiSearchLine as Search, RiDeleteBinLine as Trash2, RiPencilLine as Pencil, RiArrowRightLine as ArrowRight } from "@remixicon/react";
+import {
+  RiAddLine as Plus,
+  RiCloseLine as X,
+  RiSearchLine as Search,
+  RiDeleteBinLine as Trash2,
+  RiPencilLine as Pencil,
+  RiArrowRightLine as ArrowRight,
+} from "@remixicon/react";
 import { AdminPagination } from "@/components/AdminPagination";
 import { AccessTierBadge, CefrLevelBadge, statusBadgeVariant } from "@/components/ContentBadges";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { Badge } from "@/components/ui/badge";
 import {
-  Table,
   TableHeader,
   TableBody,
   TableRow,
@@ -26,14 +38,6 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Select,
-  SelectTrigger,
-  SelectValue,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -43,45 +47,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
-import { CatalogError, CatalogSkeleton, CatalogImage } from "./CatalogFeedback";
+import { CatalogError, CatalogSkeleton } from "./CatalogFeedback";
 import { LessonMetadataForm } from "./LessonMetadataForm";
 import * as catalog from "./catalog.api";
 import { catalogKeys, useCategories } from "./catalog.queries";
 
-const wideColumn = "hidden @min-[1280px]:table-cell";
+const FILTER_KEYS = ["query", "status", "category", "source", "cefr", "activity", "channel"] as const;
 
-function Filter({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: { id: string; name: string }[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <Select
-      value={value || "all"}
-      onValueChange={(v) => onChange(v === "all" ? "" : v)}
-    >
-      <SelectTrigger className="w-full min-w-0" aria-label={label}>
-        <SelectValue placeholder={label} />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectGroup>
-          <SelectItem value="all">{label}</SelectItem>
-          {options.map((o) => (
-            <SelectItem key={o.id} value={o.id}>
-              {o.name}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  );
-}
 export function LessonsPage() {
   const [community, setCommunity] = useState(false);
   const { t, i18n } = useTranslation("admin");
@@ -147,6 +119,13 @@ export function LessonsPage() {
     else next.delete(key);
     setParams(next);
   }
+  function clearFilters() {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    for (const key of FILTER_KEYS) next.delete(key);
+    setParams(next);
+  }
+  const hasActiveFilters = FILTER_KEYS.some((key) => Boolean(params.get(key)));
   const statuses = [
     "TRANSCRIPT_REVIEW",
     "TIMING_REVIEW",
@@ -178,7 +157,7 @@ export function LessonsPage() {
       </Tabs>
       {community ? <CommunityLessons /> : <>
       <form
-        className="grid gap-3"
+        className="flex flex-wrap items-center gap-2 rounded-xl border bg-muted/25 p-2.5"
         onSubmit={(e) => {
           e.preventDefault();
           filter(
@@ -187,45 +166,81 @@ export function LessonsPage() {
           );
         }}
       >
-        <div className="flex gap-2">
-        <Input
-          className="min-w-0 flex-1"
-          name="query"
-          key={params.get("query")}
-          defaultValue={params.get("query") || ""}
-          aria-label={t("catalog.search")}
-          placeholder={t("catalog.search")}
-        />
-        <Button type="submit" variant="outline">
-          <Search data-icon="inline-start" />
-          {t("catalog.searchAction")}
-        </Button>
-        </div>
-        <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
-        <Filter
+        <InputGroup className="h-8 w-full bg-background sm:w-64 lg:w-72">
+          <InputGroupAddon>
+            <Search aria-hidden="true" />
+          </InputGroupAddon>
+          <InputGroupInput
+            className="h-8 text-sm"
+            name="query"
+            key={params.get("query")}
+            defaultValue={params.get("query") || ""}
+            aria-label={t("catalog.search")}
+            placeholder={t("catalog.search")}
+          />
+          <InputGroupAddon align="inline-end">
+            {params.get("query") && (
+              <InputGroupButton
+                size="icon-xs"
+                aria-label={t("vocabulary.clearSearch")}
+                onClick={() => filter("query", "")}
+              >
+                <X aria-hidden="true" />
+              </InputGroupButton>
+            )}
+            <InputGroupButton type="submit" size="xs" variant="secondary">
+              {t("catalog.searchAction")}
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
+        <LessonFilterSelect
           label={t("catalog.allStatuses")}
           value={params.get("status") || ""}
           options={statuses}
           onChange={(v) => filter("status", v)}
         />
-        <Filter
+        <LessonFilterSelect
+          label={t("finish.allLevels")}
+          value={params.get("cefr") || ""}
+          options={["A1", "A2", "B1", "B2", "C1", "C2", "UNKNOWN"].map((id) => ({
+            id,
+            name: id === "UNKNOWN" ? t("contentAuthoring.types.UNKNOWN") : id,
+          }))}
+          onChange={(v) => filter("cefr", v)}
+        />
+        <LessonFilterSelect
+          label={t("finish.allSources")}
+          value={params.get("source") || ""}
+          options={["YOUTUBE", "AUDIO", "TEXT"].map((id) => ({
+            id,
+            name: id === "YOUTUBE" ? "YouTube" : t(id === "AUDIO" ? "media.audioType" : "media.textType"),
+          }))}
+          onChange={(v) => filter("source", v)}
+        />
+        <LessonFilterSelect
           label={t("catalog.allCategories")}
           value={params.get("category") || ""}
-          options={categories.data?.map(category => ({ id: category.id, name: categoryName(category, i18n.language) })) ?? []}
+          options={categories.data?.map((category) => ({ id: category.id, name: categoryName(category, i18n.language) })) ?? []}
           onChange={(v) => filter("category", v)}
         />
-        <Filter label={t('finish.allSources')} value={params.get('source') || ''} options={['YOUTUBE','AUDIO','TEXT'].map(id=>({id,name:id === 'YOUTUBE' ? 'YouTube' : t(id === 'AUDIO' ? 'media.audioType' : 'media.textType')}))} onChange={v=>filter('source',v)} />
-        <Filter label={t('finish.allLevels')} value={params.get('cefr') || ''} options={['A1','A2','B1','B2','C1','C2','UNKNOWN'].map(id=>({id,name:id === 'UNKNOWN' ? t('contentAuthoring.types.UNKNOWN') : id}))} onChange={v=>filter('cefr',v)} />
-        <Filter label={t('finish.allActivities')} value={params.get('activity') || ''} options={['DICTATION','SHADOWING'].map(id=>({id,name:t(`contentAuthoring.${id}`)}))} onChange={v=>filter('activity',v)} />
-        <Filter
+        <LessonFilterSelect
+          label={t("finish.allActivities")}
+          value={params.get("activity") || ""}
+          options={["DICTATION", "SHADOWING"].map((id) => ({ id, name: t(`contentAuthoring.${id}`) }))}
+          onChange={(v) => filter("activity", v)}
+        />
+        <LessonFilterSelect
           label={t("catalog.allChannels")}
           value={params.get("channel") || ""}
-          options={
-            channels.data?.map((c) => ({ id: c.id, name: c.title })) ?? []
-          }
+          options={channels.data?.map((c) => ({ id: c.id, name: c.title })) ?? []}
           onChange={(v) => filter("channel", v)}
         />
-        </div>
+        {hasActiveFilters && (
+          <Button type="button" variant="ghost" size="sm" onClick={clearFilters}>
+            <X data-icon="inline-start" aria-hidden="true" />
+            {t("catalog.clearFilters")}
+          </Button>
+        )}
       </form>
       <CatalogError
         error={restore.error || visibility.error || lessons.error || categories.error || channels.error}
@@ -240,20 +255,16 @@ export function LessonsPage() {
       {lessons.isPending ? (
         <CatalogSkeleton />
       ) : lessons.data?.items.length ? (
-        <div
-          className="@container min-w-0 overflow-hidden rounded-xl border"
-          aria-busy={lessons.isFetching}
-        >
-          <Table>
+        <LessonTableFrame busy={lessons.isFetching}>
             <TableHeader>
               <TableRow>
                 <TableHead>{t("catalog.lesson")}</TableHead>
-                <TableHead className={`${wideColumn} w-32`}>{t("catalog.step_source")}</TableHead>
-                <TableHead className={`${wideColumn} w-20`}>{t("catalog.level")}</TableHead>
-                <TableHead className={`${wideColumn} w-24`}>{t("catalog.duration")}</TableHead>
-                <TableHead className={`${wideColumn} w-28`}>{t("catalog.activities")}</TableHead>
+                <TableHead className={`${wideLessonColumn} w-32`}>{t("catalog.step_source")}</TableHead>
+                <TableHead className={`${wideLessonColumn} w-20`}>{t("catalog.level")}</TableHead>
+                <TableHead className={`${wideLessonColumn} w-24`}>{t("catalog.duration")}</TableHead>
+                <TableHead className={`${wideLessonColumn} w-28`}>{t("catalog.activities")}</TableHead>
                 <TableHead className="w-32">{t("catalog.status")}</TableHead>
-                <TableHead className={`${wideColumn} w-28`}>{t("catalog.access")}</TableHead>
+                <TableHead className={`${wideLessonColumn} w-28`}>{t("catalog.access")}</TableHead>
                 <TableHead className="w-44">{t("catalog.categories")}</TableHead>
                 <TableHead className="w-24">{t("catalog.updated")}</TableHead>
                 <TableHead className="w-44 text-right @min-[1280px]:w-64">{t("catalog.actions")}</TableHead>
@@ -271,26 +282,27 @@ export function LessonsPage() {
                 const status = item.deleted ? "DELETED" : item.processing ? "RUNNING" : item.aiFailed ? "AI_FAILED" : item.status;
                 return (
                   <TableRow key={item.id}>
-                    <TableCell className="min-w-60 max-w-sm whitespace-normal">
-                      <Link to={`/lessons/${item.id}`} className="flex items-center gap-3 hover:underline">
-                        <CatalogImage url={item.imageUrl} title="" />
-                        <span className="min-w-0">
-                          <strong className="line-clamp-2 font-medium">{item.title}</strong>
-                          <span className="mt-1 block text-xs text-muted-foreground @min-[1280px]:hidden">{source}</span>
-                          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs tabular-nums text-muted-foreground @min-[1280px]:hidden">
+                    <TableCell>
+                      <LessonTitleCell
+                        to={`/lessons/${item.id}`}
+                        imageUrl={item.imageUrl}
+                        title={item.title}
+                        subtitle={source}
+                        compactMeta={
+                          <>
                             {level}
                             {duration && <span>{duration}</span>}
                             {activities}
-                          </span>
-                        </span>
-                      </Link>
+                          </>
+                        }
+                      />
                     </TableCell>
-                    <TableCell className={`${wideColumn} max-w-36 whitespace-normal text-xs text-muted-foreground`}>
+                    <TableCell className={`${wideLessonColumn} max-w-36 whitespace-normal text-xs text-muted-foreground`}>
                       <span className="line-clamp-2 wrap-anywhere" title={source}>{source}</span>
                     </TableCell>
-                    <TableCell className={wideColumn}>{level || "—"}</TableCell>
-                    <TableCell className={`${wideColumn} text-xs tabular-nums text-muted-foreground`}>{duration ?? "—"}</TableCell>
-                    <TableCell className={`${wideColumn} text-xs text-muted-foreground`}>
+                    <TableCell className={wideLessonColumn}>{level || "—"}</TableCell>
+                    <TableCell className={`${wideLessonColumn} text-xs tabular-nums text-muted-foreground`}>{duration ?? "—"}</TableCell>
+                    <TableCell className={`${wideLessonColumn} text-xs text-muted-foreground`}>
                       <div className="grid gap-0.5">{activities?.length ? activities : "—"}</div>
                     </TableCell>
                     <TableCell className="whitespace-normal">
@@ -303,7 +315,7 @@ export function LessonsPage() {
                         {item.status === "PUBLISHED" && !item.deleted && item.channelVisible === false && <span className="text-xs text-warning">{t("catalog.hiddenByChannel")}</span>}
                       </div>
                     </TableCell>
-                    <TableCell className={wideColumn}>{access || "—"}</TableCell>
+                    <TableCell className={wideLessonColumn}>{access || "—"}</TableCell>
                     <TableCell className="max-w-44 whitespace-normal">
                       <div className="flex flex-wrap gap-1">
                         {!item.categories.length && <span className="text-muted-foreground">—</span>}
@@ -355,8 +367,7 @@ export function LessonsPage() {
                 );
               })}
             </TableBody>
-          </Table>
-        </div>
+        </LessonTableFrame>
       ) : (
         !lessons.isError && (
           <Empty>

@@ -7,10 +7,11 @@ import {
   CheckCircle2,
   Clock,
   Play,
+  Trash2,
 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
 import { BackButton } from '@/components/navigation/back-button';
@@ -39,6 +40,7 @@ import {
   formatClockMs,
   isPersonalPending,
   personalEntryToCatalogSummary,
+  removePersonalLesson,
   type PersonalLibrary,
 } from './personal-api';
 import { usePersonalLessonProgress } from './use-personal-lesson-progress';
@@ -86,7 +88,7 @@ function ProgressSkeleton() {
 }
 
 export function PersonalProgressScreen() {
-  const { t } = useTranslation('mobile');
+  const { t } = useTranslation(['mobile', 'common']);
   const client = useApiClient();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -129,6 +131,36 @@ export function PersonalProgressScreen() {
       navigateBackToMine();
     },
   });
+
+  const removeMutation = useMutation({
+    mutationFn: () => removePersonalLesson(client, lessonId),
+    onSuccess: () => {
+      queryClient.setQueryData<PersonalLibrary>(queryKeys.lessons.personal(''), (existing) => {
+        if (!existing) return existing;
+        return {
+          ...existing,
+          items: existing.items.filter((item) => item.id !== lessonId),
+        };
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lessons.personalAll() });
+      navigateBackToMine();
+    },
+  });
+
+  const confirmRemoveFailed = () => {
+    Alert.alert(
+      t('personal.removeFailedTitle'),
+      t('personal.removeFailedBody'),
+      [
+        { text: t('common:actions.cancel'), style: 'cancel' },
+        {
+          text: t('personal.removeConfirm'),
+          style: 'destructive',
+          onPress: () => removeMutation.mutate(),
+        },
+      ],
+    );
+  };
 
   useEffect(() => {
     if (entry?.state === 'READY' && !celebratedRef.current) {
@@ -342,6 +374,10 @@ export function PersonalProgressScreen() {
             {cancelMutation.isError ? (
               <AlertBanner tone="error" message={t('personal.failed')} />
             ) : null}
+
+            {removeMutation.isError ? (
+              <AlertBanner tone="error" message={t('personal.removeError')} />
+            ) : null}
           </>
         ) : null}
       </ScrollView>
@@ -385,17 +421,29 @@ export function PersonalProgressScreen() {
               </Button>
             </View>
           ) : (
-            <Button
-              fullWidth
-              onPress={() =>
-                router.replace(
-                  buildPersonalCreateRoute(
-                    entry.videoId ? `https://youtu.be/${entry.videoId}` : undefined,
-                  ),
-                )}
-            >
-              {t('personal.chooseAnotherSegment')}
-            </Button>
+            <View className="flex-row gap-2">
+              <Button
+                variant="outline"
+                className="flex-1"
+                leftIcon={<Icon icon={Trash2} size={15} tone="destructive" accessible={false} />}
+                loading={removeMutation.isPending}
+                disabled={removeMutation.isPending}
+                onPress={confirmRemoveFailed}
+              >
+                {t('personal.remove')}
+              </Button>
+              <Button
+                className="flex-1"
+                onPress={() =>
+                  router.replace(
+                    buildPersonalCreateRoute(
+                      entry.videoId ? `https://youtu.be/${entry.videoId}` : undefined,
+                    ),
+                  )}
+              >
+                {t('personal.chooseAnotherSegment')}
+              </Button>
+            </View>
           )}
         </ActionFooter>
       ) : null}

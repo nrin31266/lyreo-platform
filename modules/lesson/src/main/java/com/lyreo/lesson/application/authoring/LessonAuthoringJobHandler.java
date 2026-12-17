@@ -246,7 +246,7 @@ public final class LessonAuthoringJobHandler implements JobHandler {
         var evidence=new java.util.HashMap<>(result.output());
         evidence.put("transcriptSource",result.provider());
         lesson.timingEvidence=java.util.Collections.unmodifiableMap(evidence);
-        lesson.sentences=AuthoringText.split((String)text);
+        lesson.sentences=AuthoringText.splitWithSegmentFallback((String)text,evidence);
         lesson.timingStatus="MISSING";
         try {
             var words=AuthoringText.observed(result.output());

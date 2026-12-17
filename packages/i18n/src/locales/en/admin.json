@@ -2,8 +2,40 @@
   "community": {
     "reports": "Reported sentences {{numbers}}",
     "title": "Learner submissions",
-    "filter": "YouTube link or video ID",
+    "filter": "YouTube link, video ID, or title",
     "empty": "No submissions",
+    "emptyFiltered": "No submissions match the current filter",
+    "filters": {
+      "ALL": "All",
+      "NEEDS_REVIEW": "Needs review",
+      "PUBLIC": "Public",
+      "REJECTED": "Declined",
+      "REPORTED": "Reported"
+    },
+    "sortLabel": "Sort by",
+    "sort": {
+      "PRIORITY": "Review priority",
+      "NEWEST": "Newest",
+      "OWNERS": "Most learners",
+      "REPORTS": "Reported first"
+    },
+    "columns": {
+      "clip": "Segment",
+      "learners": "Learners",
+      "submitted": "Submitted"
+    },
+    "actions": {
+      "review": "Review",
+      "continueReview": "Continue review",
+      "view": "View"
+    },
+    "approveDialog": {
+      "title": "Approve and publish lesson?",
+      "description": "“{{title}}” ({{range}}) will be published immediately to Real-world lessons for all learners.",
+      "confirm": "Approve & publish",
+      "approving": "Approving…",
+      "openEditor": "Open editor"
+    },
     "PUBLIC": "Public lesson",
     "PENDING": "Awaiting review",
     "REJECTED": "Declined",
@@ -410,6 +442,7 @@
     "retry": "Retry",
     "search": "Search lesson titles",
     "searchAction": "Search",
+    "clearFilters": "Clear filters",
     "allStatuses": "All statuses",
     "allCategories": "All categories",
     "allChannels": "All channels",

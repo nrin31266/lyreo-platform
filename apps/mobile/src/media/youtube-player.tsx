@@ -120,8 +120,18 @@ const YOUTUBE_MESSAGE_BRIDGE_SCRIPT = `(function () {
       if (typeof raw !== 'string' || raw.charCodeAt(0) !== 123) return;
       var data = JSON.parse(raw);
       if (!data || (data.event !== 'infoDelivery' && data.event !== 'initialDelivery') || !data.info) return;
+      var adState = typeof data.info.adState === 'number' ? data.info.adState : null;
       var prog = data.info.progressState;
-      if (!prog || typeof prog !== 'object') return;
+      if (adState === 1) {
+        postAdState(true);
+        return;
+      }
+      if (!prog || typeof prog !== 'object') {
+        if (adState === 0 && window.__lyreoInAd === true) {
+          postAdState(false);
+        }
+        return;
+      }
       var ct = typeof data.info.currentTime === 'number' ? data.info.currentTime : null;
       var nextInAd = prog.allowSeeking === false
         || (window.__lyreoInAd === true && prog.loaded === 0 && ct !== null && ct > 0.5 && prog.current === 0);
@@ -215,10 +225,14 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     const stopAtMsRef = useRef<number | null>(null);
     const wasInAdRef = useRef(false);
     const bridgeAdActiveRef = useRef(false);
+    const resumeAfterAdRef = useRef(false);
     const deferredSeekDuringAdRef = useRef<number | null>(null);
     const lastIntendedSeekMsRef = useRef<number | null>(null);
     const playbackRateRef = useRef(playbackRate);
     playbackRateRef.current = playbackRate;
+    const offlineRef = useRef(false);
+    const iframeErrorRef = useRef<MediaErrorInfo | null>(iframeError);
+    iframeErrorRef.current = iframeError;
 
     const isAdSnapshot = useCallback(
       (totalMs: number, videoUrl: string) => {
@@ -238,6 +252,10 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       if (nextAd) {
         if (!wasInAdRef.current) {
           wasInAdRef.current = true;
+          resumeAfterAdRef.current =
+            desiredPlayingRef.current
+            || pendingSeekRef.current != null
+            || lastIntendedSeekMsRef.current != null;
           deferredSeekDuringAdRef.current =
             deferredSeekDuringAdRef.current
             ?? pendingSeekRef.current?.targetMs
@@ -248,6 +266,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       }
       if (!wasInAdRef.current) return;
       wasInAdRef.current = false;
+      resumeAfterAdRef.current = false;
       setIsAdPlaying(false);
     }, []);
 
@@ -255,14 +274,22 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     const finishAdTransition = useCallback(() => {
       if (!wasInAdRef.current) return false;
       wasInAdRef.current = false;
+      const shouldResume = resumeAfterAdRef.current;
+      resumeAfterAdRef.current = false;
       setIsAdPlaying(false);
       const deferredSeekMs = deferredSeekDuringAdRef.current;
       deferredSeekDuringAdRef.current = null;
+      let sought = false;
       if (deferredSeekMs != null) {
         seekToRef.current(deferredSeekMs);
-        return true;
+        sought = true;
       }
-      return false;
+      if (shouldResume && !offlineRef.current && !iframeErrorRef.current) {
+        desiredPlayingRef.current = true;
+        lastCommandAtRef.current = Date.now();
+        setIsPlaying(true);
+      }
+      return sought;
     }, []);
 
     const notifyPositionListeners = useCallback((nextMs: number) => {
@@ -284,6 +311,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     }, []);
 
     const offline = isOfflineProp ?? netOffline;
+    offlineRef.current = offline;
 
     useEffect(() => {
       if (isOfflineProp !== undefined) return;
@@ -342,6 +370,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       stopAtMsRef.current = null;
       wasInAdRef.current = false;
       bridgeAdActiveRef.current = false;
+      resumeAfterAdRef.current = false;
       setIsAdPlaying(false);
       deferredSeekDuringAdRef.current = null;
       lastIntendedSeekMsRef.current = null;
@@ -423,7 +452,6 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
     useEffect(() => {
       if (!offline) return;
       pause();
-      setIsReady(false);
     }, [offline, pause]);
 
     const setRate = useCallback((rate: number) => {
@@ -580,6 +608,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       pendingReadySeekRef.current = null;
       wasInAdRef.current = false;
       bridgeAdActiveRef.current = false;
+      resumeAfterAdRef.current = false;
       setIsAdPlaying(false);
       deferredSeekDuringAdRef.current = null;
       lastIntendedSeekMsRef.current = null;
@@ -661,6 +690,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
       setIsReady(true);
       bridgeAdActiveRef.current = false;
       wasInAdRef.current = false;
+      resumeAfterAdRef.current = false;
       deferredSeekDuringAdRef.current = null;
       setIsAdPlaying(false);
       setIframeError(null);
@@ -797,7 +827,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
 
     return (
       <View className={cn(fullBleed ? 'w-full gap-0' : 'gap-3', className)}>
-        {activeError ? (
+        {iframeError ? (
           <Card
             className={cn(
               'items-center justify-center gap-3 px-4 py-6',
@@ -806,20 +836,18 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
             style={{ minHeight: height }}
           >
             <Icon
-              icon={offline ? WifiOff : AlertCircle}
+              icon={AlertCircle}
               size={28}
-              tone={offline ? 'warning' : 'destructive'}
+              tone="destructive"
             />
             <Text className="text-center text-sm text-muted-foreground">
-              {offline ? t('media.youtubeOffline') : t('media.youtubeError')}
+              {t('media.youtubeError')}
             </Text>
-            {offline ? null : (
-              <Button size="sm" variant="outline" onPress={handleRetry}>
-                {t('common:actions.retry')}
-              </Button>
-            )}
+            <Button size="sm" variant="outline" onPress={handleRetry}>
+              {t('common:actions.retry')}
+            </Button>
             {topOverlay ? (
-              <View pointerEvents="box-none" className="absolute inset-x-0 top-0 z-20">
+              <View pointerEvents="box-none" className="absolute inset-x-0 top-0 z-30">
                 {topOverlay}
               </View>
             ) : null}
@@ -847,7 +875,7 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
               onPlaybackQualityChange={handlePlaybackQualityChange}
               onError={handlePlayerError}
             />
-            {!isReady ? (
+            {!isReady && !offline ? (
               <View
                 pointerEvents="auto"
                 className="absolute inset-0 z-10 items-center justify-center gap-2 bg-black/75"
@@ -858,12 +886,30 @@ export const YouTubePlayer = forwardRef<PlaybackController, YouTubePlayerProps>(
                 </Text>
               </View>
             ) : null}
+            {offline ? (
+              <Card
+                className={cn(
+                  'absolute inset-0 z-20 items-center justify-center gap-3 px-4 py-6',
+                  fullBleed ? 'rounded-none border-x-0 border-t-0' : undefined,
+                )}
+                style={{ minHeight: height }}
+              >
+                <Icon
+                  icon={WifiOff}
+                  size={28}
+                  tone="warning"
+                />
+                <Text className="text-center text-sm text-muted-foreground">
+                  {t('media.youtubeOffline')}
+                </Text>
+              </Card>
+            ) : null}
             {topOverlay ? (
-              <View pointerEvents="box-none" className="absolute inset-x-0 top-0 z-20">
+              <View pointerEvents="box-none" className="absolute inset-x-0 top-0 z-30">
                 {topOverlay}
               </View>
             ) : null}
-            {!isReady || isAdPlaying ? null : subtitleOverlayNode ? (
+            {!isReady || isAdPlaying || offline ? null : subtitleOverlayNode ? (
               subtitleOverlayNode
             ) : subtitleOverlay?.text ? (
               <View

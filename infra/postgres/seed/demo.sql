@@ -267,11 +267,11 @@ ON CONFLICT (id) DO UPDATE SET
     created_by = EXCLUDED.created_by;
 
 -- =============================================================================
--- 4. Tag Plus Access on Selected Real Imported Vocabulary Packs & Published Lessons
+-- 4. Keep Seeded Vocabulary Packs & Published Lessons Public in Dev Seeds
 -- =============================================================================
 UPDATE vocabulary_pack
-SET access_mode = 'FEATURE',
-    required_feature_key = 'vocabulary.plus-packs'
+SET access_mode = 'PUBLIC',
+    required_feature_key = NULL
 WHERE id IN (
     'd374d7cb-30ce-50dc-8ebd-b51ed42135f4', -- Technology
     '32b62455-b8c2-5fd9-b4fd-2bfd6e966f9f', -- Economy
@@ -279,8 +279,8 @@ WHERE id IN (
 );
 
 UPDATE lesson_metadata
-SET access_mode = 'FEATURE',
-    required_feature_key = 'lesson.plus-lessons',
+SET access_mode = 'PUBLIC',
+    required_feature_key = NULL,
     updated_at = now()
 WHERE lesson_id IN (SELECT id FROM lesson WHERE source_type <> 'YOUTUBE') AND lesson_id IN (
     'c9f2b0da-c8a2-4636-8a14-8a1667957259', -- Where did English come from? (B2)
@@ -443,8 +443,8 @@ INSERT INTO curriculum_path (
         'Lộ trình chuyên sâu cho môi trường doanh nghiệp toàn cầu: từ vựng Công nghệ – Kinh tế – Văn phòng, họp Standup, xử lý tình huống khách hàng và luyện đề TOEIC Part 3–7.',
         'PUBLISHED',
         '70000000-0000-0000-0000-000000000112',
-        'FEATURE',
-        'lesson.plus-lessons'
+        'PUBLIC',
+        NULL
     ),
     (
         '70000000-0000-0000-0000-000000000603',
@@ -465,8 +465,8 @@ INSERT INTO curriculum_path (
         'Tăng tốc chinh phục 800+: từ vựng TOEIC nâng cao, bài thông báo Part 4 đa lượt, ngữ pháp Bị động – Mệnh đề quan hệ – Đề thi ETS thật và thử thách Full Test 200 câu.',
         'PUBLISHED',
         '70000000-0000-0000-0000-000000000114',
-        'FEATURE',
-        'lesson.plus-lessons'
+        'PUBLIC',
+        NULL
     )
 ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name,
@@ -513,9 +513,9 @@ FROM seed_sections ss
 WHERE NOT EXISTS (SELECT 1 FROM curriculum_section existing WHERE existing.id = ss.id)
 ON CONFLICT DO NOTHING;
 
--- Tag B2 situational & Part 4 TOEIC lessons as Plus when present
+-- Keep B2 situational & Part 4 TOEIC lessons public when present
 UPDATE lesson_metadata
-SET access_mode = 'FEATURE', required_feature_key = 'lesson.plus-lessons', visible = true
+SET access_mode = 'PUBLIC', required_feature_key = NULL, visible = true
 WHERE lesson_id IN (SELECT id FROM lesson WHERE source_type <> 'YOUTUBE') AND lesson_id IN (
     '494cfdbc-b24e-4045-9c7f-96d655d0c16c',
     'a22b36d1-512a-415b-b6e8-5a23adadc9bd'
