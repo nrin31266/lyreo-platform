@@ -30,6 +30,11 @@ jobs:
           distribution: temurin
           java-version-file: .java-version
           cache: maven
+      - name: Cache Maven wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper
+          key: ${{ runner.os }}-maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties', 'mvnw') }}
       - name: Install audio verification tools
         timeout-minutes: 5
         run: |
