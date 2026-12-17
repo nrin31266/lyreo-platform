@@ -11,7 +11,10 @@ import { APP_ROUTES } from '@/navigation/routes';
 
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
+const mockSetParams = jest.fn();
 const mockBack = jest.fn();
+let mediaPlayerMounts = 0;
+let mediaPlayerUnmounts = 0;
 let mockRouteParams: { lessonId: string; activityId: string; curriculumContext?: string } = { lessonId: 'l1', activityId: 'act-watch' };
 
 jest.mock('@/media/youtube-player', () => ({ YouTubePlayer: () => null }));
@@ -34,7 +37,7 @@ jest.mock('@/providers/AppThemeProvider', () => ({
 jest.mock('expo-router', () => ({
   useFocusEffect: (fn: () => void) => jest.requireActual('react').useEffect(fn, [fn]),
   useIsFocused: () => true,
-  useRouter: () => ({ push: mockPush, replace: mockReplace, back: mockBack }),
+  useRouter: () => ({ push: mockPush, replace: mockReplace, setParams: mockSetParams, back: mockBack }),
   useLocalSearchParams: () => mockRouteParams,
 }));
 jest.mock('expo-image', () => ({
@@ -101,7 +104,18 @@ jest.mock('@/components/ui/sheet', () => ({
   },
 }));
 jest.mock('@/features/entitlement/upgrade-prompt-sheet', () => ({ UpgradePromptSheet: () => null }));
-jest.mock('@/features/lessons/lesson-media-player', () => ({ LessonMediaPlayer: () => null }));
+jest.mock('@/features/lessons/lesson-media-player', () => ({
+  LessonMediaPlayer: () => {
+    const { useEffect } = require('react');
+    useEffect(() => {
+      mediaPlayerMounts += 1;
+      return () => {
+        mediaPlayerUnmounts += 1;
+      };
+    }, []);
+    return null;
+  },
+}));
 jest.mock('@/features/lessons/lesson-word-sheet', () => ({ LessonWordSheet: () => null }));
 jest.mock('@/features/lessons/study-display-sheet', () => ({ StudyDisplaySheet: () => null }));
 jest.mock('@/features/lessons/shadowing/shadowing-practice', () => ({ ShadowingPractice: () => null }));
@@ -177,6 +191,8 @@ async function renderWithClient(node: ReactElement) {
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  mediaPlayerMounts = 0;
+  mediaPlayerUnmounts = 0;
   mockRouteParams = { lessonId: 'l1', activityId: 'act-watch' };
   await clearLessonModeSettings();
 });
@@ -372,10 +388,11 @@ it.each([false, true])('can switch from Watch to Shadowing (curriculum Watch tar
 
   const { client, view } = await renderWithClient(<LessonActivityScreen />);
   const switcher = await view.findByRole('button', { name: 'lessons.switchModeTitle' });
+  const continuousPlayback = await view.findByRole('button', { name: 'lessons.watch.continuousPlayback' });
   if (scoped) expect(view.getByText('Curriculum Watch')).toBeTruthy();
   // Redundant horizontal mode pill bar is removed; Watch auto-next defaults to selected.
   expect(view.queryByText('lessons.tabs.WATCH')).toBeNull();
-  expect(view.getByRole('button', { name: 'lessons.watch.continuousPlayback' }).props.accessibilityState?.selected).toBe(true);
+  expect(continuousPlayback.props.accessibilityState?.selected).toBe(true);
   await fireEvent.press(switcher);
 
   expect(await view.findByText('lessons.currentMode')).toBeTruthy();
@@ -383,10 +400,102 @@ it.each([false, true])('can switch from Watch to Shadowing (curriculum Watch tar
   expect(view.queryByText('lessons.comingSoon')).toBeNull();
   await fireEvent.press(view.getByText('lessons.activities.SHADOWING'));
 
-  expect(mockReplace).toHaveBeenCalledWith({
-    pathname: '/(app)/lessons/[lessonId]/activities/[activityId]',
-    params: { lessonId: 'l1', activityId: 'act-shad' },
+  expect(mockSetParams).toHaveBeenCalledWith(
+    scoped ? { activityId: 'act-shad', curriculumContext: '' } : { activityId: 'act-shad' },
+  );
+  expect(mockReplace).not.toHaveBeenCalled();
+  expect(mediaPlayerMounts).toBe(1);
+  expect(mediaPlayerUnmounts).toBe(0);
+
+  await view.unmount();
+  client.clear();
+});
+
+it('keeps YouTube media player mounted across mode switches even while the next activity is loading', async () => {
+  let resolveShadowing!: (value: unknown) => void;
+  const shadowingPromise = new Promise((resolve) => {
+    resolveShadowing = resolve;
   });
+  const activities = [
+    { id: 'act-watch', activityType: 'WATCH', position: 0, enabled: true, status: 'NOT_STARTED', completedItems: 0, totalItems: 1, bestScore: null, startedAt: null, completedAt: null, lastPracticedAt: null },
+    { id: 'act-shad', activityType: 'SHADOWING', position: 1, enabled: true, status: 'NOT_STARTED', completedItems: 0, totalItems: 1, bestScore: null, startedAt: null, completedAt: null, lastPracticedAt: null },
+  ];
+  const makeActivityPayload = (activity: (typeof activities)[number]) => ({
+    lessonId: 'l1',
+    properNounHints: true,
+    activity,
+    sentences: [
+      {
+        id: 's1',
+        position: 0,
+        audioStartMs: 0,
+        audioEndMs: 2000,
+        text: 'Hello there.',
+        expectedText: 'Hello there.',
+        attempted: false,
+        words: [],
+        properNounHints: [],
+        vocabulary: [],
+        grammar: [],
+        notes: [],
+        thoughtGroups: [],
+        wordPool: [],
+      },
+    ],
+  });
+  const request = jest.fn(async (path: string) => {
+    if (path.endsWith('/preferences')) return defaultLearnerPreferences;
+    if (path.includes('/activities/act-watch')) return makeActivityPayload(activities[0]);
+    if (path.includes('/activities/act-shad')) return shadowingPromise;
+    if (path === '/api/v1/lessons/l1') {
+      return {
+        id: 'l1',
+        title: 'YouTube Lesson',
+        description: null,
+        imageUrl: null,
+        sourceType: 'YOUTUBE',
+        revision: 1,
+        videoId: 'yt-12345678',
+        sourceStartMs: 0,
+        sourceEndMs: 10_000,
+        audioReady: true,
+        cefr: 'B1',
+        contentType: 'MUSIC',
+        accent: 'US',
+        locale: 'vi',
+        channelId: null,
+        channelTitle: null,
+        categories: [],
+        progress: { status: 'NOT_STARTED', startedAt: null, completedAt: null, lastActivityAt: null, completedActivities: 0, totalPracticeActivities: 1 },
+        activities,
+        sentences: [],
+        updatedAt: '2026-12-09T00:00:00Z',
+        accessMode: 'PUBLIC',
+        requiredFeatureKey: null,
+        locked: false,
+      };
+    }
+    throw new Error(`Unexpected path: ${path}`);
+  });
+  jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+  const { client, view } = await renderWithClient(<LessonActivityScreen />);
+  const switcher = await view.findByRole('button', { name: 'lessons.switchModeTitle' });
+  await view.findByRole('button', { name: 'lessons.watch.continuousPlayback' });
+  expect(mediaPlayerMounts).toBe(1);
+  expect(mediaPlayerUnmounts).toBe(0);
+
+  await fireEvent.press(switcher);
+  await fireEvent.press(view.getByText('lessons.activities.SHADOWING'));
+
+  expect(await view.findByText('lessons.loadingActivity')).toBeTruthy();
+  expect(mediaPlayerMounts).toBe(1);
+  expect(mediaPlayerUnmounts).toBe(0);
+
+  resolveShadowing(makeActivityPayload(activities[1]));
+  await waitFor(() => expect(view.queryByText('lessons.loadingActivity')).toBeNull());
+  expect(mediaPlayerMounts).toBe(1);
+  expect(mediaPlayerUnmounts).toBe(0);
 
   await view.unmount();
   client.clear();

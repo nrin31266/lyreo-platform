@@ -94,3 +94,17 @@ async def test_keeps_phonemic_contrasts_and_flags_ambiguous_readings(accent, nur
     assert "rr" not in items[4]["ipa"]
     ascii_quotes = (await IpaRuntime().analyze(request(["I don't read English's history."], accent))).output["items"]
     assert items[4]["ipa"] == ascii_quotes[0]["ipa"]
+
+
+@pytest.mark.asyncio
+async def test_stylized_all_caps_and_title_case_do_not_emit_bogus_name_issues(monkeypatch):
+    monkeypatch.setattr("app.runtime.ipa._version", lambda: "espeak:test")
+    monkeypatch.setattr("app.runtime.ipa._transcribe", lambda text, voice, version: "ə " * len(text.split()))
+    items = (await IpaRuntime().analyze(request([
+        "IT'S BEEN A LONG DAY WITHOUT YOU, MY FRIEND",
+        "When I See You Again Tomorrow",
+        "Wait for Alice in ALL CAPS",
+    ]))).output["items"]
+    assert "NAME" not in {issue["code"] for issue in items[0]["review_issues"]}
+    assert "NAME" not in {issue["code"] for issue in items[1]["review_issues"]}
+    assert ("Alice", "NAME") in {(issue["surface"], issue["code"]) for issue in items[2]["review_issues"]}

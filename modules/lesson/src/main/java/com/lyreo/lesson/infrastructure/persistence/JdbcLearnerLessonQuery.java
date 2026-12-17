@@ -503,6 +503,7 @@ public final class JdbcLearnerLessonQuery implements LearnerLessonQuery {
                 authored != null && authored.ipaReviewIssues != null ? authored.ipaReviewIssues : List.of(),
                 authored != null && authored.hints != null ? authored.hints : List.of(),
                 entitySpansBySentence.getOrDefault(row.id(), List.of()),
+                authored != null && authored.properNounsResolved,
                 translation,
                 ipa,
                 ipaAccent,

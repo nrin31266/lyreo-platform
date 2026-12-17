@@ -1,9 +1,9 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { Bookmark, Clock, PlayCircle, Plus, Video } from 'lucide-react-native';
+import { Bookmark, Clock, PlayCircle, Plus, Trash2, Video } from 'lucide-react-native';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
 import { EmptyState } from '@/components/states/empty-state';
@@ -12,6 +12,7 @@ import { AlertBanner } from '@/components/ui/alert-banner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
+import { IconButton } from '@/components/ui/icon-button';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { Text } from '@/components/ui/text';
 import {
@@ -30,6 +31,7 @@ import {
   isPersonalPending,
   personalEntryToCatalogSummary,
   personalErrorKey,
+  removePersonalLesson,
   savePersonalLesson,
   unsavePersonalLesson,
   upsertPersonalEntryInLibrary,
@@ -39,7 +41,7 @@ import {
 import type { LessonDetail } from './types';
 
 export function PersonalLessons({ link = '' }: { link?: string }) {
-  const { t } = useTranslation('mobile');
+  const { t } = useTranslation(['mobile', 'common']);
   const client = useApiClient();
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -80,6 +82,43 @@ export function PersonalLessons({ link = '' }: { link?: string }) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.lessons.personalAll() });
     },
   });
+
+  const removeMutation = useMutation({
+    mutationFn: (lessonId: string) => removePersonalLesson(client, lessonId),
+    onSuccess: (_result, lessonId) => {
+      setSelectedEntry((current) => {
+        if (current?.id === lessonId) {
+          setSelectedDetail(null);
+          return null;
+        }
+        return current;
+      });
+      queryClient.setQueryData<PersonalLibrary>(queryKeys.lessons.personal(''), (existing) => {
+        if (!existing) return existing;
+        return {
+          ...existing,
+          items: existing.items.filter((item) => item.id !== lessonId),
+        };
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.lessons.personalAll() });
+    },
+  });
+
+  const confirmRemove = (entry: PersonalLessonEntry) => {
+    const isFailed = entry.state === 'FAILED';
+    Alert.alert(
+      t(isFailed ? 'personal.removeFailedTitle' : 'personal.removeReadyTitle'),
+      t(isFailed ? 'personal.removeFailedBody' : 'personal.removeReadyBody'),
+      [
+        { text: t('common:actions.cancel'), style: 'cancel' },
+        {
+          text: t('personal.removeConfirm'),
+          style: 'destructive',
+          onPress: () => removeMutation.mutate(entry.id),
+        },
+      ],
+    );
+  };
 
   const detailMutation = useMutation({
     mutationFn: (entry: PersonalLessonEntry) => getLessonDetail(client, entry.id),
@@ -166,6 +205,10 @@ export function PersonalLessons({ link = '' }: { link?: string }) {
         <AlertBanner tone="error" message={t(personalErrorKey(saveMutation.error))} />
       ) : null}
 
+      {removeMutation.isError ? (
+        <AlertBanner tone="error" message={t('personal.removeError')} />
+      ) : null}
+
       {detailMutation.isError ? (
         <AlertBanner tone="error" message={t('personal.retry')} />
       ) : null}
@@ -222,9 +265,26 @@ export function PersonalLessons({ link = '' }: { link?: string }) {
             <Text variant="caption" className="min-w-0 flex-1 text-destructive">
               {t(entry.error === 'NOT_ENGLISH' ? 'personal.english' : 'personal.FAILED')}
             </Text>
-            <Text variant="micro" className="font-semibold text-primary">
-              {t('personal.viewProgress')}
-            </Text>
+            <View className="flex-row items-center gap-2">
+              <Text variant="micro" className="font-semibold text-primary">
+                {t('personal.viewProgress')}
+              </Text>
+              <IconButton
+                size="xs"
+                variant="surface"
+                accessibilityLabel={t('personal.remove')}
+                disabled={removeMutation.isPending && removeMutation.variables === entry.id}
+                icon={
+                  removeMutation.isPending && removeMutation.variables === entry.id
+                    ? <SpinningLoader size={14} tone="destructive" />
+                    : <Icon icon={Trash2} size={14} tone="destructive" accessible={false} />
+                }
+                onPress={(event) => {
+                  event?.stopPropagation?.();
+                  confirmRemove(entry);
+                }}
+              />
+            </View>
           </View>
         ) : !entry.saved ? (
           <View className="flex-row items-center justify-between gap-2">
@@ -315,6 +375,9 @@ export function PersonalLessons({ link = '' }: { link?: string }) {
             ? () => saveMutation.mutate({ lessonId: selectedEntry.id, saved: selectedEntry.saved })
             : undefined
         }
+        canRemove={Boolean(selectedEntry && selectedEntry.origin === 'CREATED' && selectedEntry.saved)}
+        removing={removeMutation.isPending && removeMutation.variables === selectedEntry?.id}
+        onRemove={selectedEntry ? () => confirmRemove(selectedEntry) : undefined}
         onSelectMode={(activityId) => {
           if (!selectedEntry) return;
           const targetLessonId = selectedEntry.id;

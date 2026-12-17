@@ -18,6 +18,7 @@ class WhisperXRuntime:
         self.cfg = cfg
         self._asr = None
         self._aligner = None
+        self._lang_detector = None
         self._lock = asyncio.Lock()
 
     async def stt(self, request: ExecuteRequest) -> ExecuteResponse:
@@ -41,12 +42,16 @@ class WhisperXRuntime:
             metadata={'runtime': 'whisperx', 'model': self.cfg.whisperx_asr_model},
         )
 
-    @staticmethod
-    def _detect_language(waveform):
-        # small.en cannot detect language. This probe never supplies text or timing.
-        from faster_whisper import WhisperModel
+    def _ensure_lang_detector(self):
+        if self._lang_detector is None:
+            from faster_whisper import WhisperModel
 
-        model = WhisperModel('tiny', device='cpu', compute_type='int8')
+            self._lang_detector = WhisperModel('tiny', device='cpu', compute_type='int8')
+        return self._lang_detector
+
+    def _detect_language(self, waveform):
+        # small.en cannot detect language. This probe never supplies text or timing.
+        model = self._ensure_lang_detector()
         window = 30 * 16000
         last = max(0, len(waveform) - window)
         languages = []
@@ -98,8 +103,9 @@ class WhisperXRuntime:
             segments = result['segments']
             word_count = sum(len(segment['text'].split()) for segment in segments)
             duration = len(waveform) / 16_000
-            # Silero can detect an isolated fragment while dropping the vocals of a whole clip.
-            if word_count == 0 or (duration >= 30 and word_count <= 3):
+            min_expected_words = max(20, int(duration * 0.25))
+            # Silero can detect an isolated fragment while dropping vocals across a song or music-heavy clip.
+            if word_count == 0 or (duration >= 30 and word_count < min_expected_words):
                 direct = self._transcribe_without_vad(waveform)
                 if sum(len(segment['text'].split()) for segment in direct) > word_count:
                     segments = direct

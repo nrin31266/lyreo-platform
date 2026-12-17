@@ -52,6 +52,13 @@
     "originSaved": "Saved",
     "bookmarkSave": "Save to My lessons",
     "bookmarkRemove": "Remove from My lessons",
+    "remove": "Remove from My lessons",
+    "removeConfirm": "Remove",
+    "removeFailedTitle": "Remove failed lesson?",
+    "removeFailedBody": "This failed lesson will be removed from My lessons.",
+    "removeReadyTitle": "Remove from My lessons?",
+    "removeReadyBody": "This lesson will be removed from My lessons. Your daily creation quota will not change.",
+    "removeError": "Could not remove this lesson right now. Please try again.",
     "stages": {
       "AUDIO": "Audio preparation",
       "TRANSCRIPT": "Speech & transcript",

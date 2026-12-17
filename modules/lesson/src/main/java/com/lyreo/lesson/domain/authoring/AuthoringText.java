@@ -55,6 +55,31 @@ public final class AuthoringText {
         if (result.isEmpty()) throw new RequestValidationException("Transcript contains no lexical text");
         return result;
     }
+    /** Falls back to ASR segment boundaries when unpunctuated speech/lyrics collapse into too few long sentences. */
+    public static List<AuthoringSentence> splitWithSegmentFallback(String text, Map<String, Object> evidence) {
+        var sentences = split(text);
+        if (evidence == null || !(evidence.get("segments") instanceof List<?> rawSegments) || rawSegments.isEmpty()) {
+            return sentences;
+        }
+        boolean tooFew = sentences.size() < 4;
+        boolean tooLong = sentences.stream().anyMatch(sentence -> tokens(sentence.text).size() > 60);
+        if (!tooFew && !tooLong) return sentences;
+        var segmentSentences = new ArrayList<AuthoringSentence>();
+        for (Object item : rawSegments) {
+            if (!(item instanceof Map<?, ?> seg)) continue;
+            Object rawText = seg.get("text");
+            if (rawText instanceof String segText && !segText.isBlank() && !tokens(segText).isEmpty()) {
+                segmentSentences.add(new AuthoringSentence(UUID.randomUUID(), segText.strip(), "LEARN"));
+            }
+        }
+        if ((tooFew && segmentSentences.size() < 4) || segmentSentences.size() <= sentences.size()) {
+            return sentences;
+        }
+        var expected = lexical(text);
+        var actual = new StringBuilder();
+        segmentSentences.forEach(s -> actual.append(lexical(s.text)));
+        return expected.contentEquals(actual) ? segmentSentences : sentences;
+    }
     public static List<AuthoringSentence> joinCaptionCues(List<AuthoringSentence> cues, Map<String,Object> evidence) {
         if (cues.isEmpty()) return cues;
         String transcript = String.join(" ", cues.stream().map(cue -> cue.text).toList());

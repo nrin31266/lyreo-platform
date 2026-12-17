@@ -116,13 +116,23 @@ def _prepare(text: str) -> tuple[str, list[dict]]:
     prepared = SPOKEN_FORMS.sub(spoken, text)
     for match in AMBIGUOUS.finditer(text):
         issues.append(_issue(text, *match.span(), "MULTIPLE_READINGS"))
-    for index, match in enumerate(WORD.finditer(text)):
+    word_matches = list(WORD.finditer(text))
+    alpha_words = [m.group() for m in word_matches if sum(ch.isalpha() for ch in m.group()) >= 2]
+    all_caps = len(alpha_words) >= 2 and sum(w.isupper() for w in alpha_words) * 10 >= len(alpha_words) * 7
+    non_first_alpha = [
+        m.group()
+        for i, m in enumerate(word_matches)
+        if i > 0 and m.group() not in {"I", "I'm", "I'll", "I've", "I'd", "I’m", "I’ll", "I’ve", "I’d"} and sum(ch.isalpha() for ch in m.group()) >= 2
+    ]
+    title_case = len(non_first_alpha) >= 3 and sum(w.istitle() for w in non_first_alpha) * 10 >= len(non_first_alpha) * 7
+    stylized_casing = all_caps or title_case
+    for index, match in enumerate(word_matches):
         word = match.group()
         if match.start() not in covered:
             if word in {"sk", "sh", "pf"} or (word in {"p", "d", "f", "t"} and re.search(r"\b(?:sound|letters?|shift|starting with)\b", text, re.I)):
                 issues.append(_issue(text, *match.span(), "LETTER_OR_SOUND"))
             elif (word in {"Alice", "Chaucer", "Beowulf", "Nguyen"} or
-                  (index > 0 and word != "I" and word.istitle() and not re.search(r"[.!?]\W*$", text[:match.start()]))):
+                  (not stylized_casing and index > 0 and word != "I" and word.istitle() and not re.search(r"[.!?]\W*$", text[:match.start()]))):
                 issues.append(_issue(text, *match.span(), "NAME"))
     prepared = unicodedata.normalize("NFC", prepared)
     prepared = re.sub(r"(?<=\w)[‘’](?=\w)", "'", prepared)

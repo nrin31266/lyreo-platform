@@ -44,6 +44,7 @@ public final class AuthoringSentence {
     public boolean dictationSelected;
     public boolean shadowingSelected;
     public List<Hint> hints = List.of();
+    public boolean properNounsResolved;
     public List<Note> notes = List.of();
     public List<Group> thoughtGroups = List.of();
 
@@ -62,6 +63,7 @@ public final class AuthoringSentence {
         dictationSelected = false;
         shadowingSelected = false;
         hints = List.of();
+        properNounsResolved = false;
         notes = List.of();
         thoughtGroups = List.of();
     }

@@ -182,18 +182,31 @@ public class CommunityLessonController {
         lessons.unsave(user(jwt),id);
     }
 
+    @DeleteMapping("/lessons/mine/{id}")
+    public ResponseEntity<Void> remove(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) {
+        lessons.remove(user(jwt),id);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/lessons/mine/{id}/cancel")
     public void cancel(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID id) {lessons.cancel(user(jwt),id);}
 
     @PreAuthorize("hasRole('ADMIN')")
     @GetMapping("/admin/community-lessons")
     public java.util.List<CommunityLessons.Review> reviews(@RequestParam(defaultValue="0") @Min(0) @Max(100000) int page,
-        @RequestParam(defaultValue="") @Size(max=11) String video) {return lessons.reviews(page,video);}
+        @RequestParam(defaultValue="") @Size(max=120) String video,
+        @RequestParam(defaultValue="ALL") @Size(max=20) String filter,
+        @RequestParam(defaultValue="PRIORITY") @Size(max=20) String sort) {
+        return lessons.reviews(page,video,filter,sort);
+    }
 
     @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/admin/community-lessons/{id}/review")
-    public Selection review(@PathVariable UUID id,@RequestParam(defaultValue="false") boolean reject) {
-        return new Selection(lessons.review(id,reject));
+    public Selection review(@AuthenticationPrincipal Jwt jwt,
+        @PathVariable UUID id,
+        @RequestParam(defaultValue="false") boolean reject,
+        @RequestParam(defaultValue="false") boolean publish) {
+        return new Selection(lessons.review(id,reject,publish,user(jwt)));
     }
 
     @PreAuthorize("hasRole('ADMIN')")

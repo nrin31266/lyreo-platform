@@ -44,7 +44,8 @@ public interface CommunityLessons {
     ) {}
     record Library(List<Entry> items,int remaining,int dailyLimit) {}
     record Review(UUID id,UUID reviewId,String videoId,String title,long startMs,long endMs,
-                  long durationMs,int owners,String state,String reports,UUID latestJobId) {}
+                  long durationMs,int owners,String state,String reports,UUID latestJobId,
+                  String imageUrl,String channelTitle,String cefr,Instant submittedAt) {}
     record Limits(int free,int plus,int queue,int hourlyMinutes,int dailyMinutes,int reservePercent,
                   int maxWaitHours,boolean groq,boolean local,boolean captions) {
         public void validate() {
@@ -60,9 +61,12 @@ public interface CommunityLessons {
     void report(UUID user,UUID lesson,UUID sentence);
     void save(UUID user,UUID id);
     void unsave(UUID user,UUID id);
+    void remove(UUID user,UUID id);
     void cancel(UUID user,UUID id);
-    List<Review> reviews(int page,String video);
-    UUID review(UUID id,boolean reject);
+    default List<Review> reviews(int page,String video) { return reviews(page,video,"ALL","PRIORITY"); }
+    List<Review> reviews(int page,String video,String filter,String sort);
+    default UUID review(UUID id,boolean reject) { return review(id,reject,false,null); }
+    UUID review(UUID id,boolean reject,boolean publish,UUID actor);
     Limits limits();
     void configure(Limits limits);
 }

@@ -1,11 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import type { PropsWithChildren, ReactElement } from 'react';
+import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useApiClient } from '@/api/api-provider';
 import { queryKeys } from '@/api/query-keys';
 import type { PersonalLibrary } from '@/features/lessons/personal-api';
 import { PersonalCreateScreen } from '@/features/lessons/personal-create-screen';
+import { PersonalLessons } from '@/features/lessons/personal-lessons';
 import { PersonalProgressScreen } from '@/features/lessons/personal-progress-screen';
 
 const mockPush = jest.fn();
@@ -247,6 +249,126 @@ describe('PersonalProgressScreen', () => {
       params: { link: 'https://youtu.be/abcdefghijk' },
     });
 
+    await view.unmount();
+    client.clear();
+  });
+
+  it('confirms and removes a failed personal lesson from the progress screen', async () => {
+    mockRouteParams = { lessonId: 'failed-1' };
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      const destructive = buttons?.find((button) => button.style === 'destructive');
+      destructive?.onPress?.();
+    });
+    const request = jest.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/v1/lessons/mine/failed-1' && !init?.method) {
+        return {
+          id: 'failed-1',
+          videoId: 'abcdefghijk',
+          title: 'Failed Build',
+          startMs: 0,
+          endMs: 120000,
+          state: 'FAILED',
+          saved: true,
+        };
+      }
+      if (path === '/api/v1/lessons/mine/failed-1' && init?.method === 'DELETE') return undefined;
+      throw new Error(`Unexpected path: ${path}`);
+    });
+    jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+    const { client, view } = await renderWithClient(<PersonalProgressScreen />);
+    await fireEvent.press(await view.findByText('personal.remove'));
+    expect(alertSpy).toHaveBeenCalledWith('personal.removeFailedTitle', 'personal.removeFailedBody', expect.any(Array));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/api/v1/lessons/mine/failed-1', { method: 'DELETE' }),
+    );
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(app)/(tabs)/learn', params: { tab: 'mine' } });
+
+    alertSpy.mockRestore();
+    await view.unmount();
+    client.clear();
+  });
+});
+
+describe('PersonalLessons removal', () => {
+  it('confirms before removing FAILED cards and CREATED READY lessons from My lessons', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+      const destructive = buttons?.find((button) => button.style === 'destructive');
+      destructive?.onPress?.();
+    });
+    let currentItems = [
+      {
+        id: 'failed-1',
+        videoId: 'abcdefghijk',
+        title: 'Broken Song',
+        startMs: 0,
+        endMs: 120000,
+        state: 'FAILED',
+        saved: true,
+        origin: 'CREATED',
+        sourceType: 'YOUTUBE',
+      },
+      {
+        id: 'ready-created-1',
+        videoId: 'lmnopqrstuv',
+        title: 'Ready Created Lesson',
+        startMs: 0,
+        endMs: 180000,
+        state: 'READY',
+        saved: true,
+        origin: 'CREATED',
+        sourceType: 'YOUTUBE',
+        sentenceCount: 12,
+        activityItems: [
+          { id: 'act-watch', activityType: 'WATCH', status: 'NOT_STARTED', completedItems: 0, totalItems: 12 },
+        ],
+      },
+    ];
+    const request = jest.fn(async (path: string, init?: RequestInit) => {
+      if (path.startsWith('/api/v1/lessons/mine?')) {
+        return { items: currentItems, remaining: 1, dailyLimit: 2 };
+      }
+      if (path === '/api/v1/lessons/mine/failed-1' && init?.method === 'DELETE') {
+        currentItems = currentItems.filter((item) => item.id !== 'failed-1');
+        return undefined;
+      }
+      if (path === '/api/v1/lessons/mine/ready-created-1' && init?.method === 'DELETE') {
+        currentItems = currentItems.filter((item) => item.id !== 'ready-created-1');
+        return undefined;
+      }
+      if (path === '/api/v1/lessons/ready-created-1') {
+        return {
+          id: 'ready-created-1',
+          title: 'Ready Created Lesson',
+          sourceType: 'YOUTUBE',
+          cefr: 'B1',
+          activities: [{ id: 'act-watch', activityType: 'WATCH', status: 'NOT_STARTED', completedItems: 0, totalItems: 12, enabled: true }],
+        };
+      }
+      throw new Error(`Unexpected path: ${path}`);
+    });
+    jest.mocked(useApiClient).mockReturnValue({ request: request as never });
+
+    const { client, view } = await renderWithClient(<PersonalLessons />, 60_000);
+    expect(await view.findByText('Broken Song')).toBeTruthy();
+
+    await fireEvent.press(view.getByLabelText('personal.remove'));
+    expect(alertSpy).toHaveBeenCalledWith('personal.removeFailedTitle', 'personal.removeFailedBody', expect.any(Array));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/api/v1/lessons/mine/failed-1', { method: 'DELETE' }),
+    );
+    await waitFor(() => expect(view.queryByText('Broken Song')).toBeNull());
+
+    await fireEvent.press(view.getByText('Ready Created Lesson'));
+    await fireEvent.press(await view.findByLabelText('personal.remove'));
+    expect(alertSpy).toHaveBeenCalledWith('personal.removeReadyTitle', 'personal.removeReadyBody', expect.any(Array));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/api/v1/lessons/mine/ready-created-1', { method: 'DELETE' }),
+    );
+    await waitFor(() => expect(view.queryByText('Ready Created Lesson')).toBeNull());
+    expect(client.getQueryData<PersonalLibrary>(queryKeys.lessons.personal(''))?.remaining).toBe(1);
+
+    alertSpy.mockRestore();
     await view.unmount();
     client.clear();
   });

@@ -10,6 +10,7 @@ import com.lyreo.lesson.application.port.CommunityLessons;
 import com.lyreo.lesson.infrastructure.integration.AuthoringYoutubeSource;
 import com.lyreo.platform.jobs.application.BackgroundJobService;
 import com.lyreo.platform.jobs.domain.BackgroundJob;
+import java.time.Instant;
 import java.util.*;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -118,7 +119,7 @@ public class JdbcCommunityLessons implements CommunityLessons {
         LEFT JOIN lesson_authoring_job aj ON aj.job_id = c.active_job_id
         LEFT JOIN lesson_youtube_source y ON y.video_id = a.video_id
         LEFT JOIN lesson_youtube_channel ch ON ch.channel_id = y.channel_id
-        LEFT JOIN lesson_shelf s ON s.lesson_id = l.id AND s.learner_id = :user
+        LEFT JOIN lesson_shelf s ON s.lesson_id = l.id AND s.learner_id = :user AND s.removed_at IS NULL
         LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.learner_id = :user
         """;
 
@@ -204,7 +205,7 @@ public class JdbcCommunityLessons implements CommunityLessons {
             SELECT a.lesson_id,coalesce(c.state,'READY') state,s.learner_id IS NOT NULL saved
             FROM lesson_authoring a JOIN lesson_availability v USING(lesson_id)
             JOIN lesson_metadata m USING(lesson_id) LEFT JOIN lesson_community_state c USING(lesson_id)
-            LEFT JOIN lesson_shelf s ON s.lesson_id=a.lesson_id AND s.learner_id=:user
+            LEFT JOIN lesson_shelf s ON s.lesson_id=a.lesson_id AND s.learner_id=:user AND s.removed_at IS NULL
             WHERE a.video_id=:video AND a.source_start_ms=:start AND a.source_end_ms=:end
               AND m.deleted_at IS NULL AND v.channel_visible AND (v.available OR c.state IN ('RUNNING','RETRY_WAIT','QUEUED'))
             ORDER BY saved DESC, v.available DESC, c.lesson_id IS NULL DESC LIMIT 1
@@ -216,7 +217,7 @@ public class JdbcCommunityLessons implements CommunityLessons {
         if(newBuild || !"READY".equals(match.state())) {
             if(Boolean.TRUE.equals(db.queryForObject("""
                 SELECT EXISTS(SELECT FROM lesson_shelf s JOIN lesson_community_state c USING(lesson_id)
-                  WHERE s.learner_id=:user AND c.state NOT IN ('READY','FAILED'))
+                  WHERE s.learner_id=:user AND s.removed_at IS NULL AND c.state NOT IN ('READY','FAILED'))
                 """,args,Boolean.class))) throw limit("ACTIVE",1);
         }
         UUID id;
@@ -243,8 +244,12 @@ public class JdbcCommunityLessons implements CommunityLessons {
             }
             db.update("INSERT INTO lesson_community(lesson_id) VALUES(:id)",Map.of("id",id));
         } else id=match.id();
-        db.update("INSERT INTO lesson_shelf(learner_id,lesson_id,charged) VALUES(:user,:id,:charge) ON CONFLICT DO NOTHING",
-            Map.of("user",user,"id",id,"charge",newBuild));
+        db.update("""
+            INSERT INTO lesson_shelf(learner_id,lesson_id,charged,removed_at)
+            VALUES(:user,:id,:charge,NULL)
+            ON CONFLICT(learner_id,lesson_id) DO UPDATE
+            SET removed_at=NULL, charged=(lesson_shelf.charged OR EXCLUDED.charged)
+            """,Map.of("user",user,"id",id,"charge",newBuild));
         return id;
     }
 
@@ -262,11 +267,11 @@ public class JdbcCommunityLessons implements CommunityLessons {
 
     @Override @Transactional public void save(UUID user,UUID id) {
         int rows=db.update("""
-            INSERT INTO lesson_shelf(learner_id,lesson_id,charged)
-            SELECT :user,l.id,false FROM lesson l JOIN lesson_availability v ON v.lesson_id=l.id
+            INSERT INTO lesson_shelf(learner_id,lesson_id,charged,removed_at)
+            SELECT :user,l.id,false,NULL FROM lesson l JOIN lesson_availability v ON v.lesson_id=l.id
             WHERE l.id=:id AND v.available
               AND NOT EXISTS(SELECT FROM lesson_community c WHERE c.lesson_id=l.id)
-            ON CONFLICT(learner_id,lesson_id) DO UPDATE SET charged=false
+            ON CONFLICT(learner_id,lesson_id) DO UPDATE SET removed_at=NULL, charged=lesson_shelf.charged
             """,Map.of("user",user,"id",id));
         if(rows==0) throw new ResourceNotFoundException("Lesson not found");
     }
@@ -279,54 +284,179 @@ public class JdbcCommunityLessons implements CommunityLessons {
             """,Map.of("user",user,"id",id));
     }
 
+    @Override @Transactional public void remove(UUID user,UUID id) {
+        db.queryForObject("SELECT singleton FROM lesson_processing_limits FOR UPDATE",Map.of(),Boolean.class);
+        var rows=db.query("""
+            SELECT c.lesson_id IS NOT NULL AS community, c.state
+            FROM lesson_shelf s
+            LEFT JOIN lesson_community_state c ON c.lesson_id = s.lesson_id
+            WHERE s.learner_id = :user AND s.lesson_id = :id AND s.removed_at IS NULL
+            """,Map.of("user",user,"id",id),(r,n)->Map.entry(r.getBoolean("community"),r.getString("state")));
+        if(rows.isEmpty()) throw new ResourceNotFoundException("Lesson not found");
+        var entry=rows.getFirst();
+        if(!entry.getKey()) {
+            db.update("DELETE FROM lesson_shelf WHERE learner_id=:user AND lesson_id=:id",Map.of("user",user,"id",id));
+            return;
+        }
+        String state=entry.getValue();
+        if(!"READY".equals(state) && !"FAILED".equals(state)) {
+            throw new StateConflictException("Cancel the active lesson before removing it");
+        }
+        db.update("""
+            UPDATE lesson_shelf SET removed_at=now()
+            WHERE learner_id=:user AND lesson_id=:id AND removed_at IS NULL
+            """,Map.of("user",user,"id",id));
+    }
+
     @Override @Transactional public void cancel(UUID user,UUID id) {
         db.queryForObject("SELECT singleton FROM lesson_processing_limits FOR UPDATE",Map.of(),Boolean.class);
         var lesson=authoring.get(id);
         if(lesson.publishedAt!=null || db.update("""
-            DELETE FROM lesson_shelf WHERE lesson_id=:id AND learner_id=:user
+            DELETE FROM lesson_shelf WHERE lesson_id=:id AND learner_id=:user AND removed_at IS NULL
             AND EXISTS(SELECT FROM lesson_community WHERE lesson_id=:id)
             """,Map.of("id",id,"user",user))==0) throw new ResourceNotFoundException("Request not found");
-        if(db.queryForObject("SELECT count(*) FROM lesson_shelf WHERE lesson_id=:id",Map.of("id",id),Integer.class)==0)
+        if(db.queryForObject("SELECT count(*) FROM lesson_shelf WHERE lesson_id=:id AND removed_at IS NULL",Map.of("id",id),Integer.class)==0)
             authoring.cancelChain(id,lesson.revision);
     }
 
-    @Override public List<Review> reviews(int page,String video) {
+    private static final Set<String> REVIEW_FILTERS = Set.of("ALL", "NEEDS_REVIEW", "PUBLIC", "REJECTED", "REPORTED");
+    private static final Set<String> REVIEW_SORTS = Set.of("PRIORITY", "NEWEST", "OWNERS", "REPORTS");
+
+    @Override public List<Review> reviews(int page, String video, String filter, String sort) {
+        String normalizedFilter = filter == null || filter.isBlank() ? "ALL" : filter.trim().toUpperCase(Locale.ROOT);
+        String normalizedSort = sort == null || sort.isBlank() ? "PRIORITY" : sort.trim().toUpperCase(Locale.ROOT);
+        if (!REVIEW_FILTERS.contains(normalizedFilter)) throw new RequestValidationException("Invalid review filter");
+        if (!REVIEW_SORTS.contains(normalizedSort)) throw new RequestValidationException("Invalid review sort");
+        String query = video == null ? "" : video.trim();
+        String filterClause = switch (normalizedFilter) {
+            case "NEEDS_REVIEW" -> "WHERE state IN ('PENDING', 'EDITING')";
+            case "PUBLIC" -> "WHERE state IN ('PUBLIC', 'PUBLISHED')";
+            case "REJECTED" -> "WHERE state = 'REJECTED'";
+            case "REPORTED" -> "WHERE reports IS NOT NULL";
+            default -> "";
+        };
+        String orderClause = switch (normalizedSort) {
+            case "NEWEST" -> "ORDER BY submitted_at DESC NULLS LAST, lesson_id";
+            case "OWNERS" -> "ORDER BY owners DESC, submitted_at DESC NULLS LAST, lesson_id";
+            case "REPORTS" -> """
+                ORDER BY (reports IS NOT NULL) DESC,
+                         CASE WHEN state IN ('PENDING', 'EDITING') THEN 0 ELSE 1 END,
+                         owners DESC,
+                         submitted_at DESC NULLS LAST,
+                         lesson_id
+                """;
+            default -> """
+                ORDER BY
+                  CASE
+                    WHEN state = 'PENDING' THEN 0
+                    WHEN state = 'EDITING' THEN 1
+                    WHEN reports IS NOT NULL AND state IN ('PUBLIC', 'PUBLISHED') THEN 2
+                    WHEN state = 'PUBLISHED' THEN 3
+                    WHEN state = 'PUBLIC' THEN 4
+                    ELSE 5
+                  END,
+                  (reports IS NOT NULL) DESC,
+                  owners DESC,
+                  submitted_at DESC NULLS LAST,
+                  video_id, source_start_ms, lesson_id
+                """;
+        };
+        var args = new HashMap<String, Object>();
+        args.put("offset", page * 100);
+        args.put("query", query);
         return db.query("""
-            SELECT a.lesson_id,c.review_id,a.video_id,m.title,a.source_start_ms,a.source_end_ms,y.duration_ms,
-              (SELECT count(*) FROM lesson_shelf sh WHERE sh.lesson_id=a.lesson_id),
-              CASE WHEN c.lesson_id IS NULL THEN 'PUBLIC' WHEN c.rejected THEN 'REJECTED'
-                WHEN r.status='PUBLISHED' THEN 'PUBLISHED' WHEN c.review_id IS NOT NULL THEN 'EDITING' ELSE 'PENDING' END,
-              (SELECT string_agg(DISTINCT (s.position+1)::text, ', ') FROM lesson_sentence s
-                 JOIN lesson_sentence_report report ON report.sentence_id=s.id WHERE s.lesson_id=a.lesson_id),
-              COALESCE(a.active_job_id, (
-                 SELECT aj.job_id FROM lesson_authoring_job aj
-                 WHERE aj.lesson_id=a.lesson_id
-                 ORDER BY CASE aj.operation WHEN 'CONTENT' THEN 3 WHEN 'ALIGN' THEN 2 ELSE 1 END DESC, aj.transcript_revision DESC
-                 LIMIT 1))
-            FROM lesson_authoring a JOIN lesson_metadata m USING(lesson_id)
-            JOIN lesson_youtube_source y ON y.video_id=a.video_id
-            LEFT JOIN lesson_community c ON c.lesson_id=a.lesson_id LEFT JOIN lesson r ON r.id=c.review_id
-            WHERE a.published_at IS NOT NULL AND m.deleted_at IS NULL AND (:video='' OR a.video_id=:video)
-              AND (a.video_id IN (SELECT video_id FROM lesson_community_state WHERE state='READY')
-                OR EXISTS(SELECT FROM lesson_sentence s JOIN lesson_sentence_report report ON report.sentence_id=s.id WHERE s.lesson_id=a.lesson_id))
-            ORDER BY a.video_id,a.source_start_ms,a.lesson_id LIMIT 100 OFFSET :offset
-            """,Map.of("offset",page*100,"video",video),(r,n)->new Review(r.getObject(1,UUID.class),r.getObject(2,UUID.class),
-            r.getString(3),r.getString(4),r.getLong(5),r.getLong(6),r.getLong(7),r.getInt(8),r.getString(9),r.getString(10),r.getObject(11,UUID.class)));
+            WITH candidates AS (
+                SELECT a.lesson_id,
+                       c.review_id,
+                       a.video_id,
+                       m.title,
+                       a.source_start_ms,
+                       a.source_end_ms,
+                       y.duration_ms,
+                       (SELECT count(*)::int FROM lesson_shelf sh WHERE sh.lesson_id = a.lesson_id AND sh.removed_at IS NULL) AS owners,
+                       CASE WHEN c.lesson_id IS NULL THEN 'PUBLIC'
+                            WHEN c.rejected THEN 'REJECTED'
+                            WHEN r.status = 'PUBLISHED' THEN 'PUBLISHED'
+                            WHEN c.review_id IS NOT NULL THEN 'EDITING'
+                            ELSE 'PENDING' END AS state,
+                       (SELECT string_agg(DISTINCT (s.position + 1)::text, ', ')
+                          FROM lesson_sentence s
+                          JOIN lesson_sentence_report report ON report.sentence_id = s.id
+                         WHERE s.lesson_id = a.lesson_id) AS reports,
+                       COALESCE(a.active_job_id, (
+                          SELECT aj.job_id FROM lesson_authoring_job aj
+                          WHERE aj.lesson_id = a.lesson_id
+                          ORDER BY CASE aj.operation WHEN 'CONTENT' THEN 3 WHEN 'ALIGN' THEN 2 ELSE 1 END DESC, aj.transcript_revision DESC
+                          LIMIT 1)) AS latest_job_id,
+                       COALESCE(m.image_url, y.thumbnail_url) AS image_url,
+                       COALESCE(ch.title, y.channel_title) AS channel_title,
+                       COALESCE(NULLIF(a.content_profile->>'cefr', ''), 'UNKNOWN') AS cefr,
+                       COALESCE(c.created_at, a.published_at, m.updated_at) AS submitted_at
+                FROM lesson_authoring a
+                JOIN lesson_metadata m USING(lesson_id)
+                JOIN lesson_youtube_source y ON y.video_id = a.video_id
+                LEFT JOIN lesson_youtube_channel ch ON ch.channel_id = y.channel_id
+                LEFT JOIN lesson_community c ON c.lesson_id = a.lesson_id
+                LEFT JOIN lesson r ON r.id = c.review_id
+                WHERE a.published_at IS NOT NULL
+                  AND m.deleted_at IS NULL
+                  AND NOT EXISTS(SELECT FROM lesson_community rev WHERE rev.review_id = a.lesson_id)
+                  AND (:query = ''
+                       OR a.video_id = :query
+                       OR POSITION(lower(:query) IN lower(m.title)) > 0
+                       OR POSITION(lower(:query) IN lower(COALESCE(ch.title, y.channel_title, ''))) > 0)
+                  AND (a.video_id IN (SELECT video_id FROM lesson_community_state WHERE state = 'READY')
+                       OR EXISTS(SELECT FROM lesson_sentence s JOIN lesson_sentence_report report ON report.sentence_id = s.id WHERE s.lesson_id = a.lesson_id))
+            )
+            SELECT lesson_id, review_id, video_id, title, source_start_ms, source_end_ms, duration_ms,
+                   owners, state, reports, latest_job_id, image_url, channel_title, cefr, submitted_at
+            FROM candidates
+            """ + filterClause + "\n" + orderClause + "\nLIMIT 100 OFFSET :offset", args, (r, n) -> {
+                var ts = r.getTimestamp(15);
+                return new Review(
+                    r.getObject(1, UUID.class),
+                    r.getObject(2, UUID.class),
+                    r.getString(3),
+                    r.getString(4),
+                    r.getLong(5),
+                    r.getLong(6),
+                    r.getLong(7),
+                    r.getInt(8),
+                    r.getString(9),
+                    r.getString(10),
+                    r.getObject(11, UUID.class),
+                    r.getString(12),
+                    r.getString(13),
+                    r.getString(14),
+                    ts == null ? null : ts.toInstant()
+                );
+            });
     }
 
-    @Override @Transactional public UUID review(UUID id,boolean reject) {
-        var rows=db.query("SELECT review_id FROM lesson_community WHERE lesson_id=:id FOR UPDATE",Map.of("id",id),
-            (r,n)->r.getObject(1,UUID.class));
-        if(rows.isEmpty()) throw new ResourceNotFoundException("Submission not found");
-        if(rows.getFirst()!=null) return rows.getFirst();
-        var lesson=authoring.get(id);
-        if(lesson.publishedAt==null) throw new StateConflictException("Lesson not ready");
-        if(reject) {
-            db.update("UPDATE lesson_community SET rejected=true WHERE lesson_id=:id",Map.of("id",id));
+    @Override @Transactional public UUID review(UUID id, boolean reject, boolean publish, UUID actor) {
+        var rows = db.query("SELECT review_id FROM lesson_community WHERE lesson_id=:id FOR UPDATE", Map.of("id", id),
+            (r, n) -> r.getObject(1, UUID.class));
+        if (rows.isEmpty()) throw new ResourceNotFoundException("Submission not found");
+        UUID existingReviewId = rows.getFirst();
+        if (existingReviewId != null) {
+            if (publish && !reject) {
+                var draft = authoring.get(existingReviewId);
+                if (draft.publishedAt == null) authoring.publish(existingReviewId, draft.revision, actor);
+                db.update("UPDATE lesson_community SET rejected=false WHERE lesson_id=:id", Map.of("id", id));
+            }
+            return existingReviewId;
+        }
+        var lesson = authoring.get(id);
+        if (lesson.publishedAt == null) throw new StateConflictException("Lesson not ready");
+        if (reject) {
+            db.update("UPDATE lesson_community SET rejected=true WHERE lesson_id=:id", Map.of("id", id));
             return id;
         }
-        UUID review=authoring.duplicate(id,lesson.revision).id;
-        db.update("UPDATE lesson_community SET review_id=:review,rejected=false WHERE lesson_id=:id",Map.of("id",id,"review",review));
+        UUID review = publish
+            ? authoring.duplicateForCommunityPublish(id, lesson.revision, actor).id
+            : authoring.duplicate(id, lesson.revision).id;
+        db.update("UPDATE lesson_community SET review_id=:review,rejected=false WHERE lesson_id=:id",
+            Map.of("id", id, "review", review));
         return review;
     }
 }

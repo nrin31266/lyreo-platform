@@ -146,6 +146,21 @@ class AuthoringTextTest {
             .isInstanceOfSatisfying(com.lyreo.lesson.domain.authoring.TimingValidationException.class,
                 failure->assertThat(failure.code()).isEqualTo("TIMING_OVERLAP"));
     }
+    @Test void fallsBackToAsrSegmentsWhenUnpunctuatedTranscriptCollapsesTooFewSentences() {
+        String transcript = "we don't talk anymore like we used to do I just heard you found the one you've been looking for";
+        Map<String, Object> evidence = Map.of("segments", List.of(
+            Map.of("text", "we don't talk anymore", "start_ms", 0, "end_ms", 2000),
+            Map.of("text", "like we used to do", "start_ms", 2000, "end_ms", 4000),
+            Map.of("text", "I just heard you found the one", "start_ms", 4000, "end_ms", 6500),
+            Map.of("text", "you've been looking for", "start_ms", 6500, "end_ms", 9000)));
+        assertThat(AuthoringText.splitWithSegmentFallback(transcript, evidence))
+            .extracting(s -> s.text)
+            .containsExactly(
+                "we don't talk anymore",
+                "like we used to do",
+                "I just heard you found the one",
+                "you've been looking for");
+    }
     private static AuthoringSentence sentence(String text) {return new AuthoringSentence(UUID.randomUUID(),text,"LEARN");}
     private static AuthoringText.ObservedWord word(String text,long start,long end) {return new AuthoringText.ObservedWord(text,start,end);}
 }

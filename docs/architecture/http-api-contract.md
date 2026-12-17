@@ -726,13 +726,18 @@ remaining creations and daily limit. Supply `link` to look up public and owned e
 `POST /api/v1/lessons/mine` takes the link and absolute `startMs` and `endMs` bounds. The accepted
 response returns the lesson ID and points to the shelf/status routes. POST to `/api/v1/lessons/mine/{id}/save`
 to bookmark an available public lesson without inference, DELETE `/api/v1/lessons/mine/{id}/save` to remove
-a bookmarked public lesson from the learner's shelf, or POST to `/api/v1/lessons/mine/{id}/cancel`
+a bookmarked public lesson from the learner's shelf, DELETE `/api/v1/lessons/mine/{id}` to remove a `READY`
+or `FAILED` personal lesson (or saved public lesson) from the learner's shelf without refunding daily creation
+quota (returns `204`, `404` when not on shelf, `409` while still processing), or POST to `/api/v1/lessons/mine/{id}/cancel`
 to leave an unfinished build. POST to `/api/v1/lessons/{id}/sentences/{sentence}/report` flags an
 accessible sentence once per learner.
 
-Admin lists grouped clips via `GET /api/v1/admin/community-lessons` with optional video ID and page.
-POST to `/api/v1/admin/community-lessons/{id}/review` to open or create the editorial copy, or pass
-`reject=true` to decline a pending suggestion. GET and PUT on `/api/v1/admin/community-lessons/limits`
+Admin lists learner-created clips and reported public clips via `GET /api/v1/admin/community-lessons`
+with optional `page`, `video` (video ID or title/channel search, up to 120 chars), `filter` (`ALL`, `NEEDS_REVIEW`,
+`PUBLIC`, `REJECTED`, `REPORTED`), and `sort` (`PRIORITY`, `NEWEST`, `OWNERS`, `REPORTS`), returning
+`imageUrl`, `channelTitle`, `cefr`, and `submittedAt` alongside clip timing, owner count, status, reports, and
+`latestJobId`. POST to `/api/v1/admin/community-lessons/{id}/review` to open or create the editorial copy, pass
+`publish=true` to approve and publish immediately to the public catalog, or pass `reject=true` to decline a pending submission. GET and PUT on `/api/v1/admin/community-lessons/limits`
 manage admission and speech capacity. See [personal lessons](../requirements/lesson.md#fr-lsn-012--personal-youtube-lessons).
 
 Personal lesson admission reports `QUOTA_EXCEEDED` for `lesson.youtube.create` with `limitType`

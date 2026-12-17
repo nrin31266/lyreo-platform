@@ -263,6 +263,7 @@ public class LearnerLessonService {
             sentence.ipaReviewIssues(),
             sentence.hints(),
             sentence.entitySpans(),
+            sentence.properNounsResolved(),
             hintLevel,
             properNounHintsEnabled,
             attempted,

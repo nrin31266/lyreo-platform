@@ -18,6 +18,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.lyreo.LyreoApplication;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureKey;
+import com.lyreo.lesson.application.port.AuthoringSourcePort;
+import com.lyreo.lesson.application.port.CommunityLessons;
 import com.sun.net.httpserver.HttpServer;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -134,6 +136,7 @@ class LearnerPlatformIntegrationIT {
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper json;
     @Autowired EntitlementService entitlements;
+    @Autowired CommunityLessons communityLessons;
 
     MockMvc mvc;
 
@@ -200,6 +203,220 @@ class LearnerPlatformIntegrationIT {
             .andExpect(jsonPath("$.free").value(2)).andExpect(jsonPath("$.plus").value(6));
         mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN))
             .andExpect(status().isOk()).andExpect(jsonPath("$").isArray());
+    }
+
+    @Test
+    void personalLessonRemovalSupportsFailedAndReadyWithoutRefundingQuota() throws Exception {
+        String subject = "shelf-rm-" + UUID.randomUUID();
+        var learner = auth(subject, subject + "@example.test", "LEARNER");
+        mvc.perform(get("/api/v1/me").with(learner)).andExpect(status().isOk());
+        UUID learnerId = jdbc.queryForObject("SELECT id FROM app_user WHERE keycloak_subject=?", UUID.class, subject);
+
+        UUID readyId = UUID.randomUUID();
+        UUID failedId = UUID.randomUUID();
+        UUID runningId = UUID.randomUUID();
+        UUID failedJobId = UUID.randomUUID();
+        UUID runningJobId = UUID.randomUUID();
+
+        jdbc.update("INSERT INTO lesson(id, title, source_type, status) VALUES (?, 'Ready YouTube', 'YOUTUBE', 'PUBLISHED')", readyId);
+        jdbc.update("UPDATE lesson_metadata SET visible = TRUE WHERE lesson_id = ?", readyId);
+        jdbc.update("""
+            INSERT INTO lesson_authoring(lesson_id, video_id, source_start_ms, source_end_ms, published_at)
+            VALUES (?, 'Abc_123-xYz', 0, 60000, now())
+            """, readyId);
+        jdbc.update("INSERT INTO lesson_community(lesson_id) VALUES (?)", readyId);
+        jdbc.update("INSERT INTO lesson_shelf(learner_id, lesson_id, charged) VALUES (?, ?, TRUE)", learnerId, readyId);
+
+        jdbc.update("""
+            INSERT INTO background_job(id, job_type, owner_module, owner_reference_id, status, current_step, error_code)
+            VALUES (?, 'LESSON_AUTHORING', 'lesson', ?, 'FAILED', 'GENERATING_CONTENT', 'AUTHORING_VALIDATION_FAILED')
+            """, failedJobId, failedId);
+        jdbc.update("INSERT INTO lesson(id, title, source_type, status) VALUES (?, 'Failed YouTube', 'YOUTUBE', 'DRAFT')", failedId);
+        jdbc.update("UPDATE lesson_metadata SET visible = TRUE WHERE lesson_id = ?", failedId);
+        jdbc.update("""
+            INSERT INTO lesson_authoring(lesson_id, video_id, source_start_ms, source_end_ms, active_job_id)
+            VALUES (?, 'Def_456-xYz', 0, 45000, ?)
+            """, failedId, failedJobId);
+        jdbc.update("INSERT INTO lesson_authoring_job(job_id, lesson_id, operation, transcript_revision) VALUES (?, ?, 'CONTENT', 1)", failedJobId, failedId);
+        jdbc.update("INSERT INTO lesson_community(lesson_id) VALUES (?)", failedId);
+        jdbc.update("INSERT INTO lesson_shelf(learner_id, lesson_id, charged) VALUES (?, ?, TRUE)", learnerId, failedId);
+
+        jdbc.update("""
+            INSERT INTO background_job(id, job_type, owner_module, owner_reference_id, status, current_step)
+            VALUES (?, 'LESSON_AUTHORING', 'lesson', ?, 'RUNNING', 'SOURCE_PREPARE')
+            """, runningJobId, runningId);
+        jdbc.update("INSERT INTO lesson(id, title, source_type, status) VALUES (?, 'Running YouTube', 'YOUTUBE', 'DRAFT')", runningId);
+        jdbc.update("UPDATE lesson_metadata SET visible = TRUE WHERE lesson_id = ?", runningId);
+        jdbc.update("""
+            INSERT INTO lesson_authoring(lesson_id, video_id, source_start_ms, source_end_ms, active_job_id)
+            VALUES (?, 'Ghi_789-xYz', 0, 45000, ?)
+            """, runningId, runningJobId);
+        jdbc.update("INSERT INTO lesson_authoring_job(job_id, lesson_id, operation, transcript_revision) VALUES (?, ?, 'PREPARE', 0)", runningJobId, runningId);
+        jdbc.update("INSERT INTO lesson_community(lesson_id) VALUES (?)", runningId);
+        jdbc.update("INSERT INTO lesson_shelf(learner_id, lesson_id, charged) VALUES (?, ?, TRUE)", learnerId, runningId);
+
+        mvc.perform(get("/api/v1/lessons/mine").with(learner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(3))
+            .andExpect(jsonPath("$.remaining").value(0))
+            .andExpect(jsonPath("$.dailyLimit").value(2));
+
+        // Active builds must be cancelled rather than removed.
+        mvc.perform(delete("/api/v1/lessons/mine/" + runningId).with(learner))
+            .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/lessons/mine/" + runningId + "/cancel").with(learner))
+            .andExpect(status().isOk());
+
+        // Removing a FAILED personal lesson clears it from the shelf cleanly.
+        mvc.perform(delete("/api/v1/lessons/mine/" + failedId).with(learner))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/lessons/mine/" + failedId).with(learner))
+            .andExpect(status().isNotFound());
+
+        // Removing a READY personal lesson hides it without refunding daily creation quota.
+        mvc.perform(delete("/api/v1/lessons/mine/" + readyId).with(learner))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/lessons/mine/" + readyId).with(learner))
+            .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/lessons/mine").with(learner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items").isEmpty())
+            .andExpect(jsonPath("$.remaining").value(1))
+            .andExpect(jsonPath("$.dailyLimit").value(2));
+
+        // Re-submitting the exact clip restores the existing READY snapshot without spending quota.
+        UUID restoredId = communityLessons.submit(
+            learnerId,
+            new AuthoringSourcePort.SourceInfo("Abc_123-xYz", "Ready YouTube", 120_000, true),
+            0,
+            60_000
+        );
+        assertThat(restoredId).isEqualTo(readyId);
+        mvc.perform(get("/api/v1/lessons/mine").with(learner))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.items.length()").value(1))
+            .andExpect(jsonPath("$.items[0].id").value(readyId.toString()))
+            .andExpect(jsonPath("$.remaining").value(1));
+    }
+
+    @Test
+    void adminCommunityReviewsFilterSortAndReturnEnrichedMetadata() throws Exception {
+        UUID pendingReportedId = UUID.randomUUID();
+        UUID pendingId = UUID.randomUUID();
+        UUID publishedId = UUID.randomUUID();
+        UUID rejectedId = UUID.randomUUID();
+        UUID editingReviewId = UUID.randomUUID();
+        UUID editingId = UUID.randomUUID();
+        String videoId = "Vid_Sort-99";
+        String subA = "sort-a-" + UUID.randomUUID();
+        String subB = "sort-b-" + UUID.randomUUID();
+        mvc.perform(get("/api/v1/me").with(auth(subA, subA + "@example.test", "LEARNER"))).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/me").with(auth(subB, subB + "@example.test", "LEARNER"))).andExpect(status().isOk());
+        UUID learnerA = jdbc.queryForObject("SELECT id FROM app_user WHERE keycloak_subject=?", UUID.class, subA);
+        UUID learnerB = jdbc.queryForObject("SELECT id FROM app_user WHERE keycloak_subject=?", UUID.class, subB);
+
+        jdbc.update("""
+            INSERT INTO lesson_youtube_channel(channel_id, title, visible)
+            VALUES ('UC_sort_channel', 'Sort Test Channel', TRUE)
+            ON CONFLICT(channel_id) DO UPDATE SET title = EXCLUDED.title, visible = TRUE
+            """);
+        jdbc.update("""
+            INSERT INTO lesson_youtube_source(video_id, title, duration_ms, embed_allowed, channel_id, channel_title, thumbnail_url)
+            VALUES (?, 'Shared Sort Video', 300000, TRUE, 'UC_sort_channel', 'Sort Test Channel', 'https://i.ytimg.com/vi/Vid_Sort-99/hqdefault.jpg')
+            ON CONFLICT(video_id) DO NOTHING
+            """, videoId);
+
+        UUID pubReviewId = UUID.randomUUID();
+        jdbc.update("INSERT INTO lesson(id, title, source_type, status) VALUES (?, 'Editorial Live', 'YOUTUBE', 'PUBLISHED')", pubReviewId);
+        jdbc.update("INSERT INTO lesson(id, title, source_type, status) VALUES (?, 'Editorial Editing', 'YOUTUBE', 'DRAFT')", editingReviewId);
+
+        UUID reportedSentence = UUID.randomUUID();
+        for (Object[] spec : new Object[][]{
+            {publishedId, "Published Community Clip", 0L, 40000L, "B2"},
+            {rejectedId, "Rejected Community Clip", 40000L, 80000L, "A2"},
+            {editingId, "Editing Community Clip", 80000L, 120000L, "B1"},
+            {pendingId, "Pending Popular Clip", 120000L, 160000L, "A1"},
+            {pendingReportedId, "Pending Reported Clip", 160000L, 200000L, "C1"}
+        }) {
+            UUID id = (UUID) spec[0];
+            jdbc.update("INSERT INTO lesson(id, title, source_type, status, canonical_audio_object_key) VALUES (?, ?, 'YOUTUBE', 'DRAFT', 'lessons/sample.wav')", id, spec[1]);
+            if (id.equals(pendingReportedId)) {
+                jdbc.update("""
+                    INSERT INTO lesson_sentence(id, lesson_id, position, text, audio_start_ms, audio_end_ms)
+                    VALUES (?, ?, 0, 'Sample sentence.', 0, 1000)
+                    """, reportedSentence, pendingReportedId);
+            }
+            jdbc.update("UPDATE lesson SET status = 'PUBLISHED' WHERE id = ?", id);
+            jdbc.update("UPDATE lesson_metadata SET visible = TRUE WHERE lesson_id = ?", id);
+            jdbc.update("""
+                INSERT INTO lesson_authoring(lesson_id, video_id, source_start_ms, source_end_ms, published_at, content_profile, timing_status, document, generation_options)
+                VALUES (?, ?, ?, ?, now(), CAST(? AS jsonb), 'VALID', CAST(? AS jsonb), CAST(? AS jsonb))
+                """, id, videoId, spec[2], spec[3], "{\"cefr\":\"" + spec[4] + "\"}",
+                "[{\"id\":\"" + UUID.randomUUID() + "\",\"text\":\"Hello world.\",\"words\":[{\"text\":\"Hello\",\"startMs\":0,\"endMs\":400,\"charStart\":0,\"charEnd\":5,\"tokenStart\":0,\"tokenEnd\":1},{\"text\":\"world\",\"startMs\":450,\"endMs\":900,\"charStart\":6,\"charEnd\":11,\"tokenStart\":1,\"tokenEnd\":2}],\"dictationEligible\":true,\"dictationSelected\":true,\"shadowingEligible\":true,\"shadowingSelected\":true}]",
+                "{\"activities\":[],\"annotations\":[],\"locale\":\"vi-VN\",\"density\":\"AUTO\",\"vocabularyLimit\":20,\"grammarLimit\":8,\"pronunciationStrategy\":\"DISABLED\",\"accent\":\"US\",\"pronunciationProvider\":\"LOCAL\"}");
+        }
+        jdbc.update("INSERT INTO lesson_community(lesson_id, review_id, rejected, created_at) VALUES (?, ?, FALSE, now() - interval '5 hours')", publishedId, pubReviewId);
+        jdbc.update("INSERT INTO lesson_community(lesson_id, review_id, rejected, created_at) VALUES (?, NULL, TRUE, now() - interval '4 hours')", rejectedId);
+        jdbc.update("INSERT INTO lesson_community(lesson_id, review_id, rejected, created_at) VALUES (?, ?, FALSE, now() - interval '3 hours')", editingId, editingReviewId);
+        jdbc.update("INSERT INTO lesson_community(lesson_id, review_id, rejected, created_at) VALUES (?, NULL, FALSE, now() - interval '2 hours')", pendingId);
+        jdbc.update("INSERT INTO lesson_community(lesson_id, review_id, rejected, created_at) VALUES (?, NULL, FALSE, now() - interval '1 hour')", pendingReportedId);
+
+        jdbc.update("INSERT INTO lesson_shelf(learner_id, lesson_id, charged) VALUES (?, ?, TRUE), (?, ?, TRUE)", learnerA, pendingId, learnerB, pendingId);
+        jdbc.update("INSERT INTO lesson_shelf(learner_id, lesson_id, charged) VALUES (?, ?, TRUE)", learnerA, pendingReportedId);
+        jdbc.update("INSERT INTO lesson_sentence_report(sentence_id, learner_id) VALUES (?, ?)", reportedSentence, learnerA);
+
+        // Default PRIORITY sort puts PENDING (reported first, then higher owners) before EDITING before PUBLISHED before REJECTED.
+        mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN).param("video", videoId))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(5))
+            .andExpect(jsonPath("$[0].id").value(pendingReportedId.toString()))
+            .andExpect(jsonPath("$[0].channelTitle").value("Sort Test Channel"))
+            .andExpect(jsonPath("$[0].cefr").value("C1"))
+            .andExpect(jsonPath("$[0].imageUrl").isNotEmpty())
+            .andExpect(jsonPath("$[0].submittedAt").isNotEmpty())
+            .andExpect(jsonPath("$[1].id").value(pendingId.toString()))
+            .andExpect(jsonPath("$[2].id").value(editingId.toString()))
+            .andExpect(jsonPath("$[3].id").value(publishedId.toString()))
+            .andExpect(jsonPath("$[4].id").value(rejectedId.toString()));
+
+        mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN).param("video", videoId).param("filter", "NEEDS_REVIEW"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(3))
+            .andExpect(jsonPath("$[*].state", contains("PENDING", "PENDING", "EDITING")));
+
+        mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN).param("video", videoId).param("filter", "PUBLIC"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(publishedId.toString()));
+
+        mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN).param("video", videoId).param("filter", "REJECTED"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(rejectedId.toString()));
+
+        mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN).param("video", "Pending Popular").param("sort", "OWNERS"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].id").value(pendingId.toString()));
+
+        // Inline publish approves and creates a clean PUBLISHED editorial copy immediately.
+        JsonNode approved = json.readTree(mvc.perform(
+                post("/api/v1/admin/community-lessons/" + pendingId + "/review").with(ADMIN).param("publish", "true"))
+            .andExpect(status().isOk())
+            .andReturn().getResponse().getContentAsString());
+        UUID approvedCopyId = UUID.fromString(approved.path("id").asText());
+        assertThat(approvedCopyId).isNotEqualTo(pendingId);
+        var copyRow = jdbc.queryForMap("""
+            SELECT l.status, m.title, m.visible
+            FROM lesson l JOIN lesson_metadata m ON m.lesson_id = l.id
+            WHERE l.id = ?
+            """, approvedCopyId);
+        assertThat(copyRow.get("status")).isEqualTo("PUBLISHED");
+        assertThat(copyRow.get("title")).isEqualTo("Pending Popular Clip");
+        assertThat(copyRow.get("visible")).isEqualTo(true);
+        mvc.perform(get("/api/v1/admin/community-lessons").with(ADMIN).param("video", videoId).param("filter", "PUBLIC"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(2));
     }
 
     @Test

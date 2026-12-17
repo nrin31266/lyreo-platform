@@ -2,8 +2,40 @@
   "community": {
     "reports": "Báo lỗi câu {{numbers}}",
     "title": "Người học tạo",
-    "filter": "Link hoặc mã video YouTube",
+    "filter": "Tìm tiêu đề, kênh hoặc link YouTube",
     "empty": "Chưa có bài đề xuất",
+    "emptyFiltered": "Không có bài nào khớp bộ lọc",
+    "filters": {
+      "ALL": "Tất cả",
+      "NEEDS_REVIEW": "Cần duyệt",
+      "PUBLIC": "Công khai",
+      "REJECTED": "Đã từ chối",
+      "REPORTED": "Có báo lỗi"
+    },
+    "sortLabel": "Sắp xếp",
+    "sort": {
+      "PRIORITY": "Ưu tiên cần duyệt",
+      "NEWEST": "Mới nhất",
+      "OWNERS": "Nhiều người học",
+      "REPORTS": "Có báo lỗi trước"
+    },
+    "columns": {
+      "clip": "Đoạn cắt",
+      "learners": "Người học",
+      "submitted": "Gửi lúc"
+    },
+    "actions": {
+      "review": "Duyệt bài",
+      "continueReview": "Tiếp tục duyệt",
+      "view": "Xem bài"
+    },
+    "approveDialog": {
+      "title": "Duyệt và công khai bài học?",
+      "description": "“{{title}}” ({{range}}) sẽ được xuất bản ngay vào danh sách Bài học thực tế cho tất cả người học.",
+      "confirm": "Duyệt & công khai",
+      "approving": "Đang duyệt…",
+      "openEditor": "Mở chỉnh sửa"
+    },
     "PUBLIC": "Bài công khai",
     "PENDING": "Chờ duyệt",
     "REJECTED": "Đã từ chối",
@@ -13,8 +45,6 @@
     "reject": "Từ chối",
     "open": "Xem bài",
     "settings": "Xử lý bài YouTube",
-    "free": "Lượt Free mỗi ngày",
-    "plus": "Lượt Plus mỗi ngày",
     "queue": "Số bài tối đa trong hàng đợi",
     "hourlyMinutes": "Phút Groq mỗi giờ",
     "dailyMinutes": "Phút Groq mỗi ngày",
@@ -410,6 +440,7 @@
     "retry": "Thử lại",
     "search": "Tìm theo tiêu đề bài học",
     "searchAction": "Tìm kiếm",
+    "clearFilters": "Xoá lọc",
     "allStatuses": "Mọi trạng thái",
     "allCategories": "Mọi danh mục",
     "allChannels": "Mọi kênh",

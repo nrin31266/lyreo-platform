@@ -24,7 +24,7 @@ import { CurriculumStudyBanner } from '@/features/curriculum/curriculum-study';
 import { UpgradePromptSheet } from '@/features/entitlement/upgrade-prompt-sheet';
 import { useLearnerPreferences } from '@/features/preferences/use-learner-preferences';
 import type { PlaybackController } from '@/media';
-import { APP_ROUTES, buildCurriculumPathRoute, buildLessonActivityRoute, buildLessonRoute, parseCurriculumContext } from '@/navigation/routes';
+import { APP_ROUTES, buildCurriculumPathRoute, buildLessonRoute, parseCurriculumContext } from '@/navigation/routes';
 import { getLessonActivity, getLessonDetail, type LessonActivityOptions } from './api';
 import {
   LessonModePickerSheet,
@@ -46,8 +46,23 @@ export function LessonActivityScreen() {
   const { width: windowWidth } = useWindowDimensions();
   const params = useLocalSearchParams<{ lessonId: string; activityId: string; curriculumContext?: string | string[] }>();
   const lessonId = Array.isArray(params.lessonId) ? params.lessonId[0] : params.lessonId;
-  const activityId = Array.isArray(params.activityId) ? params.activityId[0] : params.activityId;
-  const parsedContext = useMemo(() => parseCurriculumContext(params.curriculumContext), [params.curriculumContext]);
+  const routeActivityId = Array.isArray(params.activityId) ? params.activityId[0] : params.activityId;
+  const [selectedActivityId, setSelectedActivityId] = useState(routeActivityId);
+  const [clearedCurriculumContext, setClearedCurriculumContext] = useState(false);
+
+  useEffect(() => {
+    setSelectedActivityId(routeActivityId);
+  }, [lessonId, routeActivityId]);
+
+  useEffect(() => {
+    setClearedCurriculumContext(false);
+  }, [lessonId, params.curriculumContext]);
+
+  const activityId = selectedActivityId || routeActivityId;
+  const parsedContext = useMemo(
+    () => (clearedCurriculumContext ? null : parseCurriculumContext(params.curriculumContext)),
+    [clearedCurriculumContext, params.curriculumContext],
+  );
   const curriculumContext = parsedContext?.contentType === 'LESSON' ? parsedContext : undefined;
   const sentenceIds = curriculumContext?.config?.sentenceIds;
   const router = useRouter();
@@ -142,18 +157,24 @@ export function LessonActivityScreen() {
       return;
     }
     controllerRef.current?.clearLoopRange();
+    controllerRef.current?.setStopAtMs?.(null);
     void controllerRef.current?.pause();
     setModeSheetOpen(false);
     const nextMode = detail.data?.activities.find((item) => item.id === nextActivityId)?.activityType;
     const requiredMode = curriculumContext?.config?.activityType;
-    router.replace(
-      buildLessonActivityRoute({
-        lessonId,
-        activityId: nextActivityId,
-        curriculumContext: requiredMode && nextMode !== requiredMode ? undefined : curriculumContext,
-      }),
-    );
-  }, [activityId, curriculumContext, detail.data, lessonId, router]);
+    const shouldClearCurriculum = Boolean(requiredMode && nextMode !== requiredMode);
+    setSelectedActivityId(nextActivityId);
+    if (shouldClearCurriculum) {
+      setClearedCurriculumContext(true);
+    }
+    if (typeof router.setParams === 'function') {
+      router.setParams(
+        shouldClearCurriculum
+          ? { activityId: nextActivityId, curriculumContext: '' }
+          : { activityId: nextActivityId },
+      );
+    }
+  }, [activityId, curriculumContext, detail.data, router]);
 
   const youtubeTopOverlay = useMemo(() => (
     <View pointerEvents="box-none" className="flex-row items-center justify-between gap-2 px-3 pt-2">
@@ -214,20 +235,23 @@ export function LessonActivityScreen() {
     watchSettings.videoSubtitleOverlay,
   ]);
 
-  if (detail.isLoading || activity.isLoading) {
+  if (detail.isLoading) {
     return <Screen scroll={false} className="justify-center"><LoadingState label={t('lessons.loadingActivity')} /></Screen>;
   }
 
-  if (detail.isError || activity.isError || !detail.data || !activity.data || !supportedActivity || !activityType) {
-    const error = detail.error ?? activity.error;
-    const forbidden = error instanceof ApiError && error.kind === 'forbidden' ? error : null;
+  const forbiddenError = activity.error instanceof ApiError && activity.error.kind === 'forbidden'
+    ? activity.error
+    : null;
+  const blockerError = detail.error ?? forbiddenError;
+  const forbidden = blockerError instanceof ApiError && blockerError.kind === 'forbidden' ? blockerError : null;
+  if (detail.isError || !detail.data || !supportedActivity || !activityType || forbidden) {
     return (
       <Screen scroll={false} contentClassName="gap-3">
         <BackButton label={t(pathId ? 'settings.back' : 'lessons.backToOverview')}
           fallbackHref={pathId ? buildCurriculumPathRoute(pathId) : goBack} />
         <ErrorState
           message={t(forbidden ? 'lessons.lockedMessage' : 'lessons.activityLoadFailed')}
-          onRetry={forbidden || (!error && !supportedActivity) ? undefined : handleReloadLesson}
+          onRetry={forbidden || (!blockerError && !supportedActivity) ? undefined : handleReloadLesson}
         />
         {forbidden ? <UpgradePromptSheet open={!dismissedUpgrade} onClose={() => setDismissedUpgrade(true)} error={forbidden} /> : null}
       </Screen>
@@ -236,7 +260,8 @@ export function LessonActivityScreen() {
 
   const isYouTube = detail.data.sourceType === 'YOUTUBE' && Boolean(detail.data.videoId);
   const baseVideoHeight = Math.min(248, Math.max(196, Math.round((windowWidth * 9) / 16)));
-  const videoHeight = activityType === 'DICTATION' || activityType === 'SHADOWING'
+  const isAdPlaying = Boolean(controller?.isAdPlaying);
+  const videoHeight = (activityType === 'DICTATION' || activityType === 'SHADOWING') && !isAdPlaying
     ? Math.min(184, baseVideoHeight)
     : baseVideoHeight;
 
@@ -323,7 +348,18 @@ export function LessonActivityScreen() {
       )}
 
       {curriculumContext ? <View className="px-2.5"><CurriculumStudyBanner context={curriculumContext} /></View> : null}
-      {activityType === 'DICTATION' ? (
+      {activity.isLoading ? (
+        <View className="flex-1 justify-center">
+          <LoadingState label={t('lessons.loadingActivity')} />
+        </View>
+      ) : activity.isError || !activity.data ? (
+        <View className="flex-1 justify-center px-4">
+          <ErrorState
+            message={t('lessons.activityLoadFailed')}
+            onRetry={handleReloadLesson}
+          />
+        </View>
+      ) : activityType === 'DICTATION' ? (
         <KeyboardAwareScrollView
           className="flex-1"
           bottomOffset={120}

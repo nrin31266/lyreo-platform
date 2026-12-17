@@ -87,6 +87,48 @@ public final class DictationMaskingPolicy {
         List<AuthoringSentence.Note> notes,
         List<AuthoringSentence.Group> thoughtGroups
     ) {
+        return apply(
+            rawText,
+            clozeTargets,
+            rawWords,
+            ipaReviewIssues,
+            hints,
+            entitySpans,
+            false,
+            hintLevel,
+            properNounHintsEnabled,
+            attempted,
+            translation,
+            ipa,
+            ipaAccent,
+            ipaVersion,
+            vocabulary,
+            grammar,
+            notes,
+            thoughtGroups
+        );
+    }
+
+    public MaskedSentence apply(
+        String rawText,
+        AuthoringCloze.Targets clozeTargets,
+        List<WordView> rawWords,
+        List<AuthoringSentence.IpaReviewIssue> ipaReviewIssues,
+        List<AuthoringSentence.Hint> hints,
+        List<EntitySpan> entitySpans,
+        boolean properNounsResolved,
+        HintLevel hintLevel,
+        boolean properNounHintsEnabled,
+        boolean attempted,
+        String translation,
+        String ipa,
+        String ipaAccent,
+        String ipaVersion,
+        List<AuthoringSentence.Annotation> vocabulary,
+        List<AuthoringSentence.Annotation> grammar,
+        List<AuthoringSentence.Note> notes,
+        List<AuthoringSentence.Group> thoughtGroups
+    ) {
         String safeText = rawText == null ? "" : rawText;
         List<AuthoringText.Token> tokens = AuthoringText.tokens(safeText);
         List<WordView> safeWords = rawWords == null ? List.of() : rawWords;
@@ -117,7 +159,8 @@ public final class DictationMaskingPolicy {
             );
         }
 
-        Set<Integer> entityTokens = detectEntityTokens(safeText, tokens, ipaReviewIssues, hints, entitySpans);
+        Set<Integer> entityTokens = detectEntityTokens(
+            safeText, tokens, ipaReviewIssues, hints, entitySpans, properNounsResolved);
         Set<Integer> maskedTokens = computeMaskedTokens(tokens, clozeTargets, hintLevel, entityTokens, properNounHintsEnabled);
 
         String maskedText = renderMaskedText(safeText, tokens, maskedTokens);
@@ -197,17 +240,30 @@ public final class DictationMaskingPolicy {
         return masked;
     }
 
+    private static final Set<String> UPPERCASE_EMPHASIS_WORDS = Set.of(
+        "WHAT", "WHO", "WHY", "HOW", "WAIT", "STOP", "HEY", "OH", "WOW", "WHOA",
+        "YES", "NO", "YEAH", "YEA", "OKAY", "PLEASE", "SORRY", "NEVER", "REALLY",
+        "LOOK", "HELP", "FIRE", "LOVE", "GOD", "BABY", "DUDE", "MAN", "ALL",
+        "NOT", "NOW", "HERE", "THERE", "JUST", "WELL"
+    );
+
     private static Set<Integer> detectEntityTokens(
         String text,
         List<AuthoringText.Token> tokens,
         List<AuthoringSentence.IpaReviewIssue> ipaReviewIssues,
         List<AuthoringSentence.Hint> hints,
-        List<EntitySpan> entitySpans
+        List<EntitySpan> entitySpans,
+        boolean properNounsResolved
     ) {
         Set<Integer> result = new LinkedHashSet<>();
+        boolean stylizedCasing = !properNounsResolved && isStylizedCasing(tokens);
         if (ipaReviewIssues != null) {
             for (var issue : ipaReviewIssues) {
-                if (issue != null && Set.of("NAME", "DATE_FORMAT", "URL").contains(issue.code())) {
+                if (issue == null) {
+                    continue;
+                }
+                boolean allowNameIssue = !properNounsResolved && !stylizedCasing && "NAME".equals(issue.code());
+                if (allowNameIssue || Set.of("DATE_FORMAT", "URL").contains(issue.code())) {
                     addOverlappingTokens(tokens, issue.start(), issue.end(), result);
                 }
             }
@@ -240,7 +296,9 @@ public final class DictationMaskingPolicy {
         }
         for (int i = 0; i < tokens.size(); i++) {
             String tokenText = tokens.get(i).text();
-            if (isNumericOrAcronym(tokenText) || (i > 0 && isMidSentenceProperNoun(tokenText))) {
+            if (containsDigit(tokenText)
+                || (!properNounsResolved && !stylizedCasing
+                    && (isAcronym(tokenText) || (i > 0 && isMidSentenceProperNoun(text, tokens, i))))) {
                 result.add(i);
             }
         }
@@ -261,12 +319,57 @@ public final class DictationMaskingPolicy {
         }
     }
 
-    private static boolean isNumericOrAcronym(String token) {
+    private static boolean containsDigit(String token) {
+        return token != null && token.codePoints().anyMatch(Character::isDigit);
+    }
+
+    private static boolean isStylizedCasing(List<AuthoringText.Token> tokens) {
+        int alphaTokens = 0;
+        int allCapsTokens = 0;
+        int nonFirstAlpha = 0;
+        int titleCasedNonFirst = 0;
+        for (int i = 0; i < tokens.size(); i++) {
+            String token = tokens.get(i).text();
+            int letters = 0;
+            boolean allUpper = true;
+            boolean hasLower = false;
+            for (int cIdx = 0; cIdx < token.length(); cIdx++) {
+                char c = token.charAt(cIdx);
+                if (Character.isLetter(c)) {
+                    letters++;
+                    if (Character.isUpperCase(c)) {
+                        // Track allUpper via non-upper below.
+                    } else {
+                        allUpper = false;
+                    }
+                    if (Character.isLowerCase(c)) {
+                        hasLower = true;
+                    }
+                }
+            }
+            if (letters < 2) {
+                continue;
+            }
+            alphaTokens++;
+            if (allUpper) {
+                allCapsTokens++;
+            }
+            if (i > 0 && !"I".equals(token) && !token.startsWith("I'") && !token.startsWith("I’")) {
+                nonFirstAlpha++;
+                if (Character.isUpperCase(token.charAt(0)) && hasLower) {
+                    titleCasedNonFirst++;
+                }
+            }
+        }
+        if (alphaTokens >= 2 && allCapsTokens * 10 >= alphaTokens * 7) {
+            return true;
+        }
+        return nonFirstAlpha >= 3 && titleCasedNonFirst * 10 >= nonFirstAlpha * 7;
+    }
+
+    private static boolean isAcronym(String token) {
         if (token == null || token.isBlank()) {
             return false;
-        }
-        if (token.codePoints().anyMatch(Character::isDigit)) {
-            return true;
         }
         int letters = 0;
         boolean allUpper = true;
@@ -279,17 +382,29 @@ public final class DictationMaskingPolicy {
                 }
             }
         }
-        return letters >= 2 && allUpper;
+        return letters >= 2 && allUpper && !UPPERCASE_EMPHASIS_WORDS.contains(token);
     }
 
-    private static boolean isMidSentenceProperNoun(String token) {
+    private static boolean isMidSentenceProperNoun(String text, List<AuthoringText.Token> tokens, int index) {
+        String token = tokens.get(index).text();
         if (token == null || token.isEmpty()) {
             return false;
         }
-        if ("I".equals(token) || token.startsWith("I'") || token.startsWith("I’")) {
+        if ("I".equals(token) || token.startsWith("I'") || token.startsWith("I’")
+            || "A".equals(token) || UPPERCASE_EMPHASIS_WORDS.contains(token)) {
             return false;
         }
-        return Character.isUpperCase(token.charAt(0));
+        if (!Character.isUpperCase(token.charAt(0))) {
+            return false;
+        }
+        String gap = text.substring(tokens.get(index - 1).end(), tokens.get(index).start());
+        for (int i = 0; i < gap.length(); i++) {
+            char c = gap.charAt(i);
+            if (c == '.' || c == '!' || c == '?' || c == ':' || c == '\n') {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static String renderMaskedText(

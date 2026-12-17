@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router-dom';
@@ -15,7 +15,9 @@ import {
 import {
   fetchAdminGrammarPage,
   fetchAdminToeicPage,
+  fetchPersonalLessonLimits,
   fetchVocabularyPacks,
+  updatePersonalLessonLimits,
   updateToeicAccess,
 } from './plans.api';
 import { PlansPage } from './PlansPage';
@@ -38,6 +40,8 @@ vi.mock('./plans.api', async (importOriginal) => ({
   fetchAdminToeicPage: vi.fn(),
   updateToeicAccess: vi.fn(),
   fetchAdminGrammarPage: vi.fn(),
+  fetchPersonalLessonLimits: vi.fn(),
+  updatePersonalLessonLimits: vi.fn(),
 }));
 
 vi.mock('@/pages/curriculum/curriculum.api', async (importOriginal) => ({
@@ -111,6 +115,18 @@ beforeEach(async () => {
   });
   vi.mocked(fetchVocabularyPacks).mockResolvedValue([]);
   vi.mocked(fetchAdminCurriculumPaths).mockResolvedValue([]);
+  vi.mocked(fetchPersonalLessonLimits).mockResolvedValue({
+    free: 2,
+    plus: 6,
+    queue: 50,
+    hourlyMinutes: 30,
+    dailyMinutes: 120,
+    reservePercent: 15,
+    maxWaitHours: 24,
+    groq: true,
+    local: true,
+    captions: true,
+  });
 });
 
 afterEach(() => {
@@ -159,5 +175,64 @@ it('displays tabbed Free/Plus quotas, showcase preview dialog with billing toggl
 
   await waitFor(() =>
     expect(updateToeicAccess).toHaveBeenCalledWith('toeic-1', 'FEATURE'),
+  );
+});
+
+it('displays and edits daily YouTube lesson creation limits via personal limits endpoint', async () => {
+  vi.mocked(updatePersonalLessonLimits).mockResolvedValue({
+    free: 4,
+    plus: 12,
+    queue: 50,
+    hourlyMinutes: 30,
+    dailyMinutes: 120,
+    reservePercent: 15,
+    maxWaitHours: 24,
+    groq: true,
+    local: true,
+    captions: true,
+  });
+
+  render(
+    <QueryClientProvider client={client}>
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <PlansPage />
+        </MemoryRouter>
+      </I18nextProvider>
+    </QueryClientProvider>,
+  );
+
+  expect(await screen.findByText('Create YouTube Lessons')).toBeInTheDocument();
+  expect(screen.getByText('lesson.youtube.create')).toBeInTheDocument();
+  expect(screen.getByText('2')).toBeInTheDocument();
+  expect(screen.getByText('6')).toBeInTheDocument();
+
+  const user = userEvent.setup();
+  const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+  await user.click(editButtons[0]);
+
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).queryByText('Limit type')).not.toBeInTheDocument();
+  expect(within(dialog).queryByText('Period')).not.toBeInTheDocument();
+
+  const freeInput = within(dialog).getByLabelText('Free limit');
+  const plusInput = within(dialog).getByLabelText('Lyreo Plus limit');
+  fireEvent.change(freeInput, { target: { value: '4' } });
+  fireEvent.change(plusInput, { target: { value: '12' } });
+  await user.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+
+  await waitFor(() =>
+    expect(updatePersonalLessonLimits).toHaveBeenCalledWith({
+      free: 4,
+      plus: 12,
+      queue: 50,
+      hourlyMinutes: 30,
+      dailyMinutes: 120,
+      reservePercent: 15,
+      maxWaitHours: 24,
+      groq: true,
+      local: true,
+      captions: true,
+    }),
   );
 });

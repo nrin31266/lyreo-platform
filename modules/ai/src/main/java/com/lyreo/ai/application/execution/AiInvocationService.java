@@ -21,7 +21,7 @@ import org.springframework.modulith.NamedInterface;
 /** Resolves provider/model routes and audits every concrete AI attempt. */
 @NamedInterface(value = "application", propagate = false)
 public final class AiInvocationService {
-    private final ThreadLocal<java.util.function.Consumer<Attempt>> observer=new ThreadLocal<>();
+    private final InheritableThreadLocal<java.util.function.Consumer<Attempt>> observer=new InheritableThreadLocal<>();
     @NamedInterface(value = "application", propagate = false)
     public record Attempt(UUID invocationId,String provider,String model,String prompt,Map<String,Object> output,Integer inputTokens,Integer outputTokens,long latencyMs,String error,String capability,boolean fallback,Map<String,Object> diagnostics) {}
     @NamedInterface(value = "application", propagate = false)
