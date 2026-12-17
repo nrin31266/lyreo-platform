@@ -792,7 +792,7 @@ class DemoUpgradeAndMediaTest(unittest.TestCase):
         self.assertNotIn("generate_series(1, 35)", sql)
         self.assertNotIn("generate_series(1, 200)", sql)
 
-        # Key curated-slice paths, badges, Plus gates & notifications present
+        # Key curated-slice paths, badges, public dev catalog & notifications present
         for marker in (
             "TOEIC_A1_STARTER",
             "REAL_WORLD_ENGLISH_A2_B1",
@@ -805,11 +805,14 @@ class DemoUpgradeAndMediaTest(unittest.TestCase):
             "LESSONS_150",
             "VOCAB_2500",
             "TOEIC_100",
-            "lesson.plus-lessons",
             "vocabulary.plus-packs",
             "learner_notification",
         ):
             self.assertIn(marker, sql)
+
+        # Dev seed keeps catalog items public instead of Plus-gated
+        self.assertIn("SET access_mode = 'PUBLIC'", sql)
+        self.assertNotIn("SET access_mode = 'FEATURE'", sql)
 
         # Every INSERT INTO statement in demo.sql must have ON CONFLICT
         inserts = re.findall(r"INSERT INTO\s+([a-z_]+).*?;", sql, flags=re.DOTALL)
