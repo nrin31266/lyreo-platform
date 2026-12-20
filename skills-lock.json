@@ -12,6 +12,13 @@
       "source": "JimLiu/baoyu-design",
       "sourceType": "github"
     },
+    "codebase-design": {
+      "commit": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8",
+      "skillPath": "skills/engineering/codebase-design/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "eas-app-stores": {
       "commit": "d7589dd9875ad491421babcd1cc530a330cee9d4",
       "computedHash": "1e7f6e78962fee16491dc004a32656021c972f7f3500222b0e26a115ee3e868c",
