@@ -42,9 +42,10 @@ that predates Learner Web, add just the public client from the repository root.
 (set -a && . ./infra/keycloak/.env && set +a && ./infra/keycloak/scripts/bootstrap-keycloak.sh --learner-web-only)
 ```
 
-Sign in with an existing account or use Create account for hosted registration.
-When configured, Google is offered on the Keycloak sign-in page. Core confirms the LEARNER
-role and onboarding status before study. The app uses oidc-client-ts (Apache-2.0) for PKCE,
+The app redirects directly to the Lyreo-themed Keycloak page. Use its Register link for
+hosted registration. Learner Web has no credential form of its own. When configured, Google
+is offered on the Keycloak sign-in page. Core confirms the LEARNER role and onboarding status
+before study. The app uses oidc-client-ts (Apache-2.0) for PKCE,
 authorization state and token renewal. Tokens stay in memory. Tab storage holds temporary
 redirect state and an SSO resume flag. Storage must be available for sign-in. Use
 `/login?returnTo=%2Fsettings%2Fdisplay` to return to an internal page.

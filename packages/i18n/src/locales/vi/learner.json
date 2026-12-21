@@ -136,13 +136,7 @@
   },
   "auth": {
     "title": "Học tiếng Anh theo nhịp của bạn",
-    "dialogTitle": "Tiếp tục học cùng Lyreo",
-    "secure": "Truy cập tài khoản an toàn",
-    "secureNote": "Bạn sẽ tiếp tục qua nhà cung cấp tài khoản an toàn của Lyreo. Mật khẩu không đi qua ứng dụng này.",
-    "google": "Tiếp tục với Google",
-    "hint": "Dùng tài khoản Lyreo để đồng bộ kế hoạch và tiến độ học với ứng dụng di động.",
     "login": "Đăng nhập",
-    "register": "Tạo tài khoản",
     "logout": "Đăng xuất",
     "loading": "Đang tải hồ sơ…",
     "redirecting": "Đang kết nối với Keycloak…",

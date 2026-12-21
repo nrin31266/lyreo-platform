@@ -18,6 +18,23 @@ Start:
 docker compose --env-file infra/docker/.env -f compose.dev.yml up -d
 ```
 
+The default host port is `5432`. If another PostgreSQL container already owns that port,
+Docker may leave `lyreo-postgres` detached from `lyreo_default`, which makes Keycloak report
+`UnknownHostException: postgres` and causes Core to stop during Flyway startup. Stop the other
+database before starting Lyreo, or choose a free port in both local env files.
+
+```bash
+# Keep Lyreo on the standard port
+docker stop <other-postgres-container>
+
+# Or use an alternate host port without changing the container network
+POSTGRES_PORT=55432
+DATABASE_URL=jdbc:postgresql://localhost:55432/lyreo_dev
+```
+
+The second option requires setting `POSTGRES_PORT` in `infra/docker/.env` and the matching
+`DATABASE_URL` in `apps/core-service/.env` before `make dev-infra` and `make core`.
+
 Stop giữ volume:
 
 ```bash

@@ -1,11 +1,8 @@
-import { RiArrowRightLine, RiCalendarCheckLine, RiCloseLine, RiGoogleFill, RiLogoutBoxLine, RiRefreshLine, RiShieldCheckLine } from '@remixicon/react';
+import { RiCalendarCheckLine, RiLogoutBoxLine, RiRefreshLine } from '@remixicon/react';
 import { lazy, Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { changeLocale, i18n } from '@/i18n';
-import { normalizeLocale } from '@lyreo/i18n';
 import { Skeleton } from '@/components/ui/skeleton';
 import studying from '../../../mobile/assets/mascot/coffee-study.webp';
 import disconnected from '../../../mobile/assets/mascot/network-error.webp';
@@ -24,43 +21,28 @@ function Pending({ redirect = false }: { redirect?: boolean }) {
   </section>;
 }
 
-function Welcome({ path }: { path: string }) {
+function AuthRecovery({ path, reason }: { path: string; reason: string }) {
   const { t } = useTranslation(['learner', 'common']);
+  return <section className="illustrated status-page">
+    <img className="mascot" src={disconnected} alt="" />
+    <div role="alert">
+      <h1>{t('auth.failed')}</h1>
+      <p className="hint">{t(`auth.${reason}`, { defaultValue: t('auth.failedHint') })}</p>
+      <Button className="mt-6" onClick={() => void login(path)}>{t('auth.login')}</Button>
+    </div>
+  </section>;
+}
+
+function AuthRedirect({ path }: { path: string }) {
   const session = useSession();
-  const navigate = useNavigate();
-  const location = useLocation();
-  const reason = session.status === 'guest' && session.reason;
-  const closePath = location.pathname === '/login' ? '/' : '/help';
-  return <Dialog defaultOpen onOpenChange={open => { if (!open) navigate(closePath); }}>
-    <DialogContent className="auth-dialog sm:max-w-lg" showCloseButton={false}>
-      <button type="button" className="absolute top-3 right-3 inline-flex size-10 items-center justify-center rounded-full text-muted hover:bg-muted-surface" onClick={() => navigate(closePath)} aria-label={t('common:actions.close')}>
-        <RiCloseLine aria-hidden />
-      </button>
-      <div className="grid gap-5 sm:grid-cols-[7rem_1fr] sm:items-center">
-        <img className="mx-auto size-28 object-contain" src={studying} alt="" />
-        <div>
-          <p className="eyebrow mb-2"><RiShieldCheckLine aria-hidden />{t('auth.secure')}</p>
-          <DialogTitle className="text-2xl">{t('auth.dialogTitle')}</DialogTitle>
-          <DialogDescription className="mt-2 text-base">{t('auth.hint')}</DialogDescription>
-        </div>
-      </div>
-      {reason && <p role="alert" className="rounded-xl bg-danger/10 p-3 text-danger">{t(`auth.${reason}`)}</p>}
-      <div className="grid gap-3">
-        <Button size="lg" onClick={() => void login(path)}>{t('auth.login')}<RiArrowRightLine aria-hidden /></Button>
-        <Button size="lg" variant="outline" onClick={() => void login(path, 'register')}>{t('auth.register')}</Button>
-        <Button size="lg" variant="secondary" onClick={() => void login(path, 'google')}><RiGoogleFill aria-hidden />{t('auth.google')}</Button>
-      </div>
-      <p className="flex items-start gap-2 text-sm text-muted"><RiShieldCheckLine className="mt-0.5 shrink-0" aria-hidden />{t('auth.secureNote')}</p>
-      <label className="flex items-center gap-2 text-sm text-muted">
-        <span>{t('language')}</span>
-        <select aria-label={t('language')} className="min-h-10 rounded-lg border border-border bg-surface px-2" value={i18n.language}
-          onChange={event => changeLocale(normalizeLocale(event.target.value))}>
-          <option lang="en" value="en">English</option>
-          <option lang="vi" value="vi">Tiếng Việt</option>
-        </select>
-      </label>
-    </DialogContent>
-  </Dialog>;
+  const reason = session.status === 'guest' ? session.reason : undefined;
+  useEffect(() => {
+    if (session.status === 'guest' && !reason) void login(path);
+  }, [path, reason, session.status]);
+  if (reason) {
+    return <AuthRecovery path={path} reason={reason} />;
+  }
+  return <Pending redirect />;
 }
 
 export function SessionGate({ children }: { children: ReactNode }) {
@@ -97,14 +79,14 @@ export function SessionGate({ children }: { children: ReactNode }) {
 export function Protected() {
   const session = useSession();
   const { pathname, search, hash } = useLocation();
-  if (session.status !== 'ready') return <Welcome path={pathname + search + hash} />;
+  if (session.status !== 'ready') return <AuthRedirect path={pathname + search + hash} />;
   return <Outlet context={session.account} />;
 }
 
 export function Login() {
   const { search } = useLocation();
   const path = destination(new URLSearchParams(search).get('returnTo'));
-  return useSession().status === 'ready' ? <Navigate replace to={path} /> : <Welcome path={path} />;
+  return useSession().status === 'ready' ? <Navigate replace to={path} /> : <AuthRedirect path={path} />;
 }
 
 export function useLearner() { return useOutletContext<Learner>(); }

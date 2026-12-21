@@ -4,7 +4,11 @@ export const issuer = 'http://localhost:18081';
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 
 export async function signIn(page: Page, email: string, reload = false) {
-  await button(page, 'Sign in').press('Enter');
+  const current = new URL(page.url());
+  if (current.origin !== issuer) {
+    const returnTo = current.pathname === '/login' ? '' : '?returnTo=' + encodeURIComponent(current.pathname + current.search + current.hash);
+    await page.goto('/login' + returnTo);
+  }
   const form = page.locator('#kc-form-login');
   await expect(form).toBeVisible();
   if (reload) { await page.reload(); await expect(form).toBeVisible(); }

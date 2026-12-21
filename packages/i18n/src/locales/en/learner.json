@@ -136,13 +136,7 @@
   },
   "auth": {
     "title": "Learn English at your own pace",
-    "dialogTitle": "Continue learning with Lyreo",
-    "secure": "Secure account access",
-    "secureNote": "You will continue through Lyreo's secure account provider. Your password stays out of this app.",
-    "google": "Continue with Google",
-    "hint": "Use your Lyreo account to keep your study plan and progress in sync with the mobile app.",
     "login": "Sign in",
-    "register": "Create account",
     "logout": "Sign out",
     "loading": "Loading your profile…",
     "redirecting": "Connecting to Keycloak…",

@@ -428,6 +428,7 @@ Gói tạo ra điểm nối cuối cùng phải chạy luồng tương ứng nga
 #### WEB-31–32 · 22/12/2026 · `codex/learner-web-wave-2` · thay đổi chưa commit
 
 - Rà toàn bộ route Learner/Admin cho overflow header, lazy chunks, focus, responsive layout, auth callback, quyền và lỗi không lộ dữ liệu. Sửa nhóm Grammar/TOEIC narrow header và tách lazy Overview/Curriculum ở Admin. Keycloak Web dùng Authorization Code + PKCE với theme Lyreo duy nhất, email tự làm username, đăng ký yêu cầu email + tên hiển thị + mật khẩu/xác nhận mật khẩu. Google vẫn qua broker Keycloak, production credentials giữ ở môi trường.
+- Cập nhật sau nghiệm thu: bỏ auth dialog của Learner Web. `/login` và route protected redirect thẳng tới hosted Keycloak, nơi theme Lyreo giữ login/register/Google trong cùng một credential surface. Không còn form credential hoặc nút đăng ký riêng ở Web.
 - `pnpm --filter @lyreo/learner-web typecheck`, `lint`, `test` 42 files/247 tests, `build`, Admin typecheck/test 67 files/340 tests/build, `make validate`, `git diff --check` và `make check` đều đạt. Firefox notebook E2E đạt. WebKit bị chặn bởi thiếu thư viện host nêu trên. Mobile QA report contract được kiểm tra bằng `qa:verify`; không mở rộng feature Mobile.
 - QA thật trên thiết bị Mobile và browser WebKit cần chạy lại trong runner có dependency tương ứng. Không ghi nhận blocker nghiệp vụ trong các ca đã chạy; cảnh báo còn lại là chart test zero-size, React `act(...)` và chunk Admin lớn.
 

@@ -16,7 +16,7 @@ test('invalid callback is scrubbed, does not reflect private errors and offers r
   await expect(page).toHaveURL('/');
   await expect(button(page, 'Sign in')).toBeVisible();
   await page.getByRole('combobox', { name: 'Language' }).selectOption('vi');
-  await expect(button(page, 'Tạo tài khoản')).toBeVisible();
+  await expect(button(page, 'Tạo tài khoản')).toHaveCount(0);
   const directory = process.env.LEARNER_QA_DIR;
   if (directory) await page.screenshot({ path: join(directory, test.info().project.name + '-welcome.png'), fullPage: true });
   await page.evaluate(() => { document.documentElement.style.zoom = '2'; });
@@ -25,8 +25,7 @@ test('invalid callback is scrubbed, does not reflect private errors and offers r
 
 test('a failed sign-in request leaves an accessible retry path', async ({ page }) => {
   await page.route('**/.well-known/openid-configuration', route => route.abort());
-  await page.goto('/');
-  await button(page, 'Sign in').press('Enter');
+  await page.goto('/login');
   await expect(page.getByRole('alert')).toContainText('couldn’t open sign-in');
   await expect(button(page, 'Sign in')).toBeEnabled();
 });

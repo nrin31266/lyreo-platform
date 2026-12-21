@@ -41,7 +41,8 @@ test('register, retry onboarding, sync another tab and read the saved plan after
   });
 
   await page.goto('/login?returnTo=' + encodeURIComponent('/?from=setup'));
-  await activate(button(page, 'Create account'));
+  await expect(page.locator('#kc-form-login')).toBeVisible();
+  await page.locator('#kc-registration a').click();
   await page.waitForURL(url => url.origin === issuer && url.pathname.startsWith('/realms/'));
   const form = page.locator('#kc-register-form');
   await expect(form).toBeVisible();
