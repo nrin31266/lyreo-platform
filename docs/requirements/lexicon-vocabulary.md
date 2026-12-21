@@ -7,6 +7,12 @@ Data contract: [Data Pipelines](../DATA_PIPELINES.md).
 Lexicon hỗ trợ search word, phrase, phrasal verb, idiom và collocation; entries có
 forms/lemma, senses, pronunciation, source/license và Vietnamese translation status.
 
+[Learner Web](../../apps/learner-web/README.md#dictionary) giữ thứ tự tìm của Core,
+cho phép so sánh hai nghĩa trong cùng mục từ, mở liên kết đến một nghĩa và ghim bảng
+tra bên cạnh nội dung đang học. Chỉ tra phần văn bản đã được phép hiển thị. Giữ câu
+được chọn làm ngữ cảnh khi lưu, không đưa câu đó vào liên kết. Lịch sử tra gần đây
+của từng tài khoản chỉ ở trong bộ nhớ phiên và cho phép xóa.
+
 ### BR-LEX-001 — Lexicon không phải Vocabulary
 
 Lexicon sở hữu mục từ và nghĩa phục vụ tra cứu toàn hệ thống. Vocabulary sở hữu

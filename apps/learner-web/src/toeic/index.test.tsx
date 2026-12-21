@@ -1,0 +1,12 @@
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { i18n } from '@/i18n';
+import { Component } from './index';
+const request = vi.hoisted(() => vi.fn());
+vi.mock('@/auth/gate', () => ({ useLearner: () => ({ api: { request } }) }));
+beforeEach(async () => { await i18n.changeLanguage('en'); request.mockReset().mockImplementation(async (path: string) => { if (path.startsWith('/api/v1/toeic/catalog/page')) return { items: [{ id: 'test', title: 'Demo TOEIC', type: 'DRILL', year: 2026, questionCount: 1, locked: false, lockReason: null, accessMode: 'PUBLIC' }], total: 1, page: 0, size: 50, hasMore: false }; if (path.endsWith('/catalog/test/sessions')) return { id: 'session', revision: 1, status: 'OPEN', mode: 'DRILL', title: 'Demo TOEIC', questions: [{ id: 'q1', itemId: 'item', number: 1, text: 'Choose', options: [{ key: 'A', text: 'One' }] }], answers: {}, result: null }; throw new Error(`unexpected ${path}`); }); });
+it('opens a real TOEIC catalog test and keeps the answer available after selection', async () => { const user = userEvent.setup(); render(<QueryClientProvider client={new QueryClient()}><MemoryRouter initialEntries={['/toeic']}><Component /></MemoryRouter></QueryClientProvider>); await user.click(await screen.findByRole('button', { name: 'Start test' })); expect(await screen.findByRole('heading', { name: 'TOEIC session' })).toBeVisible(); await user.click(screen.getByRole('button', { name: 'A. One' })); expect(screen.getByRole('button', { name: 'Check answer' })).toBeVisible(); });

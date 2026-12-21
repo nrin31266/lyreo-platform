@@ -1,0 +1,10 @@
+import type { ApiClient } from '@/api/client';
+import type { AssessmentCheckResponse, AssessmentSessionView } from '@/grammar/types';
+export type ToeicCatalogItem = { id: string; title: string; type: 'DRILL' | 'STUDY' | 'FULL_TEST'; year: number | null; questionCount: number; locked: boolean; lockReason: string | null; accessMode: string };
+export type ToeicCatalogPage = { items: ToeicCatalogItem[]; total: number; page: number; size: number; hasMore: boolean };
+export function listToeic(api: ApiClient, signal?: AbortSignal) { return api.request<ToeicCatalogPage>('/api/v1/toeic/catalog/page?page=0&size=50', { signal }); }
+export function startToeic(api: ApiClient, id: string, mode: 'DRILL' | 'STUDY' | 'FULL_TEST', parts?: number[]) { return api.request<AssessmentSessionView>(`/api/v1/toeic/catalog/${encodeURIComponent(id)}/sessions`, { method: 'POST', idempotencyKey: crypto.randomUUID(), body: JSON.stringify({ mode, parts }) }); }
+export function checkToeic(api: ApiClient, sessionId: string, questionId: string, revision: number, answer: string) { return api.request<AssessmentCheckResponse>(`/api/v1/assessment-sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/check`, { method: 'POST', body: JSON.stringify({ revision, answer }) }); }
+export function submitToeic(api: ApiClient, sessionId: string, revision: number, answers: Record<string, string>) { return api.request<AssessmentSessionView>(`/api/v1/assessment-sessions/${encodeURIComponent(sessionId)}/submit`, { method: 'POST', body: JSON.stringify({ revision, answers }) }); }
+export function listToeicHistory(api: ApiClient, signal?: AbortSignal) { return api.request<{ items: Array<{ id: string; title: string; mode: string; status: string; createdAt: string; result: { accuracyPercent: number; totalScaledScore: number | null } | null }>; total: number }>('/api/v1/assessment-sessions?domain=toeic&status=SUBMITTED&page=0&size=50', { signal }); }
+export function getToeicSession(api: ApiClient, id: string, signal?: AbortSignal) { return api.request<AssessmentSessionView>(`/api/v1/assessment-sessions/${encodeURIComponent(id)}`, { signal }); }

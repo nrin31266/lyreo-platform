@@ -1,5 +1,6 @@
 package com.lyreo.lesson.api;
 
+import com.lyreo.contracts.errors.ResourceNotFoundException;
 import com.lyreo.contracts.errors.ServiceUnavailableException;
 import com.lyreo.identity.application.AppUserProvisioningService;
 import com.lyreo.lesson.application.build.SourceMaterializationException;
@@ -68,6 +69,17 @@ public class CommunityLessonController {
         return lessons.library(user(jwt),link);
     }
 
+    @GetMapping("/lessons/mine/organization")
+    public CommunityLessons.Organization organization(@AuthenticationPrincipal Jwt jwt) {
+        return lessons.organization(user(jwt));
+    }
+
+    @PutMapping("/lessons/mine/organization")
+    public CommunityLessons.Organization organize(@AuthenticationPrincipal Jwt jwt,
+        @RequestBody CommunityLessons.Organization request) {
+        return lessons.organize(user(jwt), request);
+    }
+
     @GetMapping("/lessons/mine/{id}")
     public CommunityLessons.Entry status(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
         return lessons.status(user(jwt), id);
@@ -114,7 +126,8 @@ public class CommunityLessonController {
                     cleanup.run();
                     emitter.complete();
                 }
-            } catch (IOException | IllegalStateException failure) {
+            } catch (ResourceNotFoundException | IOException | IllegalStateException failure) {
+                // Cancellation can revoke access after the initial event has committed the response.
                 cleanup.run();
                 emitter.complete();
             } catch (RuntimeException failure) {

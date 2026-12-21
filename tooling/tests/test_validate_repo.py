@@ -11,10 +11,11 @@ from tooling.repo_checks.backend import (
     check_jackson2_databind,
 )
 from tooling.repo_checks.frontend import (
+    check_i18n_parity_and_keys,
     check_mobile_dependencies,
     check_raw_colors_and_primitives,
 )
-from tooling.repo_checks.repository import check_lockfiles
+from tooling.repo_checks.repository import check_env_contracts, check_lockfiles
 
 
 class ValidateRepoTest(unittest.TestCase):
@@ -167,6 +168,55 @@ class ValidateRepoTest(unittest.TestCase):
         check_mobile_dependencies(root_missing, missing_errors)
         self.assertTrue(any("Mobile Expo Router direct dependency missing: expo-router" in err for err in missing_errors))
 
+    def test_learner_workspace_must_be_locked(self) -> None:
+        root = self.create_fixture({
+            "pnpm-workspace.yaml": "packages:\n  - apps/learner-web\n",
+            "apps/learner-web/package.json": "{}",
+            "pnpm-lock.yaml": "importers:\n  apps/admin-web:\n  apps/mobile:\n",
+        })
+        errors: list[str] = []
+        check_lockfiles(root, errors)
+        self.assertEqual(["pnpm-lock.yaml is stale/incomplete; missing workspace importers: apps/learner-web"], errors)
+
+    def test_each_client_rejects_exposed_secrets_and_unused_keys(self) -> None:
+        for app, adapter, prefix in (
+            ("admin-web", "src/config/env.ts", "VITE_"),
+            ("learner-web", "src/env.ts", "VITE_"),
+            ("mobile", "src/config/env.ts", "EXPO_PUBLIC_"),
+        ):
+            with self.subTest(app=app):
+                example = f"apps/{app}/.env.example"
+                root = self.create_fixture({
+                    example: f"{prefix}API_KEY=fixture\n{prefix}CORE_ORIGIN=http://localhost:8080\n",
+                    f"apps/{app}/{adapter}": f"env.{prefix}API_KEY; env.{prefix}CORE_ORIGIN_ALT;",
+                })
+                errors: list[str] = []
+                check_env_contracts(root, errors)
+                self.assertEqual([
+                    f"frontend secret-looking env key in {example}: {prefix}API_KEY",
+                    f"frontend env key has no adapter consumer: {example}:{prefix}CORE_ORIGIN",
+                ], errors)
+
+    def test_each_client_checks_default_namespace_and_shared_copy(self) -> None:
+        for app, namespace in (("admin-web", "admin"), ("learner-web", "learner"), ("mobile", "mobile")):
+            with self.subTest(app=app):
+                screen = f"apps/{app}/src/features/Home.tsx"
+                locales = "packages/i18n/src/locales"
+                root = self.create_fixture({
+                    f"{locales}/en/{namespace}.json": '{"home":{"title":"Home"}}',
+                    f"{locales}/vi/{namespace}.json": '{}',
+                    f"{locales}/en/common.json": '{"back":"Back"}',
+                    f"{locales}/vi/common.json": '{"back":"Quay lại"}',
+                    screen: 't("home.title"); t("home.typo"); t("common:back"); t("common:typo");',
+                })
+                errors: list[str] = []
+                check_i18n_parity_and_keys(root, errors)
+                self.assertEqual([
+                    f"i18n key drift in {namespace}: missing vi=['home.title'], missing en=[]",
+                    f"missing literal i18n key in {screen}: home.typo",
+                    f"missing literal i18n key in {screen}: common:typo",
+                ], errors)
+
     def test_equivalent_frontend_theme_implementation_passes(self) -> None:
         root = self.create_fixture({
             "apps/mobile/src/providers/AppThemeProvider.tsx": (
@@ -188,6 +238,7 @@ class ValidateRepoTest(unittest.TestCase):
 
     def test_platform_theme_owners_accept_raw_colors(self) -> None:
         root = self.create_fixture({
+            "apps/learner-web/src/styles/tokens.css": ":root { --success: #2E7D5B; }\n",
             "apps/admin-web/src/styles/globals.css": ":root { --success: #2E7D5B; }\n",
             "apps/mobile/src/theme/primitives.ts": "export const primitiveColors = { white: '#ffffff' };\n",
             "apps/mobile/src/theme/semantic.ts": (
@@ -205,11 +256,13 @@ class ValidateRepoTest(unittest.TestCase):
             "apps/mobile/src/features/lesson/LessonCard.tsx": (
                 "import { primitiveColors } from '../../theme/primitives';\n"
             ),
+            "apps/learner-web/src/styles/page.css": ".page { color: rgb(255, 0, 0); }\n",
             "apps/admin-web/src/styles/page.css": ".page { color: #ff0000; }\n",
         })
         errors: list[str] = []
         check_raw_colors_and_primitives(root, errors)
-        self.assertEqual(3, len(errors), errors)
+        self.assertEqual(4, len(errors), errors)
+        self.assertTrue(any("apps/learner-web/src/styles/page.css" in error for error in errors))
         self.assertTrue(any("primitiveColors directly" in error for error in errors))
 
     def test_cross_module_infrastructure_import_fails(self) -> None:

@@ -1,0 +1,13 @@
+.play-controls { margin-top: .5rem; }
+.play-speed { display: flex; align-items: center; gap: .45rem; margin-inline-end: auto; font-weight: 550; font-size: .9rem; }
+.play-speed select { background: var(--surface); border: 1px solid var(--input); border-radius: .65rem; padding-inline: .4rem; min-height: 2.75rem; }
+.play-speed select:disabled { opacity: .7; cursor: not-allowed; }
+.sound-panel { padding: clamp(.7rem, 2.25cqw, 1.5rem); overflow-wrap: anywhere; }
+.sound-panel [data-slot=button] { max-width: 100%; }
+@container app (width >= 76rem) {
+  .sound-grid { grid-template-columns: minmax(0,3fr) minmax(0,2fr); }
+}
+@container app (width < 22rem) {
+  .play-speed { flex-wrap: wrap; }
+  .play-controls [data-size=icon] { width: 2.25rem; }
+}

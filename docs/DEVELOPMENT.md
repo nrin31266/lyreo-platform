@@ -6,6 +6,11 @@ Lyreo runs application source locally for debugging and hot reload. Docker devel
 
 Follow the [first-clone setup](../README.md#first-clone) to configure R2, seed demo data and import the frozen datasets. Start `make dev-infra` before Core. Run `make dev` for Core, AI and Admin in one terminal (`APPS="..."` selects services; Ctrl+C stops them, not Docker), or run `make core`, `make ai`, `make admin`, or `make mobile` in separate terminals as needed. Mobile needs an installed Expo development build; see [Mobile](../apps/mobile/README.md). For integrated YouTube authoring, run `make setup-media`, enable acquisition in the Core local env and restart Core (see [Core](../apps/core-service/README.md#youtube-authoring-tools)). Dataset operations live in [Data Import](../tools/data-import/README.md).
 
+For [Learner Web](../apps/learner-web/README.md), start `make dev-infra` and run
+`APPS="core learner" make dev`. If Core is already running, use `make learner` alone.
+Open [localhost:5174](http://localhost:5174) to check connectivity. See the
+[proxy settings](CONFIGURATION.md#learner-web) if Core runs at a different origin.
+
 New development env files select the shared R2 bucket for sample lessons and full dataset imports.
 See [Data Import](../tools/data-import/README.md) for credentials and package installation.
 Live model runtimes require task-specific configuration.
@@ -65,7 +70,9 @@ checks rather than every workspace by default; shared changes require checking t
 READMEs; [testing strategy](TESTING.md) owns test types, naming and evidence policy.
 
 Run `make validate` once at the end for offline repository/documentation guards. `make check`
-aggregates full verification and already includes validation. Keep logs outside Git; rerun a passed
+includes validation and `make lint-frontend` (`pnpm lint`). Run the separate
+[Learner Web browser test](TESTING.md#8-learner-web) after `make build-web`.
+Keep logs outside Git and rerun a passed
 check only after relevant edits or failures. Do not add tests for copy or styling alone; changed
 non-trivial logic needs an observable regression check.
 

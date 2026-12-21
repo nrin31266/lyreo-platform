@@ -21,6 +21,7 @@ for example in \
   "$ROOT/apps/core-service/.env.example" \
   "$ROOT/apps/ai-service/.env.example" \
   "$ROOT/apps/admin-web/.env.example" \
+  "$ROOT/apps/learner-web/.env.example" \
   "$ROOT/apps/mobile/.env.example" \
   "$ROOT/tools/data-import/.env.example"; do
   copy_if_missing "$example"

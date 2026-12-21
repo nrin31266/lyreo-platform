@@ -222,32 +222,28 @@ def check_compose_syntax(root: Path, errors: list[str]) -> None:
 
 def check_env_contracts(root: Path, errors: list[str]) -> None:
     """Verify frontend env secrets, consumers, and duplicate owners."""
-    for rel in ("apps/admin-web/.env.example", "apps/mobile/.env.example"):
-        path = root / rel
-        if not path.exists():
-            continue
-        for line in path.read_text(encoding="utf-8").splitlines():
-            stripped = line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            key = stripped.split("=", 1)[0].upper()
-            if any(token in key for token in ("SECRET", "API_KEY", "PASSWORD", "PRIVATE_KEY")):
-                errors.append(f"frontend secret-looking env key in {rel}: {key}")
-
     for rel, adapter in (
-        ("apps/admin-web/.env.example", "apps/admin-web/src/env.ts"),
+        ("apps/admin-web/.env.example", "apps/admin-web/src/config/env.ts"),
+        ("apps/learner-web/.env.example", "apps/learner-web/src/env.ts"),
         ("apps/mobile/.env.example", "apps/mobile/src/config/env.ts"),
     ):
         env_path, adapter_path = root / rel, root / adapter
-        if env_path.exists() and adapter_path.exists():
-            adapter_text = adapter_path.read_text(encoding="utf-8")
-            for line in env_path.read_text(encoding="utf-8").splitlines():
-                stripped = line.strip()
-                if not stripped or stripped.startswith("#") or "=" not in stripped:
-                    continue
-                key = stripped.split("=", 1)[0]
-                if key not in adapter_text:
-                    errors.append(f"frontend env key has no adapter consumer: {rel}:{key}")
+        if not env_path.exists():
+            if adapter_path.exists():
+                errors.append(f"missing frontend env example: {rel}")
+            continue
+        if not adapter_path.exists():
+            errors.append(f"missing frontend env adapter: {adapter}")
+        adapter_text = adapter_path.read_text(encoding="utf-8") if adapter_path.exists() else ""
+        for line in env_path.read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            key = stripped.split("=", 1)[0].strip()
+            if any(token in key.upper() for token in ("SECRET", "API_KEY", "PASSWORD", "PRIVATE_KEY", "TOKEN")):
+                errors.append(f"frontend secret-looking env key in {rel}: {key}")
+            if "=" in stripped and not re.search(rf"\b{re.escape(key)}\b", adapter_text):
+                errors.append(f"frontend env key has no adapter consumer: {rel}:{key}")
 
     for rel, scopes in ENV_OWNER_SCOPES.items():
         env_path = root / rel

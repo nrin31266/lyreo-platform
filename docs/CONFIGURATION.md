@@ -22,6 +22,25 @@ The accepted Lesson options and initial routing context are durable audit snapsh
 
 Learner preferences are persistent, cross-device study choices within the Admin envelope. Device-local locale and visual theme use non-secret browser/device storage. Ephemeral interaction state stays in the current client session. Authentication tokens use secure storage; ordinary locale/theme preferences do not.
 
+## Learner Web
+
+[Learner Web](../apps/learner-web/README.md) uses `VITE_CORE_ORIGIN` only to select the
+upstream Core server for Vite development and preview. The local default is
+`http://localhost:8080`. Keep credentials out of this public setting.
+
+Set `VITE_KEYCLOAK_ISSUER` at build time to the public HTTPS realm URL. The local default is
+`http://localhost:8081/realms/lyreo`. Only loopback issuers may use HTTP. Register the exact
+browser origin and callbacks for the public client `lyreo-learner-web`.
+[Keycloak configuration](../infra/keycloak/README.md) owns Google identity brokering and its
+server-side settings. Keep both Google settings out of the Vite environment.
+
+The built app sends Core requests to its own origin. Configure the
+[hosting proxy](../apps/learner-web/nginx.conf) to forward
+`/api/v1/` and its descendants and the exact path `/actuator/health` to Core before applying
+the SPA fallback. Preserve the original Host header. When TLS terminates upstream, include the
+public HTTPS origin in Core's CORS allowlist. Serve `index.html` for deep navigation and preserve Core response status
+and content type on API errors. Keep other actuator endpoints private.
+
 ## Storage and jobs
 
 New development env files select the team's shared `lyreo-dev` Cloudflare R2 bucket. Full dataset

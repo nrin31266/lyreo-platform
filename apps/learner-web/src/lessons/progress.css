@@ -1,0 +1,31 @@
+.build-progress {
+  display: grid;
+  gap: 1.25rem;
+  max-width: 40rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.build-card {
+  display: grid;
+  gap: 1.25rem;
+  padding: clamp(1rem, 4vw, 2rem);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+}
+.build-card ol { display: grid; gap: .75rem; }
+.build-card li { display: flex; align-items: center; gap: .875rem; color: var(--muted); }
+.build-card li span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--muted-surface);
+  font-size: .875rem;
+}
+.build-card li[aria-current] { font-weight: 650; color: var(--primary); }
+.build-card li[data-state=FAILED] { color: var(--danger); }
+.build-card li[data-state=done] span { background: var(--primary); color: var(--primary-foreground); }
+.build-card li svg { width: 1.125rem; }

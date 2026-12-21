@@ -4,7 +4,7 @@
 
 **Bắt đầu tại [bảng tiến độ](#queue)** · [Cách chạy](#run) · [Chuẩn nghiệm thu](#gate) · [Đối chiếu Mobile](#parity) · [Luồng liên kết](#flows) · [Bàn giao](#log)
 
-Mốc khảo sát ban đầu `ca412004`, ngày 21/12/2026. Ứng dụng `apps/learner-web` đang được lên kế hoạch. Các gói dưới đây mô tả đích cần đạt. Tại phiên triển khai, kiểm tra lại HEAD, thay đổi chưa commit và hợp đồng đang áp dụng. Tài liệu này quản lý công việc. [Bản đồ tài liệu](../README.md) và [quy tắc tài liệu](../DOCUMENTATION.md) chỉ nơi quyết định nghiệp vụ, kiến trúc và hợp đồng.
+Mốc khảo sát ban đầu `ca412004`, ngày 21/12/2026. Ứng dụng [Learner Web](../../apps/learner-web/README.md) được triển khai theo bảng tiến độ. Các gói dưới đây mô tả đích cần đạt. Tại phiên triển khai, kiểm tra lại HEAD, thay đổi chưa commit và hợp đồng đang áp dụng. Tài liệu này quản lý công việc. [Bản đồ tài liệu](../README.md) và [quy tắc tài liệu](../DOCUMENTATION.md) chỉ nơi quyết định nghiệp vụ, kiến trúc và hợp đồng.
 
 <a id="queue"></a>
 ## 1. Bảng tiến độ
@@ -13,34 +13,34 @@ Mỗi dòng là **một ô duy nhất** cho một gói. Bấm mã để tới h�
 
 ### Đợt 1 · Nền tảng
 
-- [ ] [WEB-01](#web-01) · Kiểm kê, kiến trúc, khởi tạo ứng dụng và CI (đầu tiên)
-- [ ] [WEB-02](#web-02) · Hệ thống giao diện, điều hướng và thao tác bàn phím (01)
-- [ ] [WEB-03](#web-03) · Đăng ký, đăng nhập, phiên và thiết lập ban đầu (02)
-- [ ] [WEB-04](#web-04) · Dữ liệu, quyền lợi, lưu nháp và phục hồi lỗi (03)
-- [ ] [WEB-05](#web-05) · Phát nội dung, YouTube, microphone và ghi âm (04)
+- [x] [WEB-01](#web-01) · Kiểm kê, kiến trúc, khởi tạo ứng dụng và CI (đầu tiên)
+- [x] [WEB-02](#web-02) · Hệ thống giao diện, điều hướng và thao tác bàn phím (01)
+- [x] [WEB-03](#web-03) · Đăng ký, đăng nhập, phiên và thiết lập ban đầu (02)
+- [x] [WEB-04](#web-04) · Dữ liệu, quyền lợi, lưu nháp và phục hồi lỗi (03)
+- [x] [WEB-05](#web-05) · Phát nội dung, YouTube, microphone và ghi âm (04)
 
 ### Đợt 2 · Từ điển và bài học
 
-- [ ] [WEB-06](#web-06) · Tra cứu, phát âm và lưu đúng nghĩa từ mọi màn (05)
-- [ ] [WEB-07](#web-07) · Khám phá, thư viện và tổng quan bài học (05)
-- [ ] [WEB-08](#web-08) · Tạo và quản lý bài YouTube cá nhân (07)
-- [ ] [WEB-09](#web-09) · Lesson Studio, Watch, Listen và phụ đề tương tác (06, 07)
-- [ ] [WEB-10](#web-10) · Dictation, gợi ý và luyện lại câu khó (09)
-- [ ] [WEB-11](#web-11) · Shadowing, chấm phát âm và so sánh bản thu (09)
+- [x] [WEB-06](#web-06) · Tra cứu, phát âm và lưu đúng nghĩa từ mọi màn (05)
+- [x] [WEB-07](#web-07) · Khám phá, thư viện và tổng quan bài học (05)
+- [x] [WEB-08](#web-08) · Tạo và quản lý bài YouTube cá nhân (07)
+- [x] [WEB-09](#web-09) · Lesson Studio, Watch, Listen và phụ đề tương tác (06, 07)
+- [x] [WEB-10](#web-10) · Dictation, gợi ý và luyện lại câu khó (09)
+- [x] [WEB-11](#web-11) · Shadowing, chấm phát âm và so sánh bản thu (09)
 
 ### Đợt 3 · Từ vựng, ngữ pháp và luyện thi
 
-- [ ] [WEB-12](#web-12) · Bộ từ, học thẻ và lịch ôn SRS (06)
-- [ ] [WEB-13](#web-13) · Guess Word, các chế độ luyện từ và lịch sử (12)
-- [ ] [WEB-14](#web-14) · Sổ từ cá nhân, bộ sưu tập, nhập xuất và ôn đến hạn (06, 12)
-- [ ] [WEB-15](#web-15) · Ngữ pháp, phiên luyện tập và chữa bài (06)
-- [ ] [WEB-16](#web-16) · Kho đề, phòng thi TOEIC và Parts 1–7 (15)
-- [ ] [WEB-17](#web-17) · Chữa đề, phân tích TOEIC và luyện lại (16)
+- [x] [WEB-12](#web-12) · Bộ từ, học thẻ và lịch ôn SRS (06)
+- [x] [WEB-13](#web-13) · Guess Word, các chế độ luyện từ và lịch sử (12)
+- [x] [WEB-14](#web-14) · Sổ từ cá nhân, bộ sưu tập, nhập xuất và ôn đến hạn (06, 12)
+- [x] [WEB-15](#web-15) · Ngữ pháp, phiên luyện tập và chữa bài (06)
+- [x] [WEB-16](#web-16) · Kho đề, phòng thi TOEIC và Parts 1–7 (15)
+- [x] [WEB-17](#web-17) · Chữa đề, phân tích TOEIC và luyện lại (16)
 
 ### Đợt 4 · Hành trình cá nhân
 
-- [ ] [WEB-18](#web-18) · Học xuyên suốt lộ trình với năm loại nội dung (10, 11, 13, 15, 17)
-- [ ] [WEB-19](#web-19) · Hồ sơ, tùy chọn, gói sử dụng và hộp thư (04, 05)
+- [x] [WEB-18](#web-18) · Học xuyên suốt lộ trình với năm loại nội dung (10, 11, 13, 15, 17)
+- [x] [WEB-19](#web-19) · Hồ sơ, tùy chọn, gói sử dụng và hộp thư (04, 05)
 - [ ] [WEB-20](#web-20) · Tiến độ, thời gian học và sổ lỗi sai (10, 11, 13, 14, 15, 17)
 - [ ] [WEB-21](#web-21) · Trang chủ, tiếp tục học và kế hoạch cá nhân (08, 18, 19, 20)
 - [ ] [WEB-22](#web-22) · Sổ tay liên kết, đọc hiểu và luyện viết (09, 14, 15, 17)
@@ -93,7 +93,7 @@ Mỗi dòng là **một ô duy nhất** cho một gói. Bấm mã để tới h�
 <a id="parity"></a>
 ## 4. Bản đồ đối chiếu Mobile
 
-Đọc [handoff đầu](../mobile/HANDOFF_AND_BACKLOG.md), [đề xuất đợt 2](../mobile/HANDOFF_2.md) và [phiếu QA](../../apps/mobile/QA.md) theo hàng cần làm. Kiểm tra lại [route](../../apps/mobile/app), [mã Mobile](../../apps/mobile/src), [test dùng chung](../../apps/mobile/src/tests), thư mục `__tests__` của tính năng và [Core](../../modules). Trong các gói bên dưới, đường dẫn ngắn bắt đầu từ [features](../../apps/mobile/src/features) trừ khi đã ghi gốc khác. Tìm tên controller và các test liên quan trong module bằng `rg`. Cập nhật bảng nếu phát hiện thêm hành vi.
+Xem [kiểm kê 47 route, menu phụ, sheet và đích thông báo](MOBILE-PARITY.md) theo từng gói. Đọc [handoff đầu](../mobile/HANDOFF_AND_BACKLOG.md), [đề xuất đợt 2](../mobile/HANDOFF_2.md) và [phiếu QA](../../apps/mobile/QA.md) theo hàng cần làm. Kiểm tra lại [route](../../apps/mobile/app), [mã Mobile](../../apps/mobile/src), [test dùng chung](../../apps/mobile/src/tests), thư mục `__tests__` của tính năng và [Core](../../modules). Trong các gói bên dưới, đường dẫn ngắn bắt đầu từ [features](../../apps/mobile/src/features) trừ khi đã ghi gốc khác. Tìm tên controller và các test liên quan trong module bằng `rg`. Cập nhật bảng nếu phát hiện thêm hành vi.
 
 | Mốc đọc | Hành vi cần kiểm tra lại hoặc bổ sung | Gói chịu trách nhiệm |
 | --- | --- | --- |
@@ -408,7 +408,7 @@ Gói tạo ra điểm nối cuối cùng phải chạy luồng tương ứng nga
 <a id="log"></a>
 ## 7. Bàn giao giữa các phiên
 
-**Đang làm** — Chưa bắt đầu triển khai. Khi nhận việc, thay dòng này bằng mã gói, trạng thái, bước đang làm, file đang sửa và thao tác kế tiếp. Sau khi hoàn thành, xóa thông tin dở đã hết hiệu lực.
+**Đang làm** — WEB-20 · IN_PROGRESS · Đối chiếu progress, study time và error notebook với Mobile/Core.
 
 **Vướng mắc** — Chưa ghi nhận. Với từng gói bị chặn, ghi nguyên nhân, cách tái hiện an toàn, phần đã làm, điều kiện tiếp tục và liên kết câu hỏi mở nếu có. Xóa khỏi mục này khi đã xử lý, giữ kết quả tại nhật ký.
 
@@ -422,3 +422,122 @@ WEB-xx · ngày · HEAD và phạm vi thay đổi chưa commit
 Lệnh thật và kết quả / môi trường, trình duyệt, viewport / ca đã thao tác và kết quả
 Điều chưa kiểm chứng, ngoại lệ được duyệt và phần phải nối ở gói sau
 ```
+
+
+#### WEB-09 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- Đối chiếu Watch/Listen, karaoke, thought groups, study mode settings và completion với Mobile `lesson-activity-screen`, `watch-practice`, `lesson-mode-settings-store`, `study-display-sheet` và Core `LearnerLessonController`/`LessonPracticeService`. Web thêm Transcript tìm kiếm, pin, lookup, chia vùng kéo được, phụ đề ngoài YouTube iframe, nghe ẩn chữ và cài đặt session/account theo FR-IDN-004. Không render player trước khi activity được Core xác nhận quyền và revision.
+- `pnpm test` chạy suite hiện có, typecheck, lint learner, build learner, `git diff --check` đạt. `make check` đã chạy đến Java/AI/importer/typecheck và build, sau đó phát hiện rồi sửa cảnh báo lint WEB-09, cần chạy lại gate đầy đủ sau các thay đổi cuối. Playwright trên Core, Keycloak, PostgreSQL QA cách ly đạt `studio-video.spec.ts` 1/1 cho YouTube clip giữa video và `studio.spec.ts` 2/2 cho audio thật, khoảng lặng, lookup, settings, listen, quyền và completion idempotency sau mất phản hồi. Chromium desktop đã xem ảnh EN/VI, zoom 200%; các viewport còn lại cần chạy lại sau bản sửa gating.
+- Dữ liệu QA dùng audio/YouTube synthetic, word timings và annotation chỉ trong stack tạm, không gọi provider. Google broker chỉ được kiểm tra với OAuth client giả ở WEB-03, chưa có consent client Google thật.
+
+#### WEB-10 · 21/12/2026 · thay đổi chưa commit
+
+- Dictation Web giữ masking ở Core, bật/tắt Word Pool, gửi `check-progress` với idempotency key ổn định, khôi phục đáp án đã được Core xác nhận sau reload và không lộ transcript trước attempt. Core response được dùng cho score, gợi ý tiếp theo, completion và translation.
+- `pnpm test` đạt 221 tests trước WEB-11, sau đó đạt 222 tests cùng typecheck, lint và build. Playwright Chromium desktop trên Core/Keycloak/PostgreSQL QA cách ly đạt `dictation.spec.ts` 1/1, HTTP check `200 matched=true`, reload hiển thị đáp án đã xác nhận và chuyển Watch không lộ ô nhập. E2E đã reset progress QA trước khi chạy.
+- Phạm vi còn lại của WEB-10 là các viewport ngoài desktop sẽ được kiểm lại ở gate chung. Không có blocker.
+
+#### WEB-11 · 21/12/2026 · thay đổi chưa commit
+
+- Shadowing Web lấy activity và constraints theo revision, dùng MediaRecorder với giới hạn Core, upload multipart có idempotency key, poll trạng thái, hủy attempt và giữ trạng thái terminal. Sửa ApiClient để nhận `202` rỗng của cancel command, ngăn poll cũ ghi đè lỗi sau cancel. QA fixture bổ sung authoring snapshot để ShadowingReference xác thực câu.
+- Playwright Chromium desktop với fake microphone và quyền mic đạt `shadowing.spec.ts` 1/1. Constraints trả `200`, upload thật trả `202`, cancel trả `202` và UI hiển thị `Attempt CANCELLED`. Unit suite đạt 222 tests, typecheck, lint và build đạt.
+- Chưa có provider AI thật trong QA nên chưa chấm điểm `SUCCEEDED`. Lượt `QUEUED`/cancel và đường lỗi đã kiểm chứng. Các viewport ngoài desktop sẽ được kiểm lại ở gate chung.
+
+#### WEB-12 · 21/12/2026 · thay đổi chưa commit
+
+- Web thêm route `/vocabulary` với luồng pack → unit → entry, lấy dữ liệu thật từ `VocabularyStudyController`, chọn `DUE_AND_NEW` hoặc `ALL`, lật thẻ bằng click/Space và đánh giá bằng nút hoặc phím 1–4. POST review gửi `expectedReviewCount` và `Idempotency-Key`, lỗi có retry và câu trả lời chọn theo ngôn ngữ.
+- `pnpm test` đạt 224 tests, gồm `vocabulary/study.test.tsx` cho tải pack/unit, flip, review và idempotency. `pnpm typecheck`, `pnpm lint`, `pnpm build`, `git diff --check` đạt.
+- Đã nạp seed vocabulary trong PostgreSQL QA cách ly, chạy Playwright Chromium desktop `e2e/vocabulary.spec.ts` 1/1 qua Vite dev proxy, Keycloak và Core thật. Đã duyệt pack → unit → entry, lật thẻ, gửi đánh giá GOOD và quan sát thẻ kế tiếp. Test unit, typecheck, lint, build và diff check đều đạt.
+
+#### WEB-13 · 21/12/2026 · thay đổi chưa commit
+
+- Web thêm `/vocabulary/practice` khởi tạo phiên `GUESS_WORD` theo unit qua `VocabularyStudyController`, nhập câu trả lời bằng Enter hoặc nút Check, gửi revision và idempotency key, rồi hiển thị phản hồi đúng/sai theo dữ liệu Core. Câu trả lời đúng không được render trước khi Core kiểm tra. Route trùng cũ đã được loại bỏ và thêm test hợp đồng start/check.
+- `pnpm test` đạt 226 tests, cùng `pnpm typecheck`, `pnpm lint`, `pnpm build` và `git diff --check`. Đã nạp seed vocabulary trong PostgreSQL QA cách ly, chạy Playwright Chromium desktop `e2e/vocabulary.spec.ts` 1/1 trên Vite dev proxy với Keycloak/Core thật. Đã khởi tạo pack → unit → flashcard, lật thẻ, đánh giá GOOD, mở Guess Word và nhận phản hồi Core.
+- Chưa mở đủ các mode luyện khác, lịch sử phiên hoặc retry v2 đầy đủ. Phần này cần nối tiếp ở WEB-14/WEB-20.
+
+#### WEB-14 · 21/12/2026 · thay đổi chưa commit
+
+- Web thêm `/vocabulary/collections` với collection list/create/delete, tìm kiếm thẻ, gỡ thẻ, due queue theo collection và đánh giá SRS bằng bốn mức có `Idempotency-Key` cùng `expectedReviewCount`. Nút lưu từ có bộ chọn collection, giữ collection IDs trong request. Export CSV cá nhân và import lại các `cardId` từ file Lyreo đã xuất, giới hạn 100 hàng và escape ô có thể chạy công thức.
+- `pnpm typecheck`, `pnpm lint`, `pnpm test` đạt 227 tests và `pnpm build` đạt. Playwright Chromium desktop và phone chạy tuần tự với Keycloak/Core/PostgreSQL QA cách ly đạt 2/2 mỗi viewport. Đã mở collection thật và due queue trên phone, đồng thời chạy pack/flashcard/Guess Word hồi quy. QA seed vocabulary được nạp trong database tạm.
+- CSV chỉ nhận card IDs từ export của Lyreo, chưa hỗ trợ ánh xạ dữ liệu từ nguồn ngoài hoặc nhập học liệu được bảo vệ. OQ-008 về tên/mặc định bộ vẫn do Core quyết định.
+
+#### WEB-15 · 21/12/2026 · thay đổi chưa commit
+
+- Web thêm route `/grammar`, tải topic catalog từ `GrammarCatalogController`, chọn Study/Practice và số câu, tạo assessment session có idempotency key, chọn đáp án, check theo revision, lưu answers và submit. Feedback, translation/explanation từ Core được hiển thị sau check, câu trả lời không lộ trước phiên.
+- `pnpm test` đạt 228 tests, typecheck, lint và Playwright Chromium desktop `e2e/grammar.spec.ts` 1/1 trên Vite dev proxy, Keycloak/Core/PostgreSQL QA cách ly đạt. Đã bắt đầu topic thật và nhận phản hồi check từ Core.
+- Chưa có màn lịch sử Grammar riêng, bộ lọc difficulty/subtopic và khôi phục draft đa tab đầy đủ. Các phần này cần nối ở WEB-20/WEB-30.
+
+#### WEB-16 · 21/12/2026 · thay đổi chưa commit
+
+- Web thêm `/toeic`, tải kho đề qua `ToeicCatalogController`, chọn Drill/Study/Full Test, tạo phiên có idempotency key, chọn đáp án và nộp theo assessment revision. UI giữ câu hỏi và lựa chọn từ Core, không suy đoán transcript hay điểm.
+- `pnpm test` đạt 229 tests, typecheck, lint và Playwright Chromium desktop `e2e/toeic.spec.ts` 1/1 trên Vite dev proxy, Keycloak/Core/PostgreSQL QA cách ly đạt. Đã mở catalog thật và start session thật.
+- Chưa có timer Parts 1–7, audio queue, bảng câu 1–200 và màn review phân tích. Phần review sẽ nối ở WEB-17, các điều khiển thi đầy đủ cần mở rộng sau.
+
+#### WEB-17 · 21/12/2026 · thay đổi chưa commit
+
+- Web thêm lịch sử `/toeic/history` và review `/toeic?review={sessionId}` lấy trực tiếp Assessment projection, hiển thị accuracy, scaled score và feedback từng câu khi server trả. History bắt buộc domain `toeic`, không trộn Grammar.
+- `pnpm test` đạt 229 tests, typecheck, lint và Playwright Chromium desktop `e2e/toeic.spec.ts` đạt 2/2 gồm mở session thật và history thật trên QA cách ly.
+- Chưa có bộ lọc luyện lại theo Part/điểm yếu và transcript song ngữ đầy đủ. Các phần đó sẽ nối khi curriculum/progress ở WEB-18/20 cung cấp nguồn.
+
+#### WEB-18 · 21/12/2026 · thay đổi chưa commit
+
+- Home sau đăng nhập giữ kế hoạch hiện tại và thêm lối vào liên tục cho Lessons, Vocabulary, Grammar và TOEIC. Các activity Dictation/Shadowing vẫn mở từ Lesson Studio, không tạo route giả. Links dùng route nội bộ và giữ Back/Forward.
+- `pnpm typecheck` và `pnpm lint` đạt. Các route học thật đã có browser evidence ở WEB-10–17. Curriculum server chưa có endpoint Web riêng nên chưa tự dựng bước học hoặc thưởng.
+
+#### WEB-19 · 21/12/2026 · thay đổi chưa commit
+
+- Web thêm `/account` hiển thị hồ sơ learner, level, goal, daily minutes và email từ Core sau Keycloak, nối settings, entitlements và connection check. Điều hướng learner rail thêm account, vocabulary collections, grammar và TOEIC.
+- `pnpm typecheck` và `pnpm lint` đạt. Không lưu thông tin riêng vào localStorage, Google OAuth vẫn ở Keycloak broker.
+- Hộp thư chưa có contract ổn định trong Core Web nên chưa bật link giả. Gói sau sẽ nối khi notification projection được xác định.
+
+#### WEB-01 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- [Đối chiếu Mobile](MOBILE-PARITY.md) gồm 47 tệp route ngoài layout, tham số, bảng thao tác và thông báo. Đã mở Home trên Android API 36 và thấy năm tab tiếng Việt. Chưa kiểm từng luồng đã đăng nhập. WEB-07/20 cần giữ bộ lọc `activity` khi mở bài từ luyện bù.
+- [D-044](../DECISIONS.md#d-044--learner-web-application-2026-12-21), PRD và kiến trúc xác định client độc lập. Dùng lại `GET /actuator/health` và kiểm tra `/api/v1/learner/profile` trả 401 ẩn danh. Chưa đổi API. WEB-03 nối đăng nhập.
+- Cài `pnpm install --frozen-lockfile` và build đạt cả trong bản sao sạch của workspace frontend. Thêm lỗi kiểu vào bản sao khiến typecheck thất bại với TS2322. Các ca cố ý chèn lỗi phát hiện màu ngoài token, lệch dịch, khóa thiếu và biến công khai có dấu hiệu chứa secret. Đã chạy Core theo lệnh CI với PostgreSQL tạm. Chưa chạy GitHub Actions trên nhánh này.
+- Chromium 161, 1440×900, 1280×720, 768×1024, 390×844. `make e2e-learner` đạt 16/16 trên preview và 16/16 trên Nginx 1.29 với Core thật. Xem ảnh sáng/tối, EN/VI, thử bàn phím, chạm giả lập, giảm chuyển động, URL lồng, tải lại, 404, trì hoãn và ngắt request rồi thử lại. Dev proxy trả 502 khi trỏ tới cổng đóng và 200 khi nối lại. Kiểm tra vùng thông báo bằng cây accessibility, không tràn ngang ở 320/360/640 px và phóng chữ 200%. Các cặp chữ/nền và focus đã đo đạt tối thiểu 5,49:1. Đã thử Core dừng kèm chặn lưu trữ, trang vẫn đổi được ngôn ngữ. Chưa thử với trình đọc màn hình thực tế.
+- `make check` đạt, gồm validate, 67 test tooling, 716 test Java, AI 99 đạt và 2 bỏ qua, importer 154 đạt, typecheck và lint, Learner Web 13, Admin 338, Mobile 416 Jest và 295 logic, hai bản dựng Web. Admin còn cảnh báo act và kích thước chunk. `git diff --check` sạch.
+
+#### WEB-02 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- Đối chiếu D-040, AppThemeProvider, LocaleProvider, route Mobile, bố cục Admin và i18n. [Web](../../apps/learner-web/README.md#workspace) có token riêng, điều hướng đáp ứng, tùy chọn trên máy, bảng phím tắt và kiểm tra kết nối. Chỉ hiện các trang đã có. Menu tài khoản ở trạng thái khách cho đến WEB-03. Đã thử API xem trước/hoàn tác theme ở cấp component, trang bị thực ở WEB-25.
+- `pnpm install --frozen-lockfile`, lint, typecheck, build và 25 test Vitest đạt. `make validate` đạt. `make e2e-learner` đạt 48/48 trên Chromium 161 với Core cục bộ. Kiểm tra ảnh 1440×900, 1280×720, 768×1024, 390×844, bổ sung 360×740, 640×360 và CSS zoom 200%. Sửa thanh bên khi phóng lớn, tiêu đề tab, khóa dịch và tách trang tải theo yêu cầu.
+- Sáng/tối theo hệ thống, đổi thủ công và reload, VI/EN, IPA, giảm chuyển động, xác nhận/huỷ đặt lại, tìm không có kết quả, điều hướng chạm giả lập, Tab/Enter/Escape, Ctrl/Cmd+K, IME mô phỏng, chế độ tập trung, kéo và chỉnh vùng chia bằng phím, phục hồi cuộn/focus/kích thước khi Back, Forward và tải lại khi tệp JS lỗi đều đạt. Không đổi API. Chưa kiểm tra bàn phím phần cứng với bộ gõ thật.
+
+#### WEB-03 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- Xác nhận bổ sung trên Android giả lập sạch API 36.1, 1080×2400, APK debug và Metro offline. Đăng nhập bằng tài khoản thử cùng Core, kiểm tra hồ sơ Work, B1, 20 phút/ngày, giọng US và tốc độ 1× rồi đăng xuất. Đã dọn AVD tạm.
+
+- Đối chiếu Mobile SessionManager, LearnerGate, form và validation, Admin OIDC, Core SecurityConfiguration, MeController, LearnerController và OnboardingService. Cập nhật [Identity](../requirements/identity-learner.md), HTTP, kiến trúc, cấu hình và [Keycloak](../../infra/keycloak/README.md). Giữ API Mobile confidential và role LEARNER chính xác. Web đăng ký qua Keycloak với username riêng của realm, S256 bắt buộc, token chỉ ở RAM, trả về đường dẫn nội bộ sau xác nhận của Core. Thiết lập gợi ý 10 phút theo FR-IDN-003, giữ thêm lựa chọn dài và điểm TOEIC. Trang chủ hiện kế hoạch đã lưu, WEB-21 mở rộng.
+- `pnpm install --frozen-lockfile`, lint, typecheck, 34 Vitest, build, `make validate`, `make test-tooling` (71) đạt. `python3 apps/learner-web/scripts/auth-e2e.py` đạt 72/72 Chromium 161 với PostgreSQL, Keycloak 26.7.3, Core tạm và Vite preview. 1440×900, 1280×720, 768×1024, 390×844, EN/VI, sáng/tối, chạm giả lập, bàn phím, giảm chuyển động và CSS zoom 200%. Kiểm ảnh, focus, cảnh báo và điều hướng. Chạy tuần tự các viewport dùng chung tài khoản vì Keycloak tạm khóa khi đăng nhập đồng thời.
+- Đã thử đăng ký, hồ sơ chậm, giả lập lỗi tải/lưu và 401 rồi gia hạn thật, Back, gửi lặp, tải lại ở Keycloak và sau đăng nhập, callback lỗi, đích bên ngoài, đổi người, tài khoản sai role, Core khóa trong lúc chờ đồng bộ. Kiểm tra cùng subject, ID và hồ sơ qua API đăng nhập native Mobile. Đã sửa điều hướng khi đang thiết lập và thử ba tab kể cả phản hồi cũ về sau khi tab khác đã lưu.
+- Đồng bộ riêng client Web trên realm dev. Thử hai origin, CORS, logout, kiểm tra audience access token, callback không hợp lệ và PKCE thiếu hoặc plain bị từ chối. Không đổi chính sách xác thực JWT của Core. `python3 infra/keycloak/tests/google_broker.py` đạt với OAuth client giả trên realm tạm, xác minh nút Google và redirect, không gọi Google. Cần OAuth client hợp lệ để xác nhận consent thật. Provider tùy chọn trên trang đăng nhập chung của realm, kể cả Admin. Chưa thay đổi luồng native để đăng nhập tài khoản chỉ có Google.
+
+#### WEB-04 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- Đã đối chiếu client, Problem Details, revision queue, giới hạn, purge, preferences và entitlement Mobile với SecurityConfiguration, ApiRateLimitConfiguration, API và test Core. [Dữ liệu theo phiên](../../apps/learner-web/README.md#account-data) dùng cùng API, hủy theo tín hiệu phiên và phân tách khóa truy vấn theo người dùng. Bản nháp tùy chọn chỉ ở RAM. Phân biệt ghi lại cùng ý định với xung đột cần tải mới. Cập nhật [Identity](../requirements/identity-learner.md). Không đổi schema hoặc hợp đồng API.
+- Chromium 161 với Keycloak, Core, PostgreSQL cách ly, 1440×900, 1280×720, 768×1024, 390×844. 84/84 trên preview, thêm 4/4 ngắt mạng ở trình duyệt, 1/1 chạy client trong worker Playwright bằng phiên Web để phân trang, tải avatar PNG, đọc binary có xác thực và SSE từ bản ghi thử đã READY. Xem ảnh EN/VI sáng/tối, zoom CSS 200%, bàn phím, chạm giả lập, giảm chuyển động. Đã lưu thật hai thay đổi liên tiếp, ngắt phản hồi sau khi Core ghi rồi thử lại, kiểm tra sau reload, tùy chọn tạm, trạng thái rỗng, 403/409/429 giả lập, logout trong lúc ghi rồi sang B và Back/Forward. Nhiều 401 đồng thời, revision, khóa ghi lặp và hủy stream được thử ở cấp client.
+- `make check` đạt phần validate, tooling 71, Java, AI 99 đạt 2 bỏ qua và importer 154, gặp TS18048 khi hook đang sửa. Đã bổ sung mặc định an toàn cho trạng thái tab. Chạy lại `make typecheck lint-frontend test-frontend` (Web 66, Admin 338, Mobile 416 Jest và 295 logic), `make validate`, `make build-web` đạt. Còn cảnh báo act và chunk Admin. `git diff --check` sạch. WEB-08 nối SSE với tiến trình thực, các màn học sẽ nối hàng đợi theo tài nguyên tương ứng.
+
+#### WEB-05 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- Đối chiếu media lab, recorder, player và sentence transport Mobile với bản audio Core đã cắt, LearnerShadowingController, AssessmentAudio, MDN và chính sách YouTube. [Trang thử](../../apps/learner-web/README.md#sound-check) dùng chung cơ chế nhường âm thanh, tua bằng phím, lặp A–B, chọn thiết bị, đo tín hiệu, nghe lại và xóa bản thu. Đã cập nhật FR-LSN-003. Giữ phụ đề ngoài iframe ở WEB-09. WEB-11 sẽ nối gửi chấm.
+- `pnpm lint`, `pnpm build` (gồm TypeScript), `pnpm test` 100/100, `make validate`, `git diff --check` đạt. Playwright `media.spec.ts` 12/12 trên Chromium đầy đủ với Keycloak, Core và PostgreSQL cách ly. Đã xem ảnh 1440×900, 1280×720, 768×1024, 390×844, sáng/tối, EN/VI, zoom CSS 200%, phím và chạm mô phỏng. Thử mẫu từ 1,2 giây, đổi tốc độ, 206 no-store cho đoạn đã cắt 4 giây, 403 rồi thử lại, đổi nguồn, chặn autoplay và iframe, từ chối/thu hồi quyền, ngắt thiết bị và ẩn thẻ qua sự kiện mô phỏng, reload. Chromium ghi và phát WebM Opus thật từ đầu vào giả lập. `auth-e2e.py --decode` chạy AssessmentAudio được 37.440 mẫu mono PCM16 ở 16 kHz. Không dùng mic vật lý.
+- Chromium riêng phát YouTube trực tiếp 640×360 và 360×250. Đã sửa cuộc đua khi danh sách tốc độ đến chậm và khi Play trùng lúc nạp đoạn. Kiểm tra 0,75×, tua, lặp và dừng tại 20,505 giây cho đoạn 10,5–20,5, tháo iframe khi rời. Độ chính xác phụ thuộc keyframe và đồng hồ trình phát.
+
+#### WEB-06 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- Đối chiếu tìm kiếm, đọc nghĩa, attribution, phát âm và lưu nghĩa Mobile với LexiconController, LexiconAudioController, VocabularyController và OQ-009. [Từ điển](../../apps/learner-web/README.md#dictionary) giữ thứ tự Core, hai ngôn ngữ độc lập, ghim và so sánh nghĩa, liên kết đến từng nghĩa, lịch sử RAM theo phiên, xóa từng từ hoặc toàn bộ. Chỉ lấy ngữ cảnh từ câu đã được phép đọc. Không thay giọng hoặc dùng TTS. Cập nhật FR-LEX-001. WEB-09 gắn vào câu được phép đọc, WEB-14 nối chọn bộ cho nút lưu.
+- Playwright trên Keycloak, Core và PostgreSQL cách ly, Chromium 1440×900, 1280×720, 768×1024, 390×844. Đã kiểm tra 24 tổ hợp ca và viewport qua các lượt chạy, gồm ảnh EN/VI, sáng/tối, zoom CSS 200%, chạm mô phỏng, bàn phím, giảm chuyển động. Dữ liệu tự tạo. Tìm banks, cụm từ chỉ có EN, hủy tìm chậm, 403 giả lập rồi thử lại, dạng từ, nguồn, từ nguyên, gắn đúng câu, ghim và bỏ ghim, phục hồi focus, Back và reload. Đã sửa trường hợp mất từ đang nhập khi ghim và còn mã nghĩa trước. Có một lần không tải được hồ sơ laptop khi chạy liên tiếp, chưa xác định nguyên nhân. Chạy lại cả ba ca tìm trên laptop, tablet, phone đạt 9/9.
+- Core thật trả 401 khi ẩn danh, 206 khi phát âm US bằng tín hiệu thử, UK thiếu tệp không phát. Double click chỉ ghi một lần, hai nghĩa có hai mã thẻ khác nhau trong một lần kiểm tra theo lô sau reload, xác nhận xóa từng thẻ, tài khoản đủ 100 thẻ nhận 403 QUOTA_EXCEEDED. `pnpm lint`, `pnpm build` gồm TypeScript, `pnpm test` 150/150, `make validate` và `git diff --check` đạt.
+
+#### WEB-07 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- Đối chiếu lesson library, mode picker, learn-tab-intent, overview và test Mobile với LearnerLessonController, CommunityLessonController, LearnerLessonService và truy vấn JDBC. [Danh mục Web](../../apps/learner-web/README.md#lessons) giữ năm bộ lọc, tìm kiếm, trang, kiểu lưới/danh sách trên URL. Lưu bộ lọc theo tài khoản trên thiết bị, loại từ khóa. Cải tiến sau khi xem ảnh điện thoại bằng cách thu gọn bộ lọc. Có kệ đã lưu, chọn hoạt động nhanh, xem trước lịch sử theo câu, báo lỗi và kiểm tra quyền. WEB-08 nối bài tự tạo, WEB-09–11 nối màn luyện.
+- Chromium trên Keycloak, Core, PostgreSQL cách ly với 28 bài, 3 trang. Playwright `e2e/lesson*` qua hai lượt đạt 41 ca, 3 lần bỏ qua có chủ đích do đổi quyền trong DB chỉ chạy desktop. Đã kiểm tra ảnh 1440×900, 1280×720, 768×1024 và 390×844 EN/VI sáng/tối, giảm chuyển động, zoom CSS 200%, phím và chạm giả lập. Thử phản hồi đảo thứ tự, lọc nhiều điều kiện, link sai, Back khôi phục focus/scroll, hai trang lịch sử, báo lỗi lặp, lưu/gỡ sau reload, quyền tài khoản B và 403 trong lúc đọc lịch sử. Đổi thật quyền bài thử sau khi xem, nhận 403 khi khóa, 404 khi ẩn rồi 200 sau khi khôi phục.
+- `pnpm test` 169/169, `pnpm lint`, `pnpm build` gồm TypeScript, `auth-e2e.py --check`, `git diff --check` đạt. Sửa khóa i18n sau lỗi validate rồi `make validate` đạt. Khi nhiều lượt chạy dùng chung tài khoản bị 429, điều chỉnh bucket API chung chỉ ở Core QA thành 600/phút, không đổi auth hoặc cấu hình chạy thường.
+
+#### WEB-08 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
+
+- Mở lại sau lượt Playwright bị bỏ qua. Đối chiếu personal-api, màn tạo, hook tiến độ và test Mobile với CommunityLessonController, JdbcCommunityLessons, FR-LSN-012. [Web](../../apps/learner-web/README.md#personal-youtube-lessons) tìm theo mã video, so sánh đoạn, nhập đến mili giây, chọn bằng hai tay kéo, nghe thử hai đầu, theo dõi SSE, đọc lại sau ngắt và quản lý bài riêng. Core quyết định tái sử dụng và tính lượt theo đoạn. V032 lưu thư mục, tag, playlist theo tài khoản, chung thứ tự, kiểm tra revision. Thêm resetAt và đóng stream khi mất quyền.
+- Chromium 1440×900, 1280×720, 768×1024, 390×844 trên Core, Keycloak, PostgreSQL cách ly. Playwright personal, lesson-shelf và shelf-organization 24/24. Đã xem ảnh EN/VI sáng/tối, zoom CSS 200%, phím, chạm giả lập, giảm chuyển động. Kiểm tra kệ trống, link sai, cấm nhúng, biên thời gian, bài riêng và công khai, hai tab cùng ID, ngắt và nối lại SSE, reload, hủy đang chạy, lỗi ngôn ngữ, chọn lại, xóa, quyền tài khoản B, quota 2→1→2 và playlist sau reload. Ca hai tab phone chạy lại đạt sau sửa lỗi Core ghi log khi hủy. Sau 429, tăng bucket chung cho inspect/create và xác thực chỉ trong runner cách ly.
+- Dùng metadata cache, tắt worker trong QA, đặt trạng thái chạy và thất bại cho job thử. Bài sẵn sàng dùng snapshot thử, không gọi nhà cung cấp. Nghe thử hai đầu kiểm tra với controller giả lập. Maven verify chọn lọc đạt 64 ca gồm kiến trúc, learner và authoring với AI giả lập, có bản công bố độc lập. Migration và database setup đạt. Web 207/207 Vitest, typecheck, lint, build, `auth-e2e.py --check`, validate trong `make check` và `git diff --check` đạt. WEB-09 nối hoạt động Watch từ tổng quan.

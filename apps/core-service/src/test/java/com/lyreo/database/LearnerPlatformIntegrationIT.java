@@ -13,9 +13,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.lyreo.LyreoApplication;
+import com.lyreo.contracts.jobs.JobProgressChangedEvent;
 import com.lyreo.entitlement.api.EntitlementService;
 import com.lyreo.entitlement.api.FeatureKey;
 import com.lyreo.lesson.application.port.AuthoringSourcePort;
@@ -206,6 +208,36 @@ class LearnerPlatformIntegrationIT {
     }
 
     @Test
+    void bookmarkOrganizationIsAtomicAndClearedWhenUnsaved() throws Exception {
+        String subject = "shelf-" + UUID.randomUUID();
+        var learner = auth(subject, subject + "@example.test", "LEARNER");
+        var path = "/api/v1/lessons/mine/organization";
+        mvc.perform(get(path).with(learner)).andExpect(status().isOk());
+        UUID user = jdbc.queryForObject("SELECT id FROM app_user WHERE keycloak_subject=?", UUID.class, subject);
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO lesson(id, title, source_type, status) VALUES (?, 'Saved', 'YOUTUBE', 'PUBLISHED')", id);
+        jdbc.update("INSERT INTO lesson_shelf(learner_id, lesson_id, charged) VALUES (?, ?, FALSE)", user, id);
+        String item = """
+            {"lessonId":"%s","folder":"Practice","tags":[],"playlists":[]}
+            """.formatted(id);
+        String request = """
+            {"revision":%d,"items":[%s]}
+            """;
+        mvc.perform(put(path).with(learner).contentType(MediaType.APPLICATION_JSON).content(request.formatted(0, item)))
+            .andExpect(status().isOk());
+        String foreign = item.replace(id.toString(), UUID.randomUUID().toString());
+        mvc.perform(put(path).with(learner).contentType(MediaType.APPLICATION_JSON).content(request.formatted(1, foreign)))
+            .andExpect(status().isNotFound());
+        mvc.perform(get(path).with(learner)).andExpect(jsonPath("$.revision").value(1))
+            .andExpect(jsonPath("$.items[0].folder").value("Practice"));
+        mvc.perform(delete("/api/v1/lessons/mine/" + id + "/save").with(learner)).andExpect(status().isOk());
+        mvc.perform(get(path).with(learner))
+            .andExpect(jsonPath("$.revision").value(2)).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(put(path).with(learner).contentType(MediaType.APPLICATION_JSON).content(request.formatted(2, item)))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
     void personalLessonRemovalSupportsFailedAndReadyWithoutRefundingQuota() throws Exception {
         String subject = "shelf-rm-" + UUID.randomUUID();
         var learner = auth(subject, subject + "@example.test", "LEARNER");
@@ -261,11 +293,60 @@ class LearnerPlatformIntegrationIT {
             .andExpect(jsonPath("$.remaining").value(0))
             .andExpect(jsonPath("$.dailyLimit").value(2));
 
+        var zone = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+        var midnight = java.time.LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant();
+        mvc.perform(get("/api/v1/lessons/mine").with(learner))
+            .andExpect(jsonPath("$.resetAt").value(midnight.toString()));
+
+        String organizer = "/api/v1/lessons/mine/organization";
+        String organization = """
+            {"revision":0,"items":[
+                {"lessonId":"%s","folder":"Nghe","tags":["B1","Travel"],"playlists":["Morning","Trip"]},
+                {"lessonId":"%s","folder":"","tags":[],"playlists":["Morning"]},
+                {"lessonId":"%s","folder":"","tags":["Pending"],"playlists":[]}
+            ]}
+            """.formatted(failedId, readyId, runningId);
+        mvc.perform(get(organizer).with(learner))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(0))
+            .andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(put(organizer).with(learner).contentType(MediaType.APPLICATION_JSON)
+            .content(organization.replace("Travel", "B1"))).andExpect(status().isBadRequest());
+        mvc.perform(put(organizer).with(learner).contentType(MediaType.APPLICATION_JSON)
+            .content(organization.replace(readyId.toString(), failedId.toString()))).andExpect(status().isBadRequest());
+        mvc.perform(put(organizer).with(learner).contentType(MediaType.APPLICATION_JSON).content(organization))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(put(organizer).with(learner).contentType(MediaType.APPLICATION_JSON).content(organization))
+            .andExpect(status().isConflict());
+        mvc.perform(put(organizer).with(NEW_LEARNER).contentType(MediaType.APPLICATION_JSON).content(organization))
+            .andExpect(status().isNotFound());
+        mvc.perform(get(organizer).with(NEW_LEARNER))
+            .andExpect(jsonPath("$.revision").value(0)).andExpect(jsonPath("$.items").isEmpty());
+        mvc.perform(get(organizer).with(learner))
+            .andExpect(jsonPath("$.items[*].lessonId", contains(failedId.toString(), readyId.toString(), runningId.toString())))
+            .andExpect(jsonPath("$.items[0].folder").value("Nghe"))
+            .andExpect(jsonPath("$.items[0].tags", contains("B1", "Travel")))
+            .andExpect(jsonPath("$.items[0].playlists", contains("Morning", "Trip")));
+
         // Active builds must be cancelled rather than removed.
         mvc.perform(delete("/api/v1/lessons/mine/" + runningId).with(learner))
             .andExpect(status().isConflict());
+        String streamPath = "/api/v1/lessons/mine/" + runningId + "/stream";
+        var stream = mvc.perform(get(streamPath).with(learner))
+            .andExpect(request().asyncStarted()).andReturn();
+        String initial = stream.getResponse().getContentAsString();
+        assertThat(initial).contains("event:lesson-progress", runningId.toString());
         mvc.perform(post("/api/v1/lessons/mine/" + runningId + "/cancel").with(learner))
             .andExpect(status().isOk());
+
+        context.publishEvent(new JobProgressChangedEvent(
+            runningJobId, "LESSON_AUTHORING", "CANCELLED", "SOURCE_PREPARE", 0, java.time.Instant.now()));
+        assertThat(stream.getAsyncResult(2000)).isNull();
+        assertThat(stream.getResponse().getContentAsString()).isEqualTo(initial);
+        mvc.perform(get(streamPath).with(learner)).andExpect(status().isNotFound());
+
+        mvc.perform(get(organizer).with(learner))
+            .andExpect(jsonPath("$.revision").value(2))
+            .andExpect(jsonPath("$.items[*].lessonId", contains(failedId.toString(), readyId.toString())));
 
         // Removing a FAILED personal lesson clears it from the shelf cleanly.
         mvc.perform(delete("/api/v1/lessons/mine/" + failedId).with(learner))
@@ -292,6 +373,8 @@ class LearnerPlatformIntegrationIT {
             60_000
         );
         assertThat(restoredId).isEqualTo(readyId);
+        mvc.perform(get(organizer).with(learner))
+            .andExpect(jsonPath("$.revision").value(4)).andExpect(jsonPath("$.items").isEmpty());
         mvc.perform(get("/api/v1/lessons/mine").with(learner))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.items.length()").value(1))

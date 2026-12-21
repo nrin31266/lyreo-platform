@@ -15,7 +15,7 @@ class AudioNamespaceInitTest(unittest.TestCase):
                 (target / 'scripts').mkdir()
                 shutil.copyfile(ROOT / 'scripts/init-dev-env.sh', target / 'scripts/init-dev-env.sh')
                 for owner in ['infra/docker', 'infra/keycloak', 'apps/core-service', 'apps/ai-service',
-                              'apps/admin-web', 'apps/mobile', 'tools/data-import']:
+                              'apps/admin-web', 'apps/learner-web', 'apps/mobile', 'tools/data-import']:
                     (target / owner).mkdir(parents=True)
                     shutil.copyfile(ROOT / owner / '.env.example', target / owner / '.env.example')
                 core = target / 'apps/core-service/.env'

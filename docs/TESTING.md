@@ -107,9 +107,20 @@ selection/persistence and verifies CSS status colors in the browser.
 
 ## 8. Learner Web
 
-The Learner Web application is not yet scaffolded. When created, it will inherit the Web testing
-profile (Vitest + React Testing Library) and follow the same behavioral testing principles as
-Admin Web.
+Run `pnpm --filter @lyreo/learner-web test` for Vitest and React Testing Library checks.
+For the browser suite, follow the [Learner Web setup](../apps/learner-web/README.md) to install
+the Playwright browser. Start `make dev-infra`, then keep `make core` running. In another terminal
+run `make build-web` followed by `make e2e-learner`.
+
+Playwright uses the production bundle through Vite preview at `http://localhost:4174`.
+WEB-01 checks direct navigation, reload, unknown routes and Core availability. Record the
+live health response separately from simulated failures. The default suite requires no login. Run the
+[isolated auth suite](../apps/learner-web/scripts/README.md) for registration, PKCE,
+role and lock denials, session renewal, logout, multiple tabs and onboarding. It compares
+the browser identity and saved profile against the native Mobile API on the same Core.
+It also exercises protected audio, synthetic WebRTC capture with full Chromium, decoding in
+Core, dictionary search, pronunciation, two distinct saved senses and notebook limits.
+External Google consent needs separate verification with an authorized client.
 
 ## 9. Naming and location
 
@@ -150,9 +161,10 @@ Make targets are the stable interface between developer workflow and CI pipeline
 |---|---|---|
 | Java | `make verify-java` | Unit tests (Surefire), integration tests (Failsafe) |
 | Python | `make test-ai`, `make test-data-import` | All Python subproject test suites |
-| Frontend | `make typecheck`, `make test-frontend`, `make build-web` | Type checking, component tests, build verification |
+| Frontend | `make lint-frontend`, `make typecheck`, `make test-frontend`, `make build-web` | Lint, type checking, component tests and both web builds |
 | Repository policy | `make validate`, `make test-tooling` | Doc validation, syntax checks, repo structure rules |
 | Full check | `make check` | All of the above in sequence |
+| Learner Web browser | `make build-web`, `make e2e-learner` | Playwright with live Core, separate from `make check` |
 
 `make validate` is the minimum offline guardrail. `make check` provides full verification and is
 the standard pre-merge gate.
@@ -165,9 +177,8 @@ audio byte-range streaming, dictation progressive checks, shadowing idempotency 
 isolation, and lexicon-to-vocabulary persistence). Mobile end-to-end walkthroughs are additionally
 verified locally against the Android emulator (`make emu`) and recorded in `docs/assets/`.
 
-CI-hosted browser/device E2E farms (Playwright, Detox, Maestro) remain deferred so CI stays fast and
-deterministic. If CI-hosted UI E2E is adopted later, its scope and tooling will be recorded in
-[`DECISIONS.md`](DECISIONS.md).
+CI runs the [Learner Web Playwright suite](#8-learner-web) against a local Core instance.
+Device testing remains part of the [Mobile worksheet](../apps/mobile/QA.md).
 
 ## Library cutover verification
 
@@ -179,7 +190,7 @@ WAV. Import reconciliation integration uses `IMPORT_TEST_DATABASE_URL` and owns 
 only; CI supplies a dedicated PostgreSQL service for that test. Source fingerprint tests include
 reassigned question-position links.
 
-`make check` runs validation, Java verification, Python suites, frontend component tests/typecheck
-and production builds. A real local Admin browser smoke complements these tests. A dedicated
-Playwright auth/CI stack is deferred under the owner's E2E allowance; neither mock AI nor local
-storage verifies paid-provider output quality or live R2. Cloud reuse must be reported separately.
+`make check` runs validation, Java verification, Python suites, frontend lint, component tests, type checking
+and production builds. A real local Admin browser smoke complements these tests. Admin browser authentication
+remains outside the CI suite. Verify paid-provider output quality and live R2 separately from
+mock AI and local storage. Report cloud reuse separately.

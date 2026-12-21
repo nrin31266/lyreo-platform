@@ -46,6 +46,41 @@
       }
     },
     {
+      "clientId": "lyreo-learner-web",
+      "name": "Lyreo Learner Web",
+      "protocol": "openid-connect",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5174/auth/callback",
+        "http://localhost:4174/auth/callback"
+      ],
+      "webOrigins": [
+        "http://localhost:5174",
+        "http://localhost:4174"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5174/auth/logout##http://localhost:4174/auth/logout"
+      },
+      "protocolMappers": [
+        {
+          "name": "core-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "lyreo-core-service",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "lyreo-mobile",
       "name": "Lyreo Mobile",
       "enabled": true,

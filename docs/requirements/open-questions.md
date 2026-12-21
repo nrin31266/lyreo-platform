@@ -104,3 +104,9 @@ statistics; do not alter SRS or reward rules. Confirm unfinished Submit in Mobil
 receipt recovery, counter definitions and compatibility are owned by the
 [HTTP contract](../architecture/http-api-contract.md#guess-word-session-recovery-mob-12).
 OQ-010 remains open; this decision does not extend Plus access.
+
+## OQ-012 — Public Learner Web discovery
+
+**Status:** open. Which public pages, if any, need search indexing at scale, and what rendering
+strategy would meet that need? [D-044](../DECISIONS.md#d-044--learner-web-application-2026-12-21)
+covers the learner application. Public discovery can be decided independently.

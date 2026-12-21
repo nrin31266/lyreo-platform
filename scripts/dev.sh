@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 read -ra apps <<< "${APPS:-core ai admin}"
 for app in "${apps[@]}"; do
-  case $app in core|ai|ai-local|admin|mobile) ;; *) echo "Unknown app: $app (allowed: core ai ai-local admin mobile)" >&2; exit 2 ;; esac
+  case $app in core|ai|ai-local|admin|learner|mobile) ;; *) echo "Unknown app: $app (allowed: core ai ai-local admin learner mobile)" >&2; exit 2 ;; esac
 done
 
 export PYTHONUNBUFFERED=1 FORCE_COLOR=1

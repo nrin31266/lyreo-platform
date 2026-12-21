@@ -1,0 +1,69 @@
+.shortcut-guide {
+  container-type: inline-size;
+  display: grid;
+  gap: 1.75rem;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.shortcut-tools, .shortcut-group dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.shortcut-tools { flex-wrap: wrap; color: var(--muted); font-size: .9rem; gap: .75rem; }
+.shortcut-search { position: relative; flex: 1 1 16rem; max-width: 28rem; min-width: 0; }
+.shortcut-search svg { position: absolute; inset-inline-start: 1rem; top: 50%; translate: 0 -50%; pointer-events: none; }
+.shortcut-search input {
+  height: 3rem;
+  padding-inline-start: 2.85rem;
+  font-size: 1rem;
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+}
+.shortcut-search input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.shortcut-group h2 { font-size: 1.125rem; font-weight: 700; margin-bottom: .55rem; }
+.shortcut-group dl { border-block: 1px solid var(--border); }
+.shortcut-group dl > div { padding-block: .8rem; }
+.shortcut-group dl > div + div { border-top: 1px solid var(--border); }
+.shortcut-group dt { font-weight: 500; line-height: 1.55; }
+.shortcut-group dd, .shortcut-choice, .shortcut-chord {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+}
+.shortcut-group dd { justify-content: flex-end; flex-shrink: 0; max-width: 52%; color: var(--muted); font-size: .875rem; }
+.shortcut-chord { gap: .275rem; }
+.shortcut-chord kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  padding: .2rem .55rem;
+  border: 1px solid var(--border);
+  border-bottom-width: 3px;
+  border-radius: .5rem;
+  color: var(--foreground);
+  background: var(--surface);
+  font: 600 .875rem/1.35 ui-monospace, monospace;
+}
+.shortcut-gesture { font-weight: 550; }
+.shortcut-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  justify-self: start;
+  min-height: 2.75rem;
+  font-weight: 650;
+  color: var(--primary);
+}
+.shortcut-link:hover { text-decoration: underline; text-underline-offset: .2em; }
+@container (width < 36rem) {
+  .shortcut-group dl > div, .shortcut-tools { flex-direction: column; align-items: stretch; gap: .55rem; }
+  .shortcut-search { flex: none; max-width: none; }
+  .shortcut-group dd { max-width: 100%; justify-content: flex-start; }
+}

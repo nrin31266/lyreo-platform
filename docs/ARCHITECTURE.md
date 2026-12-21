@@ -1,13 +1,14 @@
 # Lyreo architecture
 
-Lyreo is an English-learning system with Mobile as the primary learner client, Admin Web for content managers and operators, and a planned, lower-priority Learner Web. Keycloak provides identity. Core owns business behavior and durable data; a separate FastAPI process executes AI capabilities.
+Lyreo is an English-learning system with Mobile as the primary learner client, Admin Web for content managers and operators, and Learner Web for browser-based study. Keycloak provides identity. Core owns business behavior and durable data; a separate FastAPI process executes AI capabilities.
 
 ## System and containers
 
 ```text
 Mobile -- native auth and API --> Core Service (Spring Boot)
+Learner Web -------------- API --> Core Service
 Admin Web ---------------- API --> Core Service
-Admin Web ---------- OIDC PKCE --> Keycloak <-- confidential auth -- Core Service
+Both Web clients --- OIDC PKCE --> Keycloak <-- confidential auth -- Core Service
 
 Core Service --> PostgreSQL (state and jobs)
              --> R2 (artifacts)
@@ -29,7 +30,12 @@ infrastructure       -> application ports / domain
 
 Domain and application code do not depend on HTTP, persistence adapters, object storage SDKs, model runtimes, or client frameworks. Cross-module collaboration uses named/public Spring Modulith interfaces, shared contracts, or events. Modules do not import each other's repositories, entities, or internal adapters. Platform code does not depend on business modules.
 
-Mobile and Admin Web own independent visual foundations and components. [Mobile](../apps/mobile/README.md#ui-theme-ownership) owns learner tokens under `apps/mobile/src/theme`; Admin owns its shadcn preset, theme CSS (including status colors), typography, radius and density. [`i18n`](../packages/i18n/README.md) owns shared EN/VI resources. Domain/API contracts remain shared where needed; presentation parity is not required.
+[Learner Web](../apps/learner-web/README.md) is a separate browser application. It signs in with a
+dedicated public Keycloak client using Authorization Code with PKCE. Keycloak hosts registration
+and optional Google identity brokering. The browser uses the same Core learner APIs as Mobile.
+See [D-044](DECISIONS.md#d-044--learner-web-application-2026-12-21).
+
+Mobile, Learner Web and Admin Web own independent visual foundations and components. [Mobile](../apps/mobile/README.md#ui-theme-ownership) owns its tokens under `apps/mobile/src/theme`; Admin owns its shadcn preset, theme CSS (including status colors), typography, radius and density. [`i18n`](../packages/i18n/README.md) owns shared EN/VI resources. Domain/API contracts remain shared where needed; presentation parity is not required.
 
 ## Important runtime scenarios
 
@@ -37,7 +43,7 @@ An asynchronous Lesson build accepts an authorized request, persists a job and p
 
 When business work needs inference, Core selects capability, route, prompt, and expected output. FastAPI executes technical STT, alignment, TTS, NLP, generic LLM, or judging and returns a normalized result. Core audits the invocation and commits business state. The [AI execution contract](architecture/ai-execution.md) owns that boundary.
 
-Mobile signs learners in and registers them through Core's confidential Keycloak client. Admin Web authenticates with Keycloak over OIDC Authorization Code with PKCE. Core validates Keycloak access tokens and enforces resource authorization, scoring, and rewards. The [HTTP contract](architecture/http-api-contract.md) owns versioning, successful responses, Problem Details, and correlation IDs.
+Mobile signs learners in and registers them through Core's confidential Keycloak client. Admin Web and Learner Web authenticate with Keycloak over OIDC Authorization Code with PKCE. Core validates Keycloak access tokens and enforces resource authorization, scoring, and rewards. The [HTTP contract](architecture/http-api-contract.md) owns versioning, successful responses, Problem Details, and correlation IDs.
 
 Library drafts, shared questions, source conflict handling and learner snapshots follow the
 [editorial architecture](architecture/library-editorial.md).

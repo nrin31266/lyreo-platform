@@ -7,13 +7,27 @@ See engineering security authority thuộc
 
 Phase đầu không có Guest Mode. Learner đăng nhập bằng form native trên Mobile. Learner mới
 đăng ký bằng email, mật khẩu và tên hiển thị, rồi vào onboarding ba bước khi Core cấp phiên.
-Email chuẩn hóa là username của tài khoản mới; tài khoản hiện có vẫn đăng nhập bằng email
+Trên Mobile, email chuẩn hóa là username của tài khoản mới; tài khoản hiện có vẫn đăng nhập bằng email
 hoặc username. Mobile tạo, làm mới và kết thúc phiên qua Core bằng
 [API auth Mobile](../architecture/http-api-contract.md#mobile-native-authentication).
 
 Core chuyển yêu cầu tới Keycloak qua confidential client. Keycloak quản identity, credential,
 chính sách mật khẩu, token và role `ADMIN`/`LEARNER`; Core kiểm tra role và khóa tài khoản
 trước khi trả token. Admin Web dùng OIDC Authorization Code + PKCE trực tiếp với Keycloak.
+
+Learner Web dùng client công khai riêng, Authorization Code với PKCE S256 và biểu mẫu
+đăng nhập hoặc đăng ký của Keycloak. Realm hiện tại yêu cầu username riêng, email, tên
+và mật khẩu khi đăng ký trên Web. Nếu quản trị viên bật Google, Keycloak xử lý đăng nhập
+Google và xác minh khi liên kết tài khoản hiện có. Không ghép người học bằng email ở client
+hay Core. Cả hai cách dùng cùng định danh Keycloak, vai trò và chính sách khóa của Core.
+Tài khoản chỉ dùng Google cần thiết lập mật khẩu Keycloak trước khi dùng form native Mobile.
+
+Trình duyệt chỉ giữ token trong bộ nhớ của trang. Sau tải lại, tab có dấu phiên
+khôi phục qua SSO, sau đó kiểm tra lại danh tính và hồ sơ ở Core. Đăng xuất hủy yêu cầu,
+xóa dữ liệu phiên, báo cho các tab khác và kết thúc phiên ở Keycloak. Khi Core từ chối
+quyền hoặc thiếu vai trò LEARNER, không hiển thị nội dung học. Chỉ quay lại đường dẫn nội bộ
+hợp lệ sau đăng nhập và hoàn tất thiết lập. Các trang trợ giúp và hiển thị trên máy
+mở được khi chưa đăng nhập.
 
 ### FR-IDN-002 — JIT app-user provisioning
 
@@ -33,7 +47,9 @@ Sau đăng nhập, learner chưa hoàn tất thiết lập đi qua đúng ba bư
 2. **Trình độ hiện tại** — mô tả ngắn điều người học tự đánh giá mình làm được,
    từ A1 đến C2, hoặc Chưa chắc.
 3. **Thời lượng mỗi ngày** — chọn 5, 10, 15 hoặc 20 phút, với 10 phút được
-   gợi ý để xác nhận hoặc đổi. Đây là bước riêng.
+   gợi ý để xác nhận hoặc đổi. Đây là bước riêng. Web cũng hỗ trợ mốc 30, 60 phút và
+   nhập 5–240 phút như Mobile. Với mục tiêu TOEIC, chọn điểm từ 10 đến 990 theo bước 5
+   ngay trong bước mục tiêu.
 
 Quay lại giữ lựa chọn trong phiên thiết lập. **Lưu và bắt đầu** gửi cả ba câu trả lời
 và vào Home sau khi Core xác nhận đã lưu. Lỗi tải có hành động Thử lại. Lỗi lưu giữ
@@ -46,6 +62,13 @@ Quyết định sản phẩm: [D-036](../DECISIONS.md#d-036--learner-profile-and
 Cross-device preferences gồm accent, translation/IPA/note display, thought group,
 highlighting, Dictation hints và playback defaults. Session-only state như speed/loop/expanded note
 không persist trừ khi learner chọn lưu mặc định.
+
+Trên Learner Web, thay đổi mặc định ghi lần lượt theo tài khoản. Chỉ báo đã lưu khi Core
+xác nhận. Nếu mất kết nối, giữ bản đang chỉnh trong bộ nhớ của tab và cho phép thử lại hoặc
+tải lại mặc định từ Core. Tùy chọn riêng của phiên có ưu tiên cao hơn mặc định, không gửi lên
+máy chủ và mất khi tải lại hoặc đăng xuất. Đặt lại hiển thị bài học giữ giọng và tốc độ.
+Trang gói và hạn mức dùng số liệu, lý do khóa và thời gian đặt lại từ Core. Không dùng kết
+quả cũ sau khi tải lại bị từ chối quyền.
 
 ### BR-IDN-002 — Storage theo độ nhạy
 

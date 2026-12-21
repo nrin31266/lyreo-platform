@@ -1,8 +1,10 @@
 import enAdmin from './locales/en/admin.json';
 import enCommon from './locales/en/common.json';
+import enLearner from './locales/en/learner.json';
 import enMobile from './locales/en/mobile.json';
 import viAdmin from './locales/vi/admin.json';
 import viCommon from './locales/vi/common.json';
+import viLearner from './locales/vi/learner.json';
 import viMobile from './locales/vi/mobile.json';
 
 export const supportedLocales = ['en', 'vi'] as const;
@@ -47,4 +49,9 @@ export const adminI18nResources = {
 export const mobileI18nResources = {
   en: { common: enCommon, mobile: enMobile },
   vi: { common: viCommon, mobile: viMobile },
+} as const;
+
+export const learnerI18nResources = {
+  en: { common: enCommon, learner: enLearner },
+  vi: { common: viCommon, learner: viLearner },
 } as const;

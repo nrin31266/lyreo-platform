@@ -57,6 +57,7 @@ if command -v pnpm >/dev/null 2>&1; then
   [[ "$actual_pnpm" == "$expected_pnpm" ]] || printf 'INFO pnpm %s; packageManager requests %s\n' "$actual_pnpm" "$expected_pnpm"
 fi
 file_status apps/admin-web/.env
+file_status apps/learner-web/.env
 
 echo 'OPTIONAL AI'
 file_status apps/ai-service/.env

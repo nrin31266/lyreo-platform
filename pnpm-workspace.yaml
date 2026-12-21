@@ -1,5 +1,6 @@
 packages:
   - apps/admin-web
+  - apps/learner-web
   - apps/mobile
   - packages/*
 allowBuilds:

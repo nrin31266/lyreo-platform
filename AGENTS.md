@@ -1,7 +1,7 @@
 # AGENTS.md — Lyreo engineering contract
 
 Lyreo implements end-to-end vertical slices across Core Service (17 business modules, 7 platform modules),
-AI Service, Admin Web, and Mobile. Starter rails and mocked tests verify structural boundaries only;
+AI Service, Admin Web, Learner Web, and Mobile. Starter rails and mocked tests verify structural boundaries only;
 every new requirement or behavior change requires owner-doc alignment and fresh behavioral verification.
 
 ## Read for the task
@@ -42,7 +42,7 @@ record unresolved product/architecture choices in `docs/requirements/open-questi
 - Validate external input; enforce authorization, scores, XP and rewards server-side. Keep provider credentials
   encrypted and server-side, out of Git/logs/client code including `VITE_*` and `EXPO_PUBLIC_*`.
   Do not expose internal failures or learner-private artifacts.
-- Admin and Mobile own separate semantic theme tokens/components; shared translations use i18n.
+- Admin Web, Learner Web and Mobile own separate semantic theme tokens/components; shared translations use i18n.
 
 ## Work and finish with evidence
 

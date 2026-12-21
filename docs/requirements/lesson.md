@@ -64,6 +64,13 @@ alignment hoặc mọi enrichment cho mọi Lesson.
 Lesson ưu tiên một canonical media với sentence start/end offsets. Derived clips
 chỉ tạo on-demand khi offline/precision need biện minh; không mặc định cắt hàng trăm MP3.
 
+Learner Web tính vị trí và vòng lặp theo mili giây từ đầu đoạn. Audio chuẩn do Core
+trả về đã cắt theo đoạn. Với video gốc, trình phát YouTube chính thức chuyển đổi giữa
+mốc tuyệt đối và mốc trong đoạn. Giữ nguyên điều khiển gốc, đặt phụ đề và công cụ học
+bên ngoài khung phát. Tạm dừng khi ẩn trang hoặc chuyển sang thu âm. Bản thu tại
+[trang kiểm tra âm thanh](../../apps/learner-web/README.md#sound-check) chỉ tồn tại
+trong bộ nhớ của thẻ đang mở và bị xóa khi thẻ bị ẩn.
+
 ### FR-LSN-004 — Contextual pronunciation
 
 Sentence IPA là optional theo admin policy `DISABLED|ON_DEMAND|PREGENERATE` và
@@ -291,6 +298,12 @@ or uses a tested configured free alternative, never paid fallback. Source rights
 be verified before production. Retire the old authoring tool only after regression coverage and
 replacement verification; preserve user artifacts and business data.
 
+[Danh mục Learner Web](../../apps/learner-web/README.md#lessons) cho phép lọc theo
+kênh, chủ đề, CEFR, nguồn và hoạt động. Người học có thể lưu bộ lọc trên thiết bị,
+đổi bố cục, xem tiến độ và lịch sử theo bài, hoạt động hoặc câu. Chỉ cho phép xem
+dữ liệu riêng khi Core xác nhận quyền. Việc lưu một bài công khai vào kệ không
+làm thay đổi quyền truy cập, tiến độ hay hạn mức tạo bài riêng.
+
 ### FR-LSN-009 — Admin catalog and classification
 
 Admin lists/searches/filters/pages lessons, resumes drafts after refresh/failure, and views published
@@ -406,7 +419,7 @@ nhãn “xem trước và công bố”. Metadata và ẩn/hiện tiếp tục t
 
 ### FR-LSN-012 — Personal YouTube lessons
 
-Mobile link search shows available public lessons and the requesting learner’s shelf for the canonical video ID.
+Mobile and [Learner Web](../../apps/learner-web/README.md#personal-youtube-lessons) link search shows available public lessons and the requesting learner’s shelf for the canonical video ID.
 A learner selects 30 seconds to 12 minutes. The system prepares Watch, Dictation and Shadowing using the
 standard lesson authoring pipeline (translation, vocabulary/grammar notes, IPA, and practice sentence
 selection) without asking for manual authoring settings. English speech or singing must provide usable practice
@@ -423,3 +436,9 @@ Each successful build has a private, immutable practice snapshot. Admin reviews 
 video and range. Declining a recommendation leaves private practice intact. Reviewing creates an independent
 editable draft. Only normal Admin publication makes that copy discoverable. Completion and failure notifications
 are addressed to requesting learners only.
+
+Learner Web offers a private folder, tags and playlist memberships for each saved or created
+lesson. A shared order places lessons consistently across playlists. Core stores the learner's
+organization and rejects stale updates. Removing a shelf entry drops its organization.
+Re-adding a lesson does not restore those labels. These operations grant no access or rewards.
+See the [HTTP contract](../architecture/http-api-contract.md) for limits.

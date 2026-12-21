@@ -1,0 +1,24 @@
+.dictionary { container: dictionary / inline-size; min-width: 0; }
+.lex-grid { display: grid; grid-template-columns: minmax(0,1fr); gap: 1.5rem; align-items: start; }
+.lex-invite { display: none; }
+.lex-results { max-height: min(41dvh,24rem); overflow: auto; padding: .4rem; }
+.lex-match {
+  display: flex; width: 100%; align-items: center; justify-content: space-between; text-align: left;
+  gap: .5rem; padding: .875rem; border-radius: .85rem;
+}
+.lex-match:hover { background: var(--muted-surface); }
+.lex-match[aria-current=true] { color: var(--accent-foreground); background: var(--accent); }
+.lex-entry { min-width: 0; container: entry / inline-size; }
+.lex-entry summary, .dictionary summary { cursor: pointer; min-height: 2.75rem; padding-block: .7rem; font-weight: 600; }
+.lex-entry [data-slot=button], .dictionary [data-slot=button] { max-width: 100%; }
+.lex-entry :is(h2,article,[data-lookup]) { scroll-margin-block: 1rem; }
+.lex-entry [data-lookup]:focus-visible { border-radius: .3rem; }
+.lex-compare { display: grid; gap: .75rem; }
+@container entry (width > 30rem) {
+  .lex-compare { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container dictionary (width > 46rem) {
+  .dictionary[data-compact=false] .lex-grid { grid-template-columns: minmax(16rem,1fr) minmax(0,2fr); gap: 2rem; }
+  .lex-grid > :first-child { position: sticky; top: 6rem; }
+  .lex-invite { display: grid; justify-items: center; gap: .65rem; text-align: center; padding: 4rem 1.5rem; background: var(--muted-surface); border-radius: 1rem; }
+}

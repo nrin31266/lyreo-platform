@@ -11,6 +11,7 @@ Local Keycloak lưu user và cấu hình đã bootstrap trong PostgreSQL.
 | Learner role | `LEARNER` | realm role |
 | Admin role | `ADMIN` | realm role |
 | Admin Web | `lyreo-admin-web` | public client + Authorization Code + PKCE |
+| Learner Web | `lyreo-learner-web` | public client + Authorization Code + PKCE S256 bắt buộc |
 | Mobile | `lyreo-mobile` | public client + Authorization Code + PKCE dành cho luồng trình duyệt tương lai |
 | Core Service | `lyreo-core-service` | confidential client + service account + Direct Access Grants |
 
@@ -59,6 +60,21 @@ Realm đã tồn tại được cập nhật tại chỗ. Để chỉ đồng b�
 `bash infra/keycloak/scripts/bootstrap-keycloak.sh` từ repo root với các biến môi trường
 dev Keycloak đã export.
 
+Với realm local đã có role mặc định `LEARNER` và cho phép tự đăng ký, có thể chỉ tạo hoặc
+đồng bộ client Learner Web mà không cập nhật tài khoản, cấu hình realm hay client khác:
+
+```bash
+(
+  set -a
+  source infra/keycloak/.env
+  set +a
+  bash infra/keycloak/scripts/bootstrap-keycloak.sh --learner-web-only
+)
+```
+
+Lệnh này áp dụng cấu hình client local từ file import. Khi chạy đầy đủ, bootstrap còn bật
+`registrationAllowed` cho realm development và đồng bộ các thiết lập ở trên.
+
 ## 4. Dev identities
 
 Tra cứu tài khoản, mật khẩu mẫu và địa chỉ đăng nhập tại [Tài khoản development local](../../docs/ACCOUNT.md).
@@ -68,12 +84,25 @@ Không dùng password mẫu ngoài local development.
 
 ## 5. Login model
 
-Admin dùng **Authorization Code + PKCE** với public client. Learner dùng form Mobile,
+Admin Web và Learner Web dùng **Authorization Code + PKCE** với hai public client riêng.
+Learner Web mở trang đăng nhập hoặc đăng ký của Keycloak tại issuer local
+`http://localhost:8081/realms/lyreo`. Client chỉ cho phép các URL sau:
+
+| Origin | Redirect URI | Post logout redirect URI |
+|---|---|---|
+| `http://localhost:5174` | `http://localhost:5174/auth/callback` | `http://localhost:5174/auth/logout` |
+| `http://localhost:4174` | `http://localhost:4174/auth/callback` | `http://localhost:4174/auth/logout` |
+
+Mapper `core-audience` thêm `lyreo-core-service` vào `aud` của access token. ID token dành
+cho client. Đăng ký trên Web theo cấu hình realm hiện tại (`registrationEmailAsUsername=false`),
+cho phép username khác email. Người dùng mới nhận role mặc định `LEARNER`.
+
+Trên Mobile, người học dùng form native,
 gửi thông tin đăng nhập và đăng ký qua Core. Chỉ client confidential
 `lyreo-core-service` bật `directAccessGrantsEnabled`. Realm bật `bruteForceProtected`,
 `revokeRefreshToken` và đặt `refreshTokenMaxReuse=0`.
 
-Learner mới lấy email chuẩn hóa làm username và nhập một tên hiển thị. Hồ sơ Keycloak
+Khi đăng ký trên Mobile, learner mới lấy email chuẩn hóa làm username và nhập một tên hiển thị. Hồ sơ Keycloak
 chấp nhận họ để trống. Realm tiếp tục cho phép đăng nhập bằng email hoặc username, kể cả
 tài khoản seed có hai giá trị khác nhau. Xem [hợp đồng Mobile auth](../../docs/architecture/http-api-contract.md#mobile-native-authentication).
 
@@ -88,6 +117,48 @@ KEYCLOAK_JWK_SET_URI
 ```
 
 Tách hai URL giúp production reverse-proxy deployment giữ issuer public nhưng fetch JWK qua internal Docker network.
+
+### Google qua Keycloak (tùy chọn)
+
+Keycloak làm trung gian đăng nhập Google. Nút **Google** xuất hiện trên trang đăng nhập
+chung của realm, kể cả khi mở từ Admin Web. Google không cấp quyền Admin trong Lyreo.
+Luồng mặc định `first broker login` yêu cầu xác nhận và xác minh quyền sở hữu tài khoản
+hiện có trước khi liên kết. Giữ `trustEmail=false` và `storeToken=false`. Không tự động
+liên kết theo email hay lưu token Google.
+
+1. Theo [hướng dẫn Keycloak](https://www.keycloak.org/docs/latest/server_admin/#_google),
+   cấu hình màn hình đồng ý OAuth và tạo OAuth Client ID loại **Web application** trong
+   Google Cloud. Khi ứng dụng ở chế độ Testing, thêm tài khoản được phép thử.
+2. Đặt **Authorized redirect URIs** trong Google Cloud là
+   `http://localhost:8081/realms/lyreo/broker/google/endpoint` cho môi trường local.
+   Khi triển khai, dùng `<issuer-public>/broker/google/endpoint` với HTTPS, khớp chính xác
+   giá trị trong **Identity providers → Google** của realm. Hai URL `/auth/callback` ở
+   bảng trên chỉ dành cho chặng từ Keycloak về Learner Web.
+3. Điền `KEYCLOAK_GOOGLE_CLIENT_ID` và `KEYCLOAK_GOOGLE_CLIENT_SECRET` trong
+   `infra/keycloak/.env` trên máy chạy bootstrap local. Giữ file riêng tư, tránh bật
+   shell tracing, không đưa giá trị vào Git, client, file import, lệnh CLI hoặc log.
+4. Khi Keycloak đang chạy, từ thư mục gốc chạy lệnh sau để chỉ cập nhật provider Google.
+
+```bash
+(
+  set +x
+  set -a
+  source infra/keycloak/.env
+  set +a
+  bash infra/keycloak/scripts/bootstrap-keycloak.sh --google-only
+)
+```
+
+Bootstrap đầy đủ cũng áp dụng hai biến này. Nếu thiếu một giá trị, lệnh dừng trước khi
+ghi cấu hình. Nếu để trống cả hai, provider đã cài giữ nguyên. Muốn tắt Google, tắt
+provider trong Keycloak và bỏ cả hai giá trị khỏi môi trường bootstrap. Phạm vi OAuth
+là `openid profile email`. Sau khi đổi secret ở Google, cập nhật secret trên máy chủ và
+chạy lại bước 4.
+
+Để kiểm tra trên container tạm với thông tin giả, chuẩn bị sẵn image
+`quay.io/keycloak/keycloak:26.7.3` và chạy `python3 infra/keycloak/tests/google_broker.py`.
+Bài kiểm thử chỉ gửi HTTP tới loopback, kiểm tra nút Google và phản hồi chuyển hướng,
+rồi dừng trước khi truy cập Google. Việc đăng nhập thực tế cần OAuth client hợp lệ.
 
 ## 6. Production/self-host path
 
@@ -139,7 +210,7 @@ Production user được JIT-provision khi JWT hợp lệ lần đầu. Không c
 
 ## 8. Security rules
 
-- Không expose `lyreo-core-service` secret sang Admin/Mobile.
+- Không expose `lyreo-core-service` secret sang Admin Web, Learner Web hoặc Mobile.
 - Không commit Keycloak admin password/service-account secret.
 - Dev bootstrap endpoint chỉ tồn tại/hoạt động profile `dev`.
 - Redirect URI production phải explicit và HTTPS.

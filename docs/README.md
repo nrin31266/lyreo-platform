@@ -22,7 +22,8 @@ then open only the linked canonical context. Do not scan all documentation for a
 | Background jobs protocol | [architecture/background-jobs.md](architecture/background-jobs.md) |
 | HTTP API conventions, errors, pagination | [architecture/http-api-contract.md](architecture/http-api-contract.md) |
 | AI execution boundary (Core vs FastAPI) | [architecture/ai-execution.md](architecture/ai-execution.md) |
-| Frontend foundation: tokens, translations, platform UI | [i18n](../packages/i18n/README.md), [Admin Web](../apps/admin-web/README.md), [Mobile](../apps/mobile/README.md#ui-theme-ownership) |
+| Frontend foundation: tokens, translations, platform UI | [i18n](../packages/i18n/README.md), [Admin Web](../apps/admin-web/README.md), [Learner Web](../apps/learner-web/README.md), [Mobile](../apps/mobile/README.md#ui-theme-ownership) |
+| Learner Web implementation, Mobile coverage and acceptance evidence | [Learner Web tasks](learner-web/TASKS.md), [local setup](../apps/learner-web/README.md) |
 | Mobile engineering handoff, UI redesign & backlog | [mobile/HANDOFF_AND_BACKLOG.md](mobile/HANDOFF_AND_BACKLOG.md) |
 | Mobile follow-up proposals after MOB-01–27 | [mobile/HANDOFF_2.md](mobile/HANDOFF_2.md) |
 | Library editorial, publication and session cutover | [architecture/library-editorial.md](architecture/library-editorial.md) |

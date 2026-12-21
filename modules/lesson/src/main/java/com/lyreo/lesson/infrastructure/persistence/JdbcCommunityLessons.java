@@ -50,12 +50,16 @@ public class JdbcCommunityLessons implements CommunityLessons {
         return plans.isPlus(user) ? limits.plus() : limits.free();
     }
 
-    private int spent(UUID user) {
+    private record Usage(int spent, Instant resetAt) {}
+
+    private Usage usage(UUID user) {
         return db.queryForObject("""
-            SELECT count(*) FROM lesson_shelf s JOIN lesson_community_state c USING(lesson_id)
+            SELECT count(*), (date_trunc('day',now() AT TIME ZONE 'Asia/Ho_Chi_Minh')
+                + interval '1 day') AT TIME ZONE 'Asia/Ho_Chi_Minh' AS reset_at
+            FROM lesson_shelf s JOIN lesson_community_state c USING(lesson_id)
             WHERE s.learner_id=:user AND s.charged AND c.state<>'FAILED'
               AND s.created_at >= date_trunc('day',now(),'Asia/Ho_Chi_Minh')
-            """,Map.of("user",user),Integer.class);
+            """, Map.of("user",user), (r,n) -> new Usage(r.getInt(1), r.getTimestamp("reset_at").toInstant()));
     }
 
     private static final String ENTRY_SELECT = """
@@ -170,7 +174,62 @@ public class JdbcCommunityLessons implements CommunityLessons {
                    OR (s.learner_id IS NOT NULL AND (v.available OR c.state<>'READY')))
             ORDER BY s.created_at DESC NULLS LAST, COALESCE(a.source_start_ms, 0)
             """,Map.of("user",user,"video",video),this::mapEntry);
-        return new Library(items,Math.max(0,daily-spent(user)),daily);
+        var usage = usage(user);
+        return new Library(items, Math.max(0, daily - usage.spent()), daily, usage.resetAt());
+    }
+
+    @Override public Organization organization(UUID user) {
+        return db.query("""
+            SELECT o.revision, s.organization
+            FROM lesson_shelf_organization o
+            LEFT JOIN lesson_shelf s ON s.learner_id = o.learner_id
+                AND s.removed_at IS NULL AND s.organization IS NOT NULL
+            WHERE o.learner_id = :user
+            ORDER BY s.organization_position
+            """, Map.of("user", user), r -> {
+                if (!r.next()) return new Organization(0L, List.of());
+                long revision = r.getLong("revision");
+                var items = new ArrayList<ShelfItem>();
+                do {
+                    String json = r.getString("organization");
+                    if (json != null) items.add(mapper.readValue(json, ShelfItem.class));
+                } while (r.next());
+                return new Organization(revision, items);
+            });
+    }
+
+    @Override @Transactional public Organization organize(UUID user, Organization request) {
+        request.validate();
+        db.update("""
+            INSERT INTO lesson_shelf_organization(learner_id) VALUES (:user)
+            ON CONFLICT DO NOTHING
+            """, Map.of("user", user));
+        int changed = db.update("""
+            UPDATE lesson_shelf_organization SET revision = revision + 1
+            WHERE learner_id = :user AND revision = :revision
+            """, Map.of("user", user, "revision", request.revision()));
+        if (changed == 0) throw new StateConflictException("Shelf organization changed");
+
+        db.update("""
+            UPDATE lesson_shelf SET organization = NULL, organization_position = NULL
+            WHERE learner_id = :user AND organization IS NOT NULL
+            """, Map.of("user", user));
+        int updated = db.update("""
+            UPDATE lesson_shelf s SET organization = entry.item, organization_position = entry.pos
+            FROM jsonb_array_elements(CAST(:items AS jsonb)) WITH ORDINALITY AS entry(item, pos)
+            WHERE s.learner_id = :user AND s.removed_at IS NULL
+              AND s.lesson_id = CAST(entry.item ->> 'lessonId' AS uuid)
+            """, Map.of("user", user, "items", mapper.writeValueAsString(request.items())));
+        if (updated != request.items().size()) throw new ResourceNotFoundException("Lesson not on shelf");
+        return new Organization(request.revision() + 1, request.items());
+    }
+
+    // Lock the revision before changing shelf membership so stale tabs cannot reapply removed labels.
+    private void invalidateOrganization(UUID user) {
+        db.update("""
+            INSERT INTO lesson_shelf_organization(learner_id, revision) VALUES (:user, 1)
+            ON CONFLICT (learner_id) DO UPDATE SET revision = lesson_shelf_organization.revision + 1
+            """, Map.of("user", user));
     }
 
     @Override public Entry status(UUID user,UUID lessonId) {
@@ -238,7 +297,7 @@ public class JdbcCommunityLessons implements CommunityLessons {
             newBuild=id==null;
             if(newBuild) {
                 int daily=daily(user,limits);
-                if(spent(user)>=daily) throw limit("DAILY",daily);
+                if(usage(user).spent()>=daily) throw limit("DAILY",daily);
                 id=authoring.createPersonal(source,start,end,limits.captions() && source.englishCaptions()!=null
                     && !source.englishCaptions().automatic()).lessonId();
             }
@@ -277,6 +336,7 @@ public class JdbcCommunityLessons implements CommunityLessons {
     }
 
     @Override @Transactional public void unsave(UUID user,UUID id) {
+        invalidateOrganization(user);
         db.update("""
             DELETE FROM lesson_shelf
             WHERE lesson_id=:id AND learner_id=:user
@@ -285,9 +345,10 @@ public class JdbcCommunityLessons implements CommunityLessons {
     }
 
     @Override @Transactional public void remove(UUID user,UUID id) {
+        invalidateOrganization(user);
         db.queryForObject("SELECT singleton FROM lesson_processing_limits FOR UPDATE",Map.of(),Boolean.class);
         var rows=db.query("""
-            SELECT c.lesson_id IS NOT NULL AS community, c.state
+            SELECT c.lesson_id IS NOT NULL AS community, coalesce(c.state, 'READY') AS state
             FROM lesson_shelf s
             LEFT JOIN lesson_community_state c ON c.lesson_id = s.lesson_id
             WHERE s.learner_id = :user AND s.lesson_id = :id AND s.removed_at IS NULL
@@ -303,12 +364,13 @@ public class JdbcCommunityLessons implements CommunityLessons {
             throw new StateConflictException("Cancel the active lesson before removing it");
         }
         db.update("""
-            UPDATE lesson_shelf SET removed_at=now()
+            UPDATE lesson_shelf SET removed_at=now(), organization=NULL, organization_position=NULL
             WHERE learner_id=:user AND lesson_id=:id AND removed_at IS NULL
             """,Map.of("user",user,"id",id));
     }
 
     @Override @Transactional public void cancel(UUID user,UUID id) {
+        invalidateOrganization(user);
         db.queryForObject("SELECT singleton FROM lesson_processing_limits FOR UPDATE",Map.of(),Boolean.class);
         var lesson=authoring.get(id);
         if(lesson.publishedAt!=null || db.update("""

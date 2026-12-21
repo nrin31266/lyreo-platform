@@ -1,0 +1,23 @@
+.personal-create { container: clips / inline-size; max-width: 70rem; margin: auto; overflow-wrap: anywhere; }
+.personal-create [data-slot=button] { max-width: 100%; }
+.clip-editor {
+  display: grid; align-items: start; gap: clamp(1.2rem, 3cqw, 2.5rem);
+  padding: clamp(.75rem, 2.5cqw, 1.75rem); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 1.25rem;
+}
+.clip-slider {
+  position: relative; display: flex; align-items: center; height: 44px;
+  touch-action: none; user-select: none; cursor: pointer;
+}
+.clip-track { position: relative; flex: 1; height: .6rem; border-radius: 1rem; background: var(--border); }
+.clip-range { position: absolute; height: 100%; border-radius: inherit; background: var(--primary); }
+.clip-thumb {
+  display: block; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: var(--surface);
+  border: .3rem solid var(--primary); cursor: grab;
+}
+.clip-thumb:active { cursor: grabbing; }
+.clip-fields { display: grid; gap: .7rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+.clip-fields button { width: 100%; }
+@container clips (width > 55rem) {
+  .clip-editor { grid-template-columns: minmax(0, 1.25fr) minmax(22rem, 1fr); }
+}

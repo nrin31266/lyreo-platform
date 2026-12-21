@@ -412,3 +412,20 @@ the creation allowance only. Public YouTube lessons remain free. A separate edit
 personal practice history during moderation. Groq word timestamps stay with Groq text. A local
 fallback starts over from the selected audio. See [personal lesson requirements](requirements/lesson.md#fr-lsn-012--personal-youtube-lessons)
 and [pipeline](features/lesson-build.md#personal-youtube-preparation).
+
+## D-044 — Learner Web application (2026-12-21)
+
+Build [Learner Web](../apps/learner-web/README.md) as a separate single-page application so
+learners can open study links directly and navigate by keyboard without coupling study screens
+to the Admin interface. Use React, TypeScript, Vite and React Router. Adopt TanStack Query for
+server state and Tailwind with locally owned shadcn/ui components and semantic tokens as needed.
+Share EN/VI resources through [i18n](../packages/i18n/README.md).
+
+The [product scope](product/prd.md) calls for continuity with Mobile. Reuse Core learner data
+and authorization rules. Learner Web authentication uses a separate public OIDC client with
+Authorization Code and PKCE. Mobile's confidential flow stays in Core. The rendering strategy
+for [public discovery](requirements/open-questions.md#oq-012--public-learner-web-discovery) remains open.
+
+Run the [Learner Web browser checks](TESTING.md#8-learner-web) in CI using Playwright,
+Chromium and a local Core with disposable PostgreSQL. This covers the public entry points.
+Cross-browser checks and authenticated journeys require separate evidence.

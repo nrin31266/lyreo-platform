@@ -1,0 +1,17 @@
+.lookup-layout { min-width: 0; }
+.lookup-layout[data-pinned=true] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+.lookup-panel {
+  min-width: 0; overflow: auto; overscroll-behavior: contain; max-height: calc(100dvh - 7rem);
+  padding: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem;
+  position: sticky; top: 6rem; overflow-wrap: anywhere; scroll-padding-block: 1rem;
+}
+.lookup-size { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; font-size: .875rem; color: var(--muted); }
+.lookup-size input { flex: 1 1 6rem; min-width: 0; height: 2rem; accent-color: var(--primary); }
+@container app (width >= 70rem) {
+  .lookup-height { display: none; }
+  .lookup-layout[data-pinned=true] { grid-template-columns: var(--lookup-columns); }
+}
+@container app (width < 70rem) {
+  .lookup-width { display: none; }
+  .lookup-panel { position: sticky; bottom: .5rem; top: auto; max-height: var(--lookup-height); z-index: 5; box-shadow: 0 0 1.5rem var(--shadow); }
+}

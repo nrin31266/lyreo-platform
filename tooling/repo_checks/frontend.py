@@ -6,6 +6,12 @@ from pathlib import Path
 
 from .repository import is_generated_path, repo_files
 
+APP_NAMESPACES = {
+    "apps/admin-web": "admin",
+    "apps/learner-web": "learner",
+    "apps/mobile": "mobile",
+}
+
 RAW_COLOR_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b|rgba?\(")
 
 
@@ -26,8 +32,12 @@ def check_raw_colors_and_primitives(root: Path, errors: list[str]) -> None:
         root / "apps/mobile/src/theme/primitives.ts",
         root / "apps/mobile/src/theme/semantic.ts",
     }
-    color_owners = mobile_token_files | {root / "apps/admin-web/src/styles/globals.css"}
-    for base in (root / "apps/admin-web/src", root / "apps/mobile/app", root / "apps/mobile/src"):
+    color_owners = mobile_token_files | {
+        root / "apps/admin-web/src/styles/globals.css",
+        root / "apps/learner-web/src/styles/tokens.css",
+    }
+    source_dirs = [root / app / "src" for app in APP_NAMESPACES]
+    for base in (*source_dirs, root / "apps/mobile/app"):
         if not base.exists():
             continue
         for path in base.rglob("*"):
@@ -56,12 +66,14 @@ def check_secure_store_usage(root: Path, errors: list[str]) -> None:
 def check_i18n_parity_and_keys(root: Path, errors: list[str]) -> None:
     """Ensure exact key parity between EN and VI resources, and catch translation key typos."""
     translation_index: dict[str, set[str]] = {}
-    for namespace in ("common", "admin", "mobile"):
+    for namespace in ("common", *APP_NAMESPACES.values()):
         locale_keys: dict[str, set[str]] = {}
         for locale in ("en", "vi"):
             path = root / f"packages/i18n/src/locales/{locale}/{namespace}.json"
             if path.exists():
                 locale_keys[locale] = flatten_translation_keys(json.loads(path.read_text(encoding="utf-8")))
+        if len(locale_keys) == 1:
+            errors.append(f"missing i18n locale in {namespace}: {sorted({'en', 'vi'} - locale_keys.keys())}")
         if len(locale_keys) == 2 and locale_keys["en"] != locale_keys["vi"]:
             missing_vi = sorted(locale_keys["en"] - locale_keys["vi"])
             missing_en = sorted(locale_keys["vi"] - locale_keys["en"])
@@ -71,7 +83,7 @@ def check_i18n_parity_and_keys(root: Path, errors: list[str]) -> None:
         if "en" in locale_keys:
             translation_index[namespace] = locale_keys["en"]
 
-    for app, default_namespace in (("apps/admin-web", "admin"), ("apps/mobile", "mobile")):
+    for app, default_namespace in APP_NAMESPACES.items():
         base = root / app
         if not base.exists():
             continue
@@ -172,7 +184,7 @@ def check_admin_docker_packaging(root: Path, errors: list[str]) -> None:
 
 def check_ui_primitive_consumers(root: Path, warnings: list[str]) -> None:
     """Warn if repository-owned UI primitives have no screen consumers."""
-    for app in ("apps/admin-web", "apps/mobile"):
+    for app in APP_NAMESPACES:
         ui_dir = root / app / "src/components/ui"
         if not ui_dir.exists():
             continue

@@ -15,6 +15,7 @@ The [speech recognition study](docs/coursework/ai-usage-log.md#nhận-dạng-ti�
 | **Core Service** (`apps/core-service`, `modules/*`, `platform/*`) | Java 25, Spring Boot Modular Monolith, PostgreSQL, Flyway (`V001`–`V024`) | **Operational** — 17 business modules & 7 platform modules enforcing durable jobs, OIDC/RBAC, server-side scoring, and AI orchestration |
 | **AI Service** (`apps/ai-service`) | Python 3.12, FastAPI, WhisperX, Kokoro TTS, eSpeak-ng, Azure Speech, LLM routing | **Operational** — Multi-provider routing (`LOCAL_WHISPERX`, `LOCAL_KOKORO`, `LOCAL_NLP`, `AZURE_SPEECH`, `DEEPSEEK`, `GROQ`, `GEMINI`) |
 | **Admin Web** (`apps/admin-web`) | React, Vite, TypeScript, TanStack Query, shadcn/ui, SSE realtime | **Operational** — 18 operational workspaces including AI Lesson Authoring, Learner Preview, Pronunciation Assessment Pilot, Library & Jobs |
+| **[Learner Web](apps/learner-web/README.md)** (`apps/learner-web`) | React, Vite, TypeScript, React Router, TanStack Query | **WEB-01** · EN/VI shell, direct navigation and Core connectivity. Sign-in and learning flows are [planned](docs/learner-web/TASKS.md). |
 | **Mobile App** (`apps/mobile`) | React Native, Expo Router, TypeScript | **Core learning flows implemented** · [Mobile walkthrough & evidence](docs/coursework/final-report.md#5-kết-quả-và-cách-kiểm-tra-lại) · Core-brokered Keycloak authentication (`/api/v1/auth/*` via Core confidential client), 3-step onboarding, 5-tab shell, Real-world Lessons (Watch & Listen karaoke, DailyDictation progressive check, Shadowing `.m4a` + AI word/IPA scoring), Lexicon dictionary & audio, Vocabulary SRS flashcards / Guess Word / 6 practice modes & collections, Grammar & TOEIC L&R Parts 1–7 runner, learning paths, missions, progress, notifications and contextual Tutor. [Mobile QA](apps/mobile/QA.md) |
 
 ## Architecture Overview
@@ -29,6 +30,7 @@ flowchart TB
 
   subgraph EDGE["1. Clients & Identity Edge"]
     Mobile["Mobile App\nExpo · React Native"]:::client
+    Learner["Learner Web\nReact · Vite"]:::client
     Admin["Admin Workspace\nReact · Vite · SSE"]:::client
     KC["Keycloak Identity\nOIDC · JWKS · RBAC"]:::auth
   end
@@ -47,6 +49,7 @@ flowchart TB
   end
 
   Mobile -->|"Auth & REST (JWT)"| CoreAPI
+  Learner -->|"Health check"| CoreAPI
   Admin -->|"OIDC PKCE"| KC
   Admin -->|"REST + SSE"| CoreAPI
   CoreAPI -->|"Confidential Client + JWKS"| KC
@@ -170,7 +173,7 @@ Captured on an Android emulator in Vietnamese with dark mode enabled. Expand a s
 
 [CI snapshot at 95da63e](https://github.com/nrin31266/lyreo-platform/actions/runs/48912244820) recorded 1,764 passed and 8 skipped. See the [coursework report](docs/coursework/final-report.md) for the breakdown. The counts below describe the separate local verification recorded on 2026-12-12.
 
-Automated verification runs locally via `Makefile` and on CI via [ci.yml](.github/workflows/ci.yml) (`repository-policy`, `java`, `python`, `frontend`):
+Automated verification runs locally via `Makefile` and on CI via [ci.yml](.github/workflows/ci.yml). The historical results cover the following suites.
 
 - **Repository & Docs Guardrails (`make validate`, `make test-tooling`)**: Markdown link/ID integrity (`159` Markdown files), codebase invariants (`607` Java, `119` Python, `660` TS/TSX, `30` SQL), and `60` Python tooling tests.
 - **Java Modular Monolith (`make verify-java`)**: `682` tests (`526` unit + `156` integration with Testcontainers) passing across `27` Maven reactor modules (`ArchitectureTest`, `FlywayMigrationIT`, `LearnerShadowingIT`, HTTP/OpenAPI contracts, domain policies).
@@ -181,7 +184,7 @@ Automated verification runs locally via `Makefile` and on CI via [ci.yml](.githu
 
 | Path | Owner |
 |---|---|
-| `apps/` | Deployable Core, AI, Admin Web, and Mobile applications |
+| `apps/` | Deployable Core, AI, Admin Web, Learner Web, and Mobile applications |
 | `modules/` | Java business capabilities |
 | `platform/`, `libs/` | Technical building blocks and shared Java contracts |
 | `packages/` | Shared design tokens and translations |
@@ -221,10 +224,12 @@ Application source runs on the host. With `make dev-infra` running, start Core, 
 terminal with prefixed logs, or start each process in its own terminal:
 
 ```bash
-make dev                      # core + ai + admin; APPS="core ai admin mobile" to choose
+make dev                      # Core + AI + Admin by default
+APPS="core learner" make dev  # Core + Learner Web
 make core
 make ai
 make admin
+make learner                  # http://localhost:5174
 make mobile
 ```
 
@@ -258,10 +263,11 @@ for tasks that need local models to generate audio or transcripts.
 | `make validate-docs`, `make validate-repo`, `make test-tooling` | Target repository policy checks |
 | `make test-java`, `make verify-java` | Java unit or integration verification |
 | `make test-ai`, `make test-data-import` | Python project tests |
-| `make typecheck`, `make test-frontend`, `make build-web` | Frontend verification |
+| `make lint-frontend`, `make typecheck`, `make test-frontend`, `make build-web` | Frontend checks and both web builds |
+| `make e2e-learner` | [Playwright against live Core](docs/TESTING.md#8-learner-web) after `make build-web`, separate from `make check` |
 
 The [development guide](docs/DEVELOPMENT.md) explains the local loop; [testing](docs/TESTING.md) explains evidence and test ownership.
 
 ## Local guides
 
-[Core](apps/core-service/README.md) · [AI Service](apps/ai-service/README.md) · [Admin Web](apps/admin-web/README.md) · [Mobile](apps/mobile/README.md) · [Data Import](tools/data-import/README.md) · [Docker](infra/docker/README.md) · [Keycloak](infra/keycloak/README.md) · [Mobile UI](apps/mobile/README.md#ui-theme-ownership) · [i18n](packages/i18n/README.md) · [CS2028 Report](docs/coursework/final-report.md) · [AI Usage & Prompts](docs/coursework/ai-usage-log.md) · [Defense Guide](docs/coursework/defense-guide.md)
+[Core](apps/core-service/README.md) · [AI Service](apps/ai-service/README.md) · [Admin Web](apps/admin-web/README.md) · [Learner Web](apps/learner-web/README.md) · [Mobile](apps/mobile/README.md) · [Data Import](tools/data-import/README.md) · [Docker](infra/docker/README.md) · [Keycloak](infra/keycloak/README.md) · [Mobile UI](apps/mobile/README.md#ui-theme-ownership) · [i18n](packages/i18n/README.md) · [CS2028 Report](docs/coursework/final-report.md) · [AI Usage & Prompts](docs/coursework/ai-usage-log.md) · [Defense Guide](docs/coursework/defense-guide.md)

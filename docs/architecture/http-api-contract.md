@@ -328,7 +328,7 @@ JWT subject. Admin directory routes require `ADMIN`.
 | Operation | Contract |
 |---|---|
 | `GET /api/v1/learner/profile` | Returns `{userId,onboarded,profile}`. Before completion, `profile` is null. |
-| `PUT /api/v1/learner/onboarding` | Accepts `{goal,currentLevel,dailyMinutes}`. Returns the saved profile DTO directly. Repeat requests return the current DTO and keep later edits. |
+| `PUT /api/v1/learner/onboarding` | Accepts `{goal,currentLevel,dailyMinutes}` and optional nullable `toeicTargetScore` (10–990, step 5). Returns the saved profile DTO directly. Repeat requests return the current DTO and keep later edits. |
 | `PATCH /api/v1/learner/profile` | Returns the updated profile DTO directly. Omitted fields keep their values. Null clears `displayName` or `focusArea`. Before completion, returns `409`. |
 | `GET /api/v1/admin/learners` | Accepts `query` (name/email, case-insensitive literal substring, max 120 characters), optional `status=PENDING\|COMPLETED`, zero-based `page` (default 0), and `size` (default 20, 1–100). Returns `{items,total,page,size}` ordered by first-seen time descending and then learner ID descending. |
 | `GET /api/v1/admin/learners/{learnerId}` | Returns a directory entry or `404`. Directory entries contain `learnerId`, `displayName`, `email`, `firstSeenAt`, `onboardingStatus`, `onboardingCompletedAt`, `goal`, `currentLevel`, `dailyMinutes`, `focusArea`, `avatarPreset`, and `avatarUploadId`. Unset values are null. |
@@ -719,7 +719,7 @@ Use the existing collection item and move endpoints to edit memberships, not ano
 Learner routes use the provisioned JWT subject. `GET /api/v1/lessons/mine` returns shelf entries
 (including active job operation/step/progress, thumbnail URL, CEFR, channel title, source type,
 origin `CREATED`/`SAVED`, sentence count, learner progress summary and activity quick items),
-remaining creations and daily limit. Supply `link` to look up public and owned entries by video ID.
+remaining creations, daily limit and UTC ISO-8601 `resetAt` (next midnight in `Asia/Ho_Chi_Minh`). Supply `link` to look up public and owned entries by video ID.
 `GET /api/v1/lessons/mine/{id}` returns the current status snapshot for one accessible lesson, and
 `GET /api/v1/lessons/mine/{id}/stream` streams SSE `lesson-progress` snapshots until `READY` or `FAILED`.
 `POST /api/v1/lessons/mine/inspect` accepts a link and returns source metadata. Creation at
@@ -731,6 +731,16 @@ or `FAILED` personal lesson (or saved public lesson) from the learner's shelf wi
 quota (returns `204`, `404` when not on shelf, `409` while still processing), or POST to `/api/v1/lessons/mine/{id}/cancel`
 to leave an unfinished build. POST to `/api/v1/lessons/{id}/sentences/{sentence}/report` flags an
 accessible sentence once per learner.
+
+`GET /api/v1/lessons/mine/organization` returns the learner’s private `{revision, items}`, initially
+`{revision: 0, items: []}`. Each item has a unique active shelf `lessonId`, `folder` (empty for none),
+`tags` and `playlists`. Item order determines the order within every playlist. Names must be trimmed,
+nonblank and free of control characters, with at most 60 UTF-16 units. Each list allows up to 20
+distinct case-sensitive names. `PUT` to the same path replaces the organization (up to 1,000 items)
+and returns the new snapshot. Send the last observed revision. A stale revision returns `409`, an
+invalid payload `400`, and a lesson outside the caller’s active shelf `404`. Removing a lesson,
+unsaving a bookmark or cancelling a build clears its organization and advances the revision.
+Re-adding the lesson starts without labels.
 
 Admin lists learner-created clips and reported public clips via `GET /api/v1/admin/community-lessons`
 with optional `page`, `video` (video ID or title/channel search, up to 120 chars), `filter` (`ALL`, `NEEDS_REVIEW`,

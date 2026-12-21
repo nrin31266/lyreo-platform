@@ -11,8 +11,14 @@ Lyreo giúp learner biến nội dung tiếng Anh thực thành Lesson có Dicta
 Vocabulary/Grammar practice và lộ trình học có cấu trúc. Admin quản lý nội dung và AI policy, trong
 khi Core giữ quyền quyết định nghiệp vụ và AI service chỉ thực thi capability.
 
-Mobile là trải nghiệm learner chính; Admin Web phục vụ operator/content manager. Learner Web được
-lên kế hoạch cho giai đoạn sau và chưa scaffold.
+Mobile là trải nghiệm chính của người học. Admin Web phục vụ operator và content manager.
+Learner Web bắt đầu với khung ứng dụng, điều hướng bằng URL và kiểm tra kết nối Core.
+[Bảng tiến độ](../learner-web/TASKS.md#queue) ghi nhận từng chức năng đã nghiệm thu.
+
+Mục tiêu của Learner Web là cho phép người học tiếp tục trên cùng tài khoản và dữ liệu với Mobile,
+ưu tiên các buổi học dài trên laptop, hỗ trợ bàn phím, cảm ứng và màn hình hẹp. Phạm vi gồm các
+luồng học đã kiểm chứng trên Mobile, kể cả tạo bài bằng AI và chấm phát âm. AI Tutor/Chat và
+chat cộng đồng tạm hoãn riêng trên Learner Web.
 
 ## 2. Bối cảnh và người liên quan
 
@@ -59,7 +65,7 @@ Các nhóm này là phân loại nhu cầu từ đặc tả, chưa phải market
 
 | Mức | Scope sản phẩm |
 |---|---|
-| P0 Foundation | auth/Keycloak, config, AI routing, PostgreSQL/Flyway, object storage, jobs, module boundary, cache/rate-limit/resilience, Admin/Mobile shell |
+| P0 Foundation | auth/Keycloak, config, AI routing, PostgreSQL/Flyway, object storage, jobs, module boundary, cache/rate-limit/resilience, khung ứng dụng cho Admin Web, Learner Web và Mobile |
 | P0 Core Lesson | source và canonical content, conditional build plan, Dictation, Shadowing, contextual annotations |
 | P0/P1 | Lexicon toàn cục và lesson lexical linking |
 | P1 | Vocabulary SRS, Grammar bank/practice, TOEIC, Curriculum, rule-based onboarding |

@@ -462,8 +462,10 @@ speed comparison. Neither result constitutes human karaoke approval or a cross-c
 
 See [FR-LSN-012](../requirements/lesson.md#fr-lsn-012--personal-youtube-lessons).
 Core resolves the video ID before querying the shelf. Inspection and media acquisition run outside admission
-transactions. Admission serializes range reuse and quota reservations in PostgreSQL. Mobile polls the shelf
-while processing. The private snapshot stays out of public catalog queries and is checked for ownership
+transactions. Admission serializes range reuse and quota reservations in PostgreSQL. Mobile and Learner Web poll the shelf
+while processing. The [web editor](../../apps/learner-web/README.md#personal-youtube-lessons)
+uses the authenticated status stream and reconciles with GET after disconnects.
+Range reuse is determined by Core during admission, independent of client retry headers. The private snapshot stays out of public catalog queries and is checked for ownership
 on read and practice. Admin review uses the existing duplicate and publish operations.
 
 Personal PREPARE keeps one timing source. Publisher English cues use local forced alignment after language

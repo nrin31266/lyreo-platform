@@ -1,8 +1,8 @@
-.PHONY: help init-env doctor setup setup-media deps deps-java data-fetch data-check lexicon-fetch lexicon-check dev-infra dev-config db-shell db-reset db-recreate seed down dev core ai admin mobile mobile-c \
+.PHONY: help init-env doctor setup setup-media deps deps-java data-fetch data-check lexicon-fetch lexicon-check dev-infra dev-config db-shell db-reset db-recreate seed down dev core ai admin learner mobile mobile-c \
         ios-device ios-build mobile-ios-device-register mobile-ios-build \
         android-check emu-create emu android android-emulator-create android-emulator mobile-android-install \
         ai-local clean \
-        test-java verify-java test-ai test-data-import test-tooling test-frontend typecheck build-web validate-docs validate-repo validate check prod-config verify-prod-env down-v \
+        test-java verify-java test-ai test-data-import test-tooling lint-frontend test-frontend e2e-learner typecheck build-web validate-docs validate-repo validate check prod-config verify-prod-env down-v \
         import-clean-lexicon import-clean-grammar-toeic import-clean-vocabulary import-toeic-full-audio import-toeic-directions migrate setup-data data-storage-check data-ai-pilot
 
 help:
@@ -18,11 +18,12 @@ help:
 	  '  make deps-java                   Compile and install internal Java artifacts required by Core into local Maven cache' \
 	  '' \
 	  'Run' \
-	  '  make dev                         Run Core + AI + Admin in one terminal (APPS="core ai admin mobile" to choose); Ctrl+C stops all' \
+	  '  make dev                         Run Core + AI + Admin in one terminal (APPS="core ai admin learner mobile" to choose); Ctrl+C stops all' \
 	  '  make core                        Run Core; rebuild/restart after saved Java/resources change' \
 	  '  make ai                          Run FastAPI locally' \
 	  '  make ai-local                    Run FastAPI locally with WhisperX and Kokoro' \
 	  '  make admin                       Run Admin Vite dev server' \
+	  '  make learner                     Run Learner Web on port 5174' \
 	  '  make mobile                      Run Expo Metro bundler (requires Dev Build installed on device/emulator)' \
 	  '  make mobile-c                    Run Expo Metro bundler with cleared cache (-c)' \
 	  '' \
@@ -65,8 +66,10 @@ help:
 	  '  make verify-java                 Run full Java verification: unit + integration tests (Failsafe)' \
 	  '  make test-data-import            Run data importer test suite' \
 	  '  make typecheck                   Typecheck TypeScript workspaces' \
-	  '  make test-frontend              Run Admin Web and Mobile tests' \
-	  '  make build-web                  Build Admin Web' \
+	  '  make lint-frontend               Lint frontend packages with a lint script' \
+	  '  make e2e-learner                 Run browser checks with Core and a built Learner Web' \
+	  '  make test-frontend              Run frontend tests' \
+	  '  make build-web                  Build both web clients' \
 	  '' \
 	  'Cleanup' \
 	  '  make clean                       Clean Python bytecode and test caches' \
@@ -150,7 +153,7 @@ setup:
 	fi
 	@printf '%s\n' \
 	  'Lyreo local dependencies are ready.' \
-	  'Open separate terminals for: make core, make ai, make admin, make mobile.'
+	  'Open separate terminals for: make core, make ai, make admin, make learner, make mobile.'
 
 dev-infra:
 	docker compose --env-file infra/docker/.env -f compose.dev.yml up -d
@@ -210,6 +213,9 @@ ai-local:
 
 admin:
 	pnpm --filter @lyreo/admin-web dev
+
+learner:
+	pnpm --filter @lyreo/learner-web dev
 
 mobile:
 	pnpm --filter @lyreo/mobile start
@@ -280,6 +286,12 @@ clean:
 typecheck:
 	pnpm typecheck
 
+lint-frontend:
+	pnpm lint
+
+e2e-learner:
+	pnpm --filter @lyreo/learner-web e2e
+
 test-frontend:
 	pnpm test
 
@@ -327,7 +339,7 @@ validate:
 	bash -n scripts/*.sh apps/mobile/scripts/*.sh tools/data-import/scripts/*.sh infra/keycloak/scripts/*.sh infra/postgres/init/*.sh
 	$(MAKE) validate-repo
 
-check: validate test-tooling verify-java test-ai test-data-import typecheck test-frontend build-web
+check: validate test-tooling verify-java test-ai test-data-import typecheck lint-frontend test-frontend build-web
 
 verify-prod-env:
 	./scripts/verify-prod-env.sh

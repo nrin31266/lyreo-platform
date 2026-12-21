@@ -1,0 +1,55 @@
+.split-pane {
+  container: split / inline-size;
+  min-width: 0;
+}
+
+.split-pane-grid {
+  display: grid;
+  align-items: stretch;
+}
+
+.split-pane-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.split-pane-handle {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  background: linear-gradient(var(--border), var(--border)) center / 1px 100% no-repeat;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.split-pane-handle::before {
+  content: '';
+  width: 4px;
+  height: 36px;
+  border-radius: 4px;
+  background: var(--muted);
+  box-shadow: 0 0 0 4px var(--background);
+}
+
+.split-pane-handle:is(:hover, :active, :focus-visible)::before {
+  background: var(--primary);
+}
+
+.split-pane-handle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+@container split (width < 720px) {
+  .split-pane-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .split-pane-handle {
+    display: none;
+  }
+}
