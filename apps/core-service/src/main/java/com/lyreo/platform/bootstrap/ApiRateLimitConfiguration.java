@@ -77,8 +77,11 @@ public class ApiRateLimitConfiguration {
                 boolean personalPost = request.getMethod().equals("POST")
                     && (request.getRequestURI().equals("/api/v1/lessons/mine")
                         || request.getRequestURI().equals("/api/v1/lessons/mine/inspect"));
+                boolean feedbackWrite = ("POST".equals(request.getMethod()) || "PUT".equals(request.getMethod()))
+                    && request.getRequestURI().startsWith("/api/v1/learner/feedback");
                 var result = AUTH_CREDENTIALS.matches(request)
                     ? authLimiter.tryConsumeProbe(request.getRemoteAddr() + ":auth")
+                    : feedbackWrite ? authLimiter.tryConsumeProbe(principal + ":feedback")
                     : personalPost ? authLimiter.tryConsumeProbe(request.getRemoteAddr() + ":lesson-create")
                     : limiter.tryConsumeProbe(bucketKey);
                 if (!result.allowed()) {

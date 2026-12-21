@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, type RouteObject } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Login, Protected, StudyPlan } from './auth/gate';
+import { Login, Protected } from './auth/gate';
 import { LookupLayout } from './lexicon/layer';
 import { Shell } from './navigation/shell';
 import disconnected from '../../mobile/assets/mascot/network-error.webp';
@@ -54,7 +54,7 @@ export const routes: RouteObject[] = [{
   children: [{ Component: LookupLayout, children: [
     { path: 'login', Component: Login },
     { Component: Protected, children: [
-      { index: true, Component: StudyPlan },
+      { index: true, lazy: () => import('./home') },
       { path: 'lessons', lazy: () => import('./lessons') },
       { path: 'lessons/create', lazy: () => import('./lessons/personal') },
       { path: 'lessons/personal/:lessonId', lazy: () => import('./lessons/progress') },
@@ -64,6 +64,7 @@ export const routes: RouteObject[] = [{
       { path: 'vocabulary', lazy: () => import('./vocabulary/study') },
       { path: 'vocabulary/practice', lazy: () => import('./vocabulary/practice') },
       { path: 'vocabulary/collections', lazy: () => import('./vocabulary/collections') },
+      { path: 'notebook', lazy: () => import('./notebook') },
       { path: 'grammar', lazy: () => import('./grammar') },
       { path: 'toeic', lazy: () => import('./toeic') },
       { path: 'toeic/history', lazy: () => import('./toeic') },
@@ -72,8 +73,17 @@ export const routes: RouteObject[] = [{
       { path: 'account/entitlements', lazy: async () => ({ Component: (await import('./entitlements')).Component }) },
       { path: 'account', lazy: () => import('./account') },
       { path: 'progress', lazy: () => import('./progress') },
+      { path: 'rewards', lazy: () => import('./rewards') },
+      { path: 'feedback/:ticketId?', lazy: () => import('./pages/feedback') },
+      { path: 'notifications', lazy: () => import('./pages/inbox') },
+      { path: 'shop', lazy: () => import('./shop') },
+      { path: 'personalization', lazy: () => import('./personalization') },
     ] },
     { path: 'settings/display', lazy: async () => ({ Component: (await import('./pages/display')).Display }) },
+    { path: 'help', lazy: () => import('./pages/help-hub') },
+    { path: 'about', lazy: () => import('./pages/help-hub') },
+    { path: 'updates', lazy: () => import('./pages/help-hub') },
+    { path: 'donate', lazy: () => import('./pages/help-hub') },
     { path: 'help/shortcuts', lazy: async () => ({ Component: (await import('./pages/shortcuts')).Shortcuts }) },
     { path: 'help/connection', lazy: () => import('./pages/connection-page') },
     { path: '*', Component: Missing },

@@ -1,0 +1,11 @@
+import '@testing-library/jest-dom/vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { i18n } from '@/i18n';
+import { Component } from './index';
+const request = vi.hoisted(() => vi.fn());
+vi.mock('@/auth/gate', () => ({ useLearner: () => ({ api: { request } }) }));
+beforeEach(async () => { await i18n.changeLanguage('en'); request.mockResolvedValue({ hasHistory: true, today: { studySeconds: 600, activeDays: 1, lessonCount: 1, vocabularyReviewCount: 2, grammarAnswerCount: 3, toeicQuestionCount: 4 }, week: { studySeconds: 3600, activeDays: 3, lessonCount: 2, vocabularyReviewCount: 5, grammarAnswerCount: 6, toeicQuestionCount: 7 }, daily: [{ date: '2026-12-20', studySeconds: 600, lessonCount: 1, vocabularyReviewCount: 0, grammarAnswerCount: 0, toeicQuestionCount: 0 }], skills: [{ skillCode: 'VOCABULARY', score: 82, sampleCount: 4 }], weaknesses: [{ weaknessType: 'GRAMMAR_TOPIC', weaknessKey: 'past', severity: 65, sampleCount: 3, label: 'Quá khứ', labelEn: 'Past tense' }] }); });
+it('renders activity, skill samples, heatmap and evidence-backed weakness', async () => { render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><Component /></MemoryRouter></QueryClientProvider>); expect(await screen.findByRole('heading', { name: 'Your learning overview' })).toBeVisible(); expect(screen.getByText('60 min')).toBeVisible(); expect(screen.getByText('Study days')).toBeVisible(); expect(screen.getByText('Past tense')).toBeVisible(); expect(screen.getByText('4 samples')).toBeVisible(); expect(screen.getByRole('link', { name: 'Practice this area' })).toHaveAttribute('href', '/grammar'); });

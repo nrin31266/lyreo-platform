@@ -199,7 +199,7 @@ it('guards against duplicate OPEN sessions on TOEIC detail and renders FULL_TEST
   expect(await detail.findByText('Part 2 · Question–response')).toBeTruthy();
   expect(detail.getByText('P2')).toBeTruthy();
   expect(detail.getByText('P5')).toBeTruthy();
-  expect(detail.getByText('Test in progress')).toBeTruthy();
+  expect(await detail.findByText('Test in progress')).toBeTruthy();
 
   await fireEvent.press(detail.getByText('Start full test'));
   expect(await detail.findByText('You have a draft in progress')).toBeTruthy();

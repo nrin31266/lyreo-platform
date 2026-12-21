@@ -80,7 +80,7 @@ export async function logout() {
   }
 }
 
-export async function login(path: string, intent: 'login' | 'register' | 'resume' = 'login') {
+export async function login(path: string, intent: 'login' | 'register' | 'resume' | 'google' = 'login') {
   if (current.status !== 'guest') return;
   const prompt = intent === 'register' ? 'create' : intent === 'resume' ? 'none'
     : current.reason ? 'login' : undefined;
@@ -90,6 +90,7 @@ export async function login(path: string, intent: 'login' | 'register' | 'resume
     await oidc.clearStaleState();
     await oidc.signinRedirect({
       prompt, state: destination(path), ui_locales: i18n.language,
+      ...(intent === 'google' ? { extraQueryParams: { kc_idp_hint: 'google' } } : {}),
       redirectMethod: intent === 'resume' ? 'replace' : 'assign',
     });
   } catch { endLocal('unavailable'); }

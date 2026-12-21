@@ -224,6 +224,7 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
 
         ActivityWindow todayWindow = loadWindow(learnerId, todayUtc, todayUtc);
         ActivityWindow weekWindow = loadWindow(learnerId, todayUtc.minusDays(6), todayUtc);
+        List<AnalyticsOverview.DailyActivityPoint> daily = loadDailySeries(learnerId, todayUtc.minusDays(6), todayUtc);
 
         List<SkillSummary> skills = jdbc.query(
             """
@@ -241,7 +242,7 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
             )
         );
 
-        return new AnalyticsOverview(true, todayWindow, weekWindow, skills, loadWeaknesses(learnerId));
+        return new AnalyticsOverview(true, todayWindow, weekWindow, daily, skills, loadWeaknesses(learnerId));
     }
 
     private List<WeaknessSummary> loadWeaknesses(UUID learnerId) {
@@ -870,6 +871,38 @@ public final class JdbcAnalyticsProjectionRepository implements AnalyticsProject
                 fromDate,
                 toDate,
                 rs.getInt("active_days"),
+                rs.getLong("study_seconds"),
+                rs.getInt("lesson_count"),
+                rs.getInt("vocabulary_review_count"),
+                rs.getInt("grammar_answer_count"),
+                rs.getInt("toeic_question_count")
+            )
+        );
+    }
+
+    private List<AnalyticsOverview.DailyActivityPoint> loadDailySeries(UUID learnerId, LocalDate fromDate, LocalDate toDate) {
+        return jdbc.query(
+            """
+            SELECT
+                d.day::date AS activity_date,
+                COALESCE(lda.study_seconds, 0)::bigint AS study_seconds,
+                COALESCE(lda.lesson_count, 0)::int AS lesson_count,
+                COALESCE(lda.vocabulary_review_count, 0)::int AS vocabulary_review_count,
+                COALESCE(lda.grammar_answer_count, 0)::int AS grammar_answer_count,
+                COALESCE(lda.toeic_question_count, 0)::int AS toeic_question_count
+            FROM generate_series(CAST(:fromDate AS date), CAST(:toDate AS date), interval '1 day') AS d(day)
+            LEFT JOIN learner_daily_activity lda
+                ON lda.learner_id = :learnerId
+               AND lda.activity_date = d.day::date
+            ORDER BY d.day ASC
+            """,
+            Map.of(
+                "learnerId", learnerId,
+                "fromDate", Date.valueOf(fromDate),
+                "toDate", Date.valueOf(toDate)
+            ),
+            (rs, rowNum) -> new AnalyticsOverview.DailyActivityPoint(
+                rs.getDate("activity_date").toLocalDate(),
                 rs.getLong("study_seconds"),
                 rs.getInt("lesson_count"),
                 rs.getInt("vocabulary_review_count"),

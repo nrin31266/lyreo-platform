@@ -5,15 +5,20 @@ import com.lyreo.gamification.application.GamificationAdminService;
 import com.lyreo.gamification.application.GamificationQueryService;
 import com.lyreo.gamification.application.MissionProgressService;
 import com.lyreo.gamification.application.RewardPolicy;
+import com.lyreo.gamification.application.ShopService;
 import com.lyreo.gamification.application.StreakService;
 import com.lyreo.gamification.application.port.AchievementRepository;
 import com.lyreo.gamification.application.port.DiamondLedger;
+import com.lyreo.gamification.application.port.CosmeticRepository;
+import com.lyreo.gamification.application.port.ShopRepository;
+import com.lyreo.gamification.infrastructure.persistence.JdbcShopRepository;
 import com.lyreo.gamification.application.port.MissionProgressRepository;
 import com.lyreo.gamification.application.port.RewardPolicyConfigRepository;
 import com.lyreo.gamification.application.port.StreakRepository;
 import com.lyreo.gamification.application.port.XpLedger;
 import com.lyreo.gamification.infrastructure.persistence.JdbcAchievementRepository;
 import com.lyreo.gamification.infrastructure.persistence.JdbcDiamondLedger;
+import com.lyreo.gamification.infrastructure.persistence.JdbcCosmeticRepository;
 import com.lyreo.gamification.infrastructure.persistence.JdbcMissionProgressRepository;
 import com.lyreo.gamification.infrastructure.persistence.JdbcStreakRepository;
 import com.lyreo.gamification.infrastructure.persistence.JdbcXpLedger;
@@ -31,6 +36,17 @@ import tools.jackson.databind.ObjectMapper;
 
 @Configuration
 public class GamificationConfiguration {
+    @Bean
+    CosmeticRepository cosmeticRepository(NamedParameterJdbcTemplate jdbc) {
+        return new JdbcCosmeticRepository(jdbc);
+    }
+
+    @Bean
+    ShopRepository shopRepository(NamedParameterJdbcTemplate jdbc) { return new JdbcShopRepository(jdbc.getJdbcTemplate()); }
+
+    @Bean
+    ShopService shopService(ShopRepository shop, DiamondLedger ledger) { return new ShopService(shop, ledger); }
+
     @Bean
     DiamondLedger diamondLedger(NamedParameterJdbcTemplate jdbc) {
         return new JdbcDiamondLedger(jdbc);

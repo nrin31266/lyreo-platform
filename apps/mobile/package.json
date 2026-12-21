@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "test": "jest --runInBand --watch=false && pnpm test:logic",
     "typecheck": "expo customize tsconfig.json && tsc --noEmit",
+    "qa:verify": "node scripts/verify-qa-report.mjs",
     "test:logic": "tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {

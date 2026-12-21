@@ -2,8 +2,13 @@ import { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthCallbackPage, ProtectedRoute } from '@/app/auth';
 import { AdminLayout } from '@/app/layout/AdminLayout';
-import { CurriculumPage } from '@/pages/curriculum/CurriculumPage';
-import { OverviewPage } from '@/pages/overview/OverviewPage';
+
+const OverviewPage = lazy(() =>
+  import('@/pages/overview/OverviewPage').then((module) => ({ default: module.OverviewPage })),
+);
+const CurriculumPage = lazy(() =>
+  import('@/pages/curriculum/CurriculumPage').then((module) => ({ default: module.CurriculumPage })),
+);
 
 const AdminSettingsPage = lazy(() =>
   import('@/pages/settings/AdminSettingsPage').then((module) => ({
@@ -35,9 +40,12 @@ const LearnerDetailPage = lazy(() =>
 const PlansPage = lazy(() =>
   import('@/pages/plans/PlansPage').then((m) => ({ default: m.PlansPage })),
 );
+const ShopPage = lazy(() => import("@/pages/shop/ShopPage"));
 const RewardsHubPage = lazy(() =>
   import('@/pages/rewards/RewardsHubPage').then((m) => ({ default: m.RewardsHubPage })),
 );
+const DonationPage = lazy(() => import("@/pages/donation/DonationPage").then(m => ({ default: m.DonationPage })));
+const FeedbackPage = lazy(() => import('@/pages/feedback/FeedbackPage').then((m) => ({ default: m.FeedbackPage })));
 const NotificationsPage = lazy(() =>
   import('@/pages/notifications/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
 );
@@ -110,9 +118,12 @@ export function AppRouter() {
         <Route path="learners/:learnerId" element={<LearnerDetailPage />} />
         <Route path="plans" element={<PlansPage />} />
         <Route path="rewards" element={<RewardsHubPage />} />
+        <Route path="shop" element={<ShopPage />} />
         <Route path="missions" element={<Navigate to="/rewards?tab=missions" replace />} />
         <Route path="achievements" element={<Navigate to="/rewards?tab=achievements" replace />} />
         <Route path="notifications" element={<NotificationsPage />} />
+        <Route path="feedback" element={<FeedbackPage />} />
+        <Route path="donation" element={<DonationPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
         <Route path="settings/ai" element={<Navigate to="/settings?tab=ai" replace />} />
         <Route path="curriculum" element={<CurriculumPage />} />

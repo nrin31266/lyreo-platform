@@ -1,0 +1,53 @@
+/* Lyreo keeps Keycloak's OIDC form and accessibility semantics while applying the product shell. */
+:root {
+  --pf-v5-global--primary-color--100: #5837c4;
+  --pf-v5-global--primary-color--200: #4525ac;
+  --pf-v5-global--link--Color: #5837c4;
+  --pf-v5-global--link--Color--hover: #4525ac;
+}
+
+body {
+  background: #faf9ff;
+  color: #211944;
+  font-family: "Noto Sans", system-ui, sans-serif;
+}
+
+#kc-header-wrapper {
+  color: #5837c4;
+  font-size: 2rem;
+  font-weight: 750;
+  letter-spacing: -.035em;
+}
+
+.pf-v5-c-login__main {
+  border-radius: 1rem;
+  box-shadow: 0 1.25rem 3rem rgb(28 16 68 / 12%);
+}
+
+.pf-v5-c-button.pf-m-primary {
+  background-color: #5837c4;
+  border-radius: .75rem;
+}
+
+.pf-v5-c-button.pf-m-primary:hover,
+.pf-v5-c-button.pf-m-primary:focus {
+  background-color: #4525ac;
+}
+
+@media (prefers-color-scheme: dark) {
+  body { background: #151327; color: #f4f1ff; }
+  .pf-v5-c-login__main { background: #25213d; }
+}
+
+/* Keep the hosted form calm and focused on small screens. The form remains Keycloak's
+   native accessible markup, so validation, password confirmation and recovery stay server-side. */
+.pf-v5-c-login__main-header { gap: .5rem; }
+.pf-v5-c-form__group { margin-block-end: 1rem; }
+.pf-v5-c-form-control,
+.pf-v5-c-button { min-height: 2.875rem; }
+.pf-v5-c-form-control { border-radius: .75rem; }
+.pf-v5-c-login__footer { border-top-color: rgb(88 55 196 / 15%); }
+@media (max-width: 480px) {
+  .pf-v5-c-login__main { margin: .75rem; }
+  #kc-header-wrapper { font-size: 1.65rem; }
+}

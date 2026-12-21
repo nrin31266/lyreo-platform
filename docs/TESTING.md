@@ -90,6 +90,11 @@ Each subproject's `pyproject.toml` declares its test dependencies under a `dev` 
 
 Use the [MOB-27 worksheet](../apps/mobile/QA.md) for device coverage and the Android and iOS
 Hermes export checks. Record native results separately from component and HTTP fixture tests.
+For WEB-32 or MOB-27, keep the machine-readable matrix report outside the checkout and run
+`pnpm --filter @lyreo/mobile qa:verify -- /absolute/path/mobile-qa.json`. The validator requires
+all three device columns and all 15 journeys to carry `PASS`, `FAIL` or `BLOCKED` with evidence.
+It returns a non-zero status while any cell is `FAIL` or `BLOCKED`. `--allow-blocked` is for a
+draft report during collection and does not close the gate.
 
 - Framework: Jest + jest-expo + React Native Testing Library.
 - Run via: `pnpm --filter @lyreo/mobile test` (or `make test-frontend`). The current command
@@ -113,6 +118,10 @@ the Playwright browser. Start `make dev-infra`, then keep `make core` running. I
 run `make build-web` followed by `make e2e-learner`.
 
 Playwright uses the production bundle through Vite preview at `http://localhost:4174`.
+Chromium is the default engine. To run the same focused case on an installed alternate
+engine, set `E2E_BROWSERS=firefox,webkit` and pass `--project=firefox-desktop` or
+`--project=webkit-desktop`. A missing WebKit host library is an environment blocker and
+must be recorded instead of being treated as a passing browser result.
 WEB-01 checks direct navigation, reload, unknown routes and Core availability. Record the
 live health response separately from simulated failures. The default suite requires no login. Run the
 [isolated auth suite](../apps/learner-web/scripts/README.md) for registration, PKCE,

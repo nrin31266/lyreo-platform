@@ -9,6 +9,7 @@ public record AnalyticsOverview(
     boolean hasHistory,
     ActivityWindow today,
     ActivityWindow week,
+    List<DailyActivityPoint> daily,
     List<SkillSummary> skills,
     List<WeaknessSummary> weaknesses
 ) {
@@ -17,6 +18,7 @@ public record AnalyticsOverview(
             false,
             new ActivityWindow(todayUtc, todayUtc, 0, 0L, 0, 0, 0, 0),
             new ActivityWindow(todayUtc.minusDays(6), todayUtc, 0, 0L, 0, 0, 0, 0),
+            List.of(),
             List.of(),
             List.of()
         );
@@ -38,6 +40,15 @@ public record AnalyticsOverview(
         BigDecimal score,
         int sampleCount,
         Instant updatedAt
+    ) {}
+
+    public record DailyActivityPoint(
+        LocalDate date,
+        long studySeconds,
+        int lessonCount,
+        int vocabularyReviewCount,
+        int grammarAnswerCount,
+        int toeicQuestionCount
     ) {}
 
     public record WeaknessSummary(

@@ -4,6 +4,26 @@ Dùng một bản phiếu cho **một bản dựng**. Không suy ra kết quả 
 Các tiêu chí gốc nằm ở [handoff Mobile, mục 5 và 8](../../docs/mobile/HANDOFF_AND_BACKLOG.md).
 Chỉ dùng tài khoản và dữ liệu kiểm thử. Không đưa token, email, bản thu âm, ảnh cá nhân hay log thô lên PR.
 
+## Hợp đồng báo cáo ma trận
+
+Khi chạy WEB-32 hoặc MOB-27, lưu một JSON báo cáo riêng ngoài checkout theo schema `1`.
+File phải ghi `appSha`, `coreSha`, `recordedAt`, ba thiết bị `android-emulator`,
+`android-real`, `iphone` và đủ 15 `flow` theo bảng ở mục 3. Mỗi kết quả thiết bị dùng
+`PASS`, `FAIL` hoặc `BLOCKED` và luôn có chuỗi `evidence`. Với `BLOCKED`, chuỗi này phải
+nêu blocker môi trường cụ thể. Với `PASS` hoặc `FAIL`, chuỗi này phải trỏ tới bước đã thao tác
+và bằng chứng đã lưu ngoài repo.
+
+Kiểm tra báo cáo bằng lệnh dưới đây. Lệnh mặc định trả mã lỗi nếu còn ô `FAIL` hoặc `BLOCKED`,
+do đó không thể dùng báo cáo chưa đủ để đóng gate. Có thể dùng `--allow-blocked` cho bản nháp
+trong lúc thu thập bằng chứng.
+
+```bash
+pnpm --filter @lyreo/mobile qa:verify -- /absolute/path/mobile-qa.json
+```
+
+Validator chỉ kiểm tra cấu trúc và trạng thái được ghi. Nó không suy ra kết quả thiết bị từ
+Jest, Expo export, kiểm thử HTTP hay bản dựng chưa cài trên máy.
+
 ## 1. Kiểm tự động
 
 Từ thư mục gốc, dùng phiên bản Node và pnpm của repo, cài theo lockfile. Cấu hình bốn giá trị công khai theo [README](README.md).

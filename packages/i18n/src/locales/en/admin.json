@@ -1,4 +1,52 @@
 {
+  "tickets": {
+    "BUG": "Bug",
+    "SUGGESTION": "Suggestion",
+    "RATING": "Rating",
+    "TEXT": "Text",
+    "TRANSLATION": "Translation",
+    "TIMING": "Timing",
+    "AUDIO": "Audio",
+    "SCORE": "Scoring",
+    "OTHER": "Other",
+    "EASY": "Too easy",
+    "RIGHT": "Just right",
+    "HARD": "Too hard",
+    "stars": "Stars",
+    "difficulty": "Difficulty",
+    "flag": "Issue",
+    "category": "Category",
+    "loading": "Loading feedback…",
+    "error": "Could not load feedback.",
+    "reload": "Reload",
+    "reply": "Reply",
+    "lesson": "Lesson",
+    "sentence": "Sentence",
+    "revision": "Version {{revision}}",
+    "open": "Open",
+    "closed": "Closed",
+    "all": "All categories",
+    "empty": "No open feedback.",
+    "close": "Reply and close",
+    "failed": "Could not close the ticket. Reload before trying again.",
+    "queue": "Open feedback",
+    "source": "Reported reference",
+    "success": "Reply sent.",
+    "sample": "Average rating for {{count}} ratings in this queue"
+  },
+  "donation": {
+    "guidance": "Use an approved public HTTPS address. Check the QR code before publishing. Saving never transfers money or changes plans.",
+    "loading": "Loading settings…",
+    "failure": "Could not load or save. Check the address or reload the latest settings.",
+    "reload": "Discard changes and reload",
+    "purpose": "Purpose of support",
+    "url": "Public HTTPS address",
+    "invalid": "Use a valid HTTPS link without credentials, a custom port or a fragment.",
+    "publish": "Show on the Donate page",
+    "save": "Save settings",
+    "saved": "Settings saved",
+    "preview": "QR preview"
+  },
   "community": {
     "reports": "Reported sentences {{numbers}}",
     "title": "Learner submissions",
@@ -697,6 +745,7 @@
     }
   },
   "navigation": {
+    "donation": "Donations",
     "general": "General",
     "content": "Content",
     "learning": "Learning",
@@ -734,7 +783,9 @@
     "plans": "Free & Plus plans",
     "missions": "Missions & rules",
     "achievements": "Achievements & badges",
-    "settings": "Settings"
+    "settings": "Settings",
+    "feedback": "Feedback",
+    "shop": "Diamond shop"
   },
   "captions": {
     "useManualTrack": "Use publisher-provided English captions",
@@ -3275,5 +3326,27 @@
     "recordingHelp": "Recording… tap Stop to send right away",
     "stopAndSend": "Stop & Send",
     "micUnavailable": "Microphone access unavailable or permission denied."
+  },
+  "shop": {
+    "title": "Diamond shop",
+    "hint": "Changes apply to future purchases. Leave stock or dates blank for no limit.",
+    "price": "Diamond price",
+    "active": "Enable sale",
+    "start": "Starts (local time)",
+    "end": "Ends (local time)",
+    "stock": "Remaining stock",
+    "save": "Save sale",
+    "saved": "Saved",
+    "error": "Check sale dates and refresh before retrying.",
+    "stats": "Sold {{sold}} · Spent {{spent}} ♦ · In inventories {{held}}",
+    "orders": "Receipts",
+    "filter": "Learner UUID",
+    "search": "Search",
+    "all": "All items",
+    "audit": "Latest changes",
+    "empty": "No records",
+    "retry": "Refresh",
+    "prev": "Previous",
+    "next": "Next"
   }
 }

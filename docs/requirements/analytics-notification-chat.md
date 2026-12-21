@@ -4,7 +4,7 @@ Ownership tổng thể: [Architecture](../ARCHITECTURE.md).
 
 ### FR-ANL-001 — Learner progress projection
 
-Home/Progress tập trung Level/Diamond, Continue Learning, today/week activity,
+Home/Progress tập trung Level/Diamond, Continue Learning, today/week activity và chuỗi ngày 7 ngày,
 Vocabulary due, recent weakness và TOEIC snapshot; không cần enterprise dashboard.
 
 ### BR-ANL-001 — Projection does not own detailed progress

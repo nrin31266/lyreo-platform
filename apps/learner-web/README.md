@@ -52,7 +52,10 @@ redirect state and an SSO resume flag. Storage must be available for sign-in. Us
 ## Verification
 
 Run these commands from the repository root. Playwright starts its own preview on port 4174
-and requires a healthy local Core. The test suite uses Chromium and includes touch emulation.
+and requires a healthy local Core. The default suite uses Chromium and includes touch emulation.
+For installed alternate engines, set `E2E_BROWSERS=firefox,webkit` and select
+`--project=firefox-desktop` or `--project=webkit-desktop`. WebKit also needs Playwright's
+host libraries on the machine running the check.
 Linux CI uses `install --with-deps chromium` on the runner.
 
 ```sh

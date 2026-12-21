@@ -8,6 +8,7 @@ export interface Credentials {
   signal: AbortSignal;
 }
 export interface ApiOptions extends RequestInit {
+  onServerDate?: (date: string | null) => void;
   timeoutMs?: number;
   idempotencyKey?: string;
 }
@@ -40,7 +41,7 @@ export class ApiClient {
 
   private async send(path: string, options: ApiOptions, accept: string) {
     const url = endpoint(path);
-    const { idempotencyKey, timeoutMs = 20_000, ...init } = options;
+    const { onServerDate, idempotencyKey, timeoutMs = 20_000, ...init } = options;
     const bucket = scope(url.pathname, init.method?.toUpperCase() ?? 'GET');
     this.signal.throwIfAborted();
     init.signal?.throwIfAborted();
@@ -78,6 +79,7 @@ export class ApiClient {
         }
         throw error;
       }
+      onServerDate?.(response.headers.get('date'));
       return { response, signal, correlation };
     } catch (error) {
       if (error instanceof HttpError) throw error;

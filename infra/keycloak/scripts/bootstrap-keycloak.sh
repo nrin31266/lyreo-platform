@@ -100,25 +100,27 @@ for role in ADMIN LEARNER; do
 done
 
 kcadm update "realms/$REALM" -s bruteForceProtected=true -s revokeRefreshToken=true \
-  -s refreshTokenMaxReuse=0 -s registrationAllowed=true >/dev/null
+  -s refreshTokenMaxReuse=0 -s registrationAllowed=true -s registrationEmailAsUsername=true \
+  -s loginWithEmailAllowed=true -s duplicateEmailsAllowed=false -s loginTheme=lyreo >/dev/null
 kcadm add-roles -r "$REALM" --rname "default-roles-$REALM" --rolename LEARNER >/dev/null
 
-# Native registration supplies one display name. Keep the other installed profile rules.
-PROFILE_UPDATE=$(
-  kcadm get users/profile -r "$REALM" | python3 -c '
+# Keep the public registration profile intentionally small. Keycloak still owns
+# password confirmation and validation, while learners only provide email and a display name.
+PROFILE_UPDATE=$(kcadm get users/profile -r "$REALM" | python3 -c '
 import json, sys
 profile = json.load(sys.stdin)
-for attribute in profile["attributes"]:
-    if attribute["name"] == "lastName" and "required" in attribute:
-        del attribute["required"]
-        print(json.dumps(profile))
-        break
-'
-)
-if [[ -n "$PROFILE_UPDATE" ]]; then
-  docker exec -i "$KEYCLOAK_CONTAINER" "$KCADM" update users/profile -r "$REALM" -f - \
-    <<< "$PROFILE_UPDATE" >/dev/null
-fi
+for attribute in profile.get("attributes", []):
+    name = attribute.get("name")
+    if name in {"username", "lastName"}:
+        attribute["permissions"] = {"view": ["admin"], "edit": ["admin"]}
+    elif name == "firstName":
+        attribute["displayName"] = "Display name"
+        attribute["required"] = {"roles": ["user"]}
+    elif name == "email":
+        attribute["required"] = {"roles": ["user"]}
+print(json.dumps(profile))
+')
+docker exec -i "$KEYCLOAK_CONTAINER" "$KCADM" update users/profile -r "$REALM" -f - <<< "$PROFILE_UPDATE" >/dev/null
 
 # The realm JSON contains topology. The real local confidential secret comes from env and is
 # synchronized with Core Service by scripts/init-dev-env.sh.

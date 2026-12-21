@@ -1,8 +1,10 @@
+import { playEquippedCompletionSound } from '@/personalization/sound';
+import { NoteLink } from '@/notebook/source';
 import { RiArrowLeftLine, RiHeadphoneLine } from '@remixicon/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { HttpError } from '@/api/client';
 import { RequestError } from '@/api/request-error';
 import { useLearner } from '@/auth/gate';
@@ -81,6 +83,15 @@ function Workspace({ lesson, activityId }: { lesson: LessonDetail; activityId: s
   const data = query.error || failure ? undefined : query.data;
   const sentences = data?.sentences ?? empty;
   const { controls, ...cursor } = useTransport(sentences, player, settings.autoNext);
+  const [params] = useSearchParams();
+  const at = Number(params.get('at'));
+  const sought = useRef(0);
+  useEffect(() => {
+    if (player && data && at > 0 && at <= player.durationMs && sought.current !== at) {
+      sought.current = at;
+      player.seek(at);
+    }
+  }, [at, data, player]);
   const error = query.error || failure;
   useEffect(() => {
     if (error || settings.listen) document.dispatchEvent(new Event('lyreo:hide-context'));
@@ -95,7 +106,7 @@ function Workspace({ lesson, activityId }: { lesson: LessonDetail; activityId: s
   return <>
     <title>{lesson.title + ' · Lyreo'}</title>
     <header className="flex flex-wrap items-center justify-between gap-3">
-      <div className="min-w-0"><p className="eyebrow">{t('studio.title')}</p><h1>{lesson.title}</h1></div>
+      <div className="min-w-0"><p className="eyebrow">{t('studio.title')}</p><h1>{lesson.title}</h1>{data && <NoteLink source={"/lessons/"+lesson.id+"/activities/"+activityId+"?at="+Math.max(0, Math.floor(player?.positionMs ?? 0))} />}</div>
       <Button variant={settings.listen ? 'default' : 'outline'} aria-pressed={settings.listen}
         onClick={() => change({ ...changed, listen: !settings.listen })}>
         <RiHeadphoneLine aria-hidden />{t('studio.listen')}
@@ -146,6 +157,7 @@ function FinishWatch({ data, path, deny, ended }: {
       if (result.activityId !== data.activity.id || result.status !== 'COMPLETED') throw new HttpError(502);
       if (api.signal.aborted) return;
       mark(true);
+      playEquippedCompletionSound();
       for (const scope of ['lessons', 'progress']) void client.invalidateQueries({ queryKey: ['learner', me.id, scope] });
     } catch (reason) {
       if (denied(reason)) deny(reason);

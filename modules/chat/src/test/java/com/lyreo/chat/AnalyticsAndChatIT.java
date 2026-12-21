@@ -351,7 +351,8 @@ class AnalyticsAndChatIT {
             .andExpect(jsonPath("$.todayStudySeconds").value(90));
         mvc.perform(get("/api/v1/analytics/overview").with(learner))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.today.studySeconds").value(90));
+            .andExpect(jsonPath("$.today.studySeconds").value(90))
+            .andExpect(jsonPath("$.daily.length()").value(7));
         mvc.perform(post("/api/v1/analytics/study-time")
                 .with(learner)
                 .contentType(MediaType.APPLICATION_JSON)

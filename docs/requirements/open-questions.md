@@ -110,3 +110,38 @@ OQ-010 remains open; this decision does not extend Plus access.
 **Status:** open. Which public pages, if any, need search indexing at scale, and what rendering
 strategy would meet that need? [D-044](../DECISIONS.md#d-044--learner-web-application-2026-12-21)
 covers the learner application. Public discovery can be decided independently.
+
+## OQ-013 — Learner Shop and owned items
+
+**Status**: open. Before WEB-24–27 can ship, product and architecture owners must define the
+catalog and item types, diamond pricing and sale windows, ownership and expiry semantics, inventory
+quantities, purchase receipt and atomic wallet/ledger behavior. Core currently exposes gamification
+balance and ledger only. Do not infer purchase policy from Admin diamond adjustment.
+
+## OQ-014 — Learner support and public content ownership
+
+**Status**: open. Define the owner and HTTP contract for generic learner reports, ratings, feedback,
+attachments, ticket lifecycle, learner notifications, public help/changelog content and voluntary
+donation configuration. Until then, Learner Web may show static help and an explicitly unconfigured
+Donate state, but must not display a recipient, QR, payment method or claim a resolved ticket.
+
+## OQ-015 — Cross-client draft recovery
+
+**Status**: open. Define which open drafts are recoverable across Web, Mobile and devices, how a
+learner chooses among concurrent sessions, and which server revision is authoritative. Assessment
+sessions already support server reads by ID, so Web exposes a resume URL for Grammar and TOEIC.
+Lesson, Vocabulary, Shadowing and private notes need their owners to document equivalent contracts.
+
+### WEB-24 implementation decision (2026-12-21)
+The first vertical slice seeds three non-currency catalog items with fixed diamond prices. Purchases are learner-owned inventory quantities, recorded in `shop_purchase`, and debit the existing diamond ledger atomically using the required `Idempotency-Key`. The seed has no sale windows, stock cap, gifting, or payment gateway. Theme rental expiry and consumable semantics are implemented by the WEB-25–27 follow-up migration. Prices are illustrative until product owners close OQ-013.
+
+### WEB-26 Streak Freeze decision (2026-12-22)
+
+`streak-freeze` is a consumable. A learner may spend one item on one past UTC calendar day
+that has no study fact and sits between the two adjacent effective study days. The request
+must include `protectedDate` and a UUID `Idempotency-Key`. The server serializes by learner,
+rejects future/today, studied, duplicate, or non-bridging dates, decrements inventory and
+records an immutable `streak_freeze_use` row atomically. A retry with the same key and payload
+returns the original use. The item does not create XP, Diamonds, mission progress, or a study
+fact. Admin sale configuration, price and replacement of a broken multi-day streak remain
+under OQ-013 and are deliberately out of this slice.

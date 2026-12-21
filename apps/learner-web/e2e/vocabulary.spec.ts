@@ -22,6 +22,7 @@ test.describe('vocabulary study and practice', () => {
 
     await page.goto('/vocabulary/practice?unit=50000000-0000-0000-0000-000000000221');
     await expect(page.getByRole('heading', { name: 'Vocabulary practice' })).toBeVisible();
+    await button(page, 'Start practice').click();
     const answer = page.getByRole('textbox', { name: 'Answer' });
     await answer.fill('schedule');
     await answer.press('Enter');

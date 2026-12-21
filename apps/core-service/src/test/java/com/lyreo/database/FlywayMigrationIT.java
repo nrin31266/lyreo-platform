@@ -111,7 +111,8 @@ class FlywayMigrationIT {
     void verifiesConsolidatedBaselineMigrationsSucceeded() {
         MigrationInfo[] applied = flyway.info().applied();
 
-        assertThat(applied).hasSize(32).allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
+        assertThat(applied).hasSize(41)
+            .allSatisfy(migration -> assertThat(migration.getState()).isEqualTo(MigrationState.SUCCESS));
 
         assertThat(applied[0].getVersion().getVersion()).isEqualTo("001");
         assertThat(applied[0].getDescription()).isEqualTo("baseline schema");
@@ -158,7 +159,15 @@ class FlywayMigrationIT {
         assertThat(applied[30].getVersion().getVersion()).isEqualTo("031");
         assertThat(applied[30].getDescription()).isEqualTo("unlock catalog public");
         assertThat(applied[31].getDescription()).isEqualTo("lesson shelf organization");
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("032");
+        assertThat(applied[32].getDescription()).isEqualTo("shop catalog inventory");
+        assertThat(applied[33].getDescription()).isEqualTo("learner cosmetics and study room");
+        assertThat(applied[34].getDescription()).isEqualTo("learner notebook");
+        assertThat(applied[35].getDescription()).isEqualTo("learner feedback");
+        assertThat(applied[36].getDescription()).isEqualTo("donation settings");
+        assertThat(applied[37].getDescription()).isEqualTo("feedback workflow");
+        assertThat(applied[38].getDescription()).isEqualTo("learner cosmetic presets");
+        assertThat(applied[39].getDescription()).isEqualTo("feedback attachment");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("041");
 
         Integer tutorProvidersCount = jdbcTemplate.queryForObject("""
             SELECT COUNT(*) FROM ai_provider

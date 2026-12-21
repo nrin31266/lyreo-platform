@@ -62,6 +62,97 @@ import tools.jackson.databind.ObjectMapper;
 
 @SpringBootTest(classes = GamificationIdempotencyIT.TestConfig.class)
 class GamificationIdempotencyIT {
+    @Autowired private com.lyreo.gamification.application.ShopService shop;
+    @Autowired private com.lyreo.gamification.application.port.ShopRepository catalog;
+    @Autowired private com.lyreo.gamification.application.CosmeticService cosmetics;
+
+    private UUID funded(int amount) {
+        UUID learner = UUID.randomUUID();
+        jdbc.update("INSERT INTO app_user(id,keycloak_subject) VALUES (?,?)", learner, learner.toString());
+        context.getBean(GamificationAdminService.class).adjustDiamonds(learner, amount, "Test balance", UUID.randomUUID().toString());
+        return learner;
+    }
+
+    private UUID offer(String sku, int price, int stock) {
+        return jdbc.queryForObject("""
+            UPDATE shop_item SET active=true, starts_at=null, ends_at=null, price_diamonds=?,stock=?
+            WHERE sku=? RETURNING id
+            """, UUID.class, price, stock, sku);
+    }
+
+    @Test
+    void purchaseRetryIsAtomicAndBoundToBuyerAndQuote() throws Exception {
+        UUID learner = funded(60), key = UUID.randomUUID(), item = offer("theme-ocean",50,3);
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var first = threads.submit(() -> shop.purchase(learner,item,1,50,key));
+            var second = threads.submit(() -> shop.purchase(learner,item,1,50,key));
+            assertThat(first.get()).isEqualTo(second.get());
+            assertThat(first.get().balanceAfter()).isEqualTo(10);
+        }
+        assertThat(catalog.history(learner,null,0)).hasSize(1);
+        assertThat(cosmetics.read(learner).oceanOwned()).isTrue();
+        assertThat(catalog.inventory(learner).getFirst().quantity()).isEqualTo(1);
+        assertThat(catalog.receipt(funded(1),key)).isEmpty();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> shop.purchase(learner,item,1,51,key))
+            .isInstanceOf(IdempotencyConflictException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> shop.purchase(learner,item,1,50,UUID.randomUUID()))
+            .isInstanceOf(StateConflictException.class);
+        assertThat(jdbc.queryForObject("SELECT stock FROM shop_item WHERE id=?",Integer.class,item)).isEqualTo(2);
+        mvc.perform(get("/api/v1/admin/gamification/shop").with(auth(learner.toString(),"LEARNER")))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void purchasesCannotOverdrawOrChargeChangedOffers() throws Exception {
+        var buyer = funded(20);
+        var a = offer("theme-ocean-day",20,1);
+        var b = offer("focus-boost",15,3);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> shop.purchase(buyer,a,1,19,UUID.randomUUID()))
+            .isInstanceOf(StateConflictException.class);
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var results = List.of(a,b).stream().map(id -> threads.submit(() -> {
+                try { shop.purchase(buyer,id,1,id.equals(a)?20:15,UUID.randomUUID()); return true; }
+                catch (StateConflictException expected) { return false; }
+            })).toList();
+            assertThat(List.of(results.get(0).get(),results.get(1).get())).containsExactlyInAnyOrder(true,false);
+        }
+        assertThat(catalog.history(buyer,null,0)).hasSize(1);
+        assertThat(catalog.inventory(buyer)).hasSize(1);
+        jdbc.update("UPDATE shop_item SET ends_at=now()-interval '1 second' WHERE id=?",a);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> shop.purchase(funded(20),a,1,20,UUID.randomUUID()))
+            .isInstanceOf(StateConflictException.class);
+    }
+
+    @Test
+    void grantFailureRollsBackReceiptStockAndWallet() {
+        var buyer = funded(50);
+        var item = offer("focus-boost",5,2);
+        jdbc.update("INSERT INTO learner_inventory(learner_id,item_id,quantity) VALUES(?,?,2147483647)", buyer,item);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> shop.purchase(buyer,item,1,5,UUID.randomUUID()))
+            .isInstanceOf(org.springframework.dao.DataAccessException.class);
+        assertThat(catalog.history(buyer,null,0)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT stock FROM shop_item WHERE id=?",Integer.class,item)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT cached_balance FROM diamond_wallet WHERE learner_id=?",Integer.class,buyer)).isEqualTo(50);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM diamond_transaction WHERE learner_id=?",Integer.class,buyer)).isOne();
+    }
+
+    @Test
+    void trialCanOnlyBeConsumedOnceEvenAfterSaleCloses() throws Exception {
+        var buyer = funded(5);
+        var item = offer("focus-boost",5,1);
+        shop.purchase(buyer,item,1,5,UUID.randomUUID());
+        jdbc.update("UPDATE shop_item SET active=false WHERE id=?",item);
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var a = threads.submit(() -> cosmetics.useTrial(buyer,"trial"));
+            var b = threads.submit(() -> cosmetics.useTrial(buyer,"trial"));
+            assertThat(a.get().trialHistory()).isEqualTo(b.get().trialHistory()).hasSize(1);
+        }
+        assertThat(catalog.inventory(buyer)).isEmpty();
+        assertThat(cosmetics.read(buyer).theme().name()).isEqualTo("OCEAN");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> cosmetics.useTrial(buyer,"another"))
+            .isInstanceOf(StateConflictException.class);
+    }
+
 
     @ServiceConnection
     static final PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:18.6-alpine");

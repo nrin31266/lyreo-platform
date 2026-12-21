@@ -3,17 +3,20 @@ package com.lyreo.gamification.api;
 import com.lyreo.contracts.errors.ResourceNotFoundException;
 import com.lyreo.gamification.application.GamificationQueryService;
 import com.lyreo.gamification.application.MissionProgressService;
+import com.lyreo.gamification.application.StreakService;
 import com.lyreo.gamification.domain.AchievementDefinition;
 import com.lyreo.gamification.domain.AchievementView;
 import com.lyreo.gamification.domain.DiamondTransaction;
 import com.lyreo.gamification.domain.GamificationSummary;
 import com.lyreo.gamification.domain.MissionView;
+import com.lyreo.gamification.domain.StreakFreezeUse;
 import com.lyreo.identity.application.AppUserProvisioningService;
 import com.lyreo.platform.config.application.OperationIdempotencyService;
 import com.lyreo.platform.content.AssetStore;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,6 +35,9 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestBody;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 @Validated
 @RestController
@@ -42,12 +48,13 @@ public class GamificationController {
     private final AssetStore assets;
     private final MissionProgressService missionService;
     private final OperationIdempotencyService idempotency;
+    private final StreakService streakService;
 
     public GamificationController(
         GamificationQueryService queryService,
         AppUserProvisioningService users
     ) {
-        this(queryService, users, (AssetStore) null, (MissionProgressService) null, (OperationIdempotencyService) null);
+        this(queryService, users, (AssetStore) null, (MissionProgressService) null, (OperationIdempotencyService) null, null);
     }
 
     @Autowired
@@ -56,14 +63,16 @@ public class GamificationController {
         AppUserProvisioningService users,
         ObjectProvider<AssetStore> assetsProvider,
         ObjectProvider<MissionProgressService> missionServiceProvider,
-        ObjectProvider<OperationIdempotencyService> idempotencyProvider
+        ObjectProvider<OperationIdempotencyService> idempotencyProvider,
+        ObjectProvider<StreakService> streakServiceProvider
     ) {
         this(
             queryService,
             users,
             assetsProvider.getIfAvailable(),
             missionServiceProvider.getIfAvailable(),
-            idempotencyProvider.getIfAvailable()
+            idempotencyProvider.getIfAvailable(),
+            streakServiceProvider.getIfAvailable()
         );
     }
 
@@ -72,7 +81,7 @@ public class GamificationController {
         AppUserProvisioningService users,
         AssetStore assets
     ) {
-        this(queryService, users, assets, (MissionProgressService) null, (OperationIdempotencyService) null);
+        this(queryService, users, assets, (MissionProgressService) null, (OperationIdempotencyService) null, null);
     }
 
     public GamificationController(
@@ -82,11 +91,23 @@ public class GamificationController {
         MissionProgressService missionService,
         OperationIdempotencyService idempotency
     ) {
+        this(queryService, users, assets, missionService, idempotency, null);
+    }
+
+    public GamificationController(
+        GamificationQueryService queryService,
+        AppUserProvisioningService users,
+        AssetStore assets,
+        MissionProgressService missionService,
+        OperationIdempotencyService idempotency,
+        StreakService streakService
+    ) {
         this.queryService = queryService;
         this.users = users;
         this.assets = assets;
         this.missionService = missionService;
         this.idempotency = idempotency;
+        this.streakService = streakService;
     }
 
     @GetMapping("/summary")
@@ -97,6 +118,26 @@ public class GamificationController {
     @GetMapping("/missions")
     public List<MissionView> missions(@AuthenticationPrincipal Jwt jwt) {
         return queryService.missions(learnerId(jwt));
+    }
+
+    @PostMapping("/streak/freeze")
+    public StreakFreezeUse freeze(
+        @AuthenticationPrincipal Jwt jwt,
+        @Valid @RequestBody FreezeRequest request,
+        @RequestHeader("Idempotency-Key") UUID idempotencyKey
+    ) {
+        if (streakService == null) {
+            throw new IllegalStateException("StreakService is not configured");
+        }
+        return streakService.useFreeze(learnerId(jwt), request.protectedDate(), idempotencyKey);
+    }
+
+    @GetMapping("/streak/freezes")
+    public List<StreakFreezeUse> freezeHistory(@AuthenticationPrincipal Jwt jwt) {
+        if (streakService == null) {
+            throw new IllegalStateException("StreakService is not configured");
+        }
+        return streakService.freezeHistory(learnerId(jwt));
     }
 
     @PostMapping("/missions/{missionId}/claim")
@@ -174,6 +215,8 @@ public class GamificationController {
     private UUID learnerId(Jwt jwt) {
         return users.provision(jwt.getSubject(), jwt.getClaimAsString("email")).id();
     }
+
+    public record FreezeRequest(@NotNull LocalDate protectedDate) {}
 
     public record LedgerResponse(
         int balance,

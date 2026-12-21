@@ -1,10 +1,12 @@
 import {
   RiAwardLine as Award,
+  RiStore2Line,
   RiBookOpenLine as BookOpen,
   RiBookShelfLine as Library,
   RiDashboardLine as LayoutDashboard,
   RiEqualizerLine as Settings2,
   RiGroupLine as Users,
+  RiHeartLine as Heart,
   RiListCheck3 as ListChecks,
   RiNotification3Line as Bell,
   RiStackLine as Layers,
@@ -55,7 +57,10 @@ export const adminNavGroups: { key: string; items: AdminNavItem[] }[] = [
     items: [
       { key: "plans", icon: Crown, path: "/plans" },
       { key: "rewards", icon: Award, path: "/rewards" },
+      { key: "shop", icon: RiStore2Line, path: "/shop" },
       { key: "notifications", icon: Bell, path: "/notifications" },
+      { key: "feedback", icon: Bell, path: "/feedback" },
+      { key: "donation", icon: Heart, path: "/donation" },
     ],
   },
   {

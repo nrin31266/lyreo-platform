@@ -14,6 +14,9 @@ export function getTopic(api: ApiClient, id: string, signal?: AbortSignal) {
 export function startSession(api: ApiClient, topicId: string, mode: 'STUDY' | 'PRACTICE', limit: number) {
   return api.request<AssessmentSessionView>(`/api/v1/grammar/catalogs/topic/${encodeURIComponent(topicId)}/sessions`, { method: 'POST', idempotencyKey: crypto.randomUUID(), body: JSON.stringify({ mode, limit: Math.min(50, Math.max(1, limit)) }) });
 }
+export function getSession(api: ApiClient, sessionId: string, signal?: AbortSignal, onServerDate?: (date: string | null) => void) {
+  return api.request<AssessmentSessionView>(`/api/v1/assessment-sessions/${encodeURIComponent(sessionId)}`, { signal, onServerDate });
+}
 export function checkQuestion(api: ApiClient, sessionId: string, questionId: string, revision: number, answer: string) {
   return api.request<AssessmentCheckResponse>(`/api/v1/assessment-sessions/${encodeURIComponent(sessionId)}/questions/${encodeURIComponent(questionId)}/check`, { method: 'POST', body: JSON.stringify({ revision, answer }) });
 }

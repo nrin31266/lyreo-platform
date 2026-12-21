@@ -145,3 +145,16 @@ tính raw correct counts và publish a TOEIC completion fact; missing answers đ
 Given Full Test đủ 100 câu mỗi phần, when learner mở kết quả, then điểm quy đổi xuất hiện với nhãn
 ước tính và số câu đúng Nghe/Đọc. Điểm ETS chính thức cần nguồn đã duyệt theo
 [OQ-004](open-questions.md#oq-004--toeic-scaled-score-conversion).
+
+### Learner Web — Khôi phục phiên (WEB-30)
+
+Mở từ danh sách phiên đang làm hoặc liên kết theo ID phải tải đúng phiên của tài khoản
+và đúng môn từ [Assessment](../architecture/http-api-contract.md). Khôi phục chế độ, đáp án,
+revision, phản hồi đã kiểm tra và kết quả từ Core. STUDY chỉ xác nhận từng đáp án khi kiểm tra
+hoặc nộp. Các chế độ khác tự lưu toàn bộ đáp án. Xung đột dừng ghi và giữ bản cục bộ
+trong trang cho đến khi người học xác nhận tải lại. Phiên đã nộp hoặc hết hạn chỉ cho xem.
+
+FULL_TEST tính thời hạn từ thời điểm tạo phiên cộng thời lượng nghe và đọc đã ghim,
+giới hạn bởi hạn nháp. Dùng thời gian phản hồi HTTP của Core và đồng hồ đơn điệu,
+không cộng thêm giờ khi mở lại. Không cho làm tiếp nếu thiếu dữ liệu thời gian.
+Hết giờ thi khi nháp vẫn còn hiệu lực thì nộp một lần với đáp án cuối và revision hiện có.

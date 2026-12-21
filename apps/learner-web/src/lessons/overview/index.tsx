@@ -98,6 +98,9 @@ function Summary({ detail, requested, preview, deny }: {
           <Link to={'/lessons/' + detail.id + '/activities/' + item.id}>{t(item.activityType === 'WATCH' ? 'lessonDetail.WATCH' : item.activityType === 'DICTATION' ? 'lessonDetail.DICTATION' : 'lessonDetail.SHADOWING')}</Link>
         </Button>)}
         <SaveLesson lessonId={detail.id} />
+        <Button variant="outline" asChild>
+          <Link to={`/feedback?type=LESSON&id=${detail.id}&revision=${detail.revision}`}>{t('tickets.link')}</Link>
+        </Button>
       </div>
     </header>
     <section className="space-y-3">
@@ -130,6 +133,9 @@ function Summary({ detail, requested, preview, deny }: {
             <RiFlagLine aria-hidden />{t(reported.includes(s.id) ? 'lessonDetail.reported' :
               sending === s.id ? 'lessonDetail.sending' : 'lessonDetail.report', { number: i + 1 })}
           </Button>}
+          <Link className="underline" to={`/feedback?type=SENTENCE&id=${s.id}&revision=${detail.revision}`}>
+            {t('tickets.report', { number: i + 1 })}
+          </Link>
           {failure?.id === s.id && <RequestError error={failure.reason} retry={() => void report(s.id)} />}
         </li>)}
       </ol>

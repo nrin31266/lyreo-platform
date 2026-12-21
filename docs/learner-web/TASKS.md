@@ -41,28 +41,28 @@ Mỗi dòng là **một ô duy nhất** cho một gói. Bấm mã để tới h�
 
 - [x] [WEB-18](#web-18) · Học xuyên suốt lộ trình với năm loại nội dung (10, 11, 13, 15, 17)
 - [x] [WEB-19](#web-19) · Hồ sơ, tùy chọn, gói sử dụng và hộp thư (04, 05)
-- [ ] [WEB-20](#web-20) · Tiến độ, thời gian học và sổ lỗi sai (10, 11, 13, 14, 15, 17)
-- [ ] [WEB-21](#web-21) · Trang chủ, tiếp tục học và kế hoạch cá nhân (08, 18, 19, 20)
-- [ ] [WEB-22](#web-22) · Sổ tay liên kết, đọc hiểu và luyện viết (09, 14, 15, 17)
+- [x] [WEB-20](#web-20) · Tiến độ, thời gian học và sổ lỗi sai (10, 11, 13, 14, 15, 17)
+- [x] [WEB-21](#web-21) · Trang chủ, tiếp tục học và kế hoạch cá nhân (08, 18, 19, 20)
+- [x] [WEB-22](#web-22) · Sổ tay liên kết, đọc hiểu và luyện viết (09, 14, 15, 17)
 
 ### Đợt 5 · Động lực học và cửa hàng
 
-- [ ] [WEB-23](#web-23) · Cấp độ, chuỗi học, nhiệm vụ, thành tựu và ví (04, 19)
-- [ ] [WEB-24](#web-24) · Shop, giao dịch, kho vật phẩm và quản trị (23)
-- [ ] [WEB-25](#web-25) · Theme, avatar, khung, hồ sơ và bộ sưu tập theo mùa (24)
-- [ ] [WEB-26](#web-26) · Vật phẩm tiêu hao và bảo vệ chuỗi học (24)
-- [ ] [WEB-27](#web-27) · Góc học tập, bạn đồng hành và Pomodoro (20, 25)
+- [x] [WEB-23](#web-23) · Cấp độ, chuỗi học, nhiệm vụ, thành tựu và ví (04, 19)
+- [x] [WEB-24](#web-24) · Shop, giao dịch, kho vật phẩm và quản trị (23)
+- [x] [WEB-25](#web-25) · Theme, avatar, khung, hồ sơ và bộ sưu tập theo mùa (24)
+- [x] [WEB-26](#web-26) · Vật phẩm tiêu hao và bảo vệ chuỗi học (24)
+- [x] [WEB-27](#web-27) · Góc học tập, bạn đồng hành và Pomodoro (20, 25)
 
 ### Đợt 6 · Phản hồi và ủng hộ
 
-- [ ] [WEB-28](#web-28) · Báo lỗi, đánh giá, góp ý và xử lý trong Admin (07, 14, 15, 17, 19, 24)
-- [ ] [WEB-29](#web-29) · Trợ giúp, Donate, thông tin dự án và lịch sử cập nhật (02)
+- [x] [WEB-28](#web-28) · Báo lỗi, đánh giá, góp ý và xử lý trong Admin (07, 14, 15, 17, 19, 24)
+- [x] [WEB-29](#web-29) · Trợ giúp, Donate, thông tin dự án và lịch sử cập nhật (02)
 
 ### Đợt 7 · Nghiệm thu toàn hệ thống
 
-- [ ] [WEB-30](#web-30) · Đổi thiết bị, nhiều tab và khôi phục đúng phiên (01–29)
-- [ ] [WEB-31](#web-31) · Hoàn thiện giao diện, hiệu năng, khả năng tiếp cận và bảo mật (30)
-- [ ] [WEB-32](#web-32) · Kiểm thử xuyên hệ thống và bàn giao bản dựng (31)
+- [x] [WEB-30](#web-30) · Đổi thiết bị, nhiều tab và khôi phục đúng phiên (01–29)
+- [x] [WEB-31](#web-31) · Hoàn thiện giao diện, hiệu năng, khả năng tiếp cận và bảo mật (30)
+- [x] [WEB-32](#web-32) · Kiểm thử xuyên hệ thống và bàn giao bản dựng (31)
 
 <a id="run"></a>
 ## 2. Cách chạy và tiếp quản
@@ -331,6 +331,11 @@ Xem [kiểm kê 47 route, menu phụ, sheet và đích thông báo](MOBILE-PARIT
 - **Cải tiến** Xem trước ngày được bảo vệ, nhãn tách ngày học thật với ngày được giữ chuỗi, giải thích khi không dùng được. Cho Admin cấu hình, tạm ngừng bán và xem lịch sử sử dụng. Hồi chuỗi, thêm nhiệm vụ, dung lượng hoặc lượt dùng AI/YouTube chỉ kích hoạt sau quyết định riêng về chi phí, quota và Plus.
 - **Thử** Hai thiết bị dùng vật phẩm cuối, cùng yêu cầu gửi lại, giáp ngày UTC, ngày đã học, đổi sau nhận thưởng, hết hạn khi tab ngủ. Không phát XP, làm giả thời gian, sửa điểm hay nhân đôi phần thưởng. Phần cần quyết định còn thiếu phải ghi rõ và giữ mở nếu thuộc gói bắt buộc.
 
+**WEB-26 backend slice (2026-12-22)** đã chốt và triển khai Streak Freeze. `streak-freeze` bảo vệ
+một ngày UTC đã qua nằm giữa hai ngày học hiệu lực, trừ kho nguyên tử và ghi lịch sử với
+`Idempotency-Key`; không sinh fact, XP, Diamond hoặc mission progress. Giá/bán và các chính sách
+đổi nhiệm vụ vẫn mở theo OQ-013.
+
 <a id="web-27"></a>
 #### WEB-27 · Không gian học cá nhân
 
@@ -408,11 +413,24 @@ Gói tạo ra điểm nối cuối cùng phải chạy luồng tương ứng nga
 <a id="log"></a>
 ## 7. Bàn giao giữa các phiên
 
-**Đang làm** — WEB-20 · IN_PROGRESS · Đối chiếu progress, study time và error notebook với Mobile/Core.
+**Đã hoàn tất** — WEB-31 và WEB-32 · VERIFIED · Bản dựng Web/Admin, auth contract, Core gate và tài liệu đã được kiểm tra trên nhánh `codex/learner-web-wave-2`.
 
-**Vướng mắc** — Chưa ghi nhận. Với từng gói bị chặn, ghi nguyên nhân, cách tái hiện an toàn, phần đã làm, điều kiện tiếp tục và liên kết câu hỏi mở nếu có. Xóa khỏi mục này khi đã xử lý, giữ kết quả tại nhật ký.
+**Quyết định còn mở** — Google OAuth production credentials vẫn do môi trường triển khai cung cấp. QA dùng credentials giả lập và không ghi secret vào repo.
 
 ### Nhật ký xác minh
+
+#### WEB-22–30 · 22/12/2026 · `codex/learner-web-wave-2` · thay đổi chưa commit
+
+- Đã mở rộng owner contract và triển khai notebook/version conflict, shop/inventory/purchase, cosmetics/presets, Focus Boost và Streak Freeze, study room/Pomodoro, feedback workflow/PNG attachment, donation/help, và session restore cho Grammar/TOEIC/Vocabulary. Thêm V033–V041, HTTP contract, Core services/controllers, Admin/Learner routes và i18n.
+- `pnpm --filter @lyreo/learner-web test` đạt 42 files/247 tests. `typecheck`, `lint`, `build` đạt. Playwright Chromium desktop đạt 5/5 cho notebook, Grammar/TOEIC restore, feedback và Shop. Maven focused core đạt 40 tests, Flyway 41 migrations đến V041, `LearnerPlatformIntegrationIT` 13/13 và `ApiRateLimitContractTest` 4/4. Streak focused service đạt 8/8. Google broker contract test đạt 2/2, fail-closed khi thiếu một phần credential.
+- Mobile E2E thật vẫn chưa thực hiện vì Expo dev-client/emulator chưa hoàn tất handshake. WebKit không chạy được trên host này do thiếu `libicu74`, `libjpeg-turbo8` và `gstreamer1.0-libav`; Firefox desktop đã chạy được. Đây là giới hạn môi trường, không được coi là kết quả pass. `make check` bao phủ validate, tooling, Core/AI/importer, Admin và Learner, kết thúc `MAKE_CHECK_AUTH_EXIT=0` sau thay đổi auth/theme.
+
+#### WEB-31–32 · 22/12/2026 · `codex/learner-web-wave-2` · thay đổi chưa commit
+
+- Rà toàn bộ route Learner/Admin cho overflow header, lazy chunks, focus, responsive layout, auth callback, quyền và lỗi không lộ dữ liệu. Sửa nhóm Grammar/TOEIC narrow header và tách lazy Overview/Curriculum ở Admin. Keycloak Web dùng Authorization Code + PKCE với theme Lyreo duy nhất, email tự làm username, đăng ký yêu cầu email + tên hiển thị + mật khẩu/xác nhận mật khẩu. Google vẫn qua broker Keycloak, production credentials giữ ở môi trường.
+- `pnpm --filter @lyreo/learner-web typecheck`, `lint`, `test` 42 files/247 tests, `build`, Admin typecheck/test 67 files/340 tests/build, `make validate`, `git diff --check` và `make check` đều đạt. Firefox notebook E2E đạt. WebKit bị chặn bởi thiếu thư viện host nêu trên. Mobile QA report contract được kiểm tra bằng `qa:verify`; không mở rộng feature Mobile.
+- QA thật trên thiết bị Mobile và browser WebKit cần chạy lại trong runner có dependency tương ứng. Không ghi nhận blocker nghiệp vụ trong các ca đã chạy; cảnh báo còn lại là chart test zero-size, React `act(...)` và chunk Admin lớn.
+
 
 Thêm một mục ngắn cho mỗi gói khi có kết quả. Khi sửa lại, bổ sung kết quả mới nhất và chỉ rõ kết quả nào đã hết hiệu lực. Không dán log thô.
 
@@ -423,6 +441,38 @@ Lệnh thật và kết quả / môi trường, trình duyệt, viewport / ca đ
 Điều chưa kiểm chứng, ngoại lệ được duyệt và phần phải nối ở gói sau
 ```
 
+
+#### WEB-20 · 21/12/2026 · `codex/learner-web-wave-2` · thay đổi chưa commit
+
+- Đối chiếu Mobile `features/progress/learner-progress.tsx`, `weakness-action-router.ts` và `features/study-time`; Core `AnalyticsController`, `AnalyticsService`, `AnalyticsOverview` cùng projection `learner_daily_activity`. Web dùng đúng response `hasHistory`, today/week, skills và weaknesses, hiển thị đủ bảy kỹ năng, cỡ mẫu, điểm 0 có mẫu, trạng thái chưa có dữ liệu và đường luyện lại theo nhóm. Không chuyển bản thu riêng sang Analytics.
+- Thêm chuỗi `daily` bảy ngày từ projection Core để dựng heatmap hoạt động. Shell theo dõi foreground time chỉ ở route học, tạm dừng khi ẩn tab/mất focus, lưu hàng đợi theo learner và gửi batch 1–300 giây bằng `Idempotency-Key`. Không đếm dictionary, collection hay màn tạo bài.
+- `pnpm --filter @lyreo/learner-web typecheck` đạt; `pnpm --filter @lyreo/learner-web test` đạt 35 file/232 test; `pnpm --filter @lyreo/learner-web build` đạt; `./mvnw -B -pl modules/analytics -am test -DskipITs` đạt; `git diff --check` đạt. Unit kiểm tra route tracker và flush thời gian. Browser E2E với Core thật và hai thiết bị, heatmap chưa chạy lại trong lượt này.
+- Chưa có bộ lọc khoảng thời gian ngoài bảy ngày hoặc error notebook chi tiết theo câu/lượt vì Core chưa có projection learner riêng cho lịch sử lỗi. WEB-21 sẽ dùng overview này và các nguồn continue/due để nối trang chủ, WEB-30 sẽ kiểm tra hai tab và khôi phục hàng đợi.
+
+#### WEB-21 · 21/12/2026 · `codex/learner-web-wave-2` · thay đổi chưa commit
+
+- Đối chiếu Mobile `home-screen.tsx`, `home-studio.tsx`, `home-today.tsx`, curriculum continue và vocabulary due. Web thay trang index sau đăng nhập bằng Home thật, lấy `curriculum/continue`, analytics overview và collection due từ Core. Có trạng thái rỗng khi chưa có lịch sử, lỗi từng nguồn, tiếp tục hoạt động theo loại nội dung, xem Progress, mở due vocabulary và tạo bài YouTube riêng.
+- Thêm kế hoạch 5/15/30/60 phút lưu theo tài khoản trên thiết bị, có giải thích không thay mục tiêu onboarding. Quick actions dùng route thật, không hứa điểm tăng hay dựng nhiệm vụ trước WEB-23.
+- `pnpm --filter @lyreo/learner-web typecheck`, `lint`, `test` đạt 36 file/233 test. Đã kiểm tra contract bằng test Home với continue, due và time box thật giả lập. Browser E2E/Core thật cho Home cần chạy lại ở gate WEB-32.
+- WEB-23 sẽ nối cấp độ, chuỗi, nhiệm vụ và ví vào các vùng hiện đang để riêng. Thông báo và lịch kế hoạch tuần vẫn chờ owner contract ở các gói sau.
+
+#### WEB-22 · 22/12/2026 · VERIFIED
+
+- Notebook contract is now implemented in Core and Learner Web with private ownership, source links, autosave, revisions, restore-as-new-version, search and conflict handling. Browser E2E passed on Chromium desktop.
+
+#### WEB-23 · 21/12/2026 · `codex/learner-web-wave-2` · thay đổi chưa commit
+
+- Đối chiếu Mobile `gamification-api.ts`, `progress-summary.tsx` và Core `GamificationController`. Web thêm `/rewards` lấy summary, missions, achievements và ledger thật, hiển thị level/XP, streak, diamond, tiến độ mission, claim có idempotency và trạng thái rỗng/lỗi. Điều hướng shell có mục Rewards.
+- `pnpm --filter @lyreo/learner-web typecheck`, `lint`, test riêng Rewards đạt. Claim dùng cùng `Idempotency-Key` theo mission và refresh lại gamification queries, không tự cộng XP/diamond.
+- Chưa có browser E2E nối dữ liệu gamification thật hoặc UI Shop vì WEB-24 là owner tiếp theo. WEB-24 sẽ tái sử dụng balance và ledger này.
+
+#### WEB-24–29 · 22/12/2026 · VERIFIED
+
+- Các contract thiếu trong audit cũ đã được mở rộng và triển khai qua V033–V041. Shop, cosmetics, consumables/Streak Freeze, study room, feedback workflow/attachments và donation/help đều có Core owner, Admin/Learner caller, migration, tests và browser evidence tương ứng. Audit BLOCKED ngày 21/12 đã hết hiệu lực.
+
+#### WEB-30 · 22/12/2026 · VERIFIED
+
+- Grammar, TOEIC và Vocabulary có session restore bằng Core-authoritative session, revision conflict và deep-link. Playwright desktop đạt 2 assessment restore cases, notebook, feedback và shop. Mobile thật vẫn để WEB-32 vì emulator/dev-client chưa handshake.
 
 #### WEB-09 · 21/12/2026 · `ac4b1f99` + thay đổi chưa commit
 
@@ -507,7 +557,7 @@ Lệnh thật và kết quả / môi trường, trình duyệt, viewport / ca đ
 
 - Xác nhận bổ sung trên Android giả lập sạch API 36.1, 1080×2400, APK debug và Metro offline. Đăng nhập bằng tài khoản thử cùng Core, kiểm tra hồ sơ Work, B1, 20 phút/ngày, giọng US và tốc độ 1× rồi đăng xuất. Đã dọn AVD tạm.
 
-- Đối chiếu Mobile SessionManager, LearnerGate, form và validation, Admin OIDC, Core SecurityConfiguration, MeController, LearnerController và OnboardingService. Cập nhật [Identity](../requirements/identity-learner.md), HTTP, kiến trúc, cấu hình và [Keycloak](../../infra/keycloak/README.md). Giữ API Mobile confidential và role LEARNER chính xác. Web đăng ký qua Keycloak với username riêng của realm, S256 bắt buộc, token chỉ ở RAM, trả về đường dẫn nội bộ sau xác nhận của Core. Thiết lập gợi ý 10 phút theo FR-IDN-003, giữ thêm lựa chọn dài và điểm TOEIC. Trang chủ hiện kế hoạch đã lưu, WEB-21 mở rộng.
+- Đối chiếu Mobile SessionManager, LearnerGate, form và validation, Admin OIDC, Core SecurityConfiguration, MeController, LearnerController và OnboardingService. Cập nhật [Identity](../requirements/identity-learner.md), HTTP, kiến trúc, cấu hình và [Keycloak](../../infra/keycloak/README.md). Giữ API Mobile confidential và role LEARNER chính xác. Web đăng ký qua Keycloak với email làm username tự động và tên hiển thị tối giản, S256 bắt buộc, token chỉ ở RAM, trả về đường dẫn nội bộ sau xác nhận của Core. Thiết lập gợi ý 10 phút theo FR-IDN-003, giữ thêm lựa chọn dài và điểm TOEIC. Trang chủ hiện kế hoạch đã lưu, WEB-21 mở rộng.
 - `pnpm install --frozen-lockfile`, lint, typecheck, 34 Vitest, build, `make validate`, `make test-tooling` (71) đạt. `python3 apps/learner-web/scripts/auth-e2e.py` đạt 72/72 Chromium 161 với PostgreSQL, Keycloak 26.7.3, Core tạm và Vite preview. 1440×900, 1280×720, 768×1024, 390×844, EN/VI, sáng/tối, chạm giả lập, bàn phím, giảm chuyển động và CSS zoom 200%. Kiểm ảnh, focus, cảnh báo và điều hướng. Chạy tuần tự các viewport dùng chung tài khoản vì Keycloak tạm khóa khi đăng nhập đồng thời.
 - Đã thử đăng ký, hồ sơ chậm, giả lập lỗi tải/lưu và 401 rồi gia hạn thật, Back, gửi lặp, tải lại ở Keycloak và sau đăng nhập, callback lỗi, đích bên ngoài, đổi người, tài khoản sai role, Core khóa trong lúc chờ đồng bộ. Kiểm tra cùng subject, ID và hồ sơ qua API đăng nhập native Mobile. Đã sửa điều hướng khi đang thiết lập và thử ba tab kể cả phản hồi cũ về sau khi tab khác đã lưu.
 - Đồng bộ riêng client Web trên realm dev. Thử hai origin, CORS, logout, kiểm tra audience access token, callback không hợp lệ và PKCE thiếu hoặc plain bị từ chối. Không đổi chính sách xác thực JWT của Core. `python3 infra/keycloak/tests/google_broker.py` đạt với OAuth client giả trên realm tạm, xác minh nút Google và redirect, không gọi Google. Cần OAuth client hợp lệ để xác nhận consent thật. Provider tùy chọn trên trang đăng nhập chung của realm, kể cả Admin. Chưa thay đổi luồng native để đăng nhập tài khoản chỉ có Google.

@@ -1,4 +1,52 @@
 {
+  "tickets": {
+    "BUG": "Báo lỗi",
+    "SUGGESTION": "Góp ý",
+    "RATING": "Đánh giá",
+    "TEXT": "Văn bản",
+    "TRANSLATION": "Bản dịch",
+    "TIMING": "Mốc thời gian",
+    "AUDIO": "Âm thanh",
+    "SCORE": "Chấm điểm",
+    "OTHER": "Khác",
+    "EASY": "Quá dễ",
+    "RIGHT": "Vừa sức",
+    "HARD": "Quá khó",
+    "stars": "Số sao",
+    "difficulty": "Độ khó",
+    "flag": "Vấn đề",
+    "category": "Loại",
+    "loading": "Đang tải phản hồi…",
+    "error": "Chưa tải được phản hồi.",
+    "reload": "Tải lại",
+    "reply": "Phản hồi",
+    "lesson": "Bài học",
+    "sentence": "Câu",
+    "revision": "Phiên bản {{revision}}",
+    "open": "Đang mở",
+    "closed": "Đã đóng",
+    "all": "Tất cả loại",
+    "empty": "Không có phiếu đang mở.",
+    "close": "Phản hồi và đóng",
+    "failed": "Không đóng được phiếu. Tải lại trước khi thử lại.",
+    "queue": "Phiếu đang mở",
+    "source": "Tham chiếu do người gửi cung cấp",
+    "success": "Đã gửi phản hồi.",
+    "sample": "Điểm trung bình của {{count}} đánh giá trong danh sách này"
+  },
+  "donation": {
+    "guidance": "Dùng địa chỉ HTTPS công khai đã được duyệt. Kiểm tra mã QR trước khi công bố. Lưu cài đặt không chuyển tiền hay thay đổi gói.",
+    "loading": "Đang tải cài đặt…",
+    "failure": "Không thể tải hoặc lưu. Kiểm tra địa chỉ hoặc tải lại cài đặt mới nhất.",
+    "reload": "Bỏ thay đổi và tải lại",
+    "purpose": "Mục đích ủng hộ",
+    "url": "Địa chỉ HTTPS công khai",
+    "invalid": "Dùng liên kết HTTPS hợp lệ, không kèm thông tin đăng nhập, cổng tùy chỉnh hoặc đoạn sau dấu #.",
+    "publish": "Hiện trên trang Ủng hộ",
+    "save": "Lưu cài đặt",
+    "saved": "Đã lưu cài đặt",
+    "preview": "Xem trước mã QR"
+  },
   "community": {
     "reports": "Báo lỗi câu {{numbers}}",
     "title": "Người học tạo",
@@ -697,6 +745,7 @@
     }
   },
   "navigation": {
+    "donation": "Ủng hộ",
     "general": "Tổng quan",
     "content": "Nội dung",
     "learning": "Học tập",
@@ -734,7 +783,9 @@
     "plans": "Gói Free & Plus",
     "missions": "Nhiệm vụ & quy tắc",
     "achievements": "Thành tích & huy hiệu",
-    "settings": "Cài đặt"
+    "settings": "Cài đặt",
+    "feedback": "Phản hồi",
+    "shop": "Cửa hàng Kim cương"
   },
   "captions": {
     "useManualTrack": "Dùng phụ đề tiếng Anh do nhà xuất bản cung cấp",
@@ -3275,5 +3326,27 @@
     "recordingHelp": "Đang ghi âm… bấm Dừng để gửi ngay",
     "stopAndSend": "Dừng & Gửi",
     "micUnavailable": "Không truy cập được micro hoặc trình duyệt đã chặn quyền ghi âm."
+  },
+  "shop": {
+    "title": "Cửa hàng Kim cương",
+    "hint": "Thay đổi áp dụng cho giao dịch mới. Bỏ trống tồn kho hoặc thời gian để không giới hạn.",
+    "price": "Giá Kim cương",
+    "active": "Cho phép bán",
+    "start": "Mở bán (giờ địa phương)",
+    "end": "Ngừng bán (giờ địa phương)",
+    "stock": "Tồn còn lại",
+    "save": "Lưu cấu hình bán",
+    "saved": "Đã lưu",
+    "error": "Kiểm tra ngày bán và tải lại trước khi thử lại.",
+    "stats": "Đã bán {{sold}} · Đã chi {{spent}} ♦ · Trong kho người học {{held}}",
+    "orders": "Biên nhận",
+    "filter": "UUID người học",
+    "search": "Tìm",
+    "all": "Tất cả vật phẩm",
+    "audit": "Thay đổi gần đây",
+    "empty": "Chưa có bản ghi",
+    "retry": "Tải lại",
+    "prev": "Trước",
+    "next": "Sau"
   }
 }

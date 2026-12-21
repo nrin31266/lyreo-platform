@@ -221,3 +221,13 @@ Lưu nghĩa vào bộ rồi mở lại phải thấy đúng nghĩa và nguồn c
 
 Given scheduler implementation thay đổi có migration được duyệt, when application schedules, then
 domain port/contract  giữ ổn định và existing learner state được xử lý theo migration plan.
+
+### FR-VOC-NOTE — Sổ tay cá nhân
+
+Vocabulary lưu ghi chú, bài đọc cá nhân và các phiên bản bài viết riêng theo tài khoản.
+Mỗi lần lưu phải dựa trên phiên bản hiện hành. Khôi phục tạo phiên bản mới và giữ lịch sử.
+Thư mục và thẻ là văn bản riêng. Liên kết chỉ lưu định danh nguồn và vị trí học, không sao
+chép nội dung, đáp án hay cấp quyền. Mở lại luôn dùng kiểm tra quyền ở nguồn.
+Người học có thể tra và lưu nghĩa qua luồng Lexicon hiện có. Tốc độ đọc và tô từ đã biết
+chỉ phục vụ tự kiểm tra trong phiên, không thay đổi SRS, điểm, XP hay gửi nội dung tới AI.
+Xem [HTTP](../architecture/http-api-contract.md#learner-notebook-web-22).

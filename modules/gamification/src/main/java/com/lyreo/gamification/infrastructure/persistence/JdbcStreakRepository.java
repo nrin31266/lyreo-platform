@@ -2,10 +2,12 @@ package com.lyreo.gamification.infrastructure.persistence;
 
 import com.lyreo.gamification.application.port.StreakRepository;
 import com.lyreo.gamification.domain.LearnerStreak;
+import com.lyreo.gamification.domain.StreakFreezeUse;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 
@@ -113,5 +115,106 @@ public final class JdbcStreakRepository implements StreakRepository {
                 );
             }
         ).stream().findFirst().orElseGet(() -> LearnerStreak.empty(learnerId));
+    }
+
+    @Override
+    public List<LocalDate> listProtectedDates(UUID learnerId) {
+        return jdbc.query(
+            """
+            SELECT protected_date FROM streak_freeze_use
+            WHERE learner_id = :learnerId ORDER BY protected_date ASC
+            """,
+            Map.of("learnerId", learnerId),
+            (rs, rowNum) -> rs.getDate("protected_date").toLocalDate()
+        );
+    }
+
+    @Override
+    public Optional<StreakFreezeUse> findFreezeUse(UUID learnerId, UUID idempotencyKey) {
+        return jdbc.query(
+            """
+            SELECT id, learner_id, protected_date, idempotency_key, remaining_quantity, used_at
+            FROM streak_freeze_use
+            WHERE learner_id = :learnerId AND idempotency_key = :idempotencyKey
+            """,
+            Map.of("learnerId", learnerId, "idempotencyKey", idempotencyKey),
+            JdbcStreakRepository::freezeUse
+        ).stream().findFirst();
+    }
+
+    @Override
+    public StreakFreezeUse consumeFreeze(UUID learnerId, LocalDate protectedDate, UUID idempotencyKey) {
+        var existing = findFreezeUse(learnerId, idempotencyKey);
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        var inventory = jdbc.query(
+            """
+            SELECT i.quantity FROM learner_inventory i
+            JOIN shop_item s ON s.id = i.item_id
+            WHERE i.learner_id = :learnerId AND s.sku = 'streak-freeze'
+              AND i.quantity > 0 AND (i.expires_at IS NULL OR i.expires_at > clock_timestamp())
+            FOR UPDATE OF i
+            """,
+            Map.of("learnerId", learnerId),
+            (rs, rowNum) -> rs.getInt("quantity")
+        ).stream().findFirst().orElseThrow(() ->
+            new com.lyreo.contracts.errors.StateConflictException("No streak freeze item available"));
+        int remaining = inventory - 1;
+        if (remaining == 0) {
+            jdbc.update(
+                "DELETE FROM learner_inventory WHERE learner_id = :learnerId AND item_id = " +
+                    "(SELECT id FROM shop_item WHERE sku = 'streak-freeze')",
+                Map.of("learnerId", learnerId)
+            );
+        } else {
+            jdbc.update(
+                """
+                UPDATE learner_inventory SET quantity = :remaining
+                WHERE learner_id = :learnerId AND item_id =
+                    (SELECT id FROM shop_item WHERE sku = 'streak-freeze')
+                """,
+                Map.of("learnerId", learnerId, "remaining", remaining)
+            );
+        }
+        UUID id = UUID.randomUUID();
+        return jdbc.queryForObject(
+            """
+            INSERT INTO streak_freeze_use(id, learner_id, protected_date, idempotency_key, remaining_quantity)
+            VALUES (:id, :learnerId, :protectedDate, :idempotencyKey, :remaining)
+            RETURNING id, learner_id, protected_date, idempotency_key, remaining_quantity, used_at
+            """,
+            Map.of(
+                "id", id,
+                "learnerId", learnerId,
+                "protectedDate", Date.valueOf(protectedDate),
+                "idempotencyKey", idempotencyKey,
+                "remaining", remaining
+            ),
+            JdbcStreakRepository::freezeUse
+        );
+    }
+
+    @Override
+    public List<StreakFreezeUse> listFreezeUses(UUID learnerId) {
+        return jdbc.query(
+            """
+            SELECT id, learner_id, protected_date, idempotency_key, remaining_quantity, used_at
+            FROM streak_freeze_use WHERE learner_id = :learnerId ORDER BY used_at DESC, id DESC
+            """,
+            Map.of("learnerId", learnerId),
+            JdbcStreakRepository::freezeUse
+        );
+    }
+
+    private static StreakFreezeUse freezeUse(java.sql.ResultSet rs, int rowNum) throws java.sql.SQLException {
+        return new StreakFreezeUse(
+            rs.getObject("id", UUID.class),
+            rs.getObject("learner_id", UUID.class),
+            rs.getDate("protected_date").toLocalDate(),
+            rs.getObject("idempotency_key", UUID.class),
+            rs.getInt("remaining_quantity"),
+            rs.getTimestamp("used_at").toInstant()
+        );
     }
 }

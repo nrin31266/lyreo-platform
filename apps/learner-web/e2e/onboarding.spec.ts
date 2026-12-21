@@ -48,10 +48,11 @@ test('register, retry onboarding, sync another tab and read the saved plan after
   // Do not enter credentials if either the registration page or its submission target is remote.
   expect(new URL(page.url()).origin).toBe(issuer);
   expect(await form.evaluate(element => new URL((element as HTMLFormElement).action).origin)).toBe(issuer);
-  const username = `test-${randomUUID()}`;
-  await form.locator('#username').fill(username);
+  const email = `test-${randomUUID()}@example.invalid`;
   await form.locator('#firstName').fill('Learner');
-  await form.locator('#email').fill(`${username}@example.invalid`);
+  await form.locator('#email').fill(email);
+  await expect(form.locator('#username')).toHaveCount(0);
+  await expect(form.locator('input:visible')).toHaveCount(4); // email, display name, password and confirmation
   // Keep the disposable secret inside the form, outside Playwright arguments and logs.
   await form.evaluate((element, expectedOrigin) => {
     if (location.origin !== expectedOrigin) throw new Error('Unexpected registration origin');

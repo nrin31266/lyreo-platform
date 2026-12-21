@@ -1,6 +1,7 @@
 import {
+  RiStore2Line, RiNotification3Line,
   RiFullscreenExitLine, RiFullscreenLine, RiGlobalLine, RiKeyboardLine, RiMenuFoldLine,
-  RiVideoLine, RiBook2Line, RiHeadphoneLine, RiLoginBoxLine, RiLogoutBoxLine, RiBookOpenLine, RiPieChartLine, RiHomeLine, RiMenuLine, RiMenuUnfoldLine, RiPaletteLine, RiSearchLine, RiUser3Line, RiWifiLine, RiBookmarkLine,
+  RiVideoLine, RiBook2Line, RiHeadphoneLine, RiLoginBoxLine, RiLogoutBoxLine, RiBookOpenLine, RiPieChartLine, RiHomeLine, RiMenuLine, RiMenuUnfoldLine, RiPaletteLine, RiSearchLine, RiUser3Line, RiWifiLine, RiBookmarkLine, RiTrophyLine,
 } from '@remixicon/react';
 import { Command } from 'cmdk';
 import { DropdownMenu } from 'radix-ui';
@@ -16,6 +17,9 @@ import { SessionGate } from '@/auth/gate';
 import { useSession, logout } from '@/auth/session';
 import { changeLocale } from '@/i18n';
 import { RestoreNavigation } from './restore';
+import { isStudyRoute, useStudyTimeTracker } from '@/progress/study-time';
+import { ProfileDecoration } from '@/personalization/profile-cosmetic';
+import { CosmeticThemeSync } from '@/personalization/cosmetics';
 import './shell.css';
 
 const publicLinks = [
@@ -23,6 +27,7 @@ const publicLinks = [
   { label: 'nav.display', path: '/settings/display', icon: RiPaletteLine },
   { label: 'nav.shortcuts', path: '/help/shortcuts', icon: RiKeyboardLine },
   { label: 'nav.connection', path: '/help/connection', icon: RiWifiLine },
+  { label: 'nav.help', path: '/help', icon: RiBookOpenLine },
 ] as const;
 
 const learnerLinks = [
@@ -31,11 +36,16 @@ const learnerLinks = [
   { label: 'grammar.title', path: '/grammar', icon: RiBookOpenLine },
   { label: 'toeic.title', path: '/toeic', icon: RiPieChartLine },
   { label: 'vocabularyCollections.title', path: '/vocabulary/collections', icon: RiBookmarkLine },
+  { label: 'notebook.title', path: '/notebook', icon: RiBookmarkLine },
   { label: 'request.study', path: '/settings/study', icon: RiBookOpenLine },
   { label: 'media.title', path: '/settings/audio', icon: RiHeadphoneLine },
   { label: 'request.plan', path: '/account/entitlements', icon: RiPieChartLine },
   { label: 'account.title', path: '/account', icon: RiUser3Line },
-  { label: 'progress.title', path: '/progress', icon: RiPieChartLine },
+  { label: 'inbox.title', path: '/notifications', icon: RiNotification3Line },
+  { label: 'progress.pageTitle', path: '/progress', icon: RiPieChartLine },
+  { label: 'rewardsWeb.title', path: '/rewards', icon: RiTrophyLine },
+  { label: 'shop.title', path: '/shop', icon: RiStore2Line },
+  { label: 'personalization.title', path: '/personalization', icon: RiPaletteLine },
 ] as const;
 
 function useDestinations() {
@@ -66,13 +76,13 @@ function AccountMenu() {
   return (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
-        <Button aria-label={t('nav.account')} title={t('nav.account')} size="icon" variant="secondary">
+        <Button className="profile-cosmetic-trigger" aria-label={t('nav.account')} title={t('nav.account')} size="icon" variant="secondary">
           <RiUser3Line aria-hidden />
         </Button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content className="account-menu" align="end" sideOffset={10}>
-          <DropdownMenu.Label>{account?.me.displayName || account?.me.email || t('nav.guest')}</DropdownMenu.Label>
+          <DropdownMenu.Label>{account?.me.displayName || account?.me.email || t('nav.guest')}{session.status === 'ready' && <ProfileDecoration api={session.account.api} learnerId={session.account.me.id} />}</DropdownMenu.Label>
           <DropdownMenu.Group>
             {destinations.filter(({ path }) => path.startsWith('/settings/') || path.startsWith('/account/') || path === '/help/shortcuts').map(({ label, path, icon: Icon }) => (
               <DropdownMenu.Item key={path} asChild>
@@ -106,6 +116,9 @@ export function Shell() {
   const navigate = useNavigate();
   const session = useSession();
   const { status } = session;
+  const location = useLocation();
+  useStudyTimeTracker(status === 'ready' ? session.account.api : null,
+    status === 'ready' ? session.account.me.id : null, status === 'ready' && isStudyRoute(location.pathname));
   const destinations = useDestinations();
   const navigation = status === 'guest' || status === 'ready';
   const [drawer, setDrawer] = useState(false);
@@ -154,6 +167,7 @@ export function Shell() {
   const keyHint = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
   return (
     <div className="workspace" data-collapsed={collapsed} data-focus={focus || !navigation}>
+      {status === 'ready' && <CosmeticThemeSync key={session.account.me.id} api={session.account.api} learnerId={session.account.me.id} />}
       <a className="skip-link" href="#main">{t('nav.skip')}</a>
       <aside className="rail" id="sidebar">
         <Link to="/" className="logo" aria-label={t('home')}>

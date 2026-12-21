@@ -16,8 +16,7 @@ chính sách mật khẩu, token và role `ADMIN`/`LEARNER`; Core kiểm tra rol
 trước khi trả token. Admin Web dùng OIDC Authorization Code + PKCE trực tiếp với Keycloak.
 
 Learner Web dùng client công khai riêng, Authorization Code với PKCE S256 và biểu mẫu
-đăng nhập hoặc đăng ký của Keycloak. Realm hiện tại yêu cầu username riêng, email, tên
-và mật khẩu khi đăng ký trên Web. Nếu quản trị viên bật Google, Keycloak xử lý đăng nhập
+đăng nhập hoặc đăng ký của Keycloak. Realm hiện tại dùng email làm username tự động. Trang đăng ký Web chỉ yêu cầu email, tên hiển thị, mật khẩu và xác nhận mật khẩu, trong khi Keycloak giữ toàn bộ validation. Nếu quản trị viên bật Google, Keycloak xử lý đăng nhập
 Google và xác minh khi liên kết tài khoản hiện có. Không ghép người học bằng email ở client
 hay Core. Cả hai cách dùng cùng định danh Keycloak, vai trò và chính sách khóa của Core.
 Tài khoản chỉ dùng Google cần thiết lập mật khẩu Keycloak trước khi dùng form native Mobile.
@@ -162,3 +161,12 @@ trạng thái chưa hoàn tất.
 
 Given persistent preference và session override, when render practice, then session override áp dụng
 cho phiên hiện tại; chỉ lựa chọn lưu mặc định mới cập nhật persistent preference.
+
+### Voluntary support on Learner Web
+
+The Help Center's Donate page is public. It shows an unconfigured state until an Admin
+publishes a purpose and an approved public HTTPS destination. Admin can preview the
+same address as a QR code and hide it again without deleting the draft. Both clients
+render the code locally. The learner can enlarge it or copy the displayed address.
+The platform does not initiate or confirm transfers, track donors, change plans,
+adjust wallets or award benefits. See the [publication contract](../architecture/http-api-contract.md#donation-publication).

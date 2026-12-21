@@ -25,6 +25,24 @@ class LoginForm(HTMLParser):
 
 
 class GoogleBrokerTest(unittest.TestCase):
+    def test_partial_credentials_fail_closed_before_contacting_keycloak(self):
+        """A half-configured broker must fail before waiting for or mutating Keycloak."""
+        client = "client-id-without-secret"
+        result = subprocess.run(
+            [ROOT / "scripts/bootstrap-keycloak.sh", "--google-only"],
+            env={
+                **os.environ,
+                "KEYCLOAK_GOOGLE_CLIENT_ID": client,
+                "KEYCLOAK_GOOGLE_CLIENT_SECRET": "",
+            },
+            capture_output=True,
+            text=True,
+        )
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("configure both Google client ID and secret", result.stderr)
+        self.assertNotIn(client, result.stdout + result.stderr)
+
     def test_hosted_login_redirect(self):
         admin_password = secrets.token_hex(32)
         container = subprocess.check_output([

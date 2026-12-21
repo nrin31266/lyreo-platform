@@ -13,6 +13,10 @@ import com.lyreo.entitlement.api.QuotaExceededException;
 import com.lyreo.platform.content.AssetStore;
 import com.lyreo.platform.content.DocumentStore;
 import com.lyreo.platform.storage.ObjectStoragePort;
+import com.lyreo.vocabulary.application.NotebookService;
+import com.lyreo.vocabulary.application.port.NotebookRepository.Draft;
+import com.lyreo.vocabulary.application.port.NotebookRepository.Kind;
+import com.lyreo.vocabulary.infrastructure.persistence.JdbcNotebookRepository;
 import com.lyreo.vocabulary.application.VocabularyCollectionService;
 import com.lyreo.vocabulary.application.VocabularyCommandService;
 import com.lyreo.vocabulary.application.VocabularyCommandService.SaveItemCommand;
@@ -43,6 +47,38 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import tools.jackson.databind.ObjectMapper;
 
 class SavedVocabularyCollectionIT {
+    @Test
+    void notebookIsPrivateSearchableAndRestorableAfterConcurrentEdits() throws Exception {
+        UUID owner = UUID.randomUUID(), other = UUID.randomUUID(), entry = UUID.randomUUID();
+        for (UUID learner : List.of(owner, other)) {
+            jdbc.update("INSERT INTO app_user(id,keycloak_subject) VALUES (?,?)", learner, learner.toString());
+        }
+        var repository = new JdbcNotebookRepository(jdbc);
+        var service = new NotebookService(repository);
+        var first = new Draft(Kind.JOURNAL, "Monday", "Week", "Travel", "", "<b>Original</b>");
+        var next = new Draft(Kind.JOURNAL, "Tuesday", "Week", "Weather", "", "Changed");
+        service.save(owner, entry, 0, first);
+        assertThat(repository.read(other, entry, "", 0)).isEmpty();
+        assertThatThrownBy(() -> service.save(other, entry, 1, next)).isInstanceOf(StateConflictException.class);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var barrier = new CyclicBarrier(2);
+            Callable<Boolean> save = () -> {
+                barrier.await(10, TimeUnit.SECONDS);
+                return repository.append(owner, entry, 1, next);
+            };
+            var left = pool.submit(save);
+            var right = pool.submit(save);
+            assertThat(List.of(left.get(), right.get())).containsExactlyInAnyOrder(true, false);
+        }
+        assertThat(repository.read(owner, null, "travel", 0)).isEmpty();
+        assertThat(repository.read(owner, null, "WEATHER", 0)).hasSize(1);
+        var history = repository.read(owner, entry, "", 0);
+        assertThat(history).hasSize(2);
+        service.save(owner, entry, 2, history.get(1).draft());
+        assertThat(repository.read(owner, null, "", 0).getFirst().draft()).isEqualTo(first);
+        assertThat(repository.read(other, null, "", 0)).isEmpty();
+    }
+
 
     @Test
     void batchSavedStatePersistsExactLexiconSensesAndIsPrivateToEachLearner() {

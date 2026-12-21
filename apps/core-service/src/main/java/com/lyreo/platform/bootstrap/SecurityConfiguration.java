@@ -49,6 +49,7 @@ public class SecurityConfiguration {
                 // Controller exists only in the dev Spring profile and additionally requires a shared token.
                 .requestMatchers("/internal/dev/**").permitAll()
                 .requestMatchers("/api/v1/auth/**").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/v1/public/donation").permitAll()
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/v1/lexicon/**").hasAnyRole("LEARNER", "ADMIN")
                 .requestMatchers(

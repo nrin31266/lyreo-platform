@@ -1,3 +1,4 @@
+import { NoteLink } from '@/notebook/source';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -16,6 +17,7 @@ export function Component() {
     <header className="page-heading">
       <h1>{t('dictionary.title')}</h1>
       <p>{t('dictionary.hint')}</p>
+      {(target?.entryId || target?.headwordId) && <NoteLink source={entryUrl(target)} />}
     </header>
     {!target && <p role="alert" className="mb-4 text-danger">{t('dictionary.linkError')}</p>}
     <Search key={key} initialTerm={terms.get(state?.lookup) ?? params.get('q') ?? params.get('surface') ?? ''} target={target ?? {}}

@@ -151,6 +151,90 @@ class LearnerPlatformIntegrationIT {
     static final RequestPostProcessor ADMIN =
         auth("platform-admin-subject", "admin@example.test", "ADMIN");
 
+    @Test
+    void donationPublishesOnlyApprovedSettingsAndRejectsStaleWrites() throws Exception {
+        String admin = "/api/v1/admin/donation";
+        String publication = "/api/v1/public/donation";
+        String body = """
+            {"revision":0,"enabled":true,"purpose":"Test only","url":"https://example.invalid/test"}
+            """;
+        mvc.perform(get(publication)).andExpect(status().isOk()).andExpect(jsonPath("$.enabled").value(false));
+        mvc.perform(get(admin).with(FREE_LEARNER)).andExpect(status().isForbidden());
+        mvc.perform(put(admin).with(FREE_LEARNER).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isForbidden());
+        for (String invalid : List.of("http://example.invalid", "javascript:alert(1)", "https://user@example.invalid")) {
+            mvc.perform(put(admin).with(ADMIN).contentType(MediaType.APPLICATION_JSON)
+                .content(body.replace("https://example.invalid/test", invalid))).andExpect(status().isBadRequest());
+        }
+        mvc.perform(put(admin).with(ADMIN).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(1));
+        mvc.perform(get(publication)).andExpect(jsonPath("$.url").value("https://example.invalid/test"))
+            .andExpect(jsonPath("$.revision").doesNotExist());
+        mvc.perform(put(admin).with(ADMIN).contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isConflict());
+        mvc.perform(put(admin).with(ADMIN).contentType(MediaType.APPLICATION_JSON)
+            .content(body.replace(":0", ":1").replace("true", "false"))).andExpect(status().isOk());
+        mvc.perform(get(publication)).andExpect(jsonPath("$.enabled").value(false))
+            .andExpect(jsonPath("$.url").value("")).andExpect(jsonPath("$.purpose").value(""));
+        mvc.perform(get(admin).with(ADMIN)).andExpect(jsonPath("$.purpose").value("Test only"));
+    }
+
+    @Test
+    void feedbackIsPrivateEditableAuditedAndNotifiesOnlyTheOwner() throws Exception {
+        String path = "/api/v1/learner/feedback";
+        String admin = "/api/v1/admin/feedback";
+        String key = UUID.randomUUID().toString();
+        String body = """
+            {"category":"RATING","message":"Test only","stars":4,"difficulty":"RIGHT","sourceType":"LESSON",
+             "sourceId":"81000000-0000-4000-8000-000000000007","sourceRevision":2}
+            """;
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(admin).with(FREE_LEARNER)).andExpect(status().isForbidden());
+        mvc.perform(post(path).with(FREE_LEARNER).contentType(MediaType.APPLICATION_JSON)
+            .header("Idempotency-Key", key).content(body.replace(":4", ":7"))).andExpect(status().isBadRequest());
+        String id = json.readTree(mvc.perform(post(path).with(FREE_LEARNER).contentType(MediaType.APPLICATION_JSON)
+            .header("Idempotency-Key", key).content(body)).andExpect(status().isOk()).andExpect(jsonPath("$.stars").value(4))
+            .andReturn().getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(post(path).with(FREE_LEARNER).contentType(MediaType.APPLICATION_JSON)
+            .header("Idempotency-Key", key).content(body)).andExpect(jsonPath("$.id").value(id));
+        mvc.perform(post(path).with(FREE_LEARNER).contentType(MediaType.APPLICATION_JSON)
+            .header("Idempotency-Key", key).content(body.replace("RIGHT","HARD"))).andExpect(status().isConflict());
+        String detail = path + "/" + id;
+        String edit = """
+            {"revision":0,"message":"Edited","stars":3,"difficulty":"HARD"}
+            """;
+        mvc.perform(get(detail).with(PLUS_LEARNER)).andExpect(status().isNotFound());
+        mvc.perform(put(detail).with(PLUS_LEARNER).contentType(MediaType.APPLICATION_JSON).content(edit))
+            .andExpect(status().isNotFound());
+        mvc.perform(put(detail).with(FREE_LEARNER).contentType(MediaType.APPLICATION_JSON).content(edit))
+            .andExpect(jsonPath("$.revision").value(1)).andExpect(jsonPath("$.stars").value(3));
+        mvc.perform(get(admin).with(ADMIN).param("category","RATING")).andExpect(status().isOk())
+            .andExpect(jsonPath("$[*].id", hasItems(id))).andExpect(jsonPath("$[0].learnerId").doesNotExist());
+        String resolution = """
+            {"revision":1,"reply":"<b>Resolved</b>"}
+            """;
+        String close = admin + "/" + id + "/close";
+        mvc.perform(post(close).with(ADMIN).contentType(MediaType.APPLICATION_JSON).content(resolution.replace(":1",":0")))
+            .andExpect(status().isConflict());
+        mvc.perform(post(close).with(ADMIN).contentType(MediaType.APPLICATION_JSON).content(resolution))
+            .andExpect(status().isOk());
+        mvc.perform(post(close).with(ADMIN).contentType(MediaType.APPLICATION_JSON).content(resolution))
+            .andExpect(status().isConflict());
+        mvc.perform(get(detail).with(FREE_LEARNER)).andExpect(jsonPath("$.reply").value("<b>Resolved</b>"));
+        mvc.perform(get(path).with(PLUS_LEARNER)).andExpect(jsonPath("$[*].id", not(hasItems(id))));
+        assertThat(jdbc.queryForList("SELECT action FROM learner_feedback_audit WHERE ticket_id=? ORDER BY revision",
+            String.class, UUID.fromString(id))).containsExactly("SUBMITTED", "EDITED", "CLOSED");
+        for (int i = 0; i < 100; i++) {
+            if (jdbc.queryForObject("SELECT count(*) FROM learner_notification WHERE id=?", Integer.class, UUID.fromString(id)) > 0) break;
+            Thread.sleep(50);
+        }
+        assertThat(jdbc.queryForList("""
+            SELECT u.keycloak_subject FROM learner_notification n
+            JOIN learner_notification_recipient r ON r.notification_id=n.id
+            JOIN app_user u ON r.learner_id=u.id WHERE n.action_route=?
+            """, String.class, "/feedback/" + id)).containsExactly("offline-demo-gia-huy");
+    }
+
     @BeforeAll
     static void writeDemoMediaBlobs() throws Exception {
         byte[] wav = silentWavBytes();

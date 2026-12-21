@@ -94,8 +94,7 @@ Learner Web mở trang đăng nhập hoặc đăng ký của Keycloak tại issu
 | `http://localhost:4174` | `http://localhost:4174/auth/callback` | `http://localhost:4174/auth/logout` |
 
 Mapper `core-audience` thêm `lyreo-core-service` vào `aud` của access token. ID token dành
-cho client. Đăng ký trên Web theo cấu hình realm hiện tại (`registrationEmailAsUsername=false`),
-cho phép username khác email. Người dùng mới nhận role mặc định `LEARNER`.
+cho client. Đăng ký trên Web dùng trang Keycloak được theme Lyreo và giữ một biểu mẫu credential duy nhất. Email là username tự động, người học chỉ nhập email, tên hiển thị, mật khẩu và xác nhận mật khẩu. Username và họ bị ẩn khỏi ngữ cảnh đăng ký. Client Web vẫn dùng Authorization Code + PKCE. Người dùng mới nhận role mặc định `LEARNER`.
 
 Trên Mobile, người học dùng form native,
 gửi thông tin đăng nhập và đăng ký qua Core. Chỉ client confidential
@@ -191,8 +190,7 @@ http://keycloak:8080/auth/realms/lyreo/protocol/openid-connect/certs
 Production dùng public HTTPS URL thực và đặt `KC_HOSTNAME` cùng URL với
 `KEYCLOAK_PUBLIC_URL`. Token cấp từ kết nối nội bộ Core vẫn mang issuer public.
 Khi bật auth Mobile trên realm hiện có, đồng bộ các chính sách ở mục 5 và quyền service
-account ở mục 3. Trong Keycloak, giữ `registrationEmailAsUsername=false`,
-`loginWithEmailAllowed=true`, `duplicateEmailsAllowed=false` và cấu hình họ là tùy chọn.
+account ở mục 3. Trong Keycloak, giữ `registrationEmailAsUsername=true`, `loginWithEmailAllowed=true`, `duplicateEmailsAllowed=false`. Hồ sơ đăng ký yêu cầu email và tên hiển thị (`firstName`), còn username được Keycloak suy ra từ email và họ chỉ dành cho quản trị viên.
 
 ## 7. User provisioning vào Lyreo DB
 

@@ -697,10 +697,11 @@ Use the existing collection item and move endpoints to edit memberships, not ano
   - Explicit Watch replays may pass `curriculumItemId` as a UUID query parameter to the activity `/complete` endpoint. A replay can only advance that learner's active, unlocked item whose Lesson reference and Watch slice match. Replay evidence stays scoped to Curriculum and does not issue a second Lesson completion reward.
   - Admin: `GET/POST /api/v1/admin/curriculum/paths`, `GET/PUT/DELETE /api/v1/admin/curriculum/paths/{id}`, `PUT /api/v1/admin/curriculum/paths/{id}/status`, `POST /api/v1/admin/curriculum/paths/{id}/sections`, `POST /api/v1/admin/curriculum/paths/{id}/sections/{sectionId}/items`.
 - **Gamification, Analytics & Chat (`modules/gamification`, `modules/analytics`, `modules/chat`, `modules/assessment`)**:
-  - Learner Gamification: `GET /api/v1/gamification/summary` (evaluates UTC streak rollover and includes `studiedToday`), `GET /api/v1/gamification/missions`, `POST /api/v1/gamification/missions/{missionId}/claim` (manual claim with optional `Idempotency-Key`), `GET /api/v1/gamification/achievements`, `GET /api/v1/gamification/achievements/{id}/badge` (`If-None-Match` `304`), `GET /api/v1/gamification/ledger` (`{balance, items, total, page, size, hasMore}`).
+  - Learner Gamification: `GET /api/v1/gamification/summary` (evaluates UTC streak rollover and includes `studiedToday`), `GET /api/v1/gamification/missions`, `POST /api/v1/gamification/missions/{missionId}/claim` (manual claim with optional `Idempotency-Key`), `GET /api/v1/gamification/achievements`, `GET /api/v1/gamification/achievements/{id}/badge` (`If-None-Match` `304`), `GET /api/v1/gamification/ledger` (`{balance, items, total, page, size, hasMore}`), `POST /api/v1/gamification/streak/freeze` and `GET /api/v1/gamification/streak/freezes`.
+    Streak Freeze accepts `{protectedDate}` and a UUID `Idempotency-Key`. The server accepts only a past UTC date that is not a study day and bridges the two adjacent effective study days. One `streak-freeze` consumable is decremented atomically and the use is recorded for replay-safe retries. The history response includes the protected date and remaining quantity.
   - Admin Gamification: `GET /api/v1/admin/gamification/learners/{learnerId}`, `POST /api/v1/admin/gamification/learners/{learnerId}/diamonds`, `GET/POST /api/v1/admin/gamification/missions`, `PUT /api/v1/admin/gamification/missions/{id}`, `GET/POST /api/v1/admin/gamification/achievements`, `PUT /api/v1/admin/gamification/achievements/{id}`, `GET/PUT /api/v1/admin/gamification/reward-policy` (`ruleVersion` optional; changes audited to `reward_policy_audit`).
     In both the Learner and Admin gamification summaries, `currentStreak` is zero after a full UTC day without study or when there is no history, and `studiedToday` indicates whether `lastStudyDate` matches today's UTC date.
-  - Learner Analytics: `GET /api/v1/analytics/overview` (returns localized `label` and `labelEn` for all `weaknessType` categories) and `POST /api/v1/analytics/study-time` (`{deltaSeconds}` 1–300 with optional `Idempotency-Key`, returning `{activityDate, todayStudySeconds}`).
+  - Learner Analytics: `GET /api/v1/analytics/overview` (returns `hasHistory`, today/week windows, a seven-day `daily` activity series, skill summaries, and localized `label`/`labelEn` weakness categories) and `POST /api/v1/analytics/study-time` (`{deltaSeconds}` 1–300 with optional `Idempotency-Key`, returning `{activityDate, todayStudySeconds}`).
   - Admin Analytics: `GET /api/v1/admin/analytics/summary`, `GET /api/v1/admin/analytics/dashboard?days=7|14|30` (unified operational dashboard KPIs with prior-period deltas, continuous daily series, jobs/AI/account health, content inventory, top curriculum paths, and weakness hotspots), `GET /api/v1/admin/analytics/learners/{learnerId}`, `GET /api/v1/admin/analytics/learners/{learnerId}/study-profile`.
   - Learner Chat: `POST /api/v1/chat/ask` returns a completed JSON reply and the remaining quota.
     Its optional `context` contains `sourceType` (`lesson_sentence`, `lexicon_entry`,
@@ -753,3 +754,18 @@ manage admission and speech capacity. See [personal lessons](../requirements/les
 Personal lesson admission reports `QUOTA_EXCEEDED` for `lesson.youtube.create` with `limitType`
 `DAILY`, `ACTIVE`, `QUEUE` or `RANGE`. The daily limit includes the next reset instant in Vietnam.
 Saving an available public lesson does not consume a creation.
+
+### Learner notebook (WEB-22)
+
+`GET /api/v1/vocabulary/notebook` returns the authenticated learner's latest notebook revisions. `entry` selects an entry, `search` is bounded to 120 characters, and `page` is zero-based. `PUT /api/v1/vocabulary/notebook/{entryId}` appends a revision and returns `204`; body requires `expectedVersion`, `kind` (`NOTE`, `READING`, `JOURNAL`, `EMAIL`, `TRANSLATION`, `RETELL`), title, folder, tags, bounded source route and body. Every query and write is bound to the bearer learner. Concurrent writes with a stale version return a state-conflict problem. Source links accept only allowlisted learner routes and never persist private content from another learner.
+
+### Donation publication
+
+Anonymous `GET /api/v1/public/donation` returns `{enabled,purpose,url}` with
+`Cache-Control: no-store`. Disabled settings return empty strings for both text fields.
+`GET /api/v1/admin/donation` requires ADMIN and includes the draft and its `revision`.
+`PUT` replaces the four fields with a matching revision and returns the next revision.
+A stale write returns 409. Publishing requires a nonblank purpose (up to 500 characters)
+and an ASCII HTTPS URL (up to 512 characters) without credentials, explicit port or
+fragment. The administrator verifies the destination before publication. Core stores
+the last editor and timestamp and never contacts the supplied URL.

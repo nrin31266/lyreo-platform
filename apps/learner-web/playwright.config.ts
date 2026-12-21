@@ -4,6 +4,12 @@ import { defineConfig } from '@playwright/test';
 
 const preview = 'http://localhost:4174';
 const external = process.env.PLAYWRIGHT_BASE_URL;
+const extraBrowsers = new Set(
+  (process.env.E2E_BROWSERS ?? '')
+    .split(',')
+    .map((browser) => browser.trim().toLowerCase())
+    .filter(Boolean),
+);
 
 export default defineConfig({
   testDir: './e2e',
@@ -36,5 +42,11 @@ export default defineConfig({
         reducedMotion: 'reduce',
       },
     },
+    ...(extraBrowsers.has('firefox')
+      ? [{ name: 'firefox-desktop', use: { browserName: 'firefox' as const, viewport: { width: 1440, height: 900 } } }]
+      : []),
+    ...(extraBrowsers.has('webkit')
+      ? [{ name: 'webkit-desktop', use: { browserName: 'webkit' as const, viewport: { width: 1440, height: 900 } } }]
+      : []),
   ],
 });

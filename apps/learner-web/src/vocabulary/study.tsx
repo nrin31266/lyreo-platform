@@ -54,7 +54,7 @@ export function Component() {
   if (!packId) {
     if (packs.isPending) return <LoadState label={t('vocabularyStudy.loadingPacks')} />;
     if (packs.error) return <RequestError error={packs.error} retry={() => void packs.refetch()} />;
-    return <main className="p-6"><h1>{t('vocabularyStudy.packs')}</h1><div className="mt-5 grid gap-4 md:grid-cols-2">
+    return <main className="p-6"><h1>{t('vocabularyStudy.packs')}</h1><Link className="underline" to="/vocabulary/practice">{t('vocabularyStudy.practice')}</Link><div className="mt-5 grid gap-4 md:grid-cols-2">
       {packs.data?.length ? packs.data.map(item => <button className="rounded-xl border border-border bg-surface p-5 text-left" key={item.id} onClick={() => navigate(`?pack=${item.id}`)}><h2>{item.titleEn}</h2><p className="text-muted">{item.entryCount} {t('vocabularyStudy.entries')} · {item.unitCount} {t('vocabularyStudy.units')}</p></button>) : <p role="status">{t('vocabularyStudy.empty')}</p>}
     </div></main>;
   }
@@ -68,6 +68,7 @@ export function Component() {
   if (unit.isPending) return <LoadState label={t('vocabularyStudy.loading')} />;
   if (unit.error) return <RequestError error={unit.error} retry={() => void unit.refetch()} />;
   return <main className="p-6"><Link to={`?pack=${packId}`}>← {t('vocabularyStudy.back')}</Link><h1 className="mt-4">{unit.data?.title}</h1>
+    <Link className="inline-block min-h-11 underline" to={'/vocabulary/practice?unit=' + unitId}>{t('vocabularyStudy.practice')}</Link>
     <label className="mt-4 block font-semibold">{t('vocabularyStudy.scope')}<select className="mt-2 block min-h-11 rounded-xl border border-input bg-surface px-3" value={scope} onChange={event => navigate(`?unit=${unitId}&pack=${packId}&review=1&scope=${event.target.value}`)}><option value="DUE_AND_NEW">{t('vocabularyStudy.dueAndNew')}</option><option value="ALL">{t('vocabularyStudy.all')}</option></select></label>
     <Button className="mt-4" onClick={() => navigate(`?unit=${unitId}&pack=${packId}&review=1&scope=${scope}`)}>{t('vocabularyStudy.study')}</Button>
     <div className="mt-6 grid gap-3">{unit.data?.entries.map(item => <article className="rounded-xl border border-border bg-surface p-4" key={item.id}><h2>{item.term}</h2><p>{item.content.senses?.[0]?.meaningVi || item.content.senses?.[0]?.definitionEn}</p></article>)}</div>
